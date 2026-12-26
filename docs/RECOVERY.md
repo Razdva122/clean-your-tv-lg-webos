@@ -600,20 +600,22 @@ controls, audio, standby or cold boot; check actual behavior separately. [Connec
 
 ## Replace the Root System Updater
 
-The v1.32.0 installer can replace a verified ordinary Root System Updater
-1.2.12 with 1.2.13 when the original bundled engine is still in use. Finish
-any pending recovery and return to LG Home first. The installer preserves
-the current Root Home and archives the previous updater state. Use the
-separate migration procedure for a single-tile installation.
+The current installer supports one replacement on ordinary Root installations.
+It replaces System Updater 1.2.12 with 1.2.13 when the original bundled engine
+is still in use. Single-tile installations and externally updated engines
+are ineligible. For an interrupted replacement, use the exact installer that
+started it, even when another build contains the same updater version.
 
-For a Root installation with System Updater 1.2.10, use the complete
-[v1.31.0 desktop installer](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.31.0)
-with the command below. It installs System Updater 1.2.11. Once you verify the
-replacement, open System Updater on the TV and choose **Update all** to receive
-the next signed engine and its product update.
-For the earlier transition from 1.2.9 to 1.2.10, use the matching v1.22.0
-installer. Its replacement also supports source versions 1.1.0 and 1.1.1.
-Use the matching installer when resuming an interrupted replacement.
+Earlier transitions require the complete archived installer for that step.
+Keep its original files together.
+
+| Installed System Updater | Archived installer | Result |
+| --- | --- | --- |
+| 1.1.0, 1.1.1 or 1.2.9 | [v1.22.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.22.0) | 1.2.10 |
+| 1.2.10 | [v1.31.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.31.0) | 1.2.11 |
+
+After verifying the replacement to 1.2.11, open System Updater on the TV
+and choose **Update all** to receive the next signed engine and product update.
 
 After any current update or rollback has completed, choose **Return to LG Home**
 in the installer if Clean Your TV is active as Home. From the command line, use
@@ -635,13 +637,10 @@ transaction or backup also blocks replacement, even if marked complete; preserve
 it for review rather than deleting it to force replacement. It does not patch
 retained pinned code in place or replay an uncertain remove/install request.
 
-Replacement admits only the documented source versions for the matching installer. A completed earlier
-replacement to 1.1.1 can start a new target operation only
-after the installer authenticates its saved bundle, baseline, original archive,
-terminal removal and current owner, and confirms that later recovery has finished.
-The original completed journal is durably archived with its existing evidence;
-no private pins or unfinished journals are cleared. Interrupted replacements
-still require the same installer bundle and coordinator source.
+The installer checks completed replacement records against the saved bundle,
+baseline, terminal removal and current owner. It verifies the original archive
+or the evidence of a subsequent fresh setup before archiving the completed
+journal. It preserves unfinished journals and their original installer pins.
 
 An interrupted replacement retains its operation and archive. Continue only with
 the same command and installer bundle, or save diagnostics and stop if its outcome
