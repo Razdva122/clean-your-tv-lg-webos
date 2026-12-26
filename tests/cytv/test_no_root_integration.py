@@ -2159,6 +2159,8 @@ apps=json.loads"""))
         self.assertTrue(result['activation_cancelled'])
         self.assertTrue(result['launch_requested'])
         self.assertEqual(self.installer.outcome.values['startup'],'stopped-during-setup')
+        from cytv.outcomes import summary
+        self.assertEqual(summary(self.installer.outcome.values)['activation_guard'], 'generation-changed')
         self.assertIsNone(self.store.pending(self.profile))
 
     def test_invalidated_generation_during_release_never_reports_normal_completion(self):
@@ -2313,6 +2315,8 @@ apps=json.loads"""))
         self.assertFalse(result['launch_requested'])
         self.assertEqual((self.root / 'requests').read_text().splitlines(), list(observer.APPS) * 2)
         self.assertIsNone(self.store.pending(self.profile))
+        from cytv.outcomes import summary
+        self.assertEqual(summary(self.installer.outcome.values)['activation_guard'], 'expanded-storage')
         self.assertEqual(directory.stat().st_mode & 0o7777, 0o777)
         self.assertEqual((directory / 'ssap-key.json').stat().st_mode & 0o7777, 0o640)
         self.assertEqual(json.loads((directory / 'ssap-key.json').read_text()), {'key': 'new-key'})

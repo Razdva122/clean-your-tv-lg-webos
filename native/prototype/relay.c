@@ -273,12 +273,14 @@ static int magic_event(struct magic_input *m, struct filter *f, const struct ev 
   if (e->type == 1 && e->code != 773 && (e->code == 1198 || !e->value)) return PASS;
   return observe_filter(f, e, t);
 }
-/* W26O profile_keymap: Menu, Quick Menu and TV/Video. The TV owns the
- * entire press, including holds. Notify only after forwarding the down,
+/* W26O profile_keymap: Menu, Quick Menu, TV/Video, virtual Input List
+ * and Input Hub. LG owns the entire press, including holds.
+ * Notify only after forwarding the down,
  * without sending a key code or allowing queued input to look fresh. */
 static int panel_down(const struct ev *e) {
   if (e->type != 1 || e->value != 1 ||
-      (e->code != 139 && e->code != 793 && e->code != 241)) return 0;
+      (e->code != 139 && e->code != 793 && e->code != 241 &&
+       e->code != 936 && e->code != 1023)) return 0;
   uint64_t stamp;
   enum ir_clock clock = event_time(e, ms(), &stamp, 1);
   if (clock != IR_MONOTONIC && clock != IR_REALTIME) return 0;

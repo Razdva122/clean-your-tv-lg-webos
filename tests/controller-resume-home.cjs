@@ -1158,6 +1158,148 @@ test('IR Home starts immediately when LG Home arrives during the delay', () => {
   c.advance(500);
   assert.equal(c.homeCalls().length, 2, 'cancel the original delay');
 });
+test('#1182: a late refusal cannot disconnect a Live TV Home already received by this fullscreen window', () => {
+  for (const mode of [
+    'delivered',
+    'stale',
+    'unbound',
+    'missing',
+    'reset',
+    'write failed',
+    'other source',
+    'expired'
+  ]) {
+    const c = controller({ apps: [LIVE_TV] });
+    let ended = false;
+    c.worker().stdin.end = () => {
+      ended = true;
+    };
+    c.fg(mode === 'other source' ? 'com.example.video' : LIVE_TV);
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    const generation = launch.request.params.cytvHome.generation;
+    if (mode === 'write failed') {
+      const rename = c.io.renameSync;
+      c.io.renameSync = (from, to) => {
+        if (to.endsWith('ribbon-response.json')) throw Error('unavailable');
+        rename(from, to);
+      };
+    }
+    if (mode !== 'missing') {
+      const grant = c.ribbonControl(
+        'presentationContext',
+        mode === 'unbound'
+          ? {}
+          : {
+              browserPauseGeneration:
+                mode === 'stale' ? generation - 1 : generation,
+              pauseUntil: c.clock.Date.now() + (mode === 'expired' ? 100 : 1500)
+            }
+      );
+      if (mode === 'delivered') assert.equal(grant.generation, generation);
+      if (mode === 'write failed') assert.equal(grant, null);
+    }
+    if (mode === 'reset') c.reset();
+    c.advance(5000);
+    launch.reply(false);
+    assert.equal(ended, mode !== 'delivered', mode);
+    if (!ended) {
+      c.advance(3000);
+      c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+      assert.equal(c.homeCalls().length, 3);
+    }
+  }
+});
+
+test('#1182: a tuner exit before the refusal needs a fresh matching popup', () => {
+  for (const mode of ['visible', 'absent', 'unknown', 'other', 'stale']) {
+    let finish,
+      ended = false;
+    const c = controller({
+      apps: [LIVE_TV],
+      homePopup(done) {
+        finish = done;
+      }
+    });
+    c.worker().stdin.end = () => {
+      ended = true;
+    };
+    c.fg(LIVE_TV);
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const first = c.homeCalls()[1];
+    const generation = first.request.params.cytvHome.generation;
+    c.ribbonControl('presentationContext', {
+      browserPauseGeneration: generation,
+      pauseUntil: c.clock.Date.now() + 1500
+    });
+    c.advance(5000);
+    c.fg(LG);
+    first.reply(false);
+    assert.equal(ended, false, 'check whether the previous popup survived');
+    if (mode === 'stale') c.fg('com.example.other');
+    finish(
+      mode === 'unknown' ? null : mode === 'other' ? 'other' : mode !== 'absent'
+    );
+    assert.equal(ended, mode !== 'visible', mode);
+    assert.equal(c.homeCalls().length, 2);
+  }
+});
+
+test('#1182: delayed tuner exit must not relaunch over a delivered fullscreen Home', () => {
+  for (const mode of [
+    'visible',
+    'absent',
+    'other',
+    'Back',
+    'reset',
+    'new app',
+    'new press',
+    'off'
+  ]) {
+    let finish;
+    const c = controller({
+      apps: [LIVE_TV],
+      homePopup(done) {
+        finish = done;
+      }
+    });
+    c.fg(LIVE_TV);
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const first = c.homeCalls()[1];
+    first.reply();
+    const generation = first.request.params.cytvHome.generation;
+    const grant = c.ribbonControl('presentationContext', {
+      browserPauseGeneration: generation,
+      pauseUntil: c.clock.Date.now() + 1500
+    });
+    assert.equal(grant.generation, generation);
+    c.advance(6500);
+    c.fg(LG);
+    assert.equal(c.homeCalls().length, 2, 'wait for popup visibility');
+    if (mode === 'Back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    if (mode === 'reset') c.reset();
+    if (mode === 'new app') c.fg('com.example.other');
+    if (mode === 'new press')
+      c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    if (mode === 'off') c.rpc('setHomeControl', false);
+    finish(mode === 'other' ? 'other' : mode === 'visible');
+    assert.equal(
+      c.homeCalls().length,
+      ['absent', 'new press'].includes(mode) ? 3 : 2,
+      mode
+    );
+    if (mode === 'absent')
+      assert.equal(c.homeCalls()[2].request.params.reason, 'return');
+    if (mode === 'visible') {
+      c.advance(6000);
+      assert.equal(c.homeCalls().length, 2);
+      c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+      assert.equal(c.homeCalls().length, 3);
+    }
+  }
+});
+
 test('#1182: physical Home from Live TV survives a late LG takeover before the context read', () => {
   for (const transition of [
     'direct',
@@ -1441,6 +1583,42 @@ test('#1182: stale or unowned panel keys cannot dismiss Home', () => {
     const at = mode === 'future' ? down + 101 : down;
     c.worker().stdout.emit('data', Buffer.from('PANEL ' + at + '\n'));
     assert(!c.files.has(handoffPath), mode);
+  }
+});
+
+test('#1182: a confirmed Home Hub or AirPlay card uncovers only a new destination on the same display', () => {
+  for (const id of ['airplay', 'com.webos.app.homeconnect']) {
+    for (const mode of [
+      'ordinary',
+      'physical',
+      'initial',
+      'display',
+      'wrong',
+      'unbound',
+      'unchanged'
+    ]) {
+      const c = controller();
+      const grant =
+        mode === 'ordinary'
+          ? c.ribbonControl('handoffSession')
+          : physicalPopup(c);
+      const generation = ['ordinary', 'unbound'].includes(mode)
+        ? undefined
+        : grant.generation;
+      if (mode !== 'initial')
+        observedCard(c, mode === 'unchanged' ? id : LG, generation);
+      c.popupObserver()({
+        appId: id,
+        generation: mode === 'wrong' ? generation + 1 : generation,
+        displayId: mode === 'display' ? 1 : undefined,
+        observedAt: c.clock.Date.now()
+      });
+      assert.equal(
+        c.files.has(handoffPath),
+        mode === 'ordinary' || mode === 'physical',
+        id + ' ' + mode
+      );
+    }
   }
 });
 

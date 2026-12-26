@@ -480,7 +480,7 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
     triggers = {'started', 'resumed', 'power', 'sample', 'home', 'launch-request', 'launch-result',
                 'launch-timeout', 'foreground', 'startup-foreground', 'foreground-windows',
                 'ir-home-unconfirmed', 'presentation-context', 'home-pause',
-                'home-window', 'presentation-dismissed', 'presentation-outcome', 'popup-handoff',
+                'home-window', 'presentation-dismissed', 'presentation-outcome', 'popup-handoff', 'relay-exit',
                 'monitor', 'monitor-reset', 'expired', 'stopped'}
     monitors = {'starting', 'reset', 'screen-watch-connected', 'screen-watch-unavailable',
                 'screen-watch-error', 'screen-watch-disconnected'}
@@ -551,6 +551,14 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                     for name in ('openingKept', 'watchedExit'):
                         if type(item.get(name)) is bool:
                             clean[name] = item[name]
+                if clean['trigger'] == 'relay-exit':
+                    code = item.get('relayCode')
+                    if type(code) is int and 0 <= code <= 255:
+                        clean['relayCode'] = code
+                        if code == 27 and item.get('release') in ('triple-home', 'sync-dropped'):
+                            clean['release'] = item['release']
+                    if type(item.get('retry')) is bool:
+                        clean['retry'] = item['retry']
                 if clean['trigger'] == 'popup-handoff':
                     clean.pop('foreground', None)
                     clean.pop('id', None)
@@ -628,6 +636,15 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
             except Exception:
                 pass  # Helper expires the bounded request even if SSH remains unavailable.
     elapsed_ms = int((time.monotonic() - beginning) * 1000)
+    # SSH can remain healthy while Helper stops producing records. Read once
+    # before the owner can restart it. A saved exit may predate this session.
+    after_recording = None
+    if not complete and remote is not None:
+        from .helper_startup import observe_remote
+        try:
+            after_recording = observe_remote(remote)
+        except Exception:
+            after_recording = {'state': 'unavailable'}
     observations = home_scenarios.observed(ask if announced else None, write, scenario)
     timeline = list(records.values())
     # Only an actual start identifies the initial screen. A resumed capture can
@@ -643,6 +660,8 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                                     'initial_cached_foreground': initial,
                                     'last_cached_foreground': timeline[-1].get('foreground') if timeline else None,
                                     'records': timeline, **observations}
+    if after_recording is not None:
+        report['helper_diagnostics']['after_recording'] = after_recording
     report['helper_diagnostics']['connection'] = {
         'successful_reads': read_count, 'reconnect_attempts': reconnect_count,
         'elapsed_ms': elapsed_ms

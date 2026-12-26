@@ -373,3 +373,28 @@ Correlate handoffState with launchSequence and the existing window timeline.
 Absence of an event is inconclusive. These records contain no application
 identity, raw window parameters or popup grant. The existing window records
 still contain observed application IDs. No extra foreground request is sent.
+
+## When Helper becomes unavailable after Home
+
+In the development installer, choose **Home from Live TV** and leave the
+remote untouched after the first press. Compare the launch result with the
+window and renderer records. A successful launch reply does not establish
+that input handling continued after the tuner went quiet.
+
+- During an active recording, the development Helper emits `relay-exit`
+  when the tracked input process closes. `relayCode` is the numeric exit
+  status if available. For a confirmed exit 27, `release` can distinguish
+  `triple-home` from `sync-dropped`. `retry` describes the watchdog decision.
+  It cannot establish successful recovery. A controller that disappears
+  abruptly may never record this event.
+- If recording started but never expired and SSH is still available, the
+  installer reads the existing Helper status once before asking what opened.
+  `after_recording` describes that read. A saved failure may belong to a
+  previous session. Compare it with the timestamped events before drawing
+  conclusions. No restart is attempted.
+- During installation, `setup_outcome.activation_guard` explains a deferred
+  start. `expanded-storage` means the installer could deliver files but
+  could not use the packaged state directory to authorize automatic startup.
+  `start-not-authorized` means the pre-launch Stop or generation checks did
+  not permit activation. `generation-changed` means a later check invalidated
+  the original generation. None of these describes a subsequent manual start.

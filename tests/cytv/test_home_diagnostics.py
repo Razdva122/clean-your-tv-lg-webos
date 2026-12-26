@@ -491,6 +491,59 @@ class HomeDiagnosticsTests(unittest.TestCase):
         self.assertEqual([record['trigger'] for record in capture['records']],
                          ['started', 'foreground', 'launch-request', 'expired'])
 
+    def test_only_bounded_relay_outcomes_reach_the_recording(self):
+        remote = Mock()
+
+        def read(command):
+            session = json.loads(remote.upload.call_args.args[1])['nonce']
+            return '\n'.join(json.dumps(dict(event='home-diagnostic', session=session, **event)) for event in (
+                dict(trigger='started'),
+                dict(trigger='relay-exit', relayCode=27, retry=False, release='sync-dropped'),
+                dict(trigger='relay-exit', relayCode=20, retry=True, release='triple-home'),
+                dict(trigger='relay-exit', relayCode=True, retry='PRIVATE', release='PRIVATE'),
+                dict(trigger='expired')))
+
+        remote.run.side_effect = read
+        with tempfile.TemporaryDirectory() as tmp:
+            path = diagnostics.collect_home_report(remote, state.Store(tmp),
+                state.target('192.0.2.55', 'no-root'), Mock())
+            capture = json.loads(path.read_text())['helper_diagnostics']
+        exits = [r for r in capture['records'] if r['trigger'] == 'relay-exit']
+        self.assertEqual(len(exits), 3)
+        self.assertEqual(exits[0]['release'], 'sync-dropped')
+        self.assertIs(exits[0]['retry'], False)
+        self.assertEqual(exits[1]['relayCode'], 20)
+        self.assertIs(exits[1]['retry'], True)
+        self.assertNotIn('release', exits[1])
+        self.assertNotIn('relayCode', exits[2])
+        self.assertNotIn('PRIVATE', str(capture))
+
+    def test_lost_helper_after_live_tv_reports_final_readback_without_claiming_session_exit(self):
+        for result in (dict(state='failed', controller_running=False, relay_exit_code=24, secret='PRIVATE'),
+                       OSError('PRIVATE')):
+            remote = Mock()
+
+            def read(command, timeout=None):
+                if timeout is not None:
+                    if isinstance(result, Exception):
+                        raise result
+                    return json.dumps(result)
+                session = json.loads(remote.upload.call_args.args[1])['nonce']
+                return '\n'.join(json.dumps(dict(event='home-diagnostic', session=session, trigger=trigger))
+                                 for trigger in ('started', 'home'))
+
+            remote.run.side_effect = read
+            with tempfile.TemporaryDirectory() as tmp, patch('time.sleep'), \
+                    patch('time.monotonic', side_effect=[0, 0, 191, 191]):
+                path = diagnostics.collect_home_report(remote, state.Store(tmp),
+                    state.target('192.0.2.55', 'no-root'), Mock(), scenario='live-tv')
+                report = json.loads(path.read_text())['helper_diagnostics']
+            self.assertFalse(report['complete'])
+            self.assertEqual(report['after_recording'], {'state': 'unavailable'} if isinstance(result, Exception)
+                             else {'state': 'failed', 'controller_running': False, 'relay_exit_code': 24})
+            self.assertNotIn('PRIVATE', str(report))
+            self.assertEqual([r['trigger'] for r in report['records']], ['started', 'home'])
+
     def test_saves_partial_recording_when_tv_does_not_reconnect_in_time(self):
         remote = Mock()
 
