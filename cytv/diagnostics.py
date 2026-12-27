@@ -562,10 +562,24 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                             'pair-changed', 'unsupported-player', 'published', 'write-failed'):
                         clean['handoffState'] = item['handoffState']
                 if clean['trigger'] == 'presentation-outcome' and item.get('outcome') in (
-                        'full', 'overlay', 'timeout', 'busy', 'superseded', 'invalid', 'late'):
+                        'full', 'overlay', 'timeout', 'busy', 'superseded', 'invalid', 'late',
+                        'received', 'ready', 'blur', 'hidden', 'pagehide', 'back', 'frame', 'startup-timeout',
+                        'activation-error', 'no-signal'):
                     clean['outcome'] = item['outcome']
+                    for name, choices in (('host', ('popup', 'card')), ('entry', ('initial', 'launch', 'relaunch')),
+                                          ('mode', ('full', 'overlay'))):
+                        if item.get(name) in choices:
+                            clean[name] = item[name]
+                    for name in ('visible', 'focused'):
+                        if type(item.get(name)) is bool:
+                            clean[name] = item[name]
+                    elapsed = item.get('elapsedMs')
+                    if type(elapsed) is int and 0 <= elapsed <= 60000:
+                        clean['elapsedMs'] = elapsed
+                        if type(item.get('readyMs')) is int and 0 <= item['readyMs'] <= elapsed:
+                            clean['readyMs'] = item['readyMs']
                 if clean['trigger'] == 'home-window' and item.get('windowState') in (
-                        'unavailable', 'not-listed', 'hidden', 'popup', 'listed'):
+                        'unavailable', 'not-listed', 'hidden', 'popup', 'card', 'listed'):
                     clean['windowState'] = item['windowState']
                 if clean['trigger'] == 'home-pause' and item.get('pauseState') in (
                         'sent', 'send-failed', 'no-opening', 'no-session', 'ineligible',

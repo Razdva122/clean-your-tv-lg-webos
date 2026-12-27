@@ -78,6 +78,8 @@ The star link on the results screen opens the project on GitHub. You can close t
 
 **Maintenance → Check storage only**. Choose a paired No-root TV (Developer Mode). Estimates only. No packages will be sent.
 
+If Home stays invisible after a No-root installation with Developer Mode, select **Full-screen Home** when reviewing versions on your computer. Ribbon will cover the video. To switch back, clear the checkbox at the next supported update.
+
 For a first No-root installation in Developer Mode, CYTV may show two storage estimates if the full package does not fit. Confirm only if you want 1080p videos and still images without bundled 4K videos. Enter cancels. If interrupted, keep the saved connection and recovery data. Recovery can finish setup only if every package is verified. An interruption may require a separate uninstall. Only verified packages from this setup can be removed.
 
 If icon downloads are slow on desktop, skip the remaining icons to continue setup.

@@ -2874,3 +2874,56 @@ test('#1121: record a late renderer decision even when no sample listed Home', (
     }
   }
 });
+
+test('#1274: correlate a slow renderer with the same press and stop at its frame', () => {
+  const { c, hint } = recordedHomePress();
+  const report = {
+    trace: hint.trace,
+    host: 'card',
+    entry: 'launch',
+    outcome: 'received',
+    elapsedMs: 0,
+    visible: true,
+    focused: false
+  };
+  c.files.set(outcomeFile, JSON.stringify(report));
+  c.advance(25000);
+  c.files.set(
+    outcomeFile,
+    JSON.stringify({
+      ...report,
+      outcome: 'frame',
+      mode: 'full',
+      elapsedMs: 25500,
+      readyMs: 24800
+    })
+  );
+  c.advance(14000);
+  const records = c.logs.filter((r) => r.trigger === 'presentation-outcome');
+  assert.deepEqual(
+    records.map((r) => r.outcome),
+    ['received', 'frame']
+  );
+  assert.equal(records[1].host, 'card');
+  assert.equal(records[1].readyMs, 24800);
+  assert.ok(!JSON.stringify(records).includes(hint.trace));
+  assert.equal(c.launches.length, 1);
+});
+
+test('#1274: no renderer signal belongs only to an uninterrupted recording and press', () => {
+  for (const action of ['silent', 'stop', 'new press']) {
+    const { c, samples } = recordedHomePress();
+    c.advance(20000);
+    if (action === 'stop') c.command('diagnostics-stop');
+    if (action === 'new press')
+      c.workers[0].stdout.emit('data', Buffer.from('HOME\n'));
+    c.advance(24000);
+    assert.deepEqual(
+      c.logs
+        .filter((r) => r.trigger === 'presentation-outcome')
+        .map((r) => r.outcome),
+      action === 'silent' ? ['no-signal'] : []
+    );
+    if (action === 'silent') assert.equal(samples().length, 3);
+  }
+});

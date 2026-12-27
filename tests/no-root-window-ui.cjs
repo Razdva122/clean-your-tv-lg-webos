@@ -338,6 +338,104 @@ async function visibility(page, hidden) {
     document.dispatchEvent(new Event('visibilitychange'));
   }, hidden);
 }
+async function fullscreenCard(browser) {
+  const { page, errors } = await home(browser, webOS4UA);
+  try {
+    const trace = 'b'.repeat(32);
+    await page.waitForFunction(() => !!tvFixture.releaseStartup);
+    await page.evaluate(() => {
+      tvFixture.helperReady = true;
+    });
+    await event(
+      page,
+      'webOSLaunch',
+      { cytvHome: { reason: 'home', generation: 10, trace: 'c'.repeat(32) } },
+      {
+        returnValue: true,
+        eligible: false,
+        content: false,
+        generation: 10,
+        observedAgeMs: 1,
+        session: 'a'.repeat(32)
+      }
+    );
+    await page.waitForFunction(() =>
+      tvFixture.calls.some(
+        (c) =>
+          c.uri.endsWith('/presentationOutcome') &&
+          c.payload.outcome === 'received'
+      )
+    );
+    await mode(page, 'closed');
+    await page.evaluate(() => tvFixture.releaseStartup());
+    await mode(page, 'full');
+    await page.waitForFunction(() =>
+      tvFixture.calls.some(
+        (c) =>
+          c.uri.endsWith('/presentationOutcome') &&
+          c.payload.outcome === 'frame' &&
+          c.payload.entry === 'launch'
+      )
+    );
+    await theme(page, 'builtin:ribbon');
+    await event(
+      page,
+      'webOSRelaunch',
+      { cytvHome: { reason: 'home', generation: 11, trace } },
+      {
+        returnValue: true,
+        eligible: true,
+        content: true,
+        generation: 11,
+        observedAgeMs: 1,
+        session: 'a'.repeat(32)
+      }
+    );
+    await page.waitForFunction(() =>
+      tvFixture.calls.some(
+        (c) =>
+          c.uri.endsWith('/presentationOutcome') &&
+          c.payload.outcome === 'frame' &&
+          c.payload.entry === 'relaunch'
+      )
+    );
+    await mode(page, 'full');
+    assert.equal(
+      (await paint(page)).min,
+      255,
+      'opaque Ribbon covers the screen'
+    );
+    const reports = await page.evaluate(() =>
+      tvFixture.calls
+        .filter(
+          (c) =>
+            c.uri.endsWith('/presentationOutcome') &&
+            c.payload.entry === 'relaunch'
+        )
+        .map((c) => c.payload)
+    );
+    assert.deepEqual(
+      reports.map((r) => r.outcome),
+      ['received', 'ready', 'full', 'frame']
+    );
+    assert.ok(reports.every((r) => r.host === 'card' && r.trace === trace));
+    await page.locator('#btnSettings').click();
+    await page.locator('#settingsMain').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('#settingsMain').waitFor({ state: 'hidden' });
+    await mode(page, 'full');
+    await page.keyboard.press('Escape');
+    await mode(page, 'closed');
+    assert.equal(await page.evaluate(() => tvFixture.closes), 1);
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS Developer Mode full-screen Home, opaque Ribbon, trace and Back'
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 async function lifecycle(browser) {
   const { page, errors } = await home(browser);
   try {
@@ -1047,6 +1145,11 @@ async function video(browser) {
     args: ['--autoplay-policy=no-user-gesture-required']
   });
   try {
+    if (info.defaultWindowType === 'card') {
+      await webOS4ColdRelaunch(browser);
+      await fullscreenCard(browser);
+      return;
+    }
     const failures = [];
     const scenarios = [
       (browser) => appHandoff(browser, webOS2UA),

@@ -1140,32 +1140,44 @@ function observeHomeLaunch(sequence, capture, hint) {
     trace = require('crypto').randomBytes(16).toString('hex');
     hint.trace = trace;
   } catch (ignore) {}
-  function readOutcome() {
+  var lastOutcome,
+    started = monotonic();
+  function readOutcome(extended) {
     if (!trace) return;
     try {
       var result = JSON.parse(
         storage.readChannelRecord(renewalChannel, 'presentation-outcome')
       );
+      if (!result || result.trace !== trace) return;
+      var clean = require('./contract-events').presentationRecord(result);
+      // Older renderer reports have no clock. Keep their original deadline.
+      if (!clean || (extended && !clean.entry) || clean.outcome === lastOutcome)
+        return;
+      lastOutcome = clean.outcome;
+      clean.launchSequence = sequence;
+      diagnostic('presentation-outcome', clean);
       if (
-        result &&
-        result.trace === trace &&
-        [
-          'full',
-          'overlay',
-          'timeout',
-          'busy',
-          'superseded',
-          'invalid',
-          'late'
-        ].indexOf(result.outcome) >= 0
-      ) {
+        !clean.entry ||
+        ['received', 'ready', 'full', 'overlay'].indexOf(lastOutcome) < 0
+      )
+        trace = null;
+    } catch (ignore) {}
+  }
+  // Slow cold launches can spend over 25 s loading the profile. Poll only
+  // the local slot, with no extra launches, input or SSAP traffic.
+  function followRenderer() {
+    if (!current() || !trace) return;
+    readOutcome(true);
+    if (!trace) return;
+    if (monotonic() - started >= 40000) {
+      if (!lastOutcome)
         diagnostic('presentation-outcome', {
           launchSequence: sequence,
-          outcome: result.outcome
+          outcome: 'no-signal'
         });
-        trace = null;
-      }
-    } catch (ignore) {}
+      return;
+    }
+    setTimeout(followRenderer, 2000);
   }
   var press = homeSequence;
   function current() {
@@ -1187,7 +1199,9 @@ function observeHomeLaunch(sequence, capture, hint) {
       // more renderer budget for its local result, without another SSAP read.
       if (trace)
         setTimeout(function () {
-          if (current()) readOutcome();
+          if (!current()) return;
+          readOutcome();
+          if (trace) setTimeout(followRenderer, 2000);
         }, 3800);
       return;
     }
@@ -1214,7 +1228,9 @@ function observeHomeLaunch(sequence, capture, hint) {
               ? 'hidden'
               : item.windowType === '_WEBOS_WINDOW_TYPE_POPUP'
                 ? 'popup'
-                : 'listed';
+                : item.windowType === '_WEBOS_WINDOW_TYPE_CARD'
+                  ? 'card'
+                  : 'listed';
           break;
         }
       }

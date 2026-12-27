@@ -724,6 +724,18 @@ class OperationTests(unittest.TestCase):
                 self.assertIn('Home Helper: Not installed → 0.6.13 (Install)', rows)
                 self.assertTrue(all(call[0] == 'luna' and call[1].endswith('/listApps') for call in remote.calls))
 
+    def test_developer_upgrade_keeps_only_an_explicit_card_opt_in(self):
+        from unittest.mock import Mock
+        for marker in ('fullscreen', None):
+            remote = Remote()
+            remote.installed = [{'id': operations.HOME, 'version': '1.2.1'}]
+            remote.run = Mock(return_value=json.dumps(dict(id=operations.HOME, version='1.2.1',
+                cytvHomeWindow=marker, defaultWindowType='card', transparent=False)))
+            installer = self.installer(remote)
+            installer.manifest['ribbon'] = package.RIBBON_FILES
+            installer.version_summary()
+            self.assertEqual(installer.home_window, marker or 'popup')
+
     def test_ribbon_reinstall_is_stopped_only_for_the_affected_version_pair(self):
         from cytv import diagnostics, i18n
 

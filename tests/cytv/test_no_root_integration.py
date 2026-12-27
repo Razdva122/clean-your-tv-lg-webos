@@ -596,6 +596,35 @@ apps=json.loads"""))
         self.assertFalse(any((self.root / 'public').iterdir()))
         self.assertFalse(any(call[1].endswith('/dev/remove') for call in self.remote.calls))
 
+    def test_fullscreen_upgrade_verifies_card_and_preserves_ribbon_reinstall_guard(self):
+        from cytv.errors import UserError
+        self.include_screensaver_companion()
+        ribbon = self.include_ribbon_companion()
+        installer = self.installer
+        installer.tv_info.update(firmwareVersion='05.40.97', sdkVersion='4.10.0')
+        launcher = installer.payload / 'launcher.ipk'
+        files = package.data_files(launcher.read_bytes())
+        prefix = 'usr/palm/applications/' + operations.HOME + '/'
+        info = json.loads(files[prefix + 'appinfo.json'])
+        info.update(defaultWindowType='popup', transparent=True, handlesRelaunch=True)
+        files[prefix + 'appinfo.json'] = json.dumps(info).encode()
+        files[prefix + 'no-root-window.js'] = b'void 0;'
+        files[prefix + 'index.html'] = b'<!DOCTYPE html><html data-cytv-window="popup"></html>'
+        launcher.write_bytes(package.ipk(operations.HOME, info['version'], files))
+        installer.manifest['files']['launcher.ipk'] = hashlib.sha256(launcher.read_bytes()).hexdigest()
+        (self.root / 'installed.json').write_text(json.dumps({operations.HOME: '1.2.1', ribbon: '1.2.1'}))
+        installer.home_window = 'fullscreen'
+        installer.install(self.inventory, 'paired')
+        app = Path(self.base) / 'applications' / operations.HOME
+        self.assertEqual(json.loads((app / 'appinfo.json').read_text())['defaultWindowType'], 'card')
+        self.assertIn('data-cytv-window="card"', (app / 'index.html').read_text())
+        self.assertIsNone(self.store.pending(self.profile))
+        sent = (self.root / 'requests').read_text()
+        installer.home_window = 'popup'
+        with self.assertRaisesRegex(UserError, 'Ribbon'):
+            installer.install(self.inventory, 'paired')
+        self.assertEqual((self.root / 'requests').read_text(), sent)
+
     def test_ribbon_upgrade_on_sdk_410_still_submits_all_four_packages(self):
         saver = self.include_screensaver_companion()
         app = self.include_ribbon_companion()

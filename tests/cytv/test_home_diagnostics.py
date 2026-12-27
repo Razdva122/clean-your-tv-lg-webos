@@ -160,6 +160,10 @@ class HomeDiagnosticsTests(unittest.TestCase):
                 {'trigger': 'presentation-outcome', 'outcome': 'timeout', 'trace': 'private-token'},
                 {'trigger': 'presentation-outcome', 'outcome': 'private-outcome'},
                 {'trigger': 'presentation-dismissed'},
+                {'trigger': 'presentation-outcome', 'outcome': 'blur', 'host': 'card', 'entry': 'initial',
+                 'elapsedMs': 25400, 'readyMs': 21000, 'focused': False, 'visible': True, 'trace': 'private-token'},
+                {'trigger': 'presentation-outcome', 'outcome': 'frame', 'host': 'private-host', 'entry': 'private-entry',
+                 'elapsedMs': -1, 'readyMs': True, 'visible': 'private-value'},
                 {'trigger': 'expired', 'time': 145000},
             ]
             return '\n'.join(json.dumps(dict(event='home-diagnostic', session=session, **event))
@@ -180,6 +184,11 @@ class HomeDiagnosticsTests(unittest.TestCase):
             self.assertEqual(records[5]['outcome'], 'timeout')
             self.assertNotIn('outcome', records[6])
             self.assertEqual(records[7]['trigger'], 'presentation-dismissed')
+            for key, value in dict(outcome='blur', host='card', entry='initial', elapsedMs=25400,
+                                   readyMs=21000, focused=False, visible=True).items():
+                self.assertEqual(records[8][key], value)
+                if key != 'outcome':
+                    self.assertNotIn(key, records[9])
             self.assertNotIn('private-', path.read_text())
 
     def test_diagnostic_requires_explicit_physical_observation(self):

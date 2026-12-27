@@ -476,6 +476,33 @@ These counts cover the captured window only. A missing event cannot establish
 that the owner did not press a button, and a launch result cannot establish
 which screen was visible. App IDs and raw event records stay out of the draft.
 
+### No-root Home launch evidence
+
+During a Home recording, match `presentation-outcome` to `launchSequence`.
+Helper still takes three window samples. A listed Home can be a `popup` or
+`card`. For slow launches Helper follows the latest local renderer record
+every two seconds after the initial checks, up to about 40 seconds from the
+request. A new press, a different recording or stopping the recording ends
+observation of that press. There are no extra SSAP queries or launch retries.
+
+- `received` identifies the entry path (`initial`, `launch` or `relaunch`) and
+  host. `readyMs` measures time from receipt to the ready renderer handling the
+  request. `elapsedMs`, `visible` and `focused` refer to the reported stage.
+- `blur`, `hidden`, `pagehide` and `back` identify interrupted startup. `startup-timeout`
+  is the card's 35-second guard. `activation-error` records a failed activation.
+  A stale or refused presentation still follows normal grant validation.
+- `full` or `overlay` identifies the selected presentation. `frame` includes the
+  mode after two animation callbacks with the same visible presentation. Only
+  the viewer can confirm that the TV actually displayed it.
+- `no-signal` means no matching renderer record reached Helper by its deadline.
+  Missing launch delivery, unavailable telemetry and an older Home build can
+  look alike. A single slot can skip intermediate stages. A short recording
+  can end before the deadline.
+
+The correlation token stays on the TV. The installer exports only validated
+fields from this record. The separate install report records the requested
+`home_window` as `popup` or `fullscreen`.
+
 The next recovery candidate adds a fixed semantic `frontend` field:
 `console`, `desktop` or `android`. It is separate from the existing Python
 runtime/operating-system fields; an Android installer must not be inferred from
