@@ -338,14 +338,41 @@ async function visibility(page, hidden) {
     document.dispatchEvent(new Event('visibilitychange'));
   }, hidden);
 }
+// Single-tile Developer Mode loads local state without restoreProfile.
+// Hold the physical grant so both paths can assert the closed state.
+async function holdColdLaunch(page) {
+  if (info.cytvProductGeneration === 2 && info.defaultWindowType === 'card') {
+    await page.waitForFunction(() => window.RootLauncherRendered === true);
+    assert.equal(
+      await page.evaluate(() =>
+        tvFixture.calls.some((c) => c.uri.endsWith('/restoreProfile'))
+      ),
+      false
+    );
+  } else {
+    await page.waitForFunction(() => !!tvFixture.releaseStartup);
+  }
+  await page.evaluate(() => {
+    tvFixture.helperReady = true;
+    tvFixture.holdContext = true;
+  });
+}
+async function releaseColdLaunch(page) {
+  await page.evaluate(() => {
+    if (tvFixture.releaseStartup) tvFixture.releaseStartup();
+  });
+  await page.waitForFunction(() => !!tvFixture.releaseContext);
+  await page.evaluate(() => {
+    tvFixture.holdContext = false;
+    tvFixture.releaseContext();
+  });
+}
+
 async function fullscreenCard(browser) {
   const { page, errors } = await home(browser, webOS4UA);
   try {
     const trace = 'b'.repeat(32);
-    await page.waitForFunction(() => !!tvFixture.releaseStartup);
-    await page.evaluate(() => {
-      tvFixture.helperReady = true;
-    });
+    await holdColdLaunch(page);
     await event(
       page,
       'webOSLaunch',
@@ -367,7 +394,7 @@ async function fullscreenCard(browser) {
       )
     );
     await mode(page, 'closed');
-    await page.evaluate(() => tvFixture.releaseStartup());
+    await releaseColdLaunch(page);
     await mode(page, 'full');
     await page.waitForFunction(() =>
       tvFixture.calls.some(
@@ -620,11 +647,7 @@ async function lifecycle(browser) {
 async function webOS4ColdRelaunch(browser) {
   const { page, errors } = await home(browser, webOS4UA);
   try {
-    await page.waitForFunction(() => !!tvFixture.releaseStartup);
-    await page.evaluate(() => {
-      tvFixture.helperReady = true;
-      tvFixture.holdContext = true;
-    });
+    await holdColdLaunch(page);
     await event(
       page,
       'webOSLaunch',
@@ -639,12 +662,7 @@ async function webOS4ColdRelaunch(browser) {
         sourceRevision: 1
       }
     );
-    await page.evaluate(() => tvFixture.releaseStartup());
-    await page.waitForFunction(() => !!tvFixture.releaseContext);
-    await page.evaluate(() => {
-      tvFixture.holdContext = false;
-      tvFixture.releaseContext();
-    });
+    await releaseColdLaunch(page);
     await mode(page, 'closed');
     assert.deepEqual(
       await page.evaluate(() => [
