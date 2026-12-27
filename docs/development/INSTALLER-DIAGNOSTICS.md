@@ -6,6 +6,30 @@ The shared desktop, console and Android installer now exports diagnostic context
 without treating it as recovery authority. Use current released installers; older releases such as v1.5.4 lack this context. No TV compatibility or completed recovery follows
 from a diagnostic report.
 
+## No-root 1080p eligibility
+
+For a measured `tv-storage-full` failure, read `storage_shortfalls` together
+with `media_blocker`. Only `compact-shortfall` gives the smaller package's
+budget. For `installation-state`, the full budget remains visible and
+`media_blocker_detail` identifies the first check that prevented the offer
+or stopped setup after confirmation. The exported detail and saved failure
+history accept only the fixed codes in `cytv/storage.py`.
+
+- `pending`, `installer-state`, `update-state` indicate local recovery,
+  saved installer work on the TV or an external update respectively.
+- `project-listed`, `catalog` distinguish a listed component from an
+  unusable developer catalog.
+- `project-path`, `root-path`, `project-residue`, `registration` identify
+  a path check, possible Root files, other project traces or service records.
+- `inspection-blocked` covers an unsafe or inaccessible path or a conflicting
+  app location. `legacy-unverified` means the visible service registry did
+  not meet the [legacy checks](WALLPAPERS.md#legacy-service-visibility).
+
+An older report with no detail cannot distinguish these causes. A successful
+app inventory alone cannot establish that the installation is new. Use
+**Maintenance → Check storage only** with a saved pairing to inspect current
+eligibility without sending packages. Preserve any pending recovery.
+
 ## Power-off and standby observations
 
 With a trusted Root SSH connection, use **Installation status** or

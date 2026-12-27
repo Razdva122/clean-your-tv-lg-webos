@@ -23,8 +23,39 @@ MEDIA_BLOCKERS = {
 }
 
 
+MEDIA_DETAILS = {
+    'pending': 'Previous operation is unresolved.',
+    'project-listed': 'The TV still lists a Clean Your TV component.',
+    'catalog': 'Could not read installed applications.',
+    'project-path': 'Developer Mode could not rule out leftover Clean Your TV files.',
+    'inspection-blocked': 'Developer Mode could not check all project paths.',
+    'root-path': 'Root files may still be present.',
+    'installer-state': 'The TV installer may still have a saved operation.',
+    'update-state': 'A TV update or its recovery may still be active.',
+    'registration': 'Project startup or service registrations remain.',
+    'project-residue': 'Clean Your TV files or registrations may still be present.',
+    'legacy-unverified': 'Developer Mode could not inspect all legacy service registration directories.',
+}
+
+
 def media_blocker(value):
     return value if type(value) is str and value in MEDIA_BLOCKERS else None
+
+
+def media_evidence(blocker, detail):
+    reason = media_blocker(blocker)
+    result = {'media_blocker': reason} if reason else {}
+    if reason == 'installation-state' and type(detail) is str and detail in MEDIA_DETAILS:
+        result['media_blocker_detail'] = detail
+    return result
+
+
+def media_messages(blocker, detail):
+    evidence = media_evidence(blocker, detail)
+    if 'media_blocker' in evidence:
+        yield MEDIA_BLOCKERS[blocker]
+    if 'media_blocker_detail' in evidence:
+        yield MEDIA_DETAILS[detail]
 
 
 class TVStorageShortfall(UserError):
@@ -32,13 +63,13 @@ class TVStorageShortfall(UserError):
 
     def __init__(self, estimates, measurements):
         self.media_blocker = None
+        self.media_blocker_detail = None
         self.measurements = measurements
         super().__init__('\n'.join(estimates), reason_code='tv-storage-full')
 
     def __str__(self):
         message = super().__str__()
-        reason = media_blocker(self.media_blocker)
-        return MEDIA_BLOCKERS[reason] + '\n' + message if reason else message
+        return '\n'.join([*media_messages(self.media_blocker, self.media_blocker_detail), message])
 
 
 def _rounded_mib(value, up, places):

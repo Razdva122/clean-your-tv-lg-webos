@@ -80,6 +80,8 @@ El enlace con la estrella en la pantalla de resultados abre el proyecto en GitHu
 
 Si falta espacio para el paquete completo en la primera instalación de No-root con Developer Mode, CYTV puede mostrar dos estimaciones. Confirma solo si quieres vídeos 1080p e imágenes fijas sin los vídeos 4K incluidos. Enter cancela. Si se interrumpe la instalación, conserva la conexión guardada y los datos de recuperación. Solo se puede finalizar tras verificar todos los paquetes. Una interrupción puede requerir una desinstalación aparte. Solo se pueden quitar los paquetes verificados de esta instalación.
 
+Si 1080p no está disponible, consulta el motivo debajo de la estimación de espacio. Si no se puede confirmar que sea una instalación nueva, conserva los archivos del televisor y comparte el informe de diagnóstico.
+
 Si la descarga de iconos tarda, selecciona «Omitir los iconos restantes» en el ordenador para continuar.
 
 En el instalador de escritorio, tras comprobar la conexión, elige **Continuar configuración** para conservar la misma conexión y edición. El asistente explica el estado de una instalación anterior; los resultados técnicos están en **Detalles**. Si una operación anterior necesita recuperación, usa primero la acción de recuperación ofrecida. Antes de realizar cambios se comprueban las versiones instaladas y se pide confirmación. Las solicitudes de reinicio guardadas se comprueban de nuevo; el asistente solo pide reiniciar cuando la limpieza actual lo requiere.

@@ -40,14 +40,17 @@ def _estimate(installer, write, checkpoint):
         write('No measured shortfall.')
         return
     checkpoint()
+    detail = None
     if not blocker:
         try:
-            if not lightweight.fresh(installer):
+            detail = lightweight.installation_blocker(installer)
+            if detail:
                 blocker = 'installation-state'
         except UserError:
             blocker = 'installation-state'
     if blocker:
-        write(storage.MEDIA_BLOCKERS[blocker])
+        for message in storage.media_messages(blocker, detail):
+            write(message)
         return
     checkpoint()
     smaller = lightweight.compact(bundles)

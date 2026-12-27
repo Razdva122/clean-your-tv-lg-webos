@@ -710,6 +710,86 @@ apps=json.loads"""))
         self.assertFalse(capsule.exists())
         self.assertIsNone(self.store.pending(self.profile))
 
+    def test_lightweight_public_only_legacy_view_verifies_each_visible_registration(self):
+        from cytv.lightweight import installation_blocker
+        public = self.root / 'legacy-bus/services/pub'
+        public.mkdir(parents=True)
+        self.assertIsNone(installation_blocker(self.installer))
+        self.remote.verified_app_paths = (operations.HOME,)
+        self.assertEqual(installation_blocker(self.installer), 'project-listed')
+        self.remote.verified_app_paths = ()
+        registration = public / 'com.gathin.tvhome.renewal.service'
+        registration.touch()
+        self.assertEqual(installation_blocker(self.installer), 'registration')
+        registration.unlink()
+        peer = public.parent / 'prv'
+        peer.mkdir()
+        self.assertEqual(installation_blocker(self.installer), 'legacy-unverified')
+        peer.rmdir()
+        peer.symlink_to(public)
+        self.assertEqual(installation_blocker(self.installer), 'inspection-blocked')
+        peer.unlink()
+        if os.getuid() != 0:
+            public.chmod(0)
+            try:
+                self.assertEqual(installation_blocker(self.installer), 'legacy-unverified')
+            finally:
+                public.chmod(0o755)
+
+    def test_lightweight_public_only_rechecks_before_sending_and_completes_clean_install(self):
+        from cytv.storage import TVStorageShortfall
+        from tests.cytv.test_lightweight import install_media
+        install_media(self.installer, 45000)
+        public = self.root / 'legacy-bus/services/pub'
+        public.mkdir(parents=True)
+        peer = public.parent / 'prv'
+
+        def change_view():
+            peer.mkdir()
+            return True
+
+        self.installer.confirm_lightweight = change_view
+        with self.assertRaises(TVStorageShortfall) as blocked:
+            self.installer.install(self.inventory, 'original-secret')
+        self.assertEqual(blocked.exception.media_blocker_detail, 'legacy-unverified')
+        self.assertIsNone(self.store.pending(self.profile))
+        self.assertFalse((self.root / 'requests').exists())
+        peer.rmdir()
+        self.installer.confirm_lightweight = lambda: True
+        self.installer.install(self.inventory, 'original-secret')
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), [*observer.APPS, package.SCREENSAVER_APP])
+        saver = Path(self.base) / 'applications' / package.SCREENSAVER_APP / 'backgrounds'
+        self.assertTrue((saver / 'ribbon-video-1080p.mp4').is_file())
+        self.assertFalse((saver / 'ribbon-video.mp4').exists())
+        self.assertIsNone(self.store.pending(self.profile))
+
+    def test_lightweight_public_only_interruption_limits_removal_to_verified_helper(self):
+        from tests.cytv.test_lightweight import install_media
+        install_media(self.installer, 45000)
+        (self.root / 'proc').mkdir()
+        public = self.root / 'legacy-bus/services/pub'
+        public.mkdir(parents=True)
+        self.remote.cut_slot = 0
+        self.remote.cut = True
+        with self.assertRaisesRegex(RuntimeError, 'observation could not be verified'):
+            self.installer.install(self.inventory, 'original-secret')
+        pending = self.store.pending(self.profile)
+        self.assertTrue(pending['hd_only'])
+        (public / 'com.local.nativehome.service.service').touch()
+        foreign = public / 'com.gathin.tvhome.renewal.service'
+        foreign.touch()
+        with self.assertRaises(RuntimeError):
+            self.installer.uninstall(full_project=True)
+        self.assertEqual(self.store.pending(self.profile), pending)
+        self.assertFalse(any(c[1].endswith('/dev/remove') for c in self.remote.calls))
+        foreign.unlink()
+        result = self.installer.uninstall(full_project=True)
+        self.assertTrue(result['verified_clean'])
+        self.assertTrue(result['legacy_registrations_unverified'])
+        self.assertEqual([c[2]['id'] for c in self.remote.calls if c[1].endswith('/dev/remove')],
+                         [operations.HELPER])
+        self.assertIsNone(self.store.pending(self.profile))
+
     def test_lightweight_cleanup_rejects_unsent_and_changed_targets(self):
         from tests.cytv.test_lightweight import install_media
         install_media(self.installer, 45000)
