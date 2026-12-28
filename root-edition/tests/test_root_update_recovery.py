@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT.parent), str(ROOT / 'runtime')]
 
 from installation import Ownership
+from observed_install import OutcomeUnknown
 import test_update_core
 from test_update_core import profile
 from updater.core import Manager
@@ -66,13 +67,13 @@ class RootUpdateRecoveryTests(unittest.TestCase):
         self.assertEqual(self.device.app, app)
         self.assertEqual(str(self.device.cached(self.original['candidate'])), path)
         if self.busy_before_submission:
-            raise ValueError('installer became busy before submission')
+            raise OutcomeUnknown('installer became busy before submission')
         on_ready()
         self.assertEqual('installing', self.manager.status()['phase'])
         self.assertIsNotNone(self.manager.status()['installRecovery'])
         self.submissions += 1
         if self.lose_receipt:
-            raise ConnectionError('new terminal evidence lost')
+            raise OutcomeUnknown('new terminal evidence lost')
         return {'completed': True, 'event': {
             'id': app, 'statusValue': 30, 'details': {'packageId': app,
                 'client': 'com.webos.lunasend-42',
@@ -162,6 +163,26 @@ class RootUpdateRecoveryTests(unittest.TestCase):
             self.assertEqual('complete', self.manager.run()['phase'])
             self.assertEqual(1, self.submissions)
 
+    def test_original_update_rollback_without_archive_reports_missing_terminal(self):
+        tx = self.manager.status()
+        tx['installEvidence']['terminal'] = {'success': True}
+        self.manager._save(tx, 'awaiting-launch')
+        def reject_status(manifest):
+            raise ValueError('Recovery RPC failed: negative-reply')
+        self.device.verify_installed = reject_status
+        self.assertEqual('rolling-back', self.manager.run()['phase'])
+        with self.assertRaises(KeyboardInterrupt):
+            self.manager.run()
+        pending = self.manager.reconcile()
+        self.assertEqual('recovery-required', pending['phase'])
+        self.assertNotIn('installRecovery', pending)
+        with self.assertRaisesRegex(ValueError, 'outcome unknown') as error:
+            self.recover()
+        self.assertEqual('root-update-rollback-outcome-unknown', error.exception.reason)
+        self.assertEqual(pending, self.manager.status())
+        self.assertEqual(0, self.submissions)
+        self.assertFalse(self.owner.status()['terminal'])
+
     def test_lost_rollback_terminal_is_reported_without_replaying_install(self):
         resumed = self.recover()
         verifying = self.manager.run()
@@ -189,7 +210,7 @@ class RootUpdateRecoveryTests(unittest.TestCase):
 
     def test_retry_is_available_until_the_observer_submits(self):
         self.busy_before_submission = True
-        with self.assertRaisesRegex(ValueError, 'busy before submission'):
+        with self.assertRaisesRegex(OutcomeUnknown, 'busy before submission'):
             self.recover()
         self.assertEqual(self.original, self.manager.status())
         self.assertEqual(0, self.submissions)
@@ -199,8 +220,9 @@ class RootUpdateRecoveryTests(unittest.TestCase):
 
     def test_second_lost_receipt_keeps_original_and_never_resubmits(self):
         self.lose_receipt = True
-        with self.assertRaisesRegex(ConnectionError, 'new terminal'):
+        with self.assertRaisesRegex(ValueError, 'outcome unknown') as error:
             self.recover()
+        self.assertEqual('root-update-install-outcome-unknown', error.exception.reason)
         pending = self.manager.reconcile()
         self.assertEqual('recovery-required', pending['phase'])
         self.assertEqual(self.original, self.audit.read(pending['installRecovery']))

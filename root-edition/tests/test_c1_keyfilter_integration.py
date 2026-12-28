@@ -261,13 +261,15 @@ class PrivateAliasProvisionTests(unittest.TestCase):
             with patch('importlib.util.spec_from_file_location', return_value=spec), \
                  patch('importlib.util.module_from_spec', return_value=p), \
                  patch('updater.device.safe_bytes', side_effect=lambda path, **kwargs: path.read_bytes()), \
-                 patch.object(p, 'refresh') as refresh, patch.object(p, 'rpc', return_value={'root': True}):
+                 patch.object(p, 'refresh') as refresh, patch.object(p, 'rpc', return_value={'root': True}) as rpc:
                 files['service'].write_text(original['service'])
                 device.repair_registration()
+                rpc.assert_called_once_with('status', retry_busy=True)
                 self.assertEqual(files['service'].read_bytes(), enrolled)
                 refresh.assert_called_once()
                 files['service'].write_bytes(b'foreign registration')
                 with self.assertRaisesRegex(ValueError, 'Root service registration conflict'):
                     device.repair_registration()
+                rpc.assert_called_once_with('status', retry_busy=True)
                 self.assertEqual(files['service'].read_bytes(), b'foreign registration')
                 refresh.assert_called_once()
