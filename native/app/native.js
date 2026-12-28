@@ -1127,7 +1127,9 @@ function diagnostic(trigger, details) {
     )
   );
 }
+var pendingDiagnosticOutcome;
 function syncDiagnosticWindows() {
+  pendingDiagnosticOutcome = null;
   if (screenWatch && screenWatch.setForegroundDiagnostics)
     screenWatch.setForegroundDiagnostics(
       diagnosticUntil ? recordDiagnosticWindows : null
@@ -1136,6 +1138,9 @@ function syncDiagnosticWindows() {
 // A cached card can remain unchanged under a popup. Sample before and
 // after the two context deadlines without touching the routing state.
 function observeHomeLaunch(sequence, capture, hint) {
+  // A retry can replace the single renderer record between the last two
+  // samples. Check the preceding attempt once, only for this recorded press.
+  if (pendingDiagnosticOutcome) pendingDiagnosticOutcome();
   var trace, lastProgress;
   try {
     trace = require('crypto').randomBytes(16).toString('hex');
@@ -1194,21 +1199,27 @@ function observeHomeLaunch(sequence, capture, hint) {
           outcome: result.outcome
         });
         outcomeSeen = true;
+        if (pendingDiagnosticOutcome === finishPrevious)
+          pendingDiagnosticOutcome = null;
       }
     } catch (ignore) {}
   }
   var press = homeSequence;
-  function current() {
+  function current(retrying) {
     return (
       diagnosticUntil &&
       monotonic() < diagnosticUntil &&
       capture === diagnosticSession &&
-      sequence === launchSequence &&
+      sequence + (retrying ? 1 : 0) === launchSequence &&
       press === homeSequence &&
       !stopping &&
       !stopRequested
     );
   }
+  function finishPrevious() {
+    if (current(true)) readOutcome();
+  }
+  pendingDiagnosticOutcome = trace ? finishPrevious : null;
   function sample(index) {
     if (!current()) return;
     readOutcome();
@@ -1218,6 +1229,8 @@ function observeHomeLaunch(sequence, capture, hint) {
       if (trace && !outcomeSeen)
         setTimeout(function () {
           if (current()) readOutcome(true);
+          if (pendingDiagnosticOutcome === finishPrevious)
+            pendingDiagnosticOutcome = null;
         }, 3800);
       return;
     }
