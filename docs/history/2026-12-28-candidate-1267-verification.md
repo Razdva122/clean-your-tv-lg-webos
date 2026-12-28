@@ -395,3 +395,31 @@ a separate pre-merge matrix. Require the exact final hashes before reusing TV
 evidence. Documentation reviewed for setup, existing-install recovery, update
 limits and descriptions. Existing localized computer setup and controls remain
 unchanged. Catalog deployment and public URL checks follow asset verification.
+
+#### v1.38.1 RC1 failure inventory and RC2 preflight
+
+16:51 UTC RC1 run 52341039617. At 16:52–16:53 the three approved standalone
+packages were published under homebrew-no-root-1.0.1. All three public URLs
+returned the approved sizes and digests. Stable latest remained v1.38.0.
+16:54 approval mismatch on the Linux Root Setup job. The Linux runtime
+shard 2 successful-build fixture omitted the now-required Homebrew job.
+The hosted macOS phone image check was cancelled for lack of runner capacity.
+Dependent aggregate gates failed. Desktop builds succeeded. No RC1 pin.
+
+16:55–17:01 diagnostic run 52341748576 and local inspection of 334 files.
+The native English and Russian pairing BMPs were rasterized differently.
+#1290 uses the exact approved images for generation two and standalone.
+17:02–17:03 focused run 52342936641 still failed approval. 17:04–17:07 run
+52343392757 isolated the remaining difference to the generated rollback
+release label and the two derived hashes. Keep the v1.38.0 product baseline
+and require its entire inventory digest. 17:07–17:09 run 52343897394 passed
+the original IPK and manifest approval unchanged. Local successful-build
+fixture passed after including Homebrew. No new TV inputs.
+
+17:03–17:10 #1291 added verification on the existing main website deployment
+because final public assets appear only after the release merge. Staged
+locally with fixtures, ten of ten files matched the reviewed catalog bytes.
+No public Pages claim. Thirty integrated Homebrew tests passed. 17:10 freeze
+RC2 with #1289, #1290 and #1291. No linked issues. Reuse the Engine check,
+C3 and human results only for matching packages. Require a replacement full
+run because packaging, workflows and tests changed.

@@ -6,6 +6,16 @@
       "pr": 1289,
       "issues": [],
       "summary": "Show Homebrew card descriptions and prepare v1.38.1 catalogs"
+    },
+    {
+      "pr": 1290,
+      "issues": [],
+      "summary": "Make Homebrew Helper pairing images identical across platforms"
+    },
+    {
+      "pr": 1291,
+      "issues": [],
+      "summary": "Verify public Homebrew packages before staging the first two Pages catalogs"
     }
   ],
   "excluded": [],
