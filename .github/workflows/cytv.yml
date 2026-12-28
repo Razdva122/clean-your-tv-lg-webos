@@ -428,7 +428,17 @@ jobs:
           value=gate['manifest'](ipk.read_bytes(),ipk_url,icon_url,approval.get('source_url',gate['REPOSITORY']))
           manifest=ipk.parent/gate['MANIFEST_NAME']
           manifest.write_text(json.dumps(value,sort_keys=True,indent=2)+'\n')
-          if approval: gate['verify_accepted'](ipk.read_bytes(),manifest.read_bytes(),approval)
+          if approval:
+              import hashlib
+              from homebrew.build import installer_files
+              try:
+                  gate['verify_accepted'](ipk.read_bytes(),manifest.read_bytes(),approval)
+              except ValueError:
+                  print('Package SHA256', hashlib.sha256(ipk.read_bytes()).hexdigest())
+                  print('Manifest SHA256', hashlib.sha256(manifest.read_bytes()).hexdigest())
+                  for name, raw in sorted(installer_files(ipk.read_bytes()).items()):
+                      print('Packaged file', hashlib.sha256(raw).hexdigest(), name)
+                  raise
           PYTHON
       - uses: actions/upload-artifact@v4
         with:
