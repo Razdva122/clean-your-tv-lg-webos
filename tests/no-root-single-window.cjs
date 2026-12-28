@@ -1455,3 +1455,110 @@ test('#1274: recorded Home distinguishes early loss, readiness and a frame oppor
   assert.ok(h.reports.at(-1).readyMs >= 0);
   assert.ok(h.reports.at(-1).elapsedMs >= h.reports.at(-1).readyMs);
 });
+
+test('#1277: only fresh context after a timed-out, busy channel can reveal Home', () => {
+  const busy = { returnValue: false, errorText: 'Home control busy' };
+  const timeout = { returnValue: false, bridgeTimeout: true };
+  for (const action of [
+    'show',
+    'stale',
+    'aged',
+    'back',
+    'blur',
+    'hidden',
+    'replace',
+    'busy',
+    'timeout',
+    'lateTimer',
+    'replaceTimer',
+    'rollback'
+  ]) {
+    let now = 1000,
+      wake;
+    const h = host(
+      '{}',
+      'builtin:ribbon',
+      null,
+      {
+        Date: { now: () => now },
+        setTimeout(fn, ms) {
+          wake = () => {
+            now += ms;
+            fn();
+          };
+          return 1;
+        },
+        clearTimeout() {
+          wake = null;
+        }
+      },
+      false,
+      'Web0S Chrome/79.0 WebAppManager'
+    );
+    h.render();
+    h.send('webOSRelaunch', h.physical(7));
+    now += 1900;
+    h.calls[0].reply(timeout);
+    // The broker can still own the first request for five seconds.
+    const releaseAt = 1000 + 5000;
+    while (now < releaseAt) {
+      h.calls.at(-1).reply(busy);
+      assert.equal(typeof wake, 'function', action);
+      if (now + 120 >= releaseAt) {
+        if (action === 'replaceTimer') {
+          const staleTimer = wake;
+          h.send('webOSRelaunch', h.physical(8));
+          const count = h.calls.length;
+          staleTimer();
+          assert.equal(h.calls.length, count);
+          h.calls.at(-1).reply(h.context(8));
+          assert.deepEqual(h.events, ['show']);
+          break;
+        }
+        if (action === 'lateTimer') now += 1000;
+        if (action === 'rollback') now -= 200;
+        wake();
+        break;
+      }
+      wake();
+    }
+    if (action === 'replaceTimer') continue;
+    if (action === 'lateTimer' || action === 'rollback') {
+      assert.deepEqual(h.events, ['close']);
+      continue;
+    }
+    assert.deepEqual(h.events, []);
+    const last = h.calls.at(-1);
+    assert.equal(last.timeout, 1900);
+    if (action === 'back') h.controller.dismiss();
+    if (action === 'blur') h.win.dispatchEvent(new Event('blur'));
+    if (action === 'hidden') {
+      h.doc.hidden = true;
+      h.send('visibilitychange');
+    }
+    if (action === 'replace') h.send('webOSRelaunch', h.physical(8));
+    now += 300;
+    const grant = h.context(action === 'stale' ? 6 : 7);
+    if (action === 'aged') grant.observedAgeMs = 1800;
+    last.reply(
+      action === 'busy' ? busy : action === 'timeout' ? timeout : grant
+    );
+    if (action === 'replace') {
+      assert.deepEqual(h.events, []);
+      h.calls.at(-1).reply(h.context(8));
+    }
+    assert.deepEqual(
+      h.events,
+      ['show', 'replace'].includes(action)
+        ? ['show']
+        : ['hidden', 'blur'].includes(action)
+          ? []
+          : ['close'],
+      action
+    );
+    assert.equal(
+      h.mode(),
+      ['show', 'replace'].includes(action) ? 'overlay' : 'closed'
+    );
+  }
+});
