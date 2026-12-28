@@ -648,7 +648,7 @@ def confirm_ribbon_retirement():
     return time.monotonic() < deadline
 
 
-def _boot_during_update():
+def _boot_during_update(*, product_locked=False):
     """A repeated boot notification must not race the updater's Home snapshot."""
     from update_guard import read, identity, reservation
     from persistent_health import authorized
@@ -657,16 +657,24 @@ def _boot_during_update():
         root, uid = d.STATE, d.EXPECTED_UID
         operation = read(root.parent/'clean-your-tv-installation'/'operation.json', uid)
         identity(operation['id'])
-        if (type(operation['schema']) is int and operation['schema'] == 1
-                and operation['owner'] in ('system-engine','system-update') and operation['terminal'] is False
-                and operation['journal'] == 'transaction.json'
-                and (operation['stage'] in ('reserved','preparing','staging','activating','ready','migrating',
-                                            'handoff','downloading','backed-up','suspending','rolling-back')
-                     or re.fullmatch('reserving-[a-f0-9]{64}', operation['stage']))
+        # Supervisor registration can replay the continuous boot activity.
+        # It holds ownership.lock throughout and does not replace Root. A
+        # stranded bootstrap receipt alone must never inhibit recovery.
+        registering = (product_locked and operation['owner'] == 'system-bootstrap'
+                       and operation['journal'] == 'bootstrap.json' and operation['stage'] == 'reserved')
+        updating = (operation['owner'] in ('system-engine','system-update')
+                    and operation['journal'] == 'transaction.json'
+                    and (operation['stage'] in ('reserved','preparing','staging','activating','ready','migrating',
+                                                'handoff','downloading','backed-up','suspending','rolling-back')
+                         or re.fullmatch('reserving-[a-f0-9]{64}', operation['stage'])))
+        if (set(operation) == {'schema','id','owner','journal','stage','terminal'}
+                and type(operation['schema']) is int and operation['schema'] == 1
+                and operation['terminal'] is False and (registering or updating)
                 and gate_backend() is None and external_home_read() is None
                 and boot_gate.load() is None):
             # The product lease ID and the update transaction ID are distinct.
             if os.path.lexists(root/'update-block.json'):
+                if registering: raise ValueError('Unexpected update reservation during registration')
                 tx = read(root.parent/'clean-your-tv-system-updater'/'transaction.json', uid, 4194304)
                 if tx['edition'] != 'root' or tx['phase'] not in ('suspending','rolling-back'):
                     raise ValueError('Not suspending Root')
@@ -720,7 +728,7 @@ def main(mode, transaction=None, operation=None):
                     raise RuntimeError('Software update pending; use Root Updater Recovery before enabling Root')
                 return external_home_record(transaction, execute('status'))
     if mode in ('enable','setup-enable','intent-trial','confirm','trial','emergency-trial','boot'):
-        from update_guard import control, ProductPending
+        from update_guard import control, ProductPending, ProductLocked
         # Automatic recovery restores safely without cancelling the updater
         # ticket; only explicit Off or emergency escape revokes Home resume.
         if mode == 'boot' and os.path.lexists(d.STATE/'update-block.json'):
@@ -745,8 +753,8 @@ def main(mode, transaction=None, operation=None):
                     except (OSError, ValueError, subprocess.SubprocessError):
                         pass  # Optional resolver changes never block Home recovery.
                 return result
-        except ProductPending:
-            if mode == 'boot': return _boot_during_update()
+        except ProductPending as pending:
+            if mode == 'boot': return _boot_during_update(product_locked=isinstance(pending, ProductLocked))
             raise
     return execute(mode,transaction)
 
