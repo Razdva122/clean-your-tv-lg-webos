@@ -149,9 +149,7 @@ class RootGateTests(unittest.TestCase):
         self.assertEqual(self.installer.product_action.call_args.args[0],'native-install')
         self.assertNotIn('install',self.actions)
 
-    def test_native_reinstall_tracks_upload_and_submission_without_changing_recovery(self):
-        from cytv.root_passive import is_native_pending
-
+    def resume_native_reinstall(self):
         digest = 'b' * 64
         (self.store.device_dir(self.profile) / 'known_hosts').write_bytes(b'original pin')
         self.store.request_clean_removal(self.profile, root_reinstall_payload=digest)
@@ -161,6 +159,12 @@ class RootGateTests(unittest.TestCase):
         saved = self.store.root_reinstall(self.profile)
         self.installer.root_reinstall_payload = digest
         self.installer._native_clean_install = True
+        return saved
+
+    def test_native_reinstall_tracks_upload_and_submission_without_changing_recovery(self):
+        from cytv.root_passive import is_native_pending
+
+        saved = self.resume_native_reinstall()
 
         def check_lineage(pending):
             step = self.store.root_reinstall(self.profile)
@@ -235,22 +239,73 @@ class RootGateTests(unittest.TestCase):
         self.assertTrue(self.remote.uploads)
         self.assertFalse(any(name.endswith('.ipk') for name in self.remote.uploads))
 
+    def c3_status(self, verified, token):
+        device = self.action('status')['result']
+        device['intent'] = dict(enabled=False, token=token, phase='disabled' if verified else 'recovering')
+        device['effective'].update(routing='compositor-keyfilter-v1', token=token, state='stopped',
+                                   stopped=True, reason='explicit_off', stock_verified=verified,
+                                   filter_installed=False, routing_active=False)
+        return dict(returnValue=True, result=device)
+
     def test_c3_transient_boot_restore_requires_same_attempt_and_new_proof(self):
         self.installer.tv_info.update(modelName='OLED55C37LA', firmwareVersion='23.20.54',
                                       sdkVersion='9.2.1', home_backend_schema=3)
-        def reply(verified, token):
-            device = self.action('status')['result']
-            device['intent'] = dict(enabled=False, token=token, phase='disabled' if verified else 'recovering')
-            device['effective'].update(routing='compositor-keyfilter-v1', token=token, state='stopped',
-                                       stopped=True, reason='explicit_off', stock_verified=verified,
-                                       filter_installed=False, routing_active=False)
-            return dict(returnValue=True, result=device)
         self.installer.root_action = Mock(side_effect=[
             dict(returnValue=True, installed=package.ROOT_APP, home_changed=False),
-            reply(False, '1'*32), reply(True, '1'*32)])
+            self.c3_status(False, '1'*32), self.c3_status(True, '1'*32)])
         self.assertTrue(root_gate.install(self.installer, self.inventory)['home_changed'])
         self.assertEqual([call.args[0] for call in self.installer.root_action.call_args_list],
                          ['install', 'status', 'status'])
+
+    def prepare_c3_reinstall(self, final_token):
+        from cytv import root_capabilities
+        from cytv.checks import CheckList
+
+        # Continuing a saved removal skips the optional desktop metadata read.
+        self.resume_native_reinstall()
+        info = self.installer.tv_info
+        script = '/usr/lib/qml/KeyFilters/systemUi.js'
+        entries = [dict(file=f'/usr/lib/qml/KeyFilters/key{i}.js', handler='key') for i in range(17)]
+        entries.append(dict(file=script, handler='handleSystemKeys'))
+        missing = dict(returnValue=True, settings={'defaultApps': {}})
+        remote = Mock()
+        remote.luna.side_effect = [
+            dict(returnValue=False, errorCode=-1, errorText='Service does not exist: com.webos.service.systemprofile.'),
+            dict(returnValue=True, modelName='OLED55C37LA', firmwareVersion='23.20.54', sdkVersion='9.2.1'),
+            dict(returnValue=True, configs={'com.webos.surfacemanager.keyFilters': entries}),
+            missing, missing,
+        ]
+        remote.run.side_effect = [
+            json.dumps({'keyFilters': entries}),
+            root_capabilities.C3_SYSTEM_UI_SHA256 + '  ' + script,
+        ]
+        with patch.object(root_capabilities, 'probe_native_home', return_value=None):
+            root_capabilities.verify(remote, CheckList(), info, allow_compositor=True)
+        self.assertEqual(info['root_c3_home']['destination'], 'factory-handler')
+
+        self.installer.upload_product = Mock(return_value='/tmp/cytv-product-' + 'a'*32)
+        result = dict(returnValue=True, installed=package.ROOT_APP, home_changed=False)
+        self.installer.product_action = Mock(return_value=dict(state='complete', result=result))
+        self.installer.root_action = Mock(side_effect=[
+            self.c3_status(False, '1'*32), self.c3_status(True, final_token)])
+
+    def test_c3_reinstall_uses_preflight_identity_for_delayed_stock_readback(self):
+        self.prepare_c3_reinstall(final_token='1'*32)
+        with patch('cytv.root_gate.time.sleep'):
+            self.assertTrue(root_gate.install(self.installer, self.inventory)['home_changed'])
+        self.installer.product_action.assert_called_once()
+        self.assertEqual([call.args[0] for call in self.installer.root_action.call_args_list], ['status', 'status'])
+
+    def test_c3_reinstall_retains_recovery_if_stock_proof_belongs_to_another_attempt(self):
+        self.prepare_c3_reinstall(final_token='2'*32)
+        self.installer.activate_root = Mock()
+        with patch('cytv.root_gate.time.sleep'), self.assertRaisesRegex(UserError, 'C1 recovery'):
+            root_gate.install(self.installer, self.inventory)
+        self.installer.product_action.assert_called_once()
+        self.installer.activate_root.assert_not_called()
+        self.installer.outcome.packages_verified.assert_not_called()
+        self.assertEqual(self.store.pending(self.profile)['stage'], 'setup')
+        self.assertEqual(self.store.root_reinstall(self.profile).stage, 'installing')
 
     def test_intended_flow_personalizes_and_uses_only_native_component(self):
         result=root_gate.install(self.installer,self.inventory,False,None)

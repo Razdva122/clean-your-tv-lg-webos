@@ -521,6 +521,10 @@ def compositor_failure(remote, info=None, *, read_headers=None, diagnose=False):
     if (failure is None and info is not None
             and (reply['modelName'], reply['firmwareVersion'], reply['sdkVersion']) ==
             ('OLED55C37LA', '23.20.54', '9.2.1')):
+        # Resuming a saved reinstall skips the optional metadata read. Keep the
+        # exact identity checked here for setup_status after package delivery.
+        info.update(modelName=reply['modelName'], firmwareVersion=reply['firmwareVersion'],
+                    sdkVersion=reply['sdkVersion'])
         info['root_c3_home'] = c3_recovery_observation(remote, entries)
     return failure
 
