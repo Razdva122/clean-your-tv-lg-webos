@@ -4,6 +4,7 @@
 - No-root retains a recent Home press during certain delayed launch replies and waits for a busy presentation request to clear. Home recordings distinguish launch delivery, renderer readiness and timeouts.
 - On a fresh Developer Mode installation, more TVs with only the public service directory can choose 1080p. The installer explains why an option is unavailable.
 - The theme showcase highlights available updates and distinguishes the original Minimal theme from the older fork.
+- During first-time System Updates setup, a repeated startup notification now keeps an active, healthy Root Home in control. This requires the updated Root runtime. Enabling updates on an older installation still uses that installation’s startup logic.
 - Root retries busy status checks during recovery. The installer retains the detected C3 model when resuming installation and offers a confirmation when a saved removal used a different installer.
 - Homebrew Setup can check interrupted operations before continuing. Catalog promotion remains a separate decision.
 
