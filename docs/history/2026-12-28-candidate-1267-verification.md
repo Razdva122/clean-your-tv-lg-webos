@@ -153,3 +153,20 @@ Test payload SHA-256 `52ee9e4197afd9e0b1aabc4a8567757b3435bc78e3f7d1d721afb1d6fd
 - H04. Software restart verified, marker gone and uptime 297.87 → 34.77 s. Root opened automatically. Generation 2 active with live guardian, all three routes Root. At 13:03:45 one network HOME from clear Media Player showed Root at 847 ms through 4,210 ms. Verified Engine 1.2.30, Root and infrastructure 0.34.0, Updater 0.6.20 and no pending product or desktop operation. Left this tested Root active. No physical input or mains cycle.
 - Host checks through 13:11 UTC. 1,866 Root tests passed, five skipped. Four of those passes were targeted retries with umask 022 after the private log mask changed fixture permissions. 249 System tests passed. Completed remaining tv-runtime groups in sections after allowing loopback, moving the Git patch fixture outside the checkout and using a normal user temporary directory and file mode mask. No exact legacy Node runtime claim.
 - Focused exit: H01–H04, four selected and passed, zero failed, reused, blocked, deferred or independently untested. H01 includes the expected initial failing regression. The original R01 incident remains recorded. The fixed path requires a replacement pinned build for final acceptance. The Developer Mode gap is unchanged.
+
+## RC2, 2026-12-28 UTC
+
+13:29:31 handoff. [Full candidate 52305238076](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52305238076) dispatched 13:30:15 from clean `2accde6c46694b0f46c73444bf6226aa9bbec695`. 19 integrated PRs. Source comparison against RC1 requires a new build for runtime/cli.py, runtime/update_guard.py and test_update_home_resume.py. #1286 focused evidence above. Unchanged README, approval, Helper transition and Engine inputs. Engine from the tested payload matches RC1. No catalog promotion. No publication.
+
+### Selected RC2 evidence
+
+Keep the [original cases](#final-artifact-cases-pending) and the [owner's manual scope](#device-transitions). All RC2 device work automatic on the same project C3. Record prior state before changes. Reuse only matching evidence.
+
+- R01, U01, U05. The new infrastructure contains the activation gate. Check signed delivery from published 0.33.0 with active intent at reservation, all terminal results and route health. The published baseline cannot provide the new callback guard. Observe it separately.
+- R02. Roll back the changed Root infrastructure, verify active recovery and return to stock before changing editions or packages. No injected faults on the live TV.
+- R01, UI01. Verify the pinned macOS ARM64 installer and first-time System setup. It requires a device without a retained supervisor. Check a controlled boot callback during actual setup, active intent and routes, controls and verified software restart. Source build H03–H04 cannot replace this final path. Finish on working Root.
+- U04. Verify new signed catalog with the unchanged published client. For N01–N04, U02, U03, R03 and other unaffected subcases compare actual dependencies and reuse matching results or retain original gaps. N05/R04/R05 retain the manual deferrals. N03 needs the unavailable live Developer Mode grant.
+
+### RC2 build
+
+13:30:15–14:19:43 UTC (49m28s). Android dependency fetch HTTP 503 and macOS ARM64 runner capacity interrupted attempt 1. Retried failed jobs at 13:49:31. Android and emulator passed. At 14:05:08 retried only the unassigned macOS ARM64 job. Attempt 3 successful, 23 passed and three skipped. Pin 52305238076:3. 14:17 UTC C3 active, guardian healthy, saved profile privately. Signing and final acceptance pending.
