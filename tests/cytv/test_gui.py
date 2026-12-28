@@ -19,6 +19,22 @@ except ImportError:
 
 @unittest.skipUnless(HAS_QT, 'Desktop build dependencies are optional for CLI tests')
 class GuiTests(unittest.TestCase):
+    def test_install_review_only_offers_fullscreen_when_enabled_and_submits_selection(self):
+        for current, expected in (('popup', 'fullscreen'), ('fullscreen', 'popup'), (None, 'y')):
+            w = Wizard()
+            self.addCleanup(w.close)
+            options = [(current, 'Full-screen Home', '')] if current else []
+            w.show_prompt(Prompt('Install these versions? [Y/n]: ', options))
+            toggle = w.form.findChild(QCheckBox, 'fullscreenHome')
+            if current:
+                self.assertEqual(toggle.isChecked(), current == 'fullscreen')
+                toggle.click()
+            else:
+                self.assertIsNone(toggle)
+            with patch.object(w, 'submit') as submit:
+                next(b for b in w.form.findChildren(QPushButton) if b.text() == 'Continue').click()
+                submit.assert_called_once_with(expected)
+
     def test_home_recording_timeout_does_not_prescribe_update_or_restart(self):
         import json
         from unittest.mock import Mock

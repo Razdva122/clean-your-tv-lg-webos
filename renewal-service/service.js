@@ -510,26 +510,14 @@ function displayRequest(method, message) {
       // One best-effort diagnostic record, independent of the control queues.
       var report = m.payload;
       var saved = false;
-      if (
-        report &&
-        Object.keys(report).length === 2 &&
-        typeof report.trace === 'string' &&
-        /^[a-f0-9]{32}$/.test(report.trace) &&
-        [
-          'full',
-          'overlay',
-          'timeout',
-          'busy',
-          'superseded',
-          'invalid',
-          'late'
-        ].indexOf(report.outcome) >= 0
-      ) {
+      var clean = require('./contract-events').presentationRecord(report);
+      if (clean) {
+        clean.trace = report.trace;
         try {
           saved = require('./state-permissions').atomicRecord(
             dir + '/home-control',
             'presentation-outcome',
-            JSON.stringify({ trace: report.trace, outcome: report.outcome })
+            JSON.stringify(clean)
           );
         } catch (ignore) {}
       }

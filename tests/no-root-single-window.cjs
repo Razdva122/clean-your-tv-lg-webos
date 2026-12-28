@@ -11,7 +11,8 @@ function host(
   clock = {},
   prefixedVisibility = false,
   userAgent = '',
-  usePalm = false
+  usePalm = false,
+  fullscreen = false
 ) {
   const doc = new EventTarget();
   const win = new EventTarget();
@@ -22,9 +23,14 @@ function host(
     progress = [],
     handoffs = [],
     calls = [];
+  const reports = [];
   win.document = doc;
   win.navigator = { userAgent };
-  doc.documentElement = { setAttribute: (k, v) => (root[k] = v) };
+  doc.documentElement = {
+    setAttribute: (k, v) => (root[k] = v),
+    getAttribute: (name) =>
+      name === 'data-cytv-window' && fullscreen ? 'card' : null
+  };
   doc.body = { setAttribute: (k, v) => (body[k] = v) };
   doc[prefixedVisibility ? 'webkitHidden' : 'hidden'] = false;
   win.HomePresentation = HomePresentation;
@@ -35,6 +41,10 @@ function host(
       if (uri === 'luna://com.gathin.tvhome.renewal/presentationProgress') {
         progress.push(JSON.parse(raw));
         this.onservicecallback('{"returnValue":true}');
+        return;
+      }
+      if (uri.endsWith('/presentationOutcome')) {
+        reports.push(JSON.parse(raw));
         return;
       }
       if (uri === 'luna://com.gathin.tvhome.renewal/presentationHandoff') {
@@ -102,6 +112,7 @@ function host(
     progress,
     permits,
     handoffs,
+    reports,
     events,
     mode: () => body['data-home-presentation']
   };
@@ -889,11 +900,8 @@ test('#1121: only diagnostic launches report the renderer outcome', () => {
             ? { returnValue: false, superseded: true }
             : h.context(4)
       );
-    assert.match(h.calls.at(-1).uri, /presentationOutcome$/);
-    assert.deepEqual(
-      { ...h.calls.at(-1).args },
-      { trace: params.cytvHome.trace, outcome }
-    );
+    assert.equal(h.reports.at(-1).trace, params.cytvHome.trace);
+    assert.equal(h.reports.at(-1).outcome, outcome);
     assert.equal(
       h.mode(),
       ['overlay', 'full'].includes(outcome) ? outcome : 'closed'
@@ -1321,4 +1329,129 @@ test('modern WAM communicates fullscreen, trial and Ribbon changes to its own se
     assert.match(h.calls.at(-1).uri, /browserPresentation$/);
     assert.equal(h.calls.at(-1).args.fullscreen, expected);
   }
+});
+
+test('#1274: pre-launch visibility is not a request to dismiss a card', () => {
+  const h = host('{}', 'builtin:ribbon', null, {}, false, '', false, true);
+  h.doc.hidden = true;
+  h.doc.dispatchEvent(new Event('visibilitychange'));
+  h.doc.hidden = false;
+  h.send('webOSLaunch', {});
+  h.render();
+  assert.deepEqual(h.events, ['show']);
+  h.controller.dismiss();
+});
+
+test('#1274: opaque card keeps the grant check, Ribbon and Back never expose an overlay', () => {
+  const h = host('{}', 'builtin:ribbon', null, {}, false, '', false, true);
+  h.render();
+  h.send('webOSRelaunch', h.physical(7));
+  assert.equal(h.mode(), 'closed');
+  h.calls[0].reply(h.context(7));
+  assert.equal(h.mode(), 'full');
+  assert.equal(h.handoffs.length, 0);
+  assert.deepEqual(h.reports, []);
+  h.controller.settings(true);
+  h.controller.settings(false);
+  assert.equal(h.mode(), 'full');
+  h.controller.dismiss();
+  assert.deepEqual(h.events, ['show', 'close']);
+  h.send('webOSRelaunch', h.physical(8));
+  h.calls
+    .findLast((c) => c.uri.endsWith('/ribbonPresentationContext'))
+    .reply(h.context(7));
+  assert.equal(h.mode(), 'closed');
+  assert.deepEqual(h.events, ['show', 'close', 'close']);
+});
+
+test('#1274: a blank card closes on a lost pending launch or a stalled renderer', () => {
+  for (const reason of ['blur', 'hidden', 'timeout', 'missing']) {
+    const timers = new Map();
+    const h = host(
+      '{}',
+      'builtin:classic',
+      null,
+      {
+        setTimeout(fn, ms) {
+          timers.set(fn, ms);
+          return fn;
+        },
+        clearTimeout(fn) {
+          timers.delete(fn);
+        }
+      },
+      false,
+      '',
+      false,
+      true
+    );
+    if (reason !== 'missing') h.send('webOSLaunch', h.physical(3));
+    if (reason === 'blur') h.win.dispatchEvent(new Event('blur'));
+    if (reason === 'hidden') {
+      h.doc.hidden = true;
+      h.doc.dispatchEvent(new Event('visibilitychange'));
+    }
+    for (const [fn, ms] of timers) {
+      assert.ok(ms <= 40000);
+      fn();
+    }
+    if (reason === 'missing') h.send('webOSLaunch', {});
+    h.render();
+    assert.deepEqual(h.events, ['close'], reason);
+    assert.equal(h.mode(), 'closed');
+  }
+});
+
+test('#1274: Back can leave a cold card before profile restoration', () => {
+  for (const keyCode of [461, 27]) {
+    const hint = { reason: 'home', generation: 1, trace: 'b'.repeat(32) };
+    const h = host(
+      JSON.stringify({ cytvHome: hint }),
+      undefined,
+      null,
+      {},
+      false,
+      '',
+      false,
+      true
+    );
+    const back = Object.assign(new Event('keydown', { cancelable: true }), {
+      keyCode
+    });
+    h.doc.dispatchEvent(back);
+    h.render();
+    assert.equal(back.defaultPrevented, true);
+    assert.deepEqual(h.events, ['close']);
+    assert.equal(h.reports.at(-1).outcome, 'back');
+    assert.equal(h.reports.at(-1).entry, 'initial');
+  }
+});
+
+test('#1274: recorded Home distinguishes early loss, readiness and a frame opportunity', () => {
+  const h = host('{}', 'builtin:classic');
+  const hint = h.physical(3);
+  hint.cytvHome.trace = 'b'.repeat(32);
+  h.send('webOSLaunch', hint);
+  h.win.dispatchEvent(new Event('blur'));
+  assert.deepEqual(
+    h.reports.map((r) => r.outcome),
+    ['received', 'blur']
+  );
+  assert.equal(h.reports[1].entry, 'launch');
+  assert.equal(h.reports[1].host, 'popup');
+  assert.equal(h.reports[1].readyMs, undefined);
+  h.render();
+  assert.deepEqual(h.events, []);
+  h.win.requestAnimationFrame = (fn) => fn();
+  h.send('webOSRelaunch', hint);
+  h.calls
+    .find((c) => c.uri.endsWith('/ribbonPresentationContext'))
+    .reply(h.context(3));
+  assert.deepEqual(
+    h.reports.slice(-4).map((r) => r.outcome),
+    ['received', 'ready', 'full', 'frame']
+  );
+  assert.equal(h.reports.at(-1).entry, 'relaunch');
+  assert.ok(h.reports.at(-1).readyMs >= 0);
+  assert.ok(h.reports.at(-1).elapsedMs >= h.reports.at(-1).readyMs);
 });

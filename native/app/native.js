@@ -1247,7 +1247,9 @@ function observeHomeLaunch(sequence, capture, hint) {
         windowStage: 'unobserved'
       });
   }
-  function readOutcome(final) {
+  var lastOutcome,
+    started = monotonic();
+  function readOutcome(extended, final) {
     if (!trace) return;
     readProgress(final);
     if (outcomeSeen) return;
@@ -1255,28 +1257,36 @@ function observeHomeLaunch(sequence, capture, hint) {
       var result = JSON.parse(
         storage.readChannelRecord(renewalChannel, 'presentation-outcome')
       );
+      if (!result || result.trace !== trace) return;
+      var clean = require('./contract-events').presentationRecord(result);
+      // Older renderer reports have no clock. Keep their original deadline.
+      if (!clean || (extended && !clean.entry) || clean.outcome === lastOutcome)
+        return;
+      lastOutcome = clean.outcome;
+      clean.launchSequence = sequence;
+      diagnostic('presentation-outcome', clean);
       if (
-        result &&
-        result.trace === trace &&
-        [
-          'full',
-          'overlay',
-          'timeout',
-          'busy',
-          'superseded',
-          'invalid',
-          'late'
-        ].indexOf(result.outcome) >= 0
-      ) {
+        !clean.entry ||
+        ['received', 'ready', 'full', 'overlay'].indexOf(lastOutcome) < 0
+      )
+        outcomeSeen = true;
+    } catch (ignore) {}
+  }
+  // Slow cold launches can spend over 25 s loading the profile. Poll only
+  // the local slot, with no extra launches, input or SSAP traffic.
+  function followRenderer() {
+    if (!current() || !trace || outcomeSeen) return;
+    readOutcome(true);
+    if (outcomeSeen) return;
+    if (monotonic() - started >= 40000) {
+      if (!lastOutcome)
         diagnostic('presentation-outcome', {
           launchSequence: sequence,
-          outcome: result.outcome
+          outcome: 'no-signal'
         });
-        outcomeSeen = true;
-        if (pendingDiagnosticOutcome === finishPrevious)
-          pendingDiagnosticOutcome = null;
-      }
-    } catch (ignore) {}
+      return;
+    }
+    setTimeout(followRenderer, 2000);
   }
   var press = homeSequence;
   function current(retrying) {
@@ -1302,9 +1312,11 @@ function observeHomeLaunch(sequence, capture, hint) {
       // more renderer budget for its local result, without another SSAP read.
       if (trace && !outcomeSeen)
         setTimeout(function () {
-          if (current()) readOutcome(true);
+          if (!current()) return;
+          readOutcome(false, true);
           if (pendingDiagnosticOutcome === finishPrevious)
             pendingDiagnosticOutcome = null;
+          if (trace) setTimeout(followRenderer, 2000);
         }, 3800);
       return;
     }
@@ -1331,7 +1343,9 @@ function observeHomeLaunch(sequence, capture, hint) {
               ? 'hidden'
               : item.windowType === '_WEBOS_WINDOW_TYPE_POPUP'
                 ? 'popup'
-                : 'listed';
+                : item.windowType === '_WEBOS_WINDOW_TYPE_CARD'
+                  ? 'card'
+                  : 'listed';
           break;
         }
       }

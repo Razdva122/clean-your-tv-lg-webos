@@ -292,11 +292,13 @@ def configure_no_root_window(app):
     critical = (b'<style>html[data-home-presentation="closed"],body[data-home-presentation="closed"]'
                 b'{background:transparent!important}html[data-home-presentation="closed"] body'
                 b'{visibility:hidden!important}</style>')
-    scripts = b'<script src="home-presentation.js"></script><script src="no-root-window.js"></script>'
-    app['index.html'] = (prefetch_bundled_appearance(page).replace(b'<html ', b'<html' + closed + b' style="background:transparent" ')
+    # Observe launch and focus before the app inventory and blocking styles.
+    visibility = b'<script src="page-visibility.js"></script>'
+    page = replace_home_source(page, visibility, b'')
+    scripts = visibility + b'<script src="home-presentation.js"></script><script src="no-root-window.js"></script>'
+    app['index.html'] = (prefetch_bundled_appearance(page).replace(b'<html ', b'<html' + closed + b' data-cytv-window="popup" style="background:transparent" ')
                          .replace(b'<body>', b'<body' + closed + b'>')
-                         .replace(b'<head>', b'<head>' + critical)
-                         .replace(b'</head>', scripts + b'</head>'))
+                         .replace(b'<head>', b'<head>' + critical + scripts))
     app['app.js'] = app['app.js'].replace(
         marker, marker + b"""
   window.NoRootHomeWindow = window.installNoRootWindow(callLuna, function () {
@@ -394,8 +396,8 @@ def no_root_web_apps(launcher, resolution, *, single_tile=False, version=None):
     app['appinfo.json'] = encoded(info)
     app['screensaver-config.js'] = settings_script()
     popup = retired_no_root_companion(app, info)
-    configure_no_root_window(app)
     configure_profile_prefetch(app, single_tile=single_tile)
+    configure_no_root_window(app)
     return app, popup
 
 

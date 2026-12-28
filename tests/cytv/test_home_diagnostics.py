@@ -168,6 +168,10 @@ class HomeDiagnosticsTests(unittest.TestCase):
                 {'trigger': 'presentation-progress', 'windowStage': 'unobserved'},
                 {'trigger': 'presentation-progress', 'windowStage': 'private-stage', 'launchEntry': 'private-entry',
                  'rendererReady': 1, 'contextTimeouts': True, 'cancelledBy': 'private-cause'},
+                {'trigger': 'presentation-outcome', 'outcome': 'blur', 'host': 'card', 'entry': 'initial',
+                 'elapsedMs': 25400, 'readyMs': 21000, 'focused': False, 'visible': True, 'trace': 'private-token'},
+                {'trigger': 'presentation-outcome', 'outcome': 'frame', 'host': 'private-host', 'entry': 'private-entry',
+                 'elapsedMs': -1, 'readyMs': True, 'visible': 'private-value'},
                 {'trigger': 'expired', 'time': 145000},
             ]
             return '\n'.join(json.dumps(dict(event='home-diagnostic', session=session, **event))
@@ -195,6 +199,11 @@ class HomeDiagnosticsTests(unittest.TestCase):
             self.assertEqual(records[10]['windowStage'], 'unobserved')
             self.assertFalse(any(key in records[11] for key in
                 ('windowStage', 'launchEntry', 'rendererReady', 'contextTimeouts', 'cancelledBy')))
+            for key, value in dict(outcome='blur', host='card', entry='initial', elapsedMs=25400,
+                                   readyMs=21000, focused=False, visible=True).items():
+                self.assertEqual(records[12][key], value)
+                if key != 'outcome':
+                    self.assertNotIn(key, records[13])
             self.assertNotIn('private-', path.read_text())
 
     def test_diagnostic_requires_explicit_physical_observation(self):

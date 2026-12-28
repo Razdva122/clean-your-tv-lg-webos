@@ -112,6 +112,8 @@ vm.runInNewContext(fs.readFileSync('renewal-service/service.js', 'utf8'), {
   clearTimeout,
   require(n) {
     if (n === 'fs') return jailed;
+    if (n === './contract-events')
+      return require('../native/app/contract-events');
     if (n === './state-permissions') {
       const storage = require('./storage-fixture.cjs').create(jailed);
       storage.watchChannelRecord = (dir, kind, callback) => {
@@ -419,11 +421,38 @@ async function olderHelper() {
       ),
       progress
     );
+    const timing = {
+      ...report,
+      outcome: 'blur',
+      host: 'card',
+      entry: 'launch',
+      elapsedMs: 25211,
+      readyMs: 25122,
+      focused: false,
+      visible: true
+    };
+    for (const bad of [
+      { ...timing, host: 'private' },
+      { ...timing, entry: 'private' },
+      { ...timing, elapsedMs: -1 },
+      { ...timing, readyMs: 25212 },
+      { ...timing, extra: 'private' }
+    ])
+      assert.equal(
+        (await call('com.gathin.tvhome', 'presentationOutcome', bad))
+          .returnValue,
+        false
+      );
+    assert.equal(
+      (await call('com.gathin.tvhome', 'presentationOutcome', timing))
+        .returnValue,
+      true
+    );
     assert.deepEqual(
       JSON.parse(
         fs.readFileSync(root + '/state/home-control/presentation-outcome.json')
       ),
-      report
+      timing
     );
     const beforeCatalog = writes.length;
     for (const app of [

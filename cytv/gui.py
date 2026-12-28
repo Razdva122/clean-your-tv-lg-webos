@@ -1926,7 +1926,21 @@ class Wizard(QMainWindow):
             else:
                 yes_label = 'Connect and remember' if trust_prompt else 'Continue'
                 no_label = 'No, go back / cancel this operation'
-            yes = self.button(yes_label, lambda: self.submit('y'), prompt.default == 'y')
+            mode = None
+            if prompt.title == 'Install these versions?':
+                mode = next((key for key, name, _ in prompt.options
+                             if name == 'Full-screen Home' and key in ('popup', 'fullscreen')), None)
+            if mode:
+                toggle = QCheckBox(tr('Full-screen Home'))
+                toggle.setObjectName('fullscreenHome')
+                toggle.setChecked(mode == 'fullscreen')
+                self.form_layout.addWidget(toggle)
+                hint = WrappedLabel(tr('Try this if Home stays invisible. Ribbon will cover the video.'))
+                toggle.setAccessibleDescription(hint.text())
+                self.form_layout.addWidget(hint)
+            def approve():
+                self.submit(('fullscreen' if toggle.isChecked() else 'popup') if mode else 'y')
+            yes = self.button(yes_label, approve, prompt.default == 'y')
             no = self.button(no_label, lambda: self.submit('n'), prompt.default == 'n')
             (yes if prompt.default == 'y' else no).setFocus()
             if trust_prompt:

@@ -10,6 +10,16 @@ See the [routing conditions and C3 cases](../../root-edition/ribbon/README.md).
 
 ## No-root installer and Home routing
 
+The current No-root installer uses the canonical Home window for both
+presentations. The matching hidden Ribbon package is retained for compatibility.
+The default popup can draw an overlay over eligible content. The optional
+[Developer Mode card](INSTALLER-SETTINGS.md#full-screen-home) always draws
+full Home after the same physical launch validation. Back closes the card.
+See [launch evidence](INSTALLER-DIAGNOSTICS.md#no-root-home-launch-evidence)
+for the limits of automated observations.
+
+### Earlier two-window implementation
+
 The desktop installer selects a hidden service-free Ribbon IPK at the same
 resolution and version as Home. It personalizes both from the same TV app
 inventory. The install receipt includes the popup and its expected files, so
