@@ -1,7 +1,41 @@
 {
   "schema": 1,
-  "version": null,
+  "version": "1.38.0",
   "changes": [
+    {
+      "pr": 1255,
+      "issues": [],
+      "summary": "Retire the offline Gen2 migration experiment"
+    },
+    {
+      "pr": 1256,
+      "issues": [],
+      "summary": "Limit Root System Updater replacement to 1.2.12 \u2192 1.2.13"
+    },
+    {
+      "pr": 1257,
+      "issues": [],
+      "summary": "Build Helper from source without selecting archived IPKs"
+    },
+    {
+      "pr": 1258,
+      "issues": [
+        1079
+      ],
+      "summary": "Record No-root Home window delivery and match fullscreen context during diagnostics"
+    },
+    {
+      "pr": 1259,
+      "issues": [],
+      "summary": "Show theme updates in Home and distinguish Minimal from its retired fork"
+    },
+    {
+      "pr": 1260,
+      "issues": [
+        1084
+      ],
+      "summary": "Keep the first No-root Home diagnostic outcome when one press triggers a retry"
+    },
     {
       "pr": 1261,
       "issues": [
@@ -10,14 +44,70 @@
       "summary": "Show profile-access in desktop results and issue previews"
     },
     {
+      "pr": 1262,
+      "issues": [
+        1179
+      ],
+      "summary": "Preserve No-root Home presses across late replies and shorten confirmed wake recovery (#1179)"
+    },
+    {
       "pr": 1269,
       "issues": [],
       "summary": "Prepare CYTV Homebrew catalogs and fix Root tile recovery after Back"
     },
     {
+      "pr": 1270,
+      "issues": [
+        160
+      ],
+      "summary": "Let users confirm a different installer when resuming Root Beta removal"
+    },
+    {
+      "pr": 1271,
+      "issues": [
+        1182
+      ],
+      "summary": "Guard No-root Home across late Live TV replies and uncover Home Hub and AirPlay"
+    },
+    {
       "pr": 1272,
       "issues": [],
       "summary": "Recover interrupted Homebrew setup without repeating unverified requests"
+    },
+    {
+      "pr": 1275,
+      "issues": [
+        1273
+      ],
+      "summary": "Offer 1080p on clean public-only webOS service layouts and explain blocked installs"
+    },
+    {
+      "pr": 1276,
+      "issues": [
+        1274
+      ],
+      "summary": "Offer full-screen Home in No-root Developer Mode and trace slow launches"
+    },
+    {
+      "pr": 1282,
+      "issues": [
+        1278
+      ],
+      "summary": "Retry busy Root status checks and identify missing rollback results"
+    },
+    {
+      "pr": 1283,
+      "issues": [
+        133
+      ],
+      "summary": "Keep C3 Home status polling when resuming a Root reinstall"
+    },
+    {
+      "pr": 1284,
+      "issues": [
+        1277
+      ],
+      "summary": "Keep No-root Home pending while a timed-out context request clears"
     },
     {
       "pr": 1285,

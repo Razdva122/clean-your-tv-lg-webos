@@ -1,9 +1,9 @@
 {
-  "from_helper": "0.11.15",
-  "to_helper": "0.11.22",
-  "rollback_home": "1.27.0",
-  "rollback_sha256": "773221e643e4d4fcad380b190d4c6ef28332df47d2698ad5b4ef80c649ee30db",
-  "prior_helper_sha256": "039c3957374e960a71cdde3c883dcd97e7af4f3b0983b2d4c7b6e28f97597f19",
-  "candidate_archive_sha256": "3962b2321e9d03d50cad261697b43318b8f08e263de499dcd41c8ce6e0a0ba3c",
-  "acceptance": "2026-12-26 #1223 P00-A/B/C, project OLED55C3RLA, 43.21.71, SDK 11.2.0. macOS ARM64, No-root IPKs via project observed installer over saved Root SSH. Published v1.36.0 FHD Home 1.27.0 and Helper 0.11.15 checked against signed catalogs and release ZIP. Home with candidate Helper 0.11.22 (IPK SHA-256 63a153de59a27766772767e107dcd9e1825f9ad81028fb1a6a4f8a1a5b6abde3) matched all 286 static files. One network HOME from Media Player opened the com.gathin.tvhome popup on five compositor reads from 1.088 to 5.483 seconds. SSAP timed out waiting for a card because LG Home was underneath. After Stop, one network HOME from Media Player reached stable LG Home without the popup. No destructive reinstall, OTA, physical keys, HD, cold boot or standby tested."
+  "from_helper": "0.11.22",
+  "to_helper": "0.11.23",
+  "rollback_home": "1.28.0",
+  "rollback_sha256": "bc098f07c58d39f703bc04e4db6938b5ac032fe8906b9f6bd7aab47e09570647",
+  "prior_helper_sha256": "63a153de59a27766772767e107dcd9e1825f9ad81028fb1a6a4f8a1a5b6abde3",
+  "candidate_archive_sha256": "ae99ab0088a01a3a54065d277962fd99900d4cdd7da5523f0af4911e3e8ac887",
+  "acceptance": "2026-12-28 #1267 P00-A/B/C. Project OLED55C3RLA, 43.21.71, SDK 11.2.0. macOS ARM64, No-root via Root SSH and observed installer. Published v1.37.0 FHD Home and Helper authenticated against signed catalog and ZIP. Home with Helper 0.11.23 (IPK SHA-256 560e380cadb9da077457c9b671920550423227d50a996d0ce142bb4ffcd4bf96) matched all 286 static files. Local observation disconnected. After closing the residual Root popup, configuring saved No-root pairing and explicitly starting Helper after installer pause, one network HOME from Media Player showed the Home popup over LG Home at 3.845, 4.762 and 5.700 s. After Stop, one network HOME reached stable LG Home without that popup. Physical keys, HD, OTA, standby and cold boot untested."
 }
