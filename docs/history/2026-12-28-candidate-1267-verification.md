@@ -211,3 +211,9 @@ Last platform artifact created 14:19:39 UTC. All nine GitHub archives verified b
 | cytv-macos-x64 | 18054472805 | `57ed8842c0979a5d993c0abdc5f2c40d49c28817efcd1a472f96cee5ebfcad38` |
 | cytv-windows-x64-desktop | 18055681662 | `8d74a530c3a3f8c6643c8484cdc5f515116c9be0aa218f3a331452830c61b66c` |
 | cytv-windows-x64 | 18054288216 | `259a521e5cf5e5e600a8a9ed32c92b7d7bd583752b1122599d26d54b5ef5eabb` |
+
+### Final scope decision and publication handoff
+
+2026-12-28 15:16:51 UTC coordinator handoff. The maintainer explicitly deferred the live Developer Mode grant check (N03) and approved release of v1.38.0 from 52305238076:3. This supersedes the earlier hold. The hardware limitation remains. No package or build input changed.
+
+[Original plan](#final-artifact-cases-pending) and [RC2 evidence](#rc2-exit-reconciliation). Final scope of 16 includes seven observed passes, five matching previous results, zero observed failures, zero remaining blocked cases, four approved deferrals (N03, N05, R04, R05) and zero independently untested cases. Manual Root keys remain deferred within R01. No live Developer Mode claim. No repeated TV operation.

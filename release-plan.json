@@ -123,10 +123,11 @@
     }
   ],
   "excluded": [],
-  "acceptance": "",
+  "acceptance": "OLED55C3RLA 43.21.71 SDK 11.2.0, macOS ARM64. Private signed Root 0.33.0 to 0.34.0 and product rollback passed, Engine 1.2.30 retained. Home survived controlled boot during first System setup and verified software restart. Network Home and controls passed. Matching No-root update, rollback, physical keys and standby evidence reused. Maintainer deferred live Developer Mode, AC cycles, Root standby and physical Root buttons. All nine platform payloads verified. See docs/history/2026-12-28-candidate-1267-verification.md for SHA-256 and limits.",
   "build": {
     "run_id": 52305238076,
     "attempt": 3,
     "source": "2accde6c46694b0f46c73444bf6226aa9bbec695"
-  }
+  },
+  "acceptance_build": "52305238076:3"
 }
