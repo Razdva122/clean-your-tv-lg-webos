@@ -170,3 +170,44 @@ Keep the [original cases](#final-artifact-cases-pending) and the [owner's manual
 ### RC2 build
 
 13:30:15–14:19:43 UTC (49m28s). Android dependency fetch HTTP 503 and macOS ARM64 runner capacity interrupted attempt 1. Retried failed jobs at 13:49:31. Android and emulator passed. At 14:05:08 retried only the unassigned macOS ARM64 job. Attempt 3 successful, 23 passed and three skipped. Pin 52305238076:3. 14:17 UTC C3 active, guardian healthy, saved profile privately. Signing and final acceptance pending.
+
+### RC2 signed delivery and upgrade
+
+- [QA signing 52313986277](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52313986277), 14:20:45–14:22:36 UTC, 1m51s from pin commit `2d02f74f`. Publication disabled. Archive 18057972488 SHA-256 `3807c3c54eac0cd88db070afaa60a31deac042b247946d7dafa2b5872639a250`. 14:22:52–14:47:48 transfer including timeouts and range retries. Verified whole digest, source, pin, version inventory and macOS ARM64 provenance. Published policy accepted four variants and all nine file hashes. Helper transition passed. Only Root infrastructure differs from RC1, SHA-256 `2cf419ad1fbdda960e28c476a723399f8f74846fe1fa07df59f4991285fdb246`. U04 pass. macOS ARM64 console verified 642 files.
+- Project OLED55C3RLA 43.21.71, SDK 11.2.0, macOS ARM64, Root SSH, paired network remote. All Home tests below start from clear Media Player with one HOME and check the destination for at least one second. No physical remote input. 14:21:10–14:24:13 published installer removal required restart for unverified idle. Uptime 4797.07 → 31.76 s, marker gone. Resumed, removed and verified clean. LG Home passed. 14:24:28–14:26:29 published v1.37.0 install. Active guardian and three Root routes. Saved baseline privately. 14:26:46–14:27:23 enable System Updates. Boot observed after completion, active generation 1 throughout samples. Root popup passed. No manual enable. This does not protect earlier builds against a callback during provisioning.
+- 14:48:02–14:54:09 R01/U01/U05/UI01 upgrade. Privately staged signed RC2 offers and bytes with the installed updater, no public feed test. Active generation 1 before and after reservation. Engine 1.2.29 → 1.2.30, Root and infrastructure 0.33.0 → 0.34.0, Updater 0.6.19 → 0.6.20. All three installed, product and Home resume complete by 14:53:27. Verified prior and target caches, profile, installed baseline, both runtime hashes, guardian and three Root routes. Active generation 2. Root popup 813–4174 ms. Classic 36 tiles, settings and configuration equal. Network Right/Left moved focus 0 → 1 → 0. Back returned to Media Player. Rollback offered. No outstanding independent cases requiring this upgrade state.
+- 14:54–14:58:22 R02/U05. Ordinary product rollback verified, all components and Home resume rolled back by 14:57:45. Root and infrastructure 0.33.0, Updater 0.6.19. Engine retained 1.2.30. Verified prior baseline, guardian, three Root routes and popup 997–3934 ms. Configuration, settings, Classic and 36 tiles matched. Explicit restore changed all routes to LG, network HOME reached LG and stayed through 4065 ms. R02 pass. No other independent cases require the retained supervisor.
+- 14:58:41–15:01:35 R03 live resume also observed with RC2 installer. First uninstall stopped on unverified process idle. Uptime 2238.00 → 33.02 s, marker gone. Resumed removal returned removed and verified clean. This enables first-time provisioning.
+- 15:01:41–15:03:47 clean RC2 Root install. CLI and update guard hashes on C3 match H03. Active generation 1, all three routes Root, guardian active. 15:04:05–15:04:41 first enable-system-updates. Controlled boot through installed callback at 15:04:35.789 during accepted-supervisor. Boot observed during provisioning, exit 0 with guarded-intent-trial. Active generation 1 throughout samples and at terminal success. No manual enable. Root popup 7345–9079 ms, slow first registration within 12 seconds. Classic 36 tiles and settings/configuration matched starting profile.
+- 15:05–15:06:57 verified software restart. Uptime 319.76 → 38.36 s, marker gone. Root popup present automatically. Both runtime hashes matched, active generation 2, three Root routes and live guardian. Media Player → Root popup 841–4724 ms. Verified local baseline, no pending product or Engine transaction. Left Root and infrastructure 0.34.0, Updater 0.6.20, Engine 1.2.30 active.
+
+### RC2 exit reconciliation
+
+[Original 16 cases](#final-artifact-cases-pending) · [Prior evidence](#exit-reconciliation) · [Device observations](#device-transitions) · [Recovery fixtures](#deterministic-recovery-checks) · [RC2 evidence](#rc2-signed-delivery-and-upgrade)
+
+| Disposition | Count | Cases |
+| --- | ---: | --- |
+| Observed pass | 7 | R01, R02, R03, U01, U04, U05, UI01. R03 combines verified resume and existing review fixtures. UI01 includes matching browser evidence. U05 retains identical No-root evidence. |
+| Observed failure | 0 | R01 passed on RC2 including controlled boot during first setup. Original RC1 incident retained above. |
+| Existing evidence | 5 | N01, N02, N04, U02 on matching No-root and Engine files. U03 unchanged updater recovery checks. |
+| Blocked | 1 | N03 still requires a real Developer Mode grant unavailable on this rooted C3. Matching browser tests cannot establish firmware behavior. |
+| Owner deferred | 3 | N05 and R05 AC power, R04 physical standby. Physical Root controls deferred within R01. |
+| Independent untested | 0 | All 16 cases reconciled. |
+
+Root upgrade and rollback passed on this C3. No public OTA, physical Root input, cold boot or universal compatibility claim. Retain the N03 gap and empty acceptance field. No release publication. No owner wait during RC2 device work. Per-issue active minutes unknown.
+
+### RC2 platform audit
+
+Last platform artifact created 14:19:39 UTC. All nine GitHub archives verified by 15:08:49 after interrupted range transfers. At 15:09:37 source equivalence, provenance, all nine embedded payload checks, 25 release checksums and byte comparison of nine signed files passed. Handoff to audit 1h40m06s, overlapping TV work. No additional build or platform installation.
+
+| Archive | ID | SHA-256 |
+| --- | ---: | --- |
+| cytv-android-arm64 | 18055737278 | `acbfd31de6662cc0caf5989a017508da1128013fe1d91a52cd71429fb1715cb8` |
+| cytv-linux-x64-desktop | 18053334524 | `d3b53e41240e0e9df1d8aa80dcc5207aec70e34c46d1b73a3ed1f29caa785aca` |
+| cytv-linux-x64 | 18053229572 | `8a94fb4929f6d06ffbdd4644461aa11c1dc9003fa8ac64f8d9bb503d219da2ce` |
+| cytv-macos-arm64-desktop | 18056882985 | `cffe6b952897596ac04d770f76d26563add0f1e181ca6f129f10cf21bcac5729` |
+| cytv-macos-arm64 | 18057252258 | `9b618c42c29daed9eae8fd5d42cb67744aa6a33914aae6e5e52bb378fb3fefca` |
+| cytv-macos-x64-desktop | 18055686264 | `8f770fbea47afef79c17c4b1b9f4c8a1e56345d858db11fadf383d5648849800` |
+| cytv-macos-x64 | 18054472805 | `57ed8842c0979a5d993c0abdc5f2c40d49c28817efcd1a472f96cee5ebfcad38` |
+| cytv-windows-x64-desktop | 18055681662 | `8d74a530c3a3f8c6643c8484cdc5f515116c9be0aa218f3a331452830c61b66c` |
+| cytv-windows-x64 | 18054288216 | `259a521e5cf5e5e600a8a9ed32c92b7d7bd583752b1122599d26d54b5ef5eabb` |
