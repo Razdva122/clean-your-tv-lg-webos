@@ -11,6 +11,15 @@ from homebrew import pages, two_package, versions
 
 
 class HomebrewPages(unittest.TestCase):
+    def test_hbc_080_short_description_is_one_escaped_paragraph(self):
+        for app, text in pages.SUMMARIES.items():
+            with self.subTest(app=app):
+                description = pages.card_description(app)
+                self.assertEqual(description, '<p>' + text + '</p>')
+                self.assertLessEqual(len(description), 80)
+        with patch.dict(pages.SUMMARIES, {pages.HOME: 'Home & <Helper>'}):
+            self.assertEqual(pages.card_description(pages.HOME), '<p>Home &amp; &lt;Helper&gt;</p>')
+
     def test_candidate_versions_are_checked_independently(self):
         selected = {pages.APP_ID: versions.ROOT_SETUP, pages.SETUP: versions.NO_ROOT_SETUP,
                     pages.HOME: versions.HOME, pages.HELPER: versions.HELPER}
