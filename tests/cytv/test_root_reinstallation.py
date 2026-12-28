@@ -284,6 +284,82 @@ class RootReinstallationFlowTests(unittest.TestCase):
         self.assertEqual(code, 0, str(output))
         self.assertEqual(inst.root_reinstall_home, 'home-chooser')
 
+    def test_beta_reinstall_after_build_change_requires_consent_and_verified_cleanup(self):
+        from cytv.desktop import DesktopConsole
+        from cytv.operations import Installer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = state.target('192.0.2.10', 'root', root_variant='node012-beta')
+            store = state.Store(tmp)
+            store.save(profile)
+            (store.device_dir(profile) / 'known_hosts').write_bytes(b'original pin')
+            (Path(tmp) / 'fallback.png').write_bytes(b'fallback')
+            store.request_clean_removal(profile, root_reinstall_payload='a' * 64, root_reinstall_home='cytv')
+            store.checkpoint(profile, stage='controls-restored', removal_reason='cleanup-check-failed')
+            original = store.pending(profile)
+            outer = {'legacy_root_beta': 'legacy-root-beta', 'files': {}}
+            beta = {'runtime_variant': 'node012-beta', 'files': {}}
+            connect = Mock(return_value=MagicMock())
+            output = []
+
+            def resume(answer):
+                return cli.main(['install', '--host', profile['host'], '--edition', 'root',
+                                 '--data-dir', tmp, '--language', 'en', '--resume-root-reinstall'],
+                                ask=lambda question: answer if '[y/N]' in question else '',
+                                write=DesktopConsole(lambda kind, value=None: output.append(value)),
+                                connect=connect, payload_root=Path(tmp))
+
+            def cleanup(installer, pending, *, resume_removal):
+                self.assertEqual(pending['removal_operation'], original['removal_operation'])
+                self.assertEqual(installer.manifest, beta)
+                result = {'removed': True, 'verified_clean': True}
+                store.checkpoint(profile, stage='verified-clean', result=result)
+                store.finish_clean_removal(profile)
+                return result
+
+            def install(installer, *args, **kwargs):
+                self.assertIsNone(store.pending(profile))
+                lineage = store.root_reinstall_lineage(profile, installer.root_reinstall_payload)
+                self.assertEqual(lineage['root_reinstall_pin'], original['root_reinstall_pin'])
+                self.assertEqual(lineage['root_reinstall_home'], 'cytv')
+                self.assertEqual(lineage['root_reinstall_variant'], 'node012-beta')
+                self.assertNotEqual(lineage['root_reinstall_payload'], original['root_reinstall_payload'])
+                return {'home_changed': True, 'updates_ready': True}
+
+            with (
+                patch('cytv.cli.package.verify_payload', side_effect=lambda path: beta if path.name == 'legacy-root-beta' else outer),
+                patch.object(Installer, '_continue_clean_removal', autospec=True, side_effect=cleanup) as remove,
+                patch.object(Installer, 'preflight') as inspect,
+                patch.object(Installer, 'select_graphics'),
+                patch.object(Installer, 'root_inventory', return_value={'apps': [], 'inputs': []}),
+                patch.object(Installer, 'install', autospec=True, side_effect=install) as deliver,
+                patch('cytv.cli.install_settings.read_current', return_value={}),
+                patch('cytv.cli.install_settings.collect', return_value={}),
+                patch('cytv.cli.sleep'),
+            ):
+                self.assertEqual(resume('n'), 130, output)
+                connect.assert_not_called()
+                self.assertEqual(store.pending(profile), original)
+                pin = store.device_dir(profile) / 'known_hosts'
+                pin.write_bytes(b'changed pin')
+                self.assertNotEqual(resume('y'), 0)
+                connect.assert_not_called()
+                self.assertEqual(store.pending(profile), original)
+                pin.write_bytes(b'original pin')
+                remove.side_effect = None
+                remove.return_value = {'removed': True, 'verified_clean': False}
+                self.assertNotEqual(resume('y'), 0)
+                deliver.assert_not_called()
+                inspect.assert_not_called()
+                retained = store.pending(profile)
+                self.assertEqual(retained['stage'], 'controls-restored')
+                self.assertEqual(retained['removal_operation'], original['removal_operation'])
+                remove.side_effect = cleanup
+                self.assertEqual(resume('y'), 0, output)
+                self.assertEqual(remove.call_count, 2)
+                inspect.assert_called_once_with(install=True, home_interfaces=True, after_verified_removal=True)
+                deliver.assert_called_once()
+
     def run_continuation(self, home, extra=(), preflight=None):
         """Reopen the desktop installer after verified removal of a reinstall."""
         import hashlib, json
