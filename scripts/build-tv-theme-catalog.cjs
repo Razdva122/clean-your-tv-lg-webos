@@ -116,7 +116,18 @@ function generateCatalog(options = {}) {
     });
     ids.add(entry.id);
   }
+  // Keep the relationship for installed copies even after a listing retires.
+  const sourceRoles = {};
   for (const { record: r, manifest: m, base } of entries) {
+    if (r.upstreamRepository) {
+      const upstream =
+        'github:' +
+        r.upstreamRepository.slice('https://github.com/'.length) +
+        ':' +
+        r.id.split(':')[2];
+      sourceRoles[r.id] = 'fork';
+      sourceRoles[upstream] = 'original';
+    }
     if (r.availability === 'removed' || r.availability === 'unavailable')
       continue;
     const directory =
@@ -149,7 +160,7 @@ function generateCatalog(options = {}) {
   }
   add(
     'theme-catalog.json',
-    JSON.stringify({ schemaVersion: 1, themes }, null, 2) + '\n'
+    JSON.stringify({ schemaVersion: 1, themes, sourceRoles }, null, 2) + '\n'
   );
   return files;
 }
