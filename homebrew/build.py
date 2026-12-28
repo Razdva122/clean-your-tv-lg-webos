@@ -204,7 +204,20 @@ def stage_websockets(destination):
         target.write_bytes(raw)
 
 
-def build_payload(root_bundle, root_updater_bundle, supervisor_bundle, runtime_archive, output, desktop_payload=None, *, qa_local_c3=False):
+def stage_root_baseline(supervisor, output, pin):
+    """Preserve the accepted rollback set when only the distribution tag changes."""
+    release = None
+    if pin is not None:
+        release = pin['release']
+        if not re.fullmatch(r'v[0-9]+[.][0-9]+[.][0-9]+', release):
+            raise ValueError('Invalid Root baseline release')
+    target = output / 'baseline'
+    supervisor.prepare_baseline(output, 'root', target, release=release, single_tile=True)
+    if pin is not None and hashlib.sha256(read_file(target / 'baseline.json')).hexdigest() != pin['sha256']:
+        raise ValueError('Root rollback baseline differs from the accepted package')
+
+
+def build_payload(root_bundle, root_updater_bundle, supervisor_bundle, runtime_archive, output, desktop_payload=None, *, qa_local_c3=False, root_baseline=None):
     output=Path(output).absolute()
     if '..' in output.parts or any(p.is_symlink() for p in (output,*output.parents)): raise ValueError('Unsafe output')
     inputs=dict(zip(IDENTITIES,(root_bundle,root_updater_bundle,supervisor_bundle)))
@@ -249,7 +262,7 @@ def build_payload(root_bundle, root_updater_bundle, supervisor_bundle, runtime_a
                 target.write_bytes(read_file(Path(root)/name))
         spec=importlib.util.spec_from_file_location('homebrew_supervisor_builder',Path(__file__).resolve().parents[1]/'system-updater/build.py')
         supervisor=importlib.util.module_from_spec(spec);spec.loader.exec_module(supervisor)
-        supervisor.prepare_baseline(output,'root',output/'baseline',single_tile=True)
+        stage_root_baseline(supervisor, output, root_baseline)
         binding=python_runtime.normalize_to_file(raw,output/'runtime.tar.gz')
         runtime_files=validate_runtime(output/'runtime.tar.gz',binding)
         (output/'runtime-binding.json').write_text(json.dumps(binding,sort_keys=True,separators=(',',':')))

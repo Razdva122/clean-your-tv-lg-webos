@@ -242,3 +242,11 @@ byte with the independent Linux Homebrew build. Screensaver, both Ribbon files
 and the fallback image must also match the ordinary desktop. Missing or different
 inputs stop assembly before copying the installer or manifest. Public release
 checksums, exact-package acceptance and the separate Pages approval still apply.
+
+For a distribution-only patch, an optional `root_baseline` in the selected
+approval identifies the original offline rollback set. The v1.38.1 package
+retains the single-tile v1.38.0 source baseline used on C3. This is separate
+from the public installer URL. The build regenerates the baseline from the
+current components and requires the exact original manifest hash, including
+the component hashes. Any changed component requires a new baseline and
+review. The complete IPK and public manifest are still pinned independently.
