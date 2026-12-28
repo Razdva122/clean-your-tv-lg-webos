@@ -47,3 +47,92 @@ Final artifact uploaded at 11:29:06. The project pin verifier accepted `52280874
 | cytv-macos-x64-desktop | `5a08619d77f63537d749d4bcc39f246360840a01b21d74d1d73c7b38960aabc5` |
 | cytv-windows-x64 | `ed988c0474d6f54d87594683d733a4a1eb12cf59cee510216e7a6f652844b6bf` |
 | cytv-windows-x64-desktop | `72bb4c33194f583c10a92483f54060bf2503613a6e6a6e78b3883f92314f6b2c` |
+
+## Final acceptance session, 2026-12-28 UTC
+
+Handoff 11:32:38. [Original 16 cases](#final-artifact-cases-pending), pinned 52280874619:2 above. Project OLED55C3RLA, firmware 43.21.71, SDK 11.2.0, macOS ARM64, saved Root SSH and network remote. No publication authorization. Initial Root 0.33.0 was the single-tile installation with Engine 2.0.2, two verified baseline components, active guardian and all three routes set to Root. No pending desktop operation. That engine rejects a transition to 1.2.30 as a downgrade. The maintainer authorized a clean switch to the published baseline and a final return to working Root. The profile was saved privately. No downgrade bypass.
+
+| Cases | Change or risk | Acceptance method |
+| --- | --- | --- |
+| N01, U02, U05 | New Helper, Home, companion, supervisor handoff and source-built package | Published No-root over Root SSH, authenticated signed upgrade and rollback, profile and terminal readback, popup and stock routing |
+| N02, N04, N05 | Pending presses, relay, screen observation and wake timing | Physical keys, input and sound, standby and AC startup separately. Software restart can latch Stop on this model. |
+| N03 | Developer Mode card, grant and overlay selection | Inspect final package in both personalized browser paths. The C3 is rooted and its existing profile is Root SSH. Record physical coverage separately. |
+| R01, R02, U01 | Root startup, Chooser admission, busy readback and rollback | Signed System upgrade, route and guardian readback, controls, rollback and stock recovery. Use fixtures for failure injection. |
+| R03, U03 | Interrupted install review and updater package replacement | Matched host tests for saved receipt, target pin, restore and delayed status. Do not manufacture a damaged TV transaction. |
+| R04, R05 | Persistent routing after setup and version change | Check startup separately after standby and mains loss. |
+| U04 | New Engine on unchanged bootstrap | Check signed artifacts with prior policy and on the prior client. |
+| UI01 | Updated theme discovery and Minimal identity | Matched packaged tests plus theme and preference readback across update. |
+
+- 11:33:15–11:35:04 (1m49s). [Private System signing](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52286262026) succeeded. Audit started alongside download of the nine workflow archives.
+- 11:34–11:35. Verified the retained macOS ARM64 console against the GitHub v1.37.0 release digest `3f5d8d00e94f8b8806a03f852eb3f70f750006116e7fdedbda17bb5e0a631a00`. Saved original profile, read routes and checked recovery.
+- 11:35:15–11:36:27. Stable uninstall returned restart-required (process idle unverified). Software reboot verified by uptime 2864.59 → 31.74 seconds and disappearance of the unique marker. Continued the existing removal at 11:37:21.
+- 11:38:19. Removal verified clean, including private cleanup. No CYTV input remained. From Media Player, network Home reached LG Home at 417 ms and remained there at 1,709 ms. This is the initial stock control, not the RC rollback result.
+- 11:38:37–11:40:40 (2m03s). Published v1.37.0 installer on Root SSH installed No-root Home and Ribbon 1.28.0, Helper 0.11.22 and Screensaver 0.0.8. Packages verified and process observed. Preserved layout and configuration for comparison. Missing legacy Updater 0.6.19 was supplied from the verified release package using the observed installer. Terminal confirmation, 41 files and unchanged handoff verified.
+- 11:41:00–11:41:30. Stable CLI enabled System Updates. Engine 1.2.29 and the three FHD baseline packages passed integrity and cache inspection. Network HOME from Media Player showed the No-root popup over LG Home from 1.518 to 4.079 s.
+
+### Deterministic recovery checks
+
+- R03: [C3 resume](../../tests/cytv/test_root_gate.py) covers delayed stock readback using the preflight identity and rejects another attempt. [Saved removal review](../../tests/cytv/test_root_reinstallation.py) requires explicit confirmation after a build change and verified cleanup. Both ran in the 604 installer checks above. No failed removal was injected into the C3.
+- R02 busy subcase: [bounded status tests](../../root-edition/tests/test_recovery_startup.py) exercise the explicit busy reply, exclusions and original deadline. [Rollback result](../../root-edition/tests/test_root_update_recovery.py) covers a missing terminal. RC1 full runtime validation passed. Keep the actual rollback separate.
+- U03: [replacement tests](../../tests/cytv/test_system_updater_replace.py) cover interruption after archive, provisioning resume, rejection of archived targets, changed bundle, damaged journal and stock routing. The tested host suite passed. The installed supervisor is already 1.2.13. The replacement accepts only 1.2.12 and would require an unsupported downgrade for a live replay. [Engine handoff](../../tests/system_updates/test_bootstrap_flow.py) covers recovery without reinstalling the supervisor.
+
+### Final signed payload
+
+11:45:24. Private archive SHA-256 `ca2af6f4d8f175fd17f0b7e28404db2eb3126b15de24f869d9ffa3865563e4fe`. Verified the assembled ranges against GitHub's entire archive digest, pin, macOS ARM64 provenance, component inventory and signatures with the retained published policy for all four edition/resolution variants. U04 passed at the policy boundary. Transition check passed. N03 reuses the exact FHD bytes tested above for both browser modes. The rooted C3 has no active Developer Mode session. Enabling one conflicts with the Root setup, so this cannot establish the real Developer Mode grant.
+
+| File | SHA-256 |
+| --- | --- |
+| system-engine_1.2.30.tar.gz | `3b0931d0992894a4fcc8b54f353549fb7d045556b7978b2dbbe30b1c6c58696f` |
+| com.cleanyourtv.root.preview_0.34.0_all.ipk | `4b55b35726091c496074d036dd3345ea5e0ea16ddb8fc66d9d676a2a375ef346` |
+| com.cleanyourtv.root.updater_0.6.20_all.ipk | `ef28a4c7ba0db5e64392465a1d0ffb0ea0a38fc3d92868cdf082af1f7e05eb62` |
+| root-infrastructure_0.34.0.tar.gz | `5f392e15ae103a4a7418b8c8ea001b9b26e812c21a9890cafbfd28c4c2e9e8a5` |
+| com.gathin.tvhome_1.29.0_all.ipk | `ba8a2d1f168ab687f0b89133cc40639d56d4040fd566673543c55405c4b67e01` |
+| com.local.nativehome_0.11.23_arm.ipk | `560e380cadb9da077457c9b671920550423227d50a996d0ce142bb4ffcd4bf96` |
+| com.cleanyourtv.updater_0.6.20_all.ipk | `ea396578931386406285609edc8b5b1664014636697890376adfd20b5f240b00` |
+| com.cleanyourtv.root.preview_0.34.0_720p_all.ipk | `5b783edfb569773ad0bdb4facf1c0fd2ca9c9fb5979458acec8fa36ec9a87fe1` |
+| com.gathin.tvhome_1.29.0_720p_all.ipk | `18e0f7b33031331c12748cefd979ad942e81c68b9ee9ebbe72dd8cca64916118` |
+
+### Device transitions
+
+Private signed offer and preverified cache delivered over Root SSH. The harness wakes the installed worker locally. Normal policy verification, profile capture, state machine, installation and rollback run on-device. No public catalog delivery or public download tested.
+
+- 11:45:40–11:47:29 (1m49s), U02 pass. No-root via Root SSH, Engine 1.2.29 → 1.2.30, handoff and product resume complete. Home/Ribbon 1.29.0, Helper 0.11.23, Updater 0.6.20 present. All three installer terminals, installed release, profile digest and both caches verified. Rollback offered.
+- 11:47:41–11:47:50, N01 forward and UI01 persistence. One network HOME from Media Player. LG card at 370 ms with No-root popup from 716 to 4,765 ms. Inspector confirmed Classic, 37 tiles, unchanged layout and configuration. 11:47:59 Live TV confirmed alone for physical checks.
+- UI01 uses [theme discovery](../../tests/themes/discovery-ui.cjs) for the deterministic Minimal version upgrade, separate fork identity, changed digest and offline preference persistence. The device observation above covers load and persistence, not a live third-party download.
+- N02 and N04 owner observation requested at 11:48 UTC. Physical key delivery and audible playback cannot be inferred from SSAP. Expect working CYTV Home, continued control of navigation, volume and the original source, then active control after standby. For N05 the affected cold-start hook requires loss of mains while the Helper was active. A software restart can latch Stop during shutdown and invalidate this condition. Check automatic state before manual intervention.
+- N02 physical controls from Live TV. Owner reported the two spaced Home presses, arrows, Back, return to input and sound check behaved as expected. Remote model and individual timing unknown. No separate measurement of sound under a full-screen card.
+- N04 pass for the requested standby sequence, 11:50:35–11:50:48. Owner saw LG Home first, then CYTV without pressing Home. Readback found the No-root popup, live relay and worker readiness. Uptime dropped from 651.27 to 55.70 seconds, so same-boot wake was not observed. First network HOME from clear Media Player showed the popup at 841 ms through 4,048 ms. Underlying LG card at 487 ms.
+- R04/R05 selection. Both Root infrastructure archives contain 89 files. Nine differ including runtime CLI, provisioning, install driver and device deployment. The startup hook itself is unchanged. Check actual enablement and recovery across boot, because provisioning and guardian admission can diverge from a visible Home. [Earlier cold start limitation](2026-12-24-candidate-1193-verification.md#root-power-transitions).
+- 11:52 scope decision. Maintainer limited manual checks to material, high-risk changes and delegated the rest to automation. Retained physical No-root emergency release because the changed pending-press/relay path could retain control of the remote. Defer N05 and R05 mains loss, R04 physical standby and the physical part of R01. Automated controls and verified restart remain selected. A software restart cannot establish mains loss. No cold-start result inferred from the request.
+- 11:54:11 N01/N02 pass for paired No-root. Owner confirmed physical triple Home within two seconds, delayed single Home, retained LG Home and working arrows/volume. Helper blocked flag present, controller and relay absent. Single network HOME from Media Player reached LG at 319 ms through 4,297 ms without CYTV. Preserve emergency Stop during rollback. No independent RC No-root cases left before rollback (N03 hardware dependency, N05 deferred).
+- 11:54:17–11:55:09 (52s) U05 No-root rollback. All three rollback terminals, resume and installed baseline verified. Home/Ribbon 1.28.0, Helper 0.11.22, Updater 0.6.19 and retained Engine 1.2.30. By 11:55:40 network HOME from Media Player reached LG at 464 ms through 4,045 ms. Direct launch of Home showed 37 tiles, Classic and identical settings/config. Emergency Stop still latched.
+- 11:55:46–11:57:14. Full Root SSH uninstall for edition switch requested restart (process idle unverified). Verified software reboot, uptime 459.87 → 29.41 s and marker gone. Resumed 11:57:59–11:59:00, verified applications, services, startup and private cleanup, no temporary files. Media Player → one network HOME → LG at 460 ms through 4,220 ms. Started stable Root installation at 11:59:09.
+- 11:59:09–12:01:10 (2m01s) published macOS ARM64 Root install. Verified completion. Root/Ribbon 0.33.0, Root Updater 0.6.19 and Screensaver 0.0.8. Active guardian and intent, default/profile/idle routes all Root. Saved profile privately.
+- 12:01:29–12:02:10. Stable System Updates provisioning. Engine 1.2.29 with no pending transaction. Local baseline labeled v0.0.0. Root, infrastructure and Root Updater hashes verified. First inspector call found no page after provisioning, before submission. Opened Root explicitly and confirmed 36 tiles.
+- 12:03:00–12:08:13 (5m13s) U01 Engine 1.2.29 → 1.2.30 pass. Product, resume, digest and terminal verification succeeded for Root/Ribbon 0.34.0, infrastructure 0.34.0 and Root Updater 0.6.20. Both caches verified. Rollback offered.
+- R01 initial route **failed**. 12:08:26–12:08:43. No CYTV input, three LG routes. From clear Media Player network HOME reached LG at 426 ms without any Root popup through the 12-second window. Direct Root launch worked, 36 tiles and Classic, configuration and settings unchanged. Guardian and intent disabled. Ticket already disabled before suspension, desired false, skipped without attempting activation.
+- The trial file changed at 12:02:08, emergency log at 12:02:10 and guardian log at 12:02:12, around the published System setup, before dispatch of the signed upgrade at 12:03. Recovery recorded phase-inactive and supervisor_error. These events do not prove the trigger. Setup closes the stale launcher for registration. [Similar earlier observation](2026-12-25-candidate-1223-verification.md). Do not attribute loss to RC replacement alone.
+- 12:09–12:10. Explicit supported enable restored the three routes and guardian. Network HOME from Media Player opened Root at 888 ms through 4,540 ms. RIGHT/LEFT moved dock focus 0 → 1 → 0. BACK returned to Media Player alone. Check restart, active rollback, stock recovery, then one signed forward update from that verified older product with active intent at reservation. Earlier pass had a disabled ticket and cannot establish preservation after enabled startup. Retain the initial failure. No equal-version product request or changes to receipts.
+- 12:10:14–12:11:30, automated restart pass. Uptime 771.14 → 32.72 s, marker gone. Automatic Root popup, active intent and guardian, three Root routes. One network HOME from clear Media Player showed Root from 762 through 4,665 ms.
+- 12:11:37–12:15:14 (3m37s) R02/U05 Root rollback. Active prior intent, desired true, attempted and restored. Three successful rollback terminals. Prior Root/Ribbon and infrastructure 0.33.0, Updater 0.6.19 and retained Engine 1.2.30 verified. At 12:15:53 active guardian, intent and three routes, one network HOME from Media Player opened Root from 730 to 4,804 ms. Same settings/config, 36 tiles and Classic.
+- 12:16 UTC R02 stock recovery pass. Supported restore, default/profile/idle all LG. Network HOME from Media Player reached LG at 363 ms through 4,058 ms. Explicit enable restored the three Root routes and guardian. Network HOME from Media Player showed Root at 318 ms through 4,533 ms.
+- 12:21:24–12:28:08 (6m44s). R01 isolated active update from the rolled-back product with Engine 1.2.30 already installed. Active generation 6 immediately before and after reservation. Three successful terminals, profile and both caches verified. Prior active ticket desired, attempted and restored. At 12:28:48 no pending installer, all routes Root, guardian and intent active. From clear Media Player network HOME showed Root from 292 through 4,859 ms. Profile still matches the stable Root baseline. Left C3 on the requested working Root, RC 0.34.0, Updater 0.6.20 and Engine 1.2.30. This does not restore the original single-tile installation or establish retention of its customizations.
+
+### Exit reconciliation
+
+[Original scope](#final-artifact-cases-pending) · [Methods](#final-acceptance-session-2026-12-28-utc) · [Recovery fixtures](#deterministic-recovery-checks) · [Signed files](#final-signed-payload) · [Device observations](#device-transitions)
+
+| Disposition | Count | Cases |
+| --- | ---: | --- |
+| Observed pass | 9 | N01, N02, N04, R02, U01, U02, U04, U05, UI01. U04 includes prior-policy verification, UI01 combines device persistence with the browser fixture. |
+| Observed failure | 1 | R01. Initial setup through upgrade lost active routing. Direct recovery, controls, restart, rollback and a subsequent active product transition passed. The first loss remains unexplained. Physical Root controls deferred within this case. |
+| Existing evidence | 2 | R03 and U03. Verified host cases above, no destructive fault injection. |
+| Blocked | 1 | N03. No live Developer Mode grant on the rooted test device. Matching Chromium full-screen, Ribbon, Back and popup paths do not verify the firmware grant or a live transition. |
+| Deferred by owner scope | 3 | N05 and R05 AC power, R04 physical standby. Owner limited physical input to significant safety risks. Verified software restart recorded separately. |
+| Independent untested | 0 | All 16 cases accounted for. |
+
+**Hold RC1.** Keep R01 and N03 open. No acceptance pin, product fixes, publication, general compatibility or physical Root key-path claim. No new issue opened. Existing reports about standby or AC do not establish this setup trigger. Owner interaction overlapped verification, exclusive waiting and per-issue active minutes unknown.
+
+### Archive audit
+
+11:33:16–12:47:31 UTC (1h14m15s, overlapping TV work). Network resets and timeouts interrupted seven whole downloads. The first assembly stopped on missing receipts. Recovered missing ranges and verified all nine entire archive digests against the inventory above. All nine platform payload checks passed (644 entries each on Windows, 642 each elsewhere). The local assembler rejected a redirected macOS temporary path. Retried with a direct temporary directory and unchanged inputs. By 12:48:40, local assembly from `d93246b6` passed source equivalence and provenance, produced 26 unsigned assets, validated 25 SHA256SUMS entries and matched all nine signed System files byte for byte. Handoff to completed audit 1h16m02s. No platform installation or store distribution inferred.
