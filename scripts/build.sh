@@ -15,20 +15,12 @@ p=Path('launcher/apps.js')
 if not p.exists(): p.write_text('window.TV_APPS = {apps: [], inputs: []};\n')
 PYBUILD
 mkdir -p build/native-app/state build/native-service/state dist
-baseline=$(python3 - <<'PYPIN'
-import json, runpy
+python3 - <<'PYHELPER'
+import runpy
 from pathlib import Path
-info = json.loads(Path('native/app/appinfo.json').read_text())
 build = runpy.run_path('scripts/build-cytv.py')
-raw = build['helper_baseline'](info['version'])
-if raw is None:
-    build['stage_helper'](Path('build/native-app'), Path('build/native-service'))
-else:
-    Path('dist', info['id'] + '_' + info['version'] + '_arm.ipk').write_bytes(raw)
-    print('published')
-PYPIN
-)
-if [[ "$baseline" != published ]]; then
+build['stage_helper'](Path('build/native-app'), Path('build/native-service'))
+PYHELPER
 touch build/native-app/state/.keep build/native-service/state/.keep
 "$ZIG" cc -target arm-linux-musleabi -Os -static -s native/app/detach.c -o build/native-app/detach
 "$ZIG" cc -target arm-linux-musleabi -Os -static -s native/prototype/relay.c native/prototype/filter.c -o build/native-app/relay
@@ -40,7 +32,6 @@ fi
 # Repair the package just built, even when older releases remain in dist/.
 helper=$(python3 -c 'import json; a=json.load(open("build/native-app/appinfo.json")); print("dist/"+a["id"]+"_"+a["version"]+"_arm.ipk")')
 python3 scripts/fix-package-data.py "$helper"
-fi
 # Package the same canonical window as desktop, using the local SDK inventory.
 python3 - "$graphics_resolution" <<'PYRECEIVER'
 import runpy

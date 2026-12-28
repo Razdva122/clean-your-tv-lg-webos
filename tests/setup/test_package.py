@@ -47,8 +47,16 @@ class PackageTests(unittest.TestCase):
         ribbon.mkdir(parents=True)
         shutil.copy(ROOT/'root-edition/ribbon/package_home.py', ribbon/'package_home.py')
 
-    def test_source_build_reuses_published_helper_without_compiling_it(self):
-        with tempfile.TemporaryDirectory(prefix='pinned helper ') as tmp:
+    def stage_helper_sources(self, root):
+        for name in ('state-permissions.js', 'contract-events.js', 'helper-entry.js', 'stop-generation.h',
+                     'home-control.js', 'websocket.js', 'screensaver-controller.js', 'screensaver-lg.js',
+                     'screensaver-owner.js'):
+            shutil.copy(ROOT/'native/app'/name, root/'native/app'/name)
+        shutil.copy(ROOT/'native/service/app-inventory.js', root/'native/service/app-inventory.js')
+        subprocess.run(['git', 'add', 'native/app', 'native/service'], cwd=root, check=True)
+
+    def test_source_build_compiles_helper_and_packages_tracked_home_assets(self):
+        with tempfile.TemporaryDirectory(prefix='source helper ') as tmp:
             root = Path(tmp)
             self.stage_home_service(root)
             for directory in ('scripts', 'native/app', 'native/published', 'launcher'):
@@ -58,10 +66,9 @@ class PackageTests(unittest.TestCase):
             shutil.copy(ROOT/'package.json', root/'package.json')
             helper = 'com.local.nativehome_0.6.17_arm.ipk'
             shutil.copy(ROOT/'native/published'/helper, root/'native/published'/helper)
-            (root/'native/app').mkdir(parents=True, exist_ok=True)
-            for name in ('state-permissions.js', 'contract-events.js'):
-                shutil.copy(ROOT/'native/app'/name, root/'native/app'/name)
+            (root/'native/service').mkdir()
             (root/'native/app/appinfo.json').write_text(json.dumps({'id':'com.local.nativehome','version':'0.6.17'}))
+            self.stage_helper_sources(root)
             (root/'launcher/appinfo.json').write_text(json.dumps({'id':'com.gathin.tvhome','version':'9.8.7','type':'web'}))
             (root/'renewal-service/services.json').write_text('{}')
             (root/'launcher/index.html').write_text('<html><head></head><body></body></html>')
@@ -78,13 +85,21 @@ class PackageTests(unittest.TestCase):
             (root/'launcher/icons/alpha.png').write_bytes(b'stale')
             (root/'launcher/icons/beta.png').write_bytes(b'current')
             zig = root/'zig'
-            zig.write_text('#!/bin/sh\nexit 99\n')
+            zig.write_text('#!/bin/sh\nfor arg do target="$arg"; done\n: > "$target"\n')
             zig.chmod(0o755)
             packager = root/'packager'
             packager.write_text('#!' + sys.executable + "\n" + '''
 from pathlib import Path
 from cytv.package import ipk
 import sys
+if sys.argv[1] == 'build/native-app':
+    assert Path('build/native-app/detach').is_file()
+    files = {'usr/palm/applications/com.local.nativehome/helper-entry.js': Path('build/native-app/helper-entry.js').read_bytes(),
+             'usr/palm/applications/com.local.nativehome/state/.keep': b'',
+             'usr/palm/services/com.local.nativehome.service/state/.keep': b''}
+    Path('dist/com.local.nativehome_0.6.17_arm.ipk').write_bytes(
+        ipk('com.local.nativehome', '0.6.17', files, architecture='arm'))
+    sys.exit(0)
 assert '--no-minify' in sys.argv
 assert Path('build/home-service/state/home-control/.keep').is_file()
 assert Path('build/home-service/theme-receiver/core.js').is_file()
@@ -101,8 +116,10 @@ Path('dist/com.gathin.tvhome_9.8.7_all.ipk').write_bytes(ipk('com.gathin.tvhome'
                        PYTHONPATH=str(ROOT), NODE_PATH=str(ROOT/'node_modules'))
             result = subprocess.run(['bash', 'scripts/build.sh'], cwd=root, env=env, text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
-            self.assertEqual((root/'dist'/helper).read_bytes(), (ROOT/'native/published'/helper).read_bytes())
             from cytv.package import data_files
+            built = data_files((root/'dist'/helper).read_bytes())
+            self.assertEqual(built['usr/palm/applications/com.local.nativehome/helper-entry.js'],
+                             (root/'build/native-app/helper-entry.js').read_bytes())
             files = data_files((root/'dist/com.gathin.tvhome_9.8.7_all.ipk').read_bytes())
             prefix = 'usr/palm/applications/com.gathin.tvhome/'
             self.assertEqual({name: data for name, data in files.items() if name.startswith(prefix + 'icons/')},
@@ -135,12 +152,7 @@ Path('dist/com.gathin.tvhome_9.8.7_all.ipk').write_bytes(ipk('com.gathin.tvhome'
                     'version': '9.8.7'}))
             (root/'renewal-service/state').mkdir()
             (root/'renewal-service/state/settings.json').write_text('PRIVATE')
-            for name in ('state-permissions.js', 'contract-events.js', 'helper-entry.js', 'stop-generation.h',
-                         'home-control.js', 'websocket.js', 'screensaver-controller.js', 'screensaver-lg.js',
-                         'screensaver-owner.js'):
-                shutil.copy(ROOT/'native/app'/name, root/'native/app'/name)
-            shutil.copy(ROOT/'native/service/app-inventory.js', root/'native/service/app-inventory.js')
-            subprocess.run(['git', 'add', 'native/app', 'native/service'], cwd=root, check=True)
+            self.stage_helper_sources(root)
             self.stage_screensaver(root)
             self.stage_home_renderer(root)
             subprocess.run(['git', 'add', 'launcher'], cwd=root, check=True)
