@@ -59,7 +59,7 @@ def stage(build, payload, output, resolution, tag, private_key):
 
 
 def run(predecessor, payload):
-    harness = runpy.run_path(str(ROOT/'scripts/rehearse-gen2-product.py'))
+    harness = runpy.run_path(str(ROOT/'tests/system_updates/product_rehearsal.py'))
     release_set = runpy.run_path(str(ROOT/'system-updater/build.py'))['release_set']
     with tempfile.TemporaryDirectory() as name:
         work = Path(name).resolve()
