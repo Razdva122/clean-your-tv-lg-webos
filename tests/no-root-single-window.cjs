@@ -836,7 +836,7 @@ test('#1167: distinguish two context timeouts even if the outcome never arrives'
     ]
   );
   assert.equal(h.mode(), 'closed');
-  assert.match(h.calls.at(-1).uri, /presentationOutcome$/);
+  assert.equal(h.reports.at(-1).outcome, 'timeout');
 });
 
 test('#1167: ignore stale callbacks, untraced activations and broken diagnostic transport', () => {
