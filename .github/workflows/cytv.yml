@@ -420,7 +420,7 @@ jobs:
           approval=json.loads(approval_path.read_text()) if approval_path.exists() else {}
           if approval.get('release') != tag: approval={}
           runtime=prime_cache(Path(os.environ['RUNNER_TEMP'])/'homebrew-python', print)
-          build_payload('build/homebrew-root','build/homebrew-updater','build/homebrew-supervisor',runtime,'build/homebrew-payload')
+          build_payload('build/homebrew-root','build/homebrew-updater','build/homebrew-supervisor',runtime,'build/homebrew-payload',root_baseline=approval.get('root_baseline'))
           ipk=build_installer('build/homebrew-payload','dist/homebrew-candidate',approval.get('version','0.0.0'))
           gate=runpy.run_path('scripts/homebrew-manifest.py')
           ipk_url=approval.get('ipk_url',gate['ASSETS']+tag+'/'+ipk.name)

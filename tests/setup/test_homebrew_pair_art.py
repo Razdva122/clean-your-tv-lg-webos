@@ -26,3 +26,25 @@ class PairArt(unittest.TestCase):
                     meta = {**json.loads(app['appinfo.json']), **flag}
                     staged, _ = build({**app, 'appinfo.json': json.dumps(meta).encode()}, service)
                     self.assertEqual({k: hashlib.sha256(staged[k]).hexdigest() for k in panels}, panels)
+
+    def test_baseline_pin_requires_the_identical_inventory(self):
+        import tempfile
+        from unittest.mock import Mock
+        from homebrew.build import stage_root_baseline
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work).resolve()
+            baseline = folder / 'baseline'
+            baseline.mkdir()
+            data = b'accepted inventory'
+            (baseline / 'baseline.json').write_bytes(data)
+            supervisor = Mock()
+            pin = {'release': 'v1.38.0', 'sha256': hashlib.sha256(data).hexdigest()}
+            stage_root_baseline(supervisor, folder, pin)
+            supervisor.prepare_baseline.assert_called_once_with(
+                folder, 'root', baseline, release='v1.38.0', single_tile=True)
+            (baseline / 'baseline.json').write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'rollback baseline'):
+                stage_root_baseline(supervisor, folder, pin)
+            stage_root_baseline(supervisor, folder, None)
+            supervisor.prepare_baseline.assert_called_with(
+                folder, 'root', baseline, release=None, single_tile=True)
