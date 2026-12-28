@@ -2784,6 +2784,112 @@ function recordedHomePress() {
   return { c, tv, hint, samples, records };
 }
 
+test('#1167: separate no observation, early cancellations and timeouts with a lost final outcome', () => {
+  for (const scenario of [
+    'absent',
+    'blur',
+    'hidden',
+    'timeouts',
+    'wrong trace',
+    'bad data',
+    'stop'
+  ]) {
+    const { c, hint } = recordedHomePress();
+    const progress = {
+      trace: hint.trace,
+      launchEntry: 'launch',
+      windowStage: 'received',
+      rendererReady: false,
+      contextTimeouts: 0,
+      cancelledBy: null
+    };
+    const save = (patch) =>
+      c.files.set(
+        outcomeFile.replace('outcome', 'progress'),
+        JSON.stringify({ ...progress, ...patch })
+      );
+    if (scenario === 'blur' || scenario === 'hidden')
+      save({ cancelledBy: scenario });
+    if (scenario === 'wrong trace') save({ trace: '1'.repeat(32) });
+    if (scenario === 'bad data') save({ cancelledBy: 'PRIVATE' });
+    if (scenario === 'stop') {
+      c.command('diagnostics-stop');
+      save({});
+    }
+    if (scenario === 'timeouts') {
+      save({ windowStage: 'context', rendererReady: true });
+      c.advance(1900);
+      save({ windowStage: 'context', rendererReady: true, contextTimeouts: 1 });
+      c.advance(1900);
+      save({ windowStage: 'context', rendererReady: true, contextTimeouts: 2 });
+    }
+    c.advance(11000);
+    const observed = c.logs.filter(
+      (x) => x.trigger === 'presentation-progress'
+    );
+    const expected =
+      scenario === 'timeouts'
+        ? [
+            ['context', true, 0, null],
+            ['context', true, 1, null],
+            ['context', true, 2, null]
+          ]
+        : scenario === 'blur' || scenario === 'hidden'
+          ? [['received', false, 0, scenario]]
+          : scenario === 'stop'
+            ? []
+            : [['unobserved', undefined, undefined, undefined]];
+    assert.deepEqual(
+      observed.map((x) => [
+        x.windowStage,
+        x.rendererReady,
+        x.contextTimeouts,
+        x.cancelledBy
+      ]),
+      expected,
+      scenario
+    );
+    for (const r of observed) {
+      assert.equal(
+        r.launchSequence,
+        c.logs.find((x) => x.trigger === 'launch-request').launchSequence
+      );
+      assert.equal(
+        r.launchEntry,
+        r.windowStage === 'unobserved' ? undefined : 'launch'
+      );
+      assert.ok(!JSON.stringify(r).includes(hint.trace));
+    }
+    assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+  }
+});
+
+test('#1167: late progress from the first press cannot be attributed to a newer Home', () => {
+  const { c, hint } = recordedHomePress();
+  c.advance(2000);
+  c.workers[0].stdout.emit('data', Buffer.from('HOME\n'));
+  c.files.set(
+    outcomeFile.replace('outcome', 'progress'),
+    JSON.stringify({
+      trace: hint.trace,
+      launchEntry: 'initial',
+      windowStage: 'received',
+      rendererReady: false,
+      contextTimeouts: 0,
+      cancelledBy: 'hidden'
+    })
+  );
+  c.advance(11000);
+  const launches = c.logs.filter((r) => r.trigger === 'launch-request');
+  assert.equal(launches.length, 2);
+  assert.deepEqual(
+    c.logs
+      .filter((r) => r.trigger === 'presentation-progress')
+      .map((r) => [r.launchSequence, r.windowStage]),
+    [[launches[1].launchSequence, 'unobserved']]
+  );
+});
+
 test('#1121: sample popup over a cached player without changing routing', () => {
   const { c, tv, hint, samples, records } = recordedHomePress();
   c.advance(900);

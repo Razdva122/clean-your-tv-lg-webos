@@ -44,6 +44,27 @@ if ((fs.statSync(dir).mode & 0o7777) !== 0o2770) {
       fs.unlinkSync(file);
       assert.deepEqual(storage.channelRequestHints(dir), {});
     }
+    const progress = JSON.stringify({
+      trace: 'b'.repeat(32),
+      launchEntry: 'launch',
+      windowStage: 'context',
+      rendererReady: true,
+      contextTimeouts: 2,
+      cancelledBy: null
+    });
+    storage.atomicRecord(dir, 'presentation-progress', progress);
+    assert.equal(
+      storage.readChannelRecord(dir, 'presentation-progress'),
+      progress
+    );
+    assert.deepEqual(storage.channelRequestHints(dir), {});
+    const progressPath = path.join(dir, 'presentation-progress.json');
+    assert.equal(fs.statSync(progressPath).mode & 0o777, 0o660);
+    fs.writeFileSync(progressPath, 'x'.repeat(257));
+    assert.throws(() =>
+      storage.readChannelRecord(dir, 'presentation-progress')
+    );
+    fs.unlinkSync(progressPath);
     const outcome = JSON.stringify({
       trace: 'a'.repeat(32),
       outcome: 'timeout'

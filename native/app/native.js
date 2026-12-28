@@ -1135,13 +1135,35 @@ function syncDiagnosticWindows() {
 // A cached card can remain unchanged under a popup. Sample before and
 // after the two context deadlines without touching the routing state.
 function observeHomeLaunch(sequence, capture, hint) {
-  var trace;
+  var trace, lastProgress;
   try {
     trace = require('crypto').randomBytes(16).toString('hex');
     hint.trace = trace;
   } catch (ignore) {}
-  function readOutcome() {
+  function readProgress(final) {
+    try {
+      var record = JSON.parse(
+        storage.readChannelRecord(renewalChannel, 'presentation-progress')
+      );
+      var progress =
+        record &&
+        record.trace === trace &&
+        require('./contract-events').presentationProgress(record);
+      if (progress && JSON.stringify(progress) !== lastProgress) {
+        lastProgress = JSON.stringify(progress);
+        progress.launchSequence = sequence;
+        diagnostic('presentation-progress', progress);
+      }
+    } catch (ignore) {}
+    if (final && !lastProgress)
+      diagnostic('presentation-progress', {
+        launchSequence: sequence,
+        windowStage: 'unobserved'
+      });
+  }
+  function readOutcome(final) {
     if (!trace) return;
+    readProgress(final);
     try {
       var result = JSON.parse(
         storage.readChannelRecord(renewalChannel, 'presentation-outcome')
@@ -1187,7 +1209,7 @@ function observeHomeLaunch(sequence, capture, hint) {
       // more renderer budget for its local result, without another SSAP read.
       if (trace)
         setTimeout(function () {
-          if (current()) readOutcome();
+          if (current()) readOutcome(true);
         }, 3800);
       return;
     }

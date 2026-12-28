@@ -126,6 +126,8 @@ vm.runInNewContext(fs.readFileSync('renewal-service/service.js', 'utf8'), {
       return storage;
     }
     if (n === 'webos-service') return Service;
+    if (n === './contract-events')
+      return require('../native/app/contract-events');
     if (n === './home-control') {
       const storage = require('./storage-fixture.cjs').create(jailed);
       return require('./storage-fixture.cjs').load(
@@ -379,6 +381,43 @@ async function olderHelper() {
       (await call('com.gathin.tvhome', 'presentationOutcome', report))
         .returnValue,
       true
+    );
+    assert.deepEqual(
+      JSON.parse(
+        fs.readFileSync(root + '/state/home-control/presentation-outcome.json')
+      ),
+      report
+    );
+    const progress = {
+      trace: report.trace,
+      launchEntry: 'launch',
+      windowStage: 'received',
+      rendererReady: false,
+      contextTimeouts: 0,
+      cancelledBy: 'blur'
+    };
+    const record = (p, app = 'com.gathin.tvhome') =>
+      call(app, 'presentationProgress', p);
+    assert.equal(typeof methods.presentationProgress, 'function');
+    assert.equal((await record(progress, 'other.app')).returnValue, false);
+    for (const bad of [
+      { trace: 'bad' },
+      { extra: 'private' },
+      { launchEntry: 'private' },
+      { windowStage: 'unobserved' },
+      { rendererReady: 1 },
+      { cancelledBy: 'private' },
+      { contextTimeouts: 3 },
+      { contextTimeouts: 1 },
+      { contextTimeouts: false }
+    ])
+      assert.equal((await record({ ...progress, ...bad })).returnValue, false);
+    assert.equal((await record(progress)).returnValue, true);
+    assert.deepEqual(
+      JSON.parse(
+        fs.readFileSync(root + '/state/home-control/presentation-progress.json')
+      ),
+      progress
     );
     assert.deepEqual(
       JSON.parse(

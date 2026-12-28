@@ -440,6 +440,7 @@ function displayRequest(method, message) {
   'ribbonDisplayResult',
   'presentationDismissed',
   'presentationOutcome',
+  'presentationProgress',
   'screensaverStatus',
   'screensaverConfigure',
   'screensaverPreview',
@@ -487,6 +488,23 @@ function displayRequest(method, message) {
         } catch (ignore) {}
       }
       return m.respond({ returnValue: !!stored });
+    }
+    if (method === 'presentationProgress') {
+      var progress = require('./contract-events').presentationProgress(
+        m.payload
+      );
+      var recorded = false;
+      if (progress) {
+        progress.trace = m.payload.trace;
+        try {
+          recorded = require('./state-permissions').atomicRecord(
+            dir + '/home-control',
+            'presentation-progress',
+            JSON.stringify(progress)
+          );
+        } catch (ignore) {}
+      }
+      return m.respond({ returnValue: !!recorded });
     }
     if (method === 'presentationOutcome') {
       // One best-effort diagnostic record, independent of the control queues.

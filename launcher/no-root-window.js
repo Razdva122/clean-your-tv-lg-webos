@@ -149,7 +149,53 @@
       finish(null);
     }
   }
-  function receive(raw, cold) {
+  // This script runs before callLuna and the renderer are installed. Send
+  // self-contained snapshots outside the context queue. Never wait for them.
+  var progress;
+  function publishProgress() {
+    var bridge, timer;
+    function finish() {
+      clearTimeout(timer);
+      if (bridge) {
+        try {
+          bridge.cancel();
+        } catch (_) {}
+        bridge = null;
+      }
+    }
+    try {
+      bridge = new window.PalmServiceBridge();
+      timer = setTimeout(finish, 1200);
+      bridge.onservicecallback = finish;
+      bridge.call(service + 'presentationProgress', JSON.stringify(progress));
+    } catch (_) {
+      finish();
+    }
+  }
+  function beginProgress(request, entry) {
+    progress = null;
+    var hint = request.cytvHome;
+    if (
+      !hint ||
+      typeof hint.trace !== 'string' ||
+      !/^[a-f0-9]{32}$/.test(hint.trace) ||
+      hint.reason !== 'home' ||
+      !Number.isSafeInteger(hint.generation) ||
+      hint.generation < 0 ||
+      Object.keys(request).length !== 1
+    )
+      return;
+    progress = {
+      trace: hint.trace,
+      launchEntry: entry,
+      windowStage: 'received',
+      rendererReady: !!window.RootLauncherRendered,
+      contextTimeouts: 0,
+      cancelledBy: null
+    };
+    publishProgress();
+  }
+  function receive(raw, entry) {
     var request = params(raw) || {};
     if (window.CYTVScreenHost && request.params)
       request = params(request.params) || {};
@@ -187,11 +233,17 @@
     pending = request;
     ++activation;
     ++revision;
-    if (cold) coldRevision = revision;
+    if (entry !== 'relaunch') coldRevision = revision;
+    beginProgress(request, entry);
     if (route) route();
   }
   // WAM can hide a document before profile restoration loads the renderer.
-  function hide() {
+  function hide(cause) {
+    if (progress && cause && (pending || checking)) {
+      progress.cancelledBy = cause;
+      publishProgress();
+    }
+    progress = null;
     if (window.CYTVScreenHost) window.CYTVScreenHost.retire(false);
     tileExit = null;
     observing = false;
@@ -204,21 +256,21 @@
   }
   window.HomePageVisibility.onChange(function () {
     observe('visibility');
-    if (window.HomePageVisibility.isHidden()) hide();
+    if (window.HomePageVisibility.isHidden()) hide('hidden');
   });
   window.addEventListener('pagehide', function () {
     coldReceived = true;
-    hide();
+    hide('pagehide');
   });
   window.addEventListener('blur', function () {
     visibleWake = false;
     observe('blur');
-    if (pending || checking) hide();
+    if (pending || checking) hide('blur');
   });
   var initial = params(native && native.launchParams);
   if (!native || (initial && Object.keys(initial).length)) {
     coldReceived = true;
-    receive(initial, true);
+    receive(initial, 'initial');
   }
   document.addEventListener(
     'webOSLaunch',
@@ -226,7 +278,7 @@
       if (coldReceived) return;
       // Visibility can change before WAM delivers the first launch request.
       coldReceived = true;
-      receive(event.detail || (native && native.launchParams), true);
+      receive(event.detail || (native && native.launchParams), 'launch');
     },
     true
   );
@@ -234,7 +286,7 @@
     'webOSRelaunch',
     function (event) {
       coldReceived = true;
-      receive(event.detail || (native && native.launchParams));
+      receive(event.detail || (native && native.launchParams), 'relaunch');
     },
     true
   );
@@ -513,6 +565,16 @@
         limit = 1900,
         deadline = started + 2 * limit,
         retried = false;
+      function checkpoint(stage) {
+        if (
+          !progress ||
+          (progress.windowStage === stage && progress.rendererReady === ready)
+        )
+          return;
+        progress.windowStage = stage;
+        progress.rendererReady = ready;
+        publishProgress();
+      }
       function query() {
         if (revision !== current) return;
         var remaining = limit - (Date.now() - started);
@@ -534,6 +596,7 @@
           theme.id !== 'builtin:ribbon' &&
           remaining >= 1500 &&
           !window.HomePageVisibility.isHidden();
+        checkpoint('context');
         call(
           service +
             (fullscreen
@@ -548,6 +611,15 @@
             if (current !== revision) return;
             var now = Date.now(),
               elapsed = now - started;
+            if (
+              progress &&
+              reply &&
+              reply.returnValue === false &&
+              reply.bridgeTimeout === true
+            ) {
+              ++progress.contextTimeouts;
+              publishProgress();
+            }
             // Cold startup (#1084) or a previous request still owning the
             // channel (#1079) may consume the first lookup. Spend at most one
             // more budget on fresh facts, never on a stale or denied reply.
@@ -625,6 +697,7 @@
             // than the lifetime of this physical request's presentation facts.
             if (resumeTheme(request)) return;
             checking = false;
+            progress = null;
             generation = hint.generation;
             underlay = fact.content !== false;
             if (focusEvents) {
@@ -642,6 +715,7 @@
       // Queue only a read during the first budget. A timed-out context
       // could still occupy the single Helper channel on service startup.
       // Reserve the second budget for actual facts even if status is late.
+      checkpoint('status');
       call(
         service + 'status',
         {},

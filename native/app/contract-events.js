@@ -357,7 +357,36 @@ function runtimeOutcome(code, reported, signal, cleanup) {
     decision: 'retain'
   });
 }
+// Same fixed vocabulary at both ends of the private Home observation channel.
+// The correlation token is checked locally and never returned as event data.
+function presentationProgress(report) {
+  if (
+    !report ||
+    typeof report !== 'object' ||
+    Object.keys(report).length !== 6 ||
+    typeof report.trace !== 'string' ||
+    !/^[a-f0-9]{32}$/.test(report.trace) ||
+    ['initial', 'launch', 'relaunch'].indexOf(report.launchEntry) < 0 ||
+    ['received', 'status', 'context'].indexOf(report.windowStage) < 0 ||
+    typeof report.rendererReady !== 'boolean' ||
+    !integer(
+      report.contextTimeouts,
+      0,
+      report.windowStage === 'context' ? 2 : 0
+    ) ||
+    [null, 'blur', 'hidden', 'pagehide'].indexOf(report.cancelledBy) < 0
+  )
+    return null;
+  return {
+    launchEntry: report.launchEntry,
+    windowStage: report.windowStage,
+    rendererReady: report.rendererReady,
+    contextTimeouts: report.contextTimeouts,
+    cancelledBy: report.cancelledBy
+  };
+}
 module.exports = {
+  presentationProgress: presentationProgress,
   runtimeOutcome: runtimeOutcome,
   exportEvents: exportEvents,
   describe: describe,
