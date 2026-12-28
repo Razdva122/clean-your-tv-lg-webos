@@ -160,6 +160,14 @@ class HomeDiagnosticsTests(unittest.TestCase):
                 {'trigger': 'presentation-outcome', 'outcome': 'timeout', 'trace': 'private-token'},
                 {'trigger': 'presentation-outcome', 'outcome': 'private-outcome'},
                 {'trigger': 'presentation-dismissed'},
+                {'trigger': 'presentation-progress', 'launchSequence': 2, 'trace': 'private-trace',
+                 'launchEntry': 'relaunch', 'windowStage': 'received', 'rendererReady': False,
+                 'contextTimeouts': 0, 'cancelledBy': 'hidden'},
+                {'trigger': 'presentation-progress', 'windowStage': 'context', 'launchEntry': 'initial',
+                 'rendererReady': True, 'contextTimeouts': 2, 'cancelledBy': None},
+                {'trigger': 'presentation-progress', 'windowStage': 'unobserved'},
+                {'trigger': 'presentation-progress', 'windowStage': 'private-stage', 'launchEntry': 'private-entry',
+                 'rendererReady': 1, 'contextTimeouts': True, 'cancelledBy': 'private-cause'},
                 {'trigger': 'expired', 'time': 145000},
             ]
             return '\n'.join(json.dumps(dict(event='home-diagnostic', session=session, **event))
@@ -180,6 +188,13 @@ class HomeDiagnosticsTests(unittest.TestCase):
             self.assertEqual(records[5]['outcome'], 'timeout')
             self.assertNotIn('outcome', records[6])
             self.assertEqual(records[7]['trigger'], 'presentation-dismissed')
+            self.assertEqual(records[8]['launchEntry'], 'relaunch')
+            self.assertEqual(records[8]['cancelledBy'], 'hidden')
+            self.assertIs(records[8]['rendererReady'], False)
+            self.assertEqual(records[9]['contextTimeouts'], 2)
+            self.assertEqual(records[10]['windowStage'], 'unobserved')
+            self.assertFalse(any(key in records[11] for key in
+                ('windowStage', 'launchEntry', 'rendererReady', 'contextTimeouts', 'cancelledBy')))
             self.assertNotIn('private-', path.read_text())
 
     def test_diagnostic_requires_explicit_physical_observation(self):

@@ -1207,6 +1207,7 @@ function prepare(directory, log, initializeControl) {
 var records = {
   'browser-presentation': ['browser-presentation.json', 432, 'channel', 128],
   'presentation-outcome': ['presentation-outcome.json', 432, 'channel', 256],
+  'presentation-progress': ['presentation-progress.json', 432, 'channel', 256],
   'presentation-handoff': ['presentation-handoff.json', 432, 'channel', 256],
   control: ['control.json', 432, 'app'],
   'startup-input': ['startup-input.state', 384, 'app', 32],

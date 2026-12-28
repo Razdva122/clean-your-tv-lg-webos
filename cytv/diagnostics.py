@@ -480,7 +480,7 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
     triggers = {'started', 'resumed', 'power', 'sample', 'home', 'launch-request', 'launch-result',
                 'launch-timeout', 'foreground', 'startup-foreground', 'foreground-windows',
                 'ir-home-unconfirmed', 'presentation-context', 'home-pause',
-                'home-window', 'presentation-dismissed', 'presentation-outcome', 'popup-handoff',
+                'home-window', 'presentation-dismissed', 'presentation-outcome', 'presentation-progress', 'popup-handoff',
                 'monitor', 'monitor-reset', 'expired', 'stopped'}
     monitors = {'starting', 'reset', 'screen-watch-connected', 'screen-watch-unavailable',
                 'screen-watch-error', 'screen-watch-disconnected'}
@@ -561,6 +561,17 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                             'wrong-generation', 'baseline', 'unchanged',
                             'pair-changed', 'unsupported-player', 'published', 'write-failed'):
                         clean['handoffState'] = item['handoffState']
+                if clean['trigger'] == 'presentation-progress':
+                    if item.get('launchEntry') in ('initial', 'launch', 'relaunch'):
+                        clean['launchEntry'] = item['launchEntry']
+                    if item.get('windowStage') in ('received', 'status', 'context', 'unobserved'):
+                        clean['windowStage'] = item['windowStage']
+                    if type(item.get('rendererReady')) is bool:
+                        clean['rendererReady'] = item['rendererReady']
+                    if type(item.get('contextTimeouts')) is int and 0 <= item['contextTimeouts'] <= 2:
+                        clean['contextTimeouts'] = item['contextTimeouts']
+                    if item.get('cancelledBy') in ('blur', 'hidden', 'pagehide'):
+                        clean['cancelledBy'] = item['cancelledBy']
                 if clean['trigger'] == 'presentation-outcome' and item.get('outcome') in (
                         'full', 'overlay', 'timeout', 'busy', 'superseded', 'invalid', 'late'):
                     clean['outcome'] = item['outcome']

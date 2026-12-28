@@ -19,6 +19,7 @@ function host(
     body = {},
     events = [],
     permits = [],
+    progress = [],
     handoffs = [],
     calls = [];
   win.document = doc;
@@ -31,6 +32,11 @@ function host(
   win.localStorage = { getItem: () => null };
   win.PalmServiceBridge = class {
     call(uri, raw) {
+      if (uri === 'luna://com.gathin.tvhome.renewal/presentationProgress') {
+        progress.push(JSON.parse(raw));
+        this.onservicecallback('{"returnValue":true}');
+        return;
+      }
       if (uri === 'luna://com.gathin.tvhome.renewal/presentationHandoff') {
         this.args = JSON.parse(raw);
         this.reply = (result) => this.onservicecallback(JSON.stringify(result));
@@ -93,6 +99,7 @@ function host(
     render,
     context,
     calls,
+    progress,
     permits,
     handoffs,
     events,
@@ -734,6 +741,123 @@ test('#1228: a trial or hidden popup cannot request a browser pause', () => {
       false,
       reason
     );
+  }
+});
+
+test('#1167: a pending launch records its cancellation even before window installation', () => {
+  const trace = 'a'.repeat(32);
+  for (const cancelledBy of ['blur', 'hidden', 'pagehide']) {
+    const h = host('{}', undefined, (doc, win, send) => {
+      send('webOSLaunch', {
+        cytvHome: { reason: 'home', generation: 4, trace }
+      });
+      if (cancelledBy === 'hidden') {
+        doc.hidden = true;
+        send('visibilitychange');
+      } else win.dispatchEvent(new Event(cancelledBy));
+      win.dispatchEvent(new Event('pagehide'));
+    });
+    h.render();
+    const received = {
+      trace,
+      launchEntry: 'launch',
+      windowStage: 'received',
+      rendererReady: false,
+      contextTimeouts: 0,
+      cancelledBy: null
+    };
+    assert.deepEqual(h.progress, [received, { ...received, cancelledBy }]);
+    assert.equal(h.mode(), 'closed');
+    assert.equal(h.calls.length, 0);
+  }
+});
+
+test('#1167: the cold status probe is separate from the context timeout budget', () => {
+  const h = host('{}');
+  const params = h.physical(4);
+  params.cytvHome.trace = 'a'.repeat(32);
+  h.send('webOSLaunch', params);
+  h.render();
+  assert.match(h.calls[0].uri, /status$/);
+  assert.equal(h.progress.at(-1).windowStage, 'status');
+  assert.equal(h.progress.at(-1).rendererReady, true);
+  h.calls[0].reply({ returnValue: true });
+  assert.equal(h.progress.at(-1).windowStage, 'context');
+  assert.equal(h.progress.at(-1).contextTimeouts, 0);
+  h.calls[1].reply(h.context(4));
+  const count = h.progress.length;
+  h.win.dispatchEvent(new Event('pagehide'));
+  assert.equal(
+    h.progress.length,
+    count,
+    'hiding a shown window is not a cancelled lookup'
+  );
+});
+
+test('#1167: distinguish two context timeouts even if the outcome never arrives', () => {
+  const trace = 'b'.repeat(32);
+  const h = host(
+    JSON.stringify({ cytvHome: { reason: 'home', generation: 7, trace } }),
+    undefined,
+    null,
+    {},
+    false,
+    'Mozilla/5.0 (Web0S; Linux/SmartTV) Chrome/79.0 WebAppManager'
+  );
+  h.render();
+  for (let i = 0; i < 2; i++) {
+    assert.match(h.calls[i].uri, /ribbonPresentationContext$/);
+    h.calls[i].reply({ returnValue: false, bridgeTimeout: true });
+  }
+  assert.deepEqual(
+    h.progress.map((p) => [
+      p.launchEntry,
+      p.windowStage,
+      p.rendererReady,
+      p.contextTimeouts,
+      p.cancelledBy
+    ]),
+    [
+      ['initial', 'received', false, 0, null],
+      ['initial', 'context', true, 0, null],
+      ['initial', 'context', true, 1, null],
+      ['initial', 'context', true, 2, null]
+    ]
+  );
+  assert.equal(h.mode(), 'closed');
+  assert.match(h.calls.at(-1).uri, /presentationOutcome$/);
+});
+
+test('#1167: ignore stale callbacks, untraced activations and broken diagnostic transport', () => {
+  const h = host('{}');
+  h.render();
+  const params = h.physical(4);
+  params.cytvHome.trace = 'a'.repeat(32);
+  h.send('webOSRelaunch', params);
+  h.win.dispatchEvent(new Event('blur'));
+  h.calls[0].reply({ returnValue: false, bridgeTimeout: true });
+  assert.deepEqual(h.progress.at(-1), {
+    trace: params.cytvHome.trace,
+    launchEntry: 'relaunch',
+    windowStage: 'context',
+    rendererReady: true,
+    contextTimeouts: 0,
+    cancelledBy: 'blur'
+  });
+  const count = h.progress.length;
+  for (const trace of [undefined, 'private', 'a'.repeat(32)]) {
+    if (trace && trace.length === 32)
+      h.win.PalmServiceBridge = class {
+        constructor() {
+          throw Error('offline');
+        }
+      };
+    h.send('webOSRelaunch', {
+      cytvHome: { reason: 'home', generation: 5, trace }
+    });
+    h.calls.at(-1).reply(h.context(5));
+    assert.equal(h.mode(), 'overlay');
+    assert.equal(h.progress.length, count);
   }
 });
 

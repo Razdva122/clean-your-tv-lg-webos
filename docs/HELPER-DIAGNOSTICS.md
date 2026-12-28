@@ -114,6 +114,36 @@ Neither a renderer decision nor a window listing proves visible pixels.
 Keep the owner's observation separate. Earlier builds, including the
 1.34.1084 test installer, lack these three events.
 
+For #1167, updated Home, Helper and installer builds also report
+`presentation-progress`. Match the controller PID and launch sequence as
+above. Read the last snapshot for that launch. The window sends each snapshot
+without waiting for a reply, including before the renderer is installed.
+
+| Last observation | Interpretation |
+| --- | --- |
+| `windowStage=unobserved` | Helper saw no matching progress by its last check at about 10 seconds. An undelivered launch, lost telemetry or an older Home can look the same. |
+| `received`, `rendererReady=false`, `cancelledBy=blur` | The pending launch lost focus before rendering. |
+| `received`, `rendererReady=false`, `cancelledBy=hidden` | The document became hidden before rendering. A page exit is recorded separately as `pagehide`. |
+| `context`, `contextTimeouts=2` | Both context lookups timed out in the window. This can survive loss of the final `presentation-outcome`. |
+
+`launchEntry` distinguishes initial launch parameters (`initial`) from
+`webOSLaunch` (`launch`) and `webOSRelaunch` (`relaunch`). `status` marks the
+cold readiness check on applicable TVs. `context` marks the attempt to call
+the service. Check `presentation-context` separately for receipt by Helper.
+The count includes only context bridge timeouts. A single observed timeout
+does not establish the result of the retry. A cancellation during a lookup
+retains its stage and the renderer readiness at that stage.
+
+The Home-only `presentationProgress` service method replaces a single private
+`presentation-progress.json` record (up to 256 bytes) outside the control
+queues. It uses the same per-launch token as the outcome, with a separate
+file so neither replaces the other. The token stays out of diagnostic events
+and exports. Helper reads changes on its existing outcome checks. Fast
+transitions can coalesce. A new press, a new launch or a stopped capture
+can end observation early. The progress and outcome paths share the TV
+message bus and can both fail. Ordinary launches without a trace send no
+progress messages.
+
 Foreground samples use the existing subscription cache and carry its age; they
 are not new queries. A blank app ID is a transition, while null means unknown.
 A successful launch reply is only an acknowledgement. Unavailable monitoring is
