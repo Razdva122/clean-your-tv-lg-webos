@@ -29,3 +29,21 @@ Use the pinned build and compare hashes before selecting reusable observations. 
 - R01 signed Root update, Home routing and controls. R02 busy recovery, rollback and stock Home. R03 saved removal review and C3 resume. R04 standby and R05 cold boot.
 - U01 Root and U02 No-root via Root SSH Engine upgrades. U03 own-package recovery, U04 unchanged client and U05 Home OTA and rollback. UI01 theme updates, Minimal identity and persisted preferences.
 - Device-dependent paths need matching hardware and safe prerequisites. No destructive operation or physical session is scheduled by this build request. Homebrew approval, field reports and HD hardware remain separate.
+
+## Full build and artifact inventory
+
+[Run 52280874619](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52280874619) from `ecb5ca887d83a76dbe599df56abcade736491a2c`, 2026-12-28 UTC. Attempt 1 ran 11:00:07–11:19:49 (19m42s). GitHub could not allocate the macOS ARM64 runner. Attempt 2 retried that job only, 11:20:23–11:29:10 (8m47s including queue). All 23 executed jobs passed across attempts. Three conditional jobs were skipped. Local installer checks finished at 11:02:45 with 603 passes and one import error resolved by running the affected test with its suite directory on the import path.
+
+Final artifact uploaded at 11:29:06. The project pin verifier accepted `52280874619:2`. GitHub metadata checked at 11:29:40. These are GitHub artifact archive digests. Audit the extracted packages before final device acceptance. No signing or publication performed.
+
+| GitHub artifact | SHA-256 |
+| --- | --- |
+| cytv-android-arm64 | `df9e55a6c520fcd6ed3db32f2cd7f5912d1fb4da19a09f17cdb373a474e37097` |
+| cytv-linux-x64 | `3a83f8f0fa6cbbedc8ff99177f47379ac52662b92fae305b3b91dd154554d809` |
+| cytv-linux-x64-desktop | `77d31d8c5c354edb7fb55ed2bba627ecf0ff47ca797fdeb1eafe7fc23dbee140` |
+| cytv-macos-arm64 | `216c42d25a5e3388ae21be0befcef82ea0b589e4c2b0f9eb20d6d087fb18dc75` |
+| cytv-macos-arm64-desktop | `ac0cb0a523c6dba90625ecb5ea43b618a122f4d029c63411c31fa5957a12a864` |
+| cytv-macos-x64 | `a64f9a188cc10f1f3e948eb325b8e48d355a3edb880016b8bfe11c9cc335e735` |
+| cytv-macos-x64-desktop | `5a08619d77f63537d749d4bcc39f246360840a01b21d74d1d73c7b38960aabc5` |
+| cytv-windows-x64 | `ed988c0474d6f54d87594683d733a4a1eb12cf59cee510216e7a6f652844b6bf` |
+| cytv-windows-x64-desktop | `72bb4c33194f583c10a92483f54060bf2503613a6e6a6e78b3883f92314f6b2c` |
