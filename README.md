@@ -55,7 +55,7 @@ and creating your own theme.
 ## Download and install
 
 <!-- release:downloads -->
-Current stable release: **[v1.37.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.37.0)** — [release notes](docs/RELEASE-1.37.0.md).
+Current stable release: **[v1.38.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.38.0)** — [release notes](docs/RELEASE-1.38.0.md).
 <!-- /release:downloads -->
 
 [![Download Windows x64 graphical installer — GUI ZIP](assets/brand/downloads/windows.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-windows-x64-desktop.zip)
@@ -80,20 +80,20 @@ or [Android requirements](android/README.md) for platform details.
 
 1. Open **Homebrew Channel → Settings → Add repository** on your LG TV. Enter the installer catalog URL and confirm. If you already see the Setup cards, skip this step.
 
-   `https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/installers/apps.json`
+   `https://tinyurl.com/getcytv` · [Direct URL](https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/installers/apps.json)
 
 2. Install **one** Setup app and open it.
 
    | Your TV | Choose | Next steps |
    | --- | --- | --- |
-   | Active LG Developer Mode, no root | **CYTV No-root Setup** (DEV) | Confirm adding the component catalog. Install **1. CYTV Home**, reopen Setup, install **2. CYTV Helper**, then reopen Setup. At **2/2**, open CYTV Helper, choose LG pairing and approve the TV prompt. Keep Developer Mode active. |
-   | Already rooted | **CYTV Root Setup** (ROOT) | Let Setup check the TV. Choose who handles Home and confirm installation. Home Chooser is selected when installed, otherwise CYTV is selected. If Setup offers its built-in No-root option, continue in the same installer. No separate components or LG pairing are needed for that option. |
+   | Active LG Developer Mode, no root | **CYTV No-root Setup** (NO ROOT) | Confirm adding the component catalog. Install **1. CYTV Home**, reopen Setup, install **2. CYTV Helper**, then reopen Setup. At **2/2**, open CYTV Helper, choose LG pairing and approve the TV prompt. Keep Developer Mode active. |
+   | Already rooted | **CYTV Root Setup** (ROOT) | Let Setup check the TV. Confirm installation. If Home Chooser is installed, choose **Open Home Chooser** after installation and select **Clean Your TV Home**. Otherwise CYTV handles Home directly. If Setup offers its built-in No-root option, continue in the same installer. No separate components or LG pairing are needed for that option. |
 
 3. Open an app and press **Home** on the remote. Check that CYTV opens and **Back** returns to the app.
 
 **Missing Home or Helper?** Press Back from the Setup card to see the list. If the cards are missing, select **Add catalog again** in No-root Setup or add the following URL in Homebrew Channel. This second catalog contains only Home and Helper.
 
-`https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/components/apps.json`
+`https://tinyurl.com/cytvapps` · [Direct URL](https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/components/apps.json)
 
 [Requirements, updates and removal](homebrew/README.md)
 
@@ -166,12 +166,12 @@ For contributors: [build and technical references](docs/development/README.md),
 <!-- release:components -->
 | Component | Stable version |
 | --- | --- |
-| cytv installer | 0.31.0 |
-| Home | 1.28.0 |
-| Home Helper | 0.11.22 |
-| Root edition | 0.33.0 |
-| Both edition Updaters | 0.6.19 |
-| Android installer / versionCode | 0.28.0 / 67 |
+| cytv installer | 0.32.0 |
+| Home | 1.29.0 |
+| Home Helper | 0.11.23 |
+| Root edition | 0.34.0 |
+| Both edition Updaters | 0.6.20 |
+| Android installer / versionCode | 0.29.0 / 68 |
 <!-- /release:components -->
 
 v1.15.0 fresh System Updater: 1.2.8 / protocol 1. v1.14.0 used 1.2.7. Existing supervisors stay pinned; installed 1.1.2 has no general replacement path. See the [delivery limits](docs/RELEASE-1.13.0.md).

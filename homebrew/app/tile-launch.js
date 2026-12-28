@@ -43,6 +43,9 @@
     return true;
   }
   root.CYTVTileLaunch = {
+    recoveryRequested: function (event) {
+      return requested(event, 'cytvRecovery');
+    },
     debloatRequested: debloatRequested,
     openDebloat: openDebloat,
     maintenanceRequested: maintenanceRequested,

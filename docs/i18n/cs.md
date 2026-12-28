@@ -12,7 +12,11 @@ Klikněte na obrázek svého zařízení. Tlačítka stahují nejnovější zve�
 [![Stáhnout — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Stáhnout — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-Pokud Homebrew Channel nabízí oba instalátory, zvolte **CYTV Root Setup** pouze na televizoru s přístupem root. V režimu Developer Mode bez přístupu root otevřete **CYTV No-root Setup**. Potvrďte přidání katalogu a nainstalujte nejprve CYTV Home a poté CYTV Helper. Po každé instalaci se vraťte do Setup. Při zobrazení 2/2 otevřete Helper a potvrďte párování LG.
+Pokud [Homebrew Channel](../../README.md#install-with-homebrew-channel) nabízí oba instalátory, zvolte **CYTV Root Setup** pouze na televizoru s přístupem root. V režimu Developer Mode bez přístupu root otevřete **CYTV No-root Setup**. Potvrďte přidání katalogu a nainstalujte nejprve CYTV Home a poté CYTV Helper. Po každé instalaci se vraťte do Setup. Při zobrazení 2/2 otevřete Helper a potvrďte párování LG.
+
+Pokud Setup nemůže ověřit stav předchozího Helperu, ujistěte se, že je zastavený, a vyberte **Check again**.
+
+Pokud se instalace v **CYTV Root Setup** přeruší, otevřete znovu instalační aplikaci a vyberte **Zkontrolovat stav**. Pokud se zobrazí možnost **Pokračovat v původní operaci**, vyberte ji místo nové instalace.
 
 ## 2. Připravte televizor
 
@@ -63,7 +67,11 @@ Odkaz s hvězdičkou na obrazovce výsledků otevře projekt na GitHubu. Průvod
 
 **Údržba → Pouze ověřit místo**. Vyberte spárovaný televizor No-root (Developer Mode). Pouze odhad. Žádné balíčky se neodešlou.
 
+Pokud se po instalaci No-root přes Developer Mode nezobrazí Home, při kontrole verzí v počítači zaškrtněte **Home na celou obrazovku**. Ribbon zakryje video. K původnímu režimu se vrátíte zrušením zaškrtnutí při příští kompatibilní aktualizaci.
+
 Pokud při první instalaci No-root přes Developer Mode chybí místo na celý balíček, CYTV může zobrazit dva odhady. Potvrďte pouze tehdy, pokud chcete videa v rozlišení 1080p a statické obrázky bez přibalených videí 4K. Enter volbu zruší. Při přerušení ponechte uložené připojení a data pro obnovení. Dokončení vyžaduje ověření všech balíčků. Po přerušení může být nutné samostatné odinstalování. Odebrat lze pouze ověřené balíčky z této instalace.
+
+Pokud není možnost 1080p dostupná, přečtěte si důvod pod odhadem místa. Pokud nelze potvrdit první instalaci, ponechte soubory v televizoru a sdílejte diagnostickou zprávu.
 
 Pokud se ikony na počítači stahují pomalu, pokračujte volbou „Přeskočit zbývající ikony“.
 
@@ -89,7 +97,7 @@ Pro odinstalaci na televizoru otevřete v Root Home **Nastavení → Pokročilé
 
 Pokud instalátor na TV vyžaduje Home Chooser, nainstalujte jej a otevřete před instalací Home. Pokud tlačítko Home již ovládá Clean Your TV, nejprve v něm obnovte LG Home. Pak vyberte spouštěč v Home Chooser.
 
-Na televizoru zvolte, kdo ovládá tlačítko Home. Pokud je Home Chooser nainstalovaný, je vybraný jako výchozí. Můžete zvolit **Clean Your TV**. Bez Home Chooser je dostupný jen **Clean Your TV**. Pokud se nastavení zastaví, vyberte v Home Chooser možnost LG Home a znovu zkontrolujte stav.
+Pokud je Home Chooser nainstalovaný, **CYTV Root Setup** mu ponechá ovládání tlačítka Home. Před instalací vyberte v Home Chooser možnost LG Home a vraťte se do instalátoru. Po instalaci v něm vyberte Clean Your TV Home. Jinak tlačítko ovládá **Clean Your TV**.
 
 **Počítač nebo Android**
 
@@ -234,6 +242,8 @@ V nabídce **Nastavení → Dlaždice a mřížka** zapněte **Nejčastěji pou�
 Pomocí ↑ ↓ vyberte kategorii a pomocí → nebo OK do ní vstupte. ← se vrací ke kategoriím; Zpět se nejprve vrátí k nim a poté zavře nastavení. Při návratu do sekce se obnoví poslední dostupný ovládací prvek. Ve Sloupcích šipky odpovídají mřížce se třemi sloupci. V Jazyku se zaměří vybraný jazyk.
 
 V části **Motivy** přejděte šipkou doprava na nainstalované motivy. Vybraný motiv použijete tlačítkem OK. Přes **Přidat motiv** můžete přijmout motiv z počítače nebo zadat jeho ID.
+
+V nabídce **Přehlídka motivů** označuje šipka mezi verzemi dostupnou aktualizaci. Před odstraněním motivu Minimal zkontrolujte verzi a zdroj. **Originál** je od @invrnt, **Fork** od @razdva122.
 
 V **Nastavení → Tlačítko Home → Formát času** vyberte **Automaticky (podle nastavení TV)**, **12hodinový** nebo **24hodinový** formát.
 

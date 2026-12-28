@@ -11,6 +11,15 @@ class LanguageTests(unittest.TestCase):
         self.addCleanup(i18n.set_language, 'en')
         return i18n
 
+    def test_1080p_blocker_reasons_translate_in_all_installer_languages(self):
+        from cytv import storage
+        lang = self.language()
+        for code in set(lang.LANGUAGES) - {'en', 'auto'}:
+            lang.set_language(code)
+            for message in storage.MEDIA_DETAILS.values():
+                with self.subTest(language=code, message=message):
+                    self.assertNotEqual(lang.translate(message), message)
+
     def test_czech_selection_locale_detection_and_persistence(self):
         lang = self.language()
         self.assertEqual(lang.LANGUAGES.get('cs'), 'Čeština')

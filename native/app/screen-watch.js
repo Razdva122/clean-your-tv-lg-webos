@@ -98,7 +98,8 @@ function handoffWindow(payload) {
     if (
       (item.appId !== 'com.palm.app.settings' &&
         item.appId !== 'com.webos.app.quicksettings' &&
-        item.appId !== 'com.webos.app.quickinputpicker') ||
+        item.appId !== 'com.webos.app.quickinputpicker' &&
+        item.appId !== 'com.webos.app.homeconnect-overlay') ||
       item.hidden === true ||
       item.visible === false ||
       item.obscured === true

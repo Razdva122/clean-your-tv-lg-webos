@@ -12,7 +12,11 @@ Premi l’immagine del tuo dispositivo. I pulsanti scaricano l’ultima versione
 [![Scarica — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Scarica — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-Se Homebrew Channel mostra entrambi i programmi di installazione, scegli **CYTV Root Setup** solo su una TV con accesso root. Con Developer Mode senza root, apri **CYTV No-root Setup**. Conferma l’aggiunta del catalogo e installa prima CYTV Home e poi CYTV Helper. Torna a Setup dopo ogni installazione. Quando vedi 2/2, apri Helper e conferma l’abbinamento LG.
+Se [Homebrew Channel](../../README.md#install-with-homebrew-channel) mostra entrambi i programmi di installazione, scegli **CYTV Root Setup** solo su una TV con accesso root. Con Developer Mode senza root, apri **CYTV No-root Setup**. Conferma l’aggiunta del catalogo e installa prima CYTV Home e poi CYTV Helper. Torna a Setup dopo ogni installazione. Quando vedi 2/2, apri Helper e conferma l’abbinamento LG.
+
+Se Setup non riesce a verificare lo stato del precedente Helper, assicurati che sia fermo e scegli **Check again**.
+
+Se l’installazione in **CYTV Root Setup** si interrompe, riapri l’app e seleziona **Controlla stato**. Se compare **Continua operazione originale**, seleziona questa opzione invece di ricominciare.
 
 <a id="scegliere-ledizione"></a>
 
@@ -74,7 +78,11 @@ Il link con la stella nella schermata dei risultati apre il progetto su GitHub. 
 
 **Manutenzione → Controlla solo lo spazio**. Scegli una TV No-root associata (Developer Mode). Solo stime. Nessun pacchetto verrà inviato.
 
+Se Home non appare dopo l’installazione No-root con Developer Mode, seleziona **Home a schermo intero** quando controlli le versioni sul computer. Ribbon coprirà il video. Per tornare alla modalità precedente, deseleziona l’opzione al prossimo aggiornamento compatibile.
+
 Se manca spazio per il pacchetto completo alla prima installazione di No-root tramite Developer Mode, CYTV può mostrare due stime. Conferma solo se desideri video a 1080p e immagini statiche senza i video 4K inclusi. Invio annulla. Se l’installazione si interrompe, conserva la connessione salvata e i dati di ripristino. Per completare la configurazione è necessario verificare tutti i pacchetti. Dopo un’interruzione può servire una disinstallazione separata. È possibile rimuovere solo i pacchetti verificati di questa installazione.
+
+Se l’opzione 1080p non è disponibile, leggi il motivo sotto la stima dello spazio. Se non è possibile confermare che si tratti di una nuova installazione, conserva i file sulla TV e condividi il rapporto diagnostico.
 
 Se il download delle icone sul computer è lento, scegli «Salta le icone rimanenti» per continuare.
 
@@ -102,7 +110,7 @@ Per disinstallare dal televisore, in Root Home apri **Impostazioni → Avanzate 
 
 Se il programma di installazione sulla TV richiede Home Chooser, installalo e aprilo prima di installare Home. Se Clean Your TV gestisce già il tasto Home, ripristina prima LG Home in Clean Your TV. Poi scegli il launcher in Home Chooser.
 
-Sul televisore scegli chi gestisce il tasto Home. Se installato, Home Chooser è preselezionato. Puoi scegliere **Clean Your TV**. Senza Home Chooser è disponibile solo **Clean Your TV**. Se la configurazione si ferma, seleziona LG Home in Home Chooser e controlla di nuovo lo stato.
+Se Home Chooser è installato, **CYTV Root Setup** gli lascia il controllo del tasto Home. Prima di installare, scegli LG Home in Home Chooser e torna a Setup. Dopo l’installazione, seleziona Clean Your TV Home in Home Chooser. Altrimenti lo gestisce **Clean Your TV**.
 
 **Computer o Android**
 
@@ -260,6 +268,8 @@ In **Impostazioni → Riquadri e griglia**, attiva **App più usate per prime**.
 Usa ↑ ↓ per scegliere una categoria e → oppure OK per aprirla. ← torna alle categorie; Indietro torna prima alle categorie e poi chiude le impostazioni. Rientrando in una sezione, il focus torna all’ultimo controllo disponibile. In Colonne, le frecce seguono la griglia a tre colonne. In Lingua, il focus va alla lingua selezionata.
 
 In **Temi**, premi la freccia destra per raggiungere i temi installati. Premi OK su una scheda per applicare il tema. Con **Aggiungi tema** puoi ricevere un tema dal computer o inserirne l’ID.
+
+In **Galleria temi**, una freccia tra due versioni indica un aggiornamento disponibile. Prima di rimuovere una copia di Minimal, controlla la versione e la provenienza. **Originale** indica la copia di @invrnt e **Fork** quella di @razdva122.
 
 In **Impostazioni → Tasto Home → Formato dell’ora**, scegli **Automatico (regione del TV)**, **12 ore** o **24 ore**.
 

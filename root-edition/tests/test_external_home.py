@@ -73,17 +73,17 @@ class ExternalHomeCase(unittest.TestCase):
 
 
 class ExternalHomeRecordTests(ExternalHomeCase):
-    def test_explicit_cytv_with_idle_chooser(self):
+    def test_legacy_tv_preference_cannot_override_idle_chooser(self):
         chooser = self.root/'chooser'
         chooser.mkdir()
         marker = self.root/'homebrew-setup.json'
         marker.write_text('{"schema":1,"manager":"cytv"}')
         marker.chmod(0o600)
         with patch.object(self.cli, 'CHOOSER_APP', chooser):
-            self.cli.external_home_refuse('enable')
-            with patch.object(self.cli, 'external_home_gate_verified', return_value=True):
+            for mode in ROUTING_MODES:
                 with self.assertRaises(self.cli.ExternalHomeLocked):
-                    self.cli.external_home_refuse('enable')
+                    self.cli.external_home_refuse(mode)
+            self.cli.external_home_refuse('restore')
 
     def test_chooser_added_after_activation(self):
         with patch.object(self.cli, 'CHOOSER_APP', self.root/'chooser'):

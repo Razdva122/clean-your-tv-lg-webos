@@ -357,7 +357,96 @@ function runtimeOutcome(code, reported, signal, cleanup) {
     decision: 'retain'
   });
 }
+// Same fixed vocabulary at both ends of the private Home observation channel.
+// The correlation token is checked locally and never returned as event data.
+function presentationProgress(report) {
+  if (
+    !report ||
+    typeof report !== 'object' ||
+    Object.keys(report).length !== 6 ||
+    typeof report.trace !== 'string' ||
+    !/^[a-f0-9]{32}$/.test(report.trace) ||
+    ['initial', 'launch', 'relaunch'].indexOf(report.launchEntry) < 0 ||
+    ['received', 'status', 'context'].indexOf(report.windowStage) < 0 ||
+    typeof report.rendererReady !== 'boolean' ||
+    !integer(
+      report.contextTimeouts,
+      0,
+      report.windowStage === 'context' ? 2 : 0
+    ) ||
+    [null, 'blur', 'hidden', 'pagehide'].indexOf(report.cancelledBy) < 0
+  )
+    return null;
+  return {
+    launchEntry: report.launchEntry,
+    windowStage: report.windowStage,
+    rendererReady: report.rendererReady,
+    contextTimeouts: report.contextTimeouts,
+    cancelledBy: report.cancelledBy
+  };
+}
+// Shared by the renewal service and Helper. Keep the existing 256-byte
+// outcome slot bounded and never forward the correlation token to diagnostics.
+function presentationRecord(value) {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    typeof value.trace !== 'string' ||
+    !/^[a-f0-9]{32}$/.test(value.trace)
+  )
+    return null;
+  var legacy = [
+    'full',
+    'overlay',
+    'timeout',
+    'busy',
+    'superseded',
+    'invalid',
+    'late'
+  ];
+  var record = { outcome: value.outcome };
+  var keys = Object.keys(value);
+  if (keys.length === 2 && legacy.indexOf(value.outcome) >= 0) return record;
+  if (
+    legacy
+      .concat([
+        'received',
+        'ready',
+        'blur',
+        'hidden',
+        'pagehide',
+        'back',
+        'frame',
+        'startup-timeout',
+        'activation-error'
+      ])
+      .indexOf(value.outcome) < 0 ||
+    ['popup', 'card'].indexOf(value.host) < 0 ||
+    ['initial', 'launch', 'relaunch'].indexOf(value.entry) < 0 ||
+    !integer(value.elapsedMs, 0, 60000) ||
+    typeof value.visible !== 'boolean' ||
+    typeof value.focused !== 'boolean'
+  )
+    return null;
+  record.host = value.host;
+  record.entry = value.entry;
+  record.elapsedMs = value.elapsedMs;
+  record.visible = value.visible;
+  record.focused = value.focused;
+  if (value.readyMs !== undefined) {
+    if (!integer(value.readyMs, 0, value.elapsedMs)) return null;
+    record.readyMs = value.readyMs;
+  }
+  if (value.outcome === 'frame') {
+    if (['full', 'overlay'].indexOf(value.mode) < 0) return null;
+    record.mode = value.mode;
+  }
+  return keys.length === Object.keys(record).length + 1 ? record : null;
+}
 module.exports = {
+  presentationRecord: presentationRecord,
+  presentationProgress: presentationProgress,
   runtimeOutcome: runtimeOutcome,
   exportEvents: exportEvents,
   describe: describe,

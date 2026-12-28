@@ -272,7 +272,7 @@ class Device:
             if digest!=record['installed_sha256']:
                 provision.write(path,planned[key],record['mode']);os.chown(path,record['uid'],record['gid'])
         provision.refresh()
-        if provision.rpc('status').get('root') is not True:raise ValueError('Root recovery service registration not effective')
+        if provision.rpc('status', retry_busy=True).get('root') is not True:raise ValueError('Root recovery service registration not effective')
 
     def verify_installed(self, manifest):
         from updater.package import root_companions, installed_companion

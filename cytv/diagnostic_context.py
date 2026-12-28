@@ -345,6 +345,7 @@ def tv_summary(value):
             for key in ('theme', 'weather', 'renewal', 'block_updates', 'tv_name', 'launchpoint_title', 'usage_sort') if key in settings}
     for key, allowed in (('helper_state', HELPER_STATES), ('kernel_arch', KERNEL_ARCHES),
                          ('userland_abi', ('arm32', 'arm64', 'other', 'unknown')),
+                         ('home_window', ('popup', 'fullscreen')),
                          ('popup_output', ('1280x720', '1920x1080', 'unavailable')),
                          ('graphics_resolution', ('1280x720', '1920x1080'))):
         if key in value:
@@ -760,7 +761,9 @@ def failure_summary(value):
                    'OSError', 'RuntimeError', 'ValueError', 'TimeoutError', 'Exception')
     result['error_type'] = choice(value.get('error_type'), error_types, 'Exception')
     if result['error_type'] == 'TVStorageShortfall' and result['reason_code'] == 'tv-storage-full':
+        from .storage import media_evidence
         result.update(storage_shortfalls(value.get('storage_shortfalls')))
+        result.update(media_evidence(value.get('media_blocker'), value.get('media_blocker_detail')))
     if 'guidance' in value:
         from .failure_help import report_summary
         result['guidance'] = report_summary(value['guidance'])
@@ -983,6 +986,10 @@ def issue_summary(value):
     from .checks import LABELS
     value = mapping(value)
     current = _issue_observation(value)
+    if (value.get('frontend') == 'desktop' and current['phase'] == 'select-tv'
+            and current['reason'] == 'unknown' and value.get('error_type') == 'LocalRecoveryError'
+            and mapping(value.get('local_recovery')).get('reason') == 'profile-access'):
+        current['reason'] = 'profile-access'
     pending = mapping(value.get('pending'))
     # A successful Status exchange can still leave the saved request unverified.
     # Keep the initiating failure in history, including any earlier upload timeout.

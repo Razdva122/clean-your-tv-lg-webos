@@ -440,6 +440,7 @@ function displayRequest(method, message) {
   'ribbonDisplayResult',
   'presentationDismissed',
   'presentationOutcome',
+  'presentationProgress',
   'screensaverStatus',
   'screensaverConfigure',
   'screensaverPreview',
@@ -488,30 +489,35 @@ function displayRequest(method, message) {
       }
       return m.respond({ returnValue: !!stored });
     }
+    if (method === 'presentationProgress') {
+      var progress = require('./contract-events').presentationProgress(
+        m.payload
+      );
+      var recorded = false;
+      if (progress) {
+        progress.trace = m.payload.trace;
+        try {
+          recorded = require('./state-permissions').atomicRecord(
+            dir + '/home-control',
+            'presentation-progress',
+            JSON.stringify(progress)
+          );
+        } catch (ignore) {}
+      }
+      return m.respond({ returnValue: !!recorded });
+    }
     if (method === 'presentationOutcome') {
       // One best-effort diagnostic record, independent of the control queues.
       var report = m.payload;
       var saved = false;
-      if (
-        report &&
-        Object.keys(report).length === 2 &&
-        typeof report.trace === 'string' &&
-        /^[a-f0-9]{32}$/.test(report.trace) &&
-        [
-          'full',
-          'overlay',
-          'timeout',
-          'busy',
-          'superseded',
-          'invalid',
-          'late'
-        ].indexOf(report.outcome) >= 0
-      ) {
+      var clean = require('./contract-events').presentationRecord(report);
+      if (clean) {
+        clean.trace = report.trace;
         try {
           saved = require('./state-permissions').atomicRecord(
             dir + '/home-control',
             'presentation-outcome',
-            JSON.stringify({ trace: report.trace, outcome: report.outcome })
+            JSON.stringify(clean)
           );
         } catch (ignore) {}
       }

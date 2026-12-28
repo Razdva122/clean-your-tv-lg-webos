@@ -160,6 +160,18 @@ class HomeDiagnosticsTests(unittest.TestCase):
                 {'trigger': 'presentation-outcome', 'outcome': 'timeout', 'trace': 'private-token'},
                 {'trigger': 'presentation-outcome', 'outcome': 'private-outcome'},
                 {'trigger': 'presentation-dismissed'},
+                {'trigger': 'presentation-progress', 'launchSequence': 2, 'trace': 'private-trace',
+                 'launchEntry': 'relaunch', 'windowStage': 'received', 'rendererReady': False,
+                 'contextTimeouts': 0, 'cancelledBy': 'hidden'},
+                {'trigger': 'presentation-progress', 'windowStage': 'context', 'launchEntry': 'initial',
+                 'rendererReady': True, 'contextTimeouts': 2, 'cancelledBy': None},
+                {'trigger': 'presentation-progress', 'windowStage': 'unobserved'},
+                {'trigger': 'presentation-progress', 'windowStage': 'private-stage', 'launchEntry': 'private-entry',
+                 'rendererReady': 1, 'contextTimeouts': True, 'cancelledBy': 'private-cause'},
+                {'trigger': 'presentation-outcome', 'outcome': 'blur', 'host': 'card', 'entry': 'initial',
+                 'elapsedMs': 25400, 'readyMs': 21000, 'focused': False, 'visible': True, 'trace': 'private-token'},
+                {'trigger': 'presentation-outcome', 'outcome': 'frame', 'host': 'private-host', 'entry': 'private-entry',
+                 'elapsedMs': -1, 'readyMs': True, 'visible': 'private-value'},
                 {'trigger': 'expired', 'time': 145000},
             ]
             return '\n'.join(json.dumps(dict(event='home-diagnostic', session=session, **event))
@@ -180,6 +192,18 @@ class HomeDiagnosticsTests(unittest.TestCase):
             self.assertEqual(records[5]['outcome'], 'timeout')
             self.assertNotIn('outcome', records[6])
             self.assertEqual(records[7]['trigger'], 'presentation-dismissed')
+            self.assertEqual(records[8]['launchEntry'], 'relaunch')
+            self.assertEqual(records[8]['cancelledBy'], 'hidden')
+            self.assertIs(records[8]['rendererReady'], False)
+            self.assertEqual(records[9]['contextTimeouts'], 2)
+            self.assertEqual(records[10]['windowStage'], 'unobserved')
+            self.assertFalse(any(key in records[11] for key in
+                ('windowStage', 'launchEntry', 'rendererReady', 'contextTimeouts', 'cancelledBy')))
+            for key, value in dict(outcome='blur', host='card', entry='initial', elapsedMs=25400,
+                                   readyMs=21000, focused=False, visible=True).items():
+                self.assertEqual(records[12][key], value)
+                if key != 'outcome':
+                    self.assertNotIn(key, records[13])
             self.assertNotIn('private-', path.read_text())
 
     def test_diagnostic_requires_explicit_physical_observation(self):
@@ -490,6 +514,59 @@ class HomeDiagnosticsTests(unittest.TestCase):
         self.assertTrue(capture['complete'])
         self.assertEqual([record['trigger'] for record in capture['records']],
                          ['started', 'foreground', 'launch-request', 'expired'])
+
+    def test_only_bounded_relay_outcomes_reach_the_recording(self):
+        remote = Mock()
+
+        def read(command):
+            session = json.loads(remote.upload.call_args.args[1])['nonce']
+            return '\n'.join(json.dumps(dict(event='home-diagnostic', session=session, **event)) for event in (
+                dict(trigger='started'),
+                dict(trigger='relay-exit', relayCode=27, retry=False, release='sync-dropped'),
+                dict(trigger='relay-exit', relayCode=20, retry=True, release='triple-home'),
+                dict(trigger='relay-exit', relayCode=True, retry='PRIVATE', release='PRIVATE'),
+                dict(trigger='expired')))
+
+        remote.run.side_effect = read
+        with tempfile.TemporaryDirectory() as tmp:
+            path = diagnostics.collect_home_report(remote, state.Store(tmp),
+                state.target('192.0.2.55', 'no-root'), Mock())
+            capture = json.loads(path.read_text())['helper_diagnostics']
+        exits = [r for r in capture['records'] if r['trigger'] == 'relay-exit']
+        self.assertEqual(len(exits), 3)
+        self.assertEqual(exits[0]['release'], 'sync-dropped')
+        self.assertIs(exits[0]['retry'], False)
+        self.assertEqual(exits[1]['relayCode'], 20)
+        self.assertIs(exits[1]['retry'], True)
+        self.assertNotIn('release', exits[1])
+        self.assertNotIn('relayCode', exits[2])
+        self.assertNotIn('PRIVATE', str(capture))
+
+    def test_lost_helper_after_live_tv_reports_final_readback_without_claiming_session_exit(self):
+        for result in (dict(state='failed', controller_running=False, relay_exit_code=24, secret='PRIVATE'),
+                       OSError('PRIVATE')):
+            remote = Mock()
+
+            def read(command, timeout=None):
+                if timeout is not None:
+                    if isinstance(result, Exception):
+                        raise result
+                    return json.dumps(result)
+                session = json.loads(remote.upload.call_args.args[1])['nonce']
+                return '\n'.join(json.dumps(dict(event='home-diagnostic', session=session, trigger=trigger))
+                                 for trigger in ('started', 'home'))
+
+            remote.run.side_effect = read
+            with tempfile.TemporaryDirectory() as tmp, patch('time.sleep'), \
+                    patch('time.monotonic', side_effect=[0, 0, 191, 191]):
+                path = diagnostics.collect_home_report(remote, state.Store(tmp),
+                    state.target('192.0.2.55', 'no-root'), Mock(), scenario='live-tv')
+                report = json.loads(path.read_text())['helper_diagnostics']
+            self.assertFalse(report['complete'])
+            self.assertEqual(report['after_recording'], {'state': 'unavailable'} if isinstance(result, Exception)
+                             else {'state': 'failed', 'controller_running': False, 'relay_exit_code': 24})
+            self.assertNotIn('PRIVATE', str(report))
+            self.assertEqual([r['trigger'] for r in report['records']], ['started', 'home'])
 
     def test_saves_partial_recording_when_tv_does_not_reconnect_in_time(self):
         remote = Mock()

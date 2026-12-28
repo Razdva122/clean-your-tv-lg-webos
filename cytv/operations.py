@@ -197,6 +197,7 @@ class Installer:
     def __init__(self, remote, store, profile, payload, manifest, progress=print, tv_info=None, checks=None, *, homebrew_entry=False):
         self.remote, self.store, self.profile = remote, store, profile
         self.payload, self.manifest, self.progress = Path(payload), manifest, progress
+        self.home_window = 'popup'
         self.homebrew_entry = homebrew_entry
         self.helper_retry = lambda: False
         self.storage_preflight_review = None
@@ -374,7 +375,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         pending=self.store.pending(self.profile)
         if pending:
             raise UserError('Previous operation is unresolved. Run cytv status; retain recovery state before retrying.')
-        from .system_updater_replace import REPLACEMENT_SOURCES, program
+        from .system_updater_replace import REPLACEMENT_TARGET, program
         failure='System updater setup was not confirmed. Keep recovery state and run cytv status.'
         try:
             source=program(self.payload.resolve()/'system-updater')
@@ -386,7 +387,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             raise UserError('Choose Return to LG Home in the installer before replacing System Updater, then retry.',
                             reason_code='controls-unverified')
         version=reply.get('version') if isinstance(reply,dict) else None
-        if not isinstance(version,str) or version not in REPLACEMENT_SOURCES or reply.get('installed') is not True or not all(reply.get(k) is True for k in ('root_unchanged','home_unchanged','profile_storage_untouched')):
+        if version != REPLACEMENT_TARGET or reply.get('installed') is not True or not all(reply.get(k) is True for k in ('root_unchanged','home_unchanged','profile_storage_untouched')):
             raise UserError(failure)
         return reply
 
@@ -1227,6 +1228,7 @@ printf '%s' "$cytv_state"
         launcher, _ = package.personalize(
             (self.payload / self._graphics_paths['launcher']).read_bytes(), HOME, inventory,
             no_root_connection=self.profile.get('connection') or 'developer-mode',
+            home_window=self.home_window,
         )
         helper = (self.payload / self.manifest['helper']).read_bytes()
         bundles = {'helper.ipk': helper, 'launcher.ipk': launcher}
@@ -1258,11 +1260,12 @@ printf '%s' "$cytv_state"
         try:
             return bundles, storage.install(self.remote, bundles, self.progress)
         except storage.TVStorageShortfall as full:
-            from .lightweight import compact, fresh
+            from .lightweight import compact, installation_blocker
             if self.confirm_lightweight is None:
                 full.media_blocker = self.lightweight_blocker
                 raise
-            if not fresh(self):
+            full.media_blocker_detail = installation_blocker(self)
+            if full.media_blocker_detail:
                 full.media_blocker = 'installation-state'
                 raise
             self.progress('Checking space for No-root with 1080p videos and still images instead of 4K videos.')
@@ -1280,7 +1283,8 @@ printf '%s' "$cytv_state"
             if self.confirm_lightweight() is not True:
                 raise EOFError
             # Recheck after the user has reviewed the offer.
-            if not fresh(self):
+            full.media_blocker_detail = installation_blocker(self)
+            if full.media_blocker_detail:
                 full.media_blocker = 'installation-state'
                 raise
             return selected, check_compact(lambda _: None)
@@ -1907,6 +1911,21 @@ else:
         observed = self._read_version_catalog()
         self._check_ribbon_reinstall(observed)
         apps = {app['id']: app for app in observed}
+        if (self.profile['edition'] == 'no-root' and not self.profile.get('connection')
+                and HOME in apps and 'ribbon' in self.manifest):
+            # SAM can omit custom manifest fields. Do not infer opt-in from
+            # older versions that used a card by default.
+            from .single_tile_setup import read_app_file
+            try:
+                current = json.loads(read_app_file(self, HOME, 'appinfo.json'))
+                if (isinstance(current, dict) and current.get('id') == HOME
+                        and current.get('version') == apps[HOME].get('version')
+                        and current.get('cytvHomeWindow') == 'fullscreen'
+                        and current.get('defaultWindowType') == 'card' and current.get('transparent') is False):
+                    self.home_window = 'fullscreen'
+            except (OSError, ValueError, RuntimeError):
+                # Old and partially removed installs may have only a SAM entry.
+                pass
         if self.manifest.get('single_tile'):
             targets = [(package.TILE_APP, 'Clean Your TV', self.manifest['single_tile']['version'])]
         elif self.profile['edition'] == 'root':

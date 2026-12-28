@@ -596,6 +596,35 @@ apps=json.loads"""))
         self.assertFalse(any((self.root / 'public').iterdir()))
         self.assertFalse(any(call[1].endswith('/dev/remove') for call in self.remote.calls))
 
+    def test_fullscreen_upgrade_verifies_card_and_preserves_ribbon_reinstall_guard(self):
+        from cytv.errors import UserError
+        self.include_screensaver_companion()
+        ribbon = self.include_ribbon_companion()
+        installer = self.installer
+        installer.tv_info.update(firmwareVersion='05.40.97', sdkVersion='4.10.0')
+        launcher = installer.payload / 'launcher.ipk'
+        files = package.data_files(launcher.read_bytes())
+        prefix = 'usr/palm/applications/' + operations.HOME + '/'
+        info = json.loads(files[prefix + 'appinfo.json'])
+        info.update(defaultWindowType='popup', transparent=True, handlesRelaunch=True)
+        files[prefix + 'appinfo.json'] = json.dumps(info).encode()
+        files[prefix + 'no-root-window.js'] = b'void 0;'
+        files[prefix + 'index.html'] = b'<!DOCTYPE html><html data-cytv-window="popup"></html>'
+        launcher.write_bytes(package.ipk(operations.HOME, info['version'], files))
+        installer.manifest['files']['launcher.ipk'] = hashlib.sha256(launcher.read_bytes()).hexdigest()
+        (self.root / 'installed.json').write_text(json.dumps({operations.HOME: '1.2.1', ribbon: '1.2.1'}))
+        installer.home_window = 'fullscreen'
+        installer.install(self.inventory, 'paired')
+        app = Path(self.base) / 'applications' / operations.HOME
+        self.assertEqual(json.loads((app / 'appinfo.json').read_text())['defaultWindowType'], 'card')
+        self.assertIn('data-cytv-window="card"', (app / 'index.html').read_text())
+        self.assertIsNone(self.store.pending(self.profile))
+        sent = (self.root / 'requests').read_text()
+        installer.home_window = 'popup'
+        with self.assertRaisesRegex(UserError, 'Ribbon'):
+            installer.install(self.inventory, 'paired')
+        self.assertEqual((self.root / 'requests').read_text(), sent)
+
     def test_ribbon_upgrade_on_sdk_410_still_submits_all_four_packages(self):
         saver = self.include_screensaver_companion()
         app = self.include_ribbon_companion()
@@ -708,6 +737,86 @@ apps=json.loads"""))
         self.assertFalse((saver / 'ribbon-video.mp4').exists())
         self.assertFalse(staging.exists())
         self.assertFalse(capsule.exists())
+        self.assertIsNone(self.store.pending(self.profile))
+
+    def test_lightweight_public_only_legacy_view_verifies_each_visible_registration(self):
+        from cytv.lightweight import installation_blocker
+        public = self.root / 'legacy-bus/services/pub'
+        public.mkdir(parents=True)
+        self.assertIsNone(installation_blocker(self.installer))
+        self.remote.verified_app_paths = (operations.HOME,)
+        self.assertEqual(installation_blocker(self.installer), 'project-listed')
+        self.remote.verified_app_paths = ()
+        registration = public / 'com.gathin.tvhome.renewal.service'
+        registration.touch()
+        self.assertEqual(installation_blocker(self.installer), 'registration')
+        registration.unlink()
+        peer = public.parent / 'prv'
+        peer.mkdir()
+        self.assertEqual(installation_blocker(self.installer), 'legacy-unverified')
+        peer.rmdir()
+        peer.symlink_to(public)
+        self.assertEqual(installation_blocker(self.installer), 'inspection-blocked')
+        peer.unlink()
+        if os.getuid() != 0:
+            public.chmod(0)
+            try:
+                self.assertEqual(installation_blocker(self.installer), 'legacy-unverified')
+            finally:
+                public.chmod(0o755)
+
+    def test_lightweight_public_only_rechecks_before_sending_and_completes_clean_install(self):
+        from cytv.storage import TVStorageShortfall
+        from tests.cytv.test_lightweight import install_media
+        install_media(self.installer, 45000)
+        public = self.root / 'legacy-bus/services/pub'
+        public.mkdir(parents=True)
+        peer = public.parent / 'prv'
+
+        def change_view():
+            peer.mkdir()
+            return True
+
+        self.installer.confirm_lightweight = change_view
+        with self.assertRaises(TVStorageShortfall) as blocked:
+            self.installer.install(self.inventory, 'original-secret')
+        self.assertEqual(blocked.exception.media_blocker_detail, 'legacy-unverified')
+        self.assertIsNone(self.store.pending(self.profile))
+        self.assertFalse((self.root / 'requests').exists())
+        peer.rmdir()
+        self.installer.confirm_lightweight = lambda: True
+        self.installer.install(self.inventory, 'original-secret')
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), [*observer.APPS, package.SCREENSAVER_APP])
+        saver = Path(self.base) / 'applications' / package.SCREENSAVER_APP / 'backgrounds'
+        self.assertTrue((saver / 'ribbon-video-1080p.mp4').is_file())
+        self.assertFalse((saver / 'ribbon-video.mp4').exists())
+        self.assertIsNone(self.store.pending(self.profile))
+
+    def test_lightweight_public_only_interruption_limits_removal_to_verified_helper(self):
+        from tests.cytv.test_lightweight import install_media
+        install_media(self.installer, 45000)
+        (self.root / 'proc').mkdir()
+        public = self.root / 'legacy-bus/services/pub'
+        public.mkdir(parents=True)
+        self.remote.cut_slot = 0
+        self.remote.cut = True
+        with self.assertRaisesRegex(RuntimeError, 'observation could not be verified'):
+            self.installer.install(self.inventory, 'original-secret')
+        pending = self.store.pending(self.profile)
+        self.assertTrue(pending['hd_only'])
+        (public / 'com.local.nativehome.service.service').touch()
+        foreign = public / 'com.gathin.tvhome.renewal.service'
+        foreign.touch()
+        with self.assertRaises(RuntimeError):
+            self.installer.uninstall(full_project=True)
+        self.assertEqual(self.store.pending(self.profile), pending)
+        self.assertFalse(any(c[1].endswith('/dev/remove') for c in self.remote.calls))
+        foreign.unlink()
+        result = self.installer.uninstall(full_project=True)
+        self.assertTrue(result['verified_clean'])
+        self.assertTrue(result['legacy_registrations_unverified'])
+        self.assertEqual([c[2]['id'] for c in self.remote.calls if c[1].endswith('/dev/remove')],
+                         [operations.HELPER])
         self.assertIsNone(self.store.pending(self.profile))
 
     def test_lightweight_cleanup_rejects_unsent_and_changed_targets(self):
@@ -2159,6 +2268,8 @@ apps=json.loads"""))
         self.assertTrue(result['activation_cancelled'])
         self.assertTrue(result['launch_requested'])
         self.assertEqual(self.installer.outcome.values['startup'],'stopped-during-setup')
+        from cytv.outcomes import summary
+        self.assertEqual(summary(self.installer.outcome.values)['activation_guard'], 'generation-changed')
         self.assertIsNone(self.store.pending(self.profile))
 
     def test_invalidated_generation_during_release_never_reports_normal_completion(self):
@@ -2313,6 +2424,8 @@ apps=json.loads"""))
         self.assertFalse(result['launch_requested'])
         self.assertEqual((self.root / 'requests').read_text().splitlines(), list(observer.APPS) * 2)
         self.assertIsNone(self.store.pending(self.profile))
+        from cytv.outcomes import summary
+        self.assertEqual(summary(self.installer.outcome.values)['activation_guard'], 'expanded-storage')
         self.assertEqual(directory.stat().st_mode & 0o7777, 0o777)
         self.assertEqual((directory / 'ssap-key.json').stat().st_mode & 0o7777, 0o640)
         self.assertEqual(json.loads((directory / 'ssap-key.json').read_text()), {'key': 'new-key'})

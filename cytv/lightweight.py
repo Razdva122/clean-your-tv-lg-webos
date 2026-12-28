@@ -34,23 +34,62 @@ def inventory_blocker(tv):
     return None
 
 
-def fresh(installer):
-    from .no_root_cleanup import _device
+def _registrations_checked(observed):
+    """Missing peer directories are distinct from an unreadable registration."""
+    from .no_root_cleanup import APPS
+    if observed.get('legacy_registrations_unverified', False) is False:
+        return not observed.get('legacy_public_only')
+    if (observed.get('legacy_layout') is not True or observed.get('legacy_public_only') is not True
+            or observed.get('legacy_registrations_unverified') is not True):
+        return False
+    present = observed.get('legacy_registered')
+    absent = observed.get('legacy_registration_absent')
+    return (isinstance(present, list) and isinstance(absent, list)
+            and len(present) + len(absent) == 3
+            and all(app in present or app in absent for app in APPS[:3]))
+
+
+def installation_blocker(installer):
+    """Return only a fixed diagnostic code. Never expose a device path or app ID."""
+    from .no_root_cleanup import APPS, _device, _exact_developer_app
     if installer.store.pending(installer.profile):
-        return False
+        return 'pending'
     listed = installer.installed_apps()
-    # The dev catalog may legitimately be empty. Require independent checks
-    # of the fixed app, service and package paths and installer reservations.
+    # An empty developer catalog is normal. Require independent path and owner checks.
+    project = _project_apps()
     if listed and not clear_catalog(listed):
-        return False
-    if not all(installer.app_paths_absent(app) for app in _project_apps()):
-        return False
+        return 'project-listed' if any(row['id'] in project for row in listed) else 'catalog'
+    if not all(installer.app_paths_absent(app) for app in project):
+        return 'project-path'
     observed = _device(installer, 'inventory', guard=True, pending={})
-    return (all(observed.get(k) == [] for k in ('present', 'blocked', 'root_present',
-                'footprints', 'protected_targets', 'startup_services', 'staging_ids', 'legacy_registered'))
-            and observed.get('resident_installer') is False
-            and not observed.get('legacy_registrations_unverified')
-            and observed.get('external_update_hint', False) is None)
+    if observed.get('blocked') != []:
+        return 'inspection-blocked'
+    if observed.get('root_present') != []:
+        return 'root-path'
+    if observed.get('resident_installer') is not False or observed.get('staging_ids') != []:
+        return 'installer-state'
+    if observed.get('external_update_hint', False) is not None:
+        return 'update-state'
+    if observed.get('footprints') != [] or observed.get('protected_targets') != []:
+        return 'project-path'
+    if observed.get('startup_services') != [] or observed.get('legacy_registered') != []:
+        return 'registration'
+    if observed.get('present') != []:
+        return 'project-residue'
+    if not _registrations_checked(observed):
+        return 'legacy-unverified'
+    # On a restricted view also veto an app visible only through the system
+    # app manager. Its absence alone can never authorize an installation.
+    if observed.get('legacy_public_only'):
+        from .errors import UserError
+        try:
+            if any(_exact_developer_app(installer, app) for app in APPS):
+                return 'project-listed'
+        except UserError as error:
+            if error.reason_code != 'cleanup-check-failed':
+                raise
+            return 'inspection-blocked'
+    return None
 
 
 def possible_hd_install(pending):
@@ -119,7 +158,7 @@ def removal_scope(installer, original, removal=None):
     if (not observed.get('cancellation', {}).get('reservation')
             or observed['cancellation'].get('interrupted')
             or observed.get('blocked') != [] or observed.get('root_present') != []
-            or observed.get('legacy_registrations_unverified') or observed.get('external_update_hint')
+            or not _registrations_checked(observed) or observed.get('external_update_hint')
             or set(observed['footprints']) != remaining
             or not set(observed['legacy_registered']).issubset(remaining)
             or not set(observed['staging_ids']).issubset({original['observer_operation']})):

@@ -15,6 +15,27 @@ from homebrew.component_catalog import desktop_entries, write_catalog
 
 class InstallerPackageTests(unittest.TestCase):
     def raw(self,files):return build.installer_ipk('0.0.0',files)
+
+    def test_forced_c3_setup_must_be_visibly_distinct(self):
+        with tempfile.TemporaryDirectory() as work, patch('scripts.tv_web_build.compile_web', side_effect=lambda f: f):
+            root = Path(work).resolve()
+            (root / 'root').mkdir()
+            (root / 'root/release.json').write_text('{}')
+            (root / 'edition').mkdir()
+            (root / 'edition/edition.py').write_text('QA_LOCAL_C3 = True')
+            (root / 'manifest.json').write_text('{}')
+            manifest = {'versions': {}, 'files': {'edition/edition.py': {'size': 18}},
+                        'runtime': {'required_space': 0}}
+            with patch.object(build, 'verify_offline', return_value=manifest):
+                ipk = build.build_installer(root, root / 'out')
+                setup = build.installer_files(ipk.read_bytes())[build.APP_PREFIX + 'setup.html']
+                self.assertIn(b'<h1 id="heading">CYTV Root Setup - C3 No-root QA</h1>', setup)
+                files = build.tile_web_files('0.0.0', versions={})
+                files[build.APP_PREFIX + 'setup.html'] = b'<h1>changed</h1>'
+                with patch.object(build, 'tile_web_files', return_value=files):
+                    with self.assertRaisesRegex(ValueError, 'QA heading'):
+                        build.build_installer(root, root / 'unmarked')
+
     def test_homebrew_payload_requires_a_hidden_new_generation_home(self):
         info = {'id': build.IDENTITIES['root'], 'cytvProductGeneration': 2, 'visible': False}
         build.require_tile_home(info)

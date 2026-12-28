@@ -74,6 +74,8 @@ def parser(desktop=False):
     result.add_argument('--edition', choices=('no-root', 'root'))
     result.add_argument('--home-scenario', choices=tuple(home_scenarios.SCENARIOS),
                         help=i18n.translate('Select a Home diagnostic scenario'))
+    result.add_argument('--home-window', choices=('popup', 'fullscreen'),
+                        help=i18n.translate('Home window (No-root, Developer Mode)'))
     result.add_argument('--tv-name', type=home_screen_name_arg, help=i18n.translate('Home screen name (Root Edition only)'))
     result.add_argument('--connection', choices=('root-ssh',), help=i18n.translate('No-root: use existing root SSH without Developer Mode'))
     result.add_argument('--root-variant', choices=('node012-beta',), help=argparse.SUPPRESS)
@@ -406,6 +408,8 @@ def _validate_before_standalone_modes(args, write):
             args.command != 'install' or args.edition != 'no-root' or not args.host
             or args.connection or args.identity or args.non_interactive or args.yes):
         raise UserError('Start a new No-root connection interactively with the saved TV address.')
+    if args.home_window and (args.command != 'install' or args.edition == 'root' or args.connection):
+        raise UserError('--home-window requires No-root installation with Developer Mode.')
     if args.tv_name is not None and args.command != 'install':
         raise UserError('--tv-name applies only to installation.')
     if args.home_scenario and args.command != 'home-diagnostics':
@@ -417,6 +421,30 @@ def _validate_before_standalone_modes(args, write):
     if args.command == 'repair-root-recovery' and (args.edition != 'root' or args.non_interactive):
         raise UserError('Run repair-root-recovery interactively with --edition root.')
     return removal_operation, removal_pin, pinned_root_removal
+
+
+def _approve_versions(installer, args, ask, write):
+    profile = installer.profile
+    developer = profile['edition'] == 'no-root' and not profile.get('connection')
+    review = ask
+    if developer:
+        installer.home_window = args.home_window or installer.home_window
+        if write.frontend == 'desktop' and not args.yes:
+            write.option(installer.home_window, 'Full-screen Home')
+
+            def review(question):
+                value = ask(question)
+                if value in ('fullscreen', 'popup'):
+                    installer.home_window = value
+                    return 'y'
+                return value
+        elif installer.home_window == 'fullscreen':
+            write('Full-screen Home')
+    if not args.yes and not prompts.confirm('Install these versions?', review, write, default=True):
+        return False
+    if developer:
+        installer.tv_info['home_window'] = installer.home_window
+    return True
 
 
 def _run(args, ask, write, connect, secret, search, inspect, payload_root, check_updates):
@@ -531,6 +559,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             tv_info['partial_profile_observation'] = True
             # Root status can stage support code and ordinary status may
             # reconcile receipts. Partial selection only admits SSH metadata.
+        if args.home_window and (profile['edition'] != 'no-root' or profile.get('connection')):
+            raise UserError('--home-window requires No-root installation with Developer Mode.')
         if args.tv_name is not None and profile['edition'] != 'root':
             raise UserError('--tv-name requires Root Edition.')
         desktop_install = desktop and args.command == 'install' and not args.non_interactive
@@ -762,8 +792,21 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
             if desktop_install and store.root_reinstall(profile, include_completed_removal=resume_reinstall) != reinstall_step:
                 raise UserError('The saved Root reinstallation changed. Return to the start screen and check again.')
+            replacement_receipt = None
             if reinstall_step and reinstall_step.payload != reinstall_payload:
-                raise UserError('Continue Root reinstallation using the same installer build.')
+                pending = store.pending(profile)
+                if (not resume_reinstall or reinstall_step.variant != 'node012-beta'
+                        or reinstall_step.stage != 'removing' or not pending
+                        or pending.get('stage') != 'controls-restored'
+                        or manifest.get('single_tile') or manifest.get('legacy_root_beta') != 'legacy-root-beta'
+                        or args.home_manager and args.home_manager != reinstall_step.home):
+                    raise UserError('Continue Root reinstallation using the same installer build.')
+                write('This installer differs from the one that started Root Beta reinstallation.')
+                write('LG Home will be restored. Clean Your TV, its updaters, Home Helper and saved preferences will be removed.')
+                write('After removal is verified, the packages and Root runtime in this installer will be installed and activated. Your other TV apps and existing root access stay in place.')
+                if not prompts.confirm('Reinstall Root using this installer', ask, write):
+                    return 130
+                replacement_receipt = pending
             if args.command == 'debloat':
                 from .root_runtime import require_idle
                 phase = 'debloat'
@@ -973,6 +1016,13 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 if manifest.get('single_tile') and (reinstall_step or profile.get('root_variant')):
                     raise UserError('Use the installer for the installed Clean Your TV version.',
                                     reason_code='pending-operation')
+                if replacement_receipt is not None:
+                    # Only bind the new build after pinned login and Beta payload verification.
+                    if pending != replacement_receipt or store.root_reinstall(profile) != reinstall_step:
+                        raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
+                    store.checkpoint(profile, root_reinstall_payload=reinstall_payload)
+                    reinstall_step = reinstall_step._replace(payload=reinstall_payload)
+                    pending = store.pending(profile)
                 if reinstall_step and reinstall_step.stage in ('removing', 'verified'):
                     phase = 'remove-existing-root'
                     if reinstall_step.stage == 'verified':
@@ -1180,7 +1230,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     for row in installer.version_summary():
                         write(row)
                     home_chooser.show_choice(home_choice, write)
-                    if not args.yes and not prompts.confirm('Install these versions?', ask, write, default=True):
+                    if not _approve_versions(installer, args, ask, write):
                         write(REMOVED_BEFORE_INSTALL if tv_info.get('previous_no_root_removed')
                               else 'Cancelled. No TV changes were made.')
                         return 130 if desktop_install else 0

@@ -11,7 +11,8 @@ function host(
   clock = {},
   prefixedVisibility = false,
   userAgent = '',
-  usePalm = false
+  usePalm = false,
+  fullscreen = false
 ) {
   const doc = new EventTarget();
   const win = new EventTarget();
@@ -19,11 +20,17 @@ function host(
     body = {},
     events = [],
     permits = [],
+    progress = [],
     handoffs = [],
     calls = [];
+  const reports = [];
   win.document = doc;
   win.navigator = { userAgent };
-  doc.documentElement = { setAttribute: (k, v) => (root[k] = v) };
+  doc.documentElement = {
+    setAttribute: (k, v) => (root[k] = v),
+    getAttribute: (name) =>
+      name === 'data-cytv-window' && fullscreen ? 'card' : null
+  };
   doc.body = { setAttribute: (k, v) => (body[k] = v) };
   doc[prefixedVisibility ? 'webkitHidden' : 'hidden'] = false;
   win.HomePresentation = HomePresentation;
@@ -31,6 +38,15 @@ function host(
   win.localStorage = { getItem: () => null };
   win.PalmServiceBridge = class {
     call(uri, raw) {
+      if (uri === 'luna://com.gathin.tvhome.renewal/presentationProgress') {
+        progress.push(JSON.parse(raw));
+        this.onservicecallback('{"returnValue":true}');
+        return;
+      }
+      if (uri.endsWith('/presentationOutcome')) {
+        reports.push(JSON.parse(raw));
+        return;
+      }
       if (uri === 'luna://com.gathin.tvhome.renewal/presentationHandoff') {
         this.args = JSON.parse(raw);
         this.reply = (result) => this.onservicecallback(JSON.stringify(result));
@@ -93,8 +109,10 @@ function host(
     render,
     context,
     calls,
+    progress,
     permits,
     handoffs,
+    reports,
     events,
     mode: () => body['data-home-presentation']
   };
@@ -737,6 +755,123 @@ test('#1228: a trial or hidden popup cannot request a browser pause', () => {
   }
 });
 
+test('#1167: a pending launch records its cancellation even before window installation', () => {
+  const trace = 'a'.repeat(32);
+  for (const cancelledBy of ['blur', 'hidden', 'pagehide']) {
+    const h = host('{}', undefined, (doc, win, send) => {
+      send('webOSLaunch', {
+        cytvHome: { reason: 'home', generation: 4, trace }
+      });
+      if (cancelledBy === 'hidden') {
+        doc.hidden = true;
+        send('visibilitychange');
+      } else win.dispatchEvent(new Event(cancelledBy));
+      win.dispatchEvent(new Event('pagehide'));
+    });
+    h.render();
+    const received = {
+      trace,
+      launchEntry: 'launch',
+      windowStage: 'received',
+      rendererReady: false,
+      contextTimeouts: 0,
+      cancelledBy: null
+    };
+    assert.deepEqual(h.progress, [received, { ...received, cancelledBy }]);
+    assert.equal(h.mode(), 'closed');
+    assert.equal(h.calls.length, 0);
+  }
+});
+
+test('#1167: the cold status probe is separate from the context timeout budget', () => {
+  const h = host('{}');
+  const params = h.physical(4);
+  params.cytvHome.trace = 'a'.repeat(32);
+  h.send('webOSLaunch', params);
+  h.render();
+  assert.match(h.calls[0].uri, /status$/);
+  assert.equal(h.progress.at(-1).windowStage, 'status');
+  assert.equal(h.progress.at(-1).rendererReady, true);
+  h.calls[0].reply({ returnValue: true });
+  assert.equal(h.progress.at(-1).windowStage, 'context');
+  assert.equal(h.progress.at(-1).contextTimeouts, 0);
+  h.calls[1].reply(h.context(4));
+  const count = h.progress.length;
+  h.win.dispatchEvent(new Event('pagehide'));
+  assert.equal(
+    h.progress.length,
+    count,
+    'hiding a shown window is not a cancelled lookup'
+  );
+});
+
+test('#1167: distinguish two context timeouts even if the outcome never arrives', () => {
+  const trace = 'b'.repeat(32);
+  const h = host(
+    JSON.stringify({ cytvHome: { reason: 'home', generation: 7, trace } }),
+    undefined,
+    null,
+    {},
+    false,
+    'Mozilla/5.0 (Web0S; Linux/SmartTV) Chrome/79.0 WebAppManager'
+  );
+  h.render();
+  for (let i = 0; i < 2; i++) {
+    assert.match(h.calls[i].uri, /ribbonPresentationContext$/);
+    h.calls[i].reply({ returnValue: false, bridgeTimeout: true });
+  }
+  assert.deepEqual(
+    h.progress.map((p) => [
+      p.launchEntry,
+      p.windowStage,
+      p.rendererReady,
+      p.contextTimeouts,
+      p.cancelledBy
+    ]),
+    [
+      ['initial', 'received', false, 0, null],
+      ['initial', 'context', true, 0, null],
+      ['initial', 'context', true, 1, null],
+      ['initial', 'context', true, 2, null]
+    ]
+  );
+  assert.equal(h.mode(), 'closed');
+  assert.equal(h.reports.at(-1).outcome, 'timeout');
+});
+
+test('#1167: ignore stale callbacks, untraced activations and broken diagnostic transport', () => {
+  const h = host('{}');
+  h.render();
+  const params = h.physical(4);
+  params.cytvHome.trace = 'a'.repeat(32);
+  h.send('webOSRelaunch', params);
+  h.win.dispatchEvent(new Event('blur'));
+  h.calls[0].reply({ returnValue: false, bridgeTimeout: true });
+  assert.deepEqual(h.progress.at(-1), {
+    trace: params.cytvHome.trace,
+    launchEntry: 'relaunch',
+    windowStage: 'context',
+    rendererReady: true,
+    contextTimeouts: 0,
+    cancelledBy: 'blur'
+  });
+  const count = h.progress.length;
+  for (const trace of [undefined, 'private', 'a'.repeat(32)]) {
+    if (trace && trace.length === 32)
+      h.win.PalmServiceBridge = class {
+        constructor() {
+          throw Error('offline');
+        }
+      };
+    h.send('webOSRelaunch', {
+      cytvHome: { reason: 'home', generation: 5, trace }
+    });
+    h.calls.at(-1).reply(h.context(5));
+    assert.equal(h.mode(), 'overlay');
+    assert.equal(h.progress.length, count);
+  }
+});
+
 test('#1121: only diagnostic launches report the renderer outcome', () => {
   for (const outcome of [
     'overlay',
@@ -765,11 +900,8 @@ test('#1121: only diagnostic launches report the renderer outcome', () => {
             ? { returnValue: false, superseded: true }
             : h.context(4)
       );
-    assert.match(h.calls.at(-1).uri, /presentationOutcome$/);
-    assert.deepEqual(
-      { ...h.calls.at(-1).args },
-      { trace: params.cytvHome.trace, outcome }
-    );
+    assert.equal(h.reports.at(-1).trace, params.cytvHome.trace);
+    assert.equal(h.reports.at(-1).outcome, outcome);
     assert.equal(
       h.mode(),
       ['overlay', 'full'].includes(outcome) ? outcome : 'closed'
@@ -1196,5 +1328,237 @@ test('modern WAM communicates fullscreen, trial and Ribbon changes to its own se
     h.send('home-theme-change');
     assert.match(h.calls.at(-1).uri, /browserPresentation$/);
     assert.equal(h.calls.at(-1).args.fullscreen, expected);
+  }
+});
+
+test('#1274: pre-launch visibility is not a request to dismiss a card', () => {
+  const h = host('{}', 'builtin:ribbon', null, {}, false, '', false, true);
+  h.doc.hidden = true;
+  h.doc.dispatchEvent(new Event('visibilitychange'));
+  h.doc.hidden = false;
+  h.send('webOSLaunch', {});
+  h.render();
+  assert.deepEqual(h.events, ['show']);
+  h.controller.dismiss();
+});
+
+test('#1274: opaque card keeps the grant check, Ribbon and Back never expose an overlay', () => {
+  const h = host('{}', 'builtin:ribbon', null, {}, false, '', false, true);
+  h.render();
+  h.send('webOSRelaunch', h.physical(7));
+  assert.equal(h.mode(), 'closed');
+  h.calls[0].reply(h.context(7));
+  assert.equal(h.mode(), 'full');
+  assert.equal(h.handoffs.length, 0);
+  assert.deepEqual(h.reports, []);
+  h.controller.settings(true);
+  h.controller.settings(false);
+  assert.equal(h.mode(), 'full');
+  h.controller.dismiss();
+  assert.deepEqual(h.events, ['show', 'close']);
+  h.send('webOSRelaunch', h.physical(8));
+  h.calls
+    .findLast((c) => c.uri.endsWith('/ribbonPresentationContext'))
+    .reply(h.context(7));
+  assert.equal(h.mode(), 'closed');
+  assert.deepEqual(h.events, ['show', 'close', 'close']);
+});
+
+test('#1274: a blank card closes on a lost pending launch or a stalled renderer', () => {
+  for (const reason of ['blur', 'hidden', 'timeout', 'missing']) {
+    const timers = new Map();
+    const h = host(
+      '{}',
+      'builtin:classic',
+      null,
+      {
+        setTimeout(fn, ms) {
+          timers.set(fn, ms);
+          return fn;
+        },
+        clearTimeout(fn) {
+          timers.delete(fn);
+        }
+      },
+      false,
+      '',
+      false,
+      true
+    );
+    if (reason !== 'missing') h.send('webOSLaunch', h.physical(3));
+    if (reason === 'blur') h.win.dispatchEvent(new Event('blur'));
+    if (reason === 'hidden') {
+      h.doc.hidden = true;
+      h.doc.dispatchEvent(new Event('visibilitychange'));
+    }
+    for (const [fn, ms] of timers) {
+      assert.ok(ms <= 40000);
+      fn();
+    }
+    if (reason === 'missing') h.send('webOSLaunch', {});
+    h.render();
+    assert.deepEqual(h.events, ['close'], reason);
+    assert.equal(h.mode(), 'closed');
+  }
+});
+
+test('#1274: Back can leave a cold card before profile restoration', () => {
+  for (const keyCode of [461, 27]) {
+    const hint = { reason: 'home', generation: 1, trace: 'b'.repeat(32) };
+    const h = host(
+      JSON.stringify({ cytvHome: hint }),
+      undefined,
+      null,
+      {},
+      false,
+      '',
+      false,
+      true
+    );
+    const back = Object.assign(new Event('keydown', { cancelable: true }), {
+      keyCode
+    });
+    h.doc.dispatchEvent(back);
+    h.render();
+    assert.equal(back.defaultPrevented, true);
+    assert.deepEqual(h.events, ['close']);
+    assert.equal(h.reports.at(-1).outcome, 'back');
+    assert.equal(h.reports.at(-1).entry, 'initial');
+  }
+});
+
+test('#1274: recorded Home distinguishes early loss, readiness and a frame opportunity', () => {
+  const h = host('{}', 'builtin:classic');
+  const hint = h.physical(3);
+  hint.cytvHome.trace = 'b'.repeat(32);
+  h.send('webOSLaunch', hint);
+  h.win.dispatchEvent(new Event('blur'));
+  assert.deepEqual(
+    h.reports.map((r) => r.outcome),
+    ['received', 'blur']
+  );
+  assert.equal(h.reports[1].entry, 'launch');
+  assert.equal(h.reports[1].host, 'popup');
+  assert.equal(h.reports[1].readyMs, undefined);
+  h.render();
+  assert.deepEqual(h.events, []);
+  h.win.requestAnimationFrame = (fn) => fn();
+  h.send('webOSRelaunch', hint);
+  h.calls
+    .find((c) => c.uri.endsWith('/ribbonPresentationContext'))
+    .reply(h.context(3));
+  assert.deepEqual(
+    h.reports.slice(-4).map((r) => r.outcome),
+    ['received', 'ready', 'full', 'frame']
+  );
+  assert.equal(h.reports.at(-1).entry, 'relaunch');
+  assert.ok(h.reports.at(-1).readyMs >= 0);
+  assert.ok(h.reports.at(-1).elapsedMs >= h.reports.at(-1).readyMs);
+});
+
+test('#1277: only fresh context after a timed-out, busy channel can reveal Home', () => {
+  const busy = { returnValue: false, errorText: 'Home control busy' };
+  const timeout = { returnValue: false, bridgeTimeout: true };
+  for (const action of [
+    'show',
+    'stale',
+    'aged',
+    'back',
+    'blur',
+    'hidden',
+    'replace',
+    'busy',
+    'timeout',
+    'lateTimer',
+    'replaceTimer',
+    'rollback'
+  ]) {
+    let now = 1000,
+      wake;
+    const h = host(
+      '{}',
+      'builtin:ribbon',
+      null,
+      {
+        Date: { now: () => now },
+        setTimeout(fn, ms) {
+          wake = () => {
+            now += ms;
+            fn();
+          };
+          return 1;
+        },
+        clearTimeout() {
+          wake = null;
+        }
+      },
+      false,
+      'Web0S Chrome/79.0 WebAppManager'
+    );
+    h.render();
+    h.send('webOSRelaunch', h.physical(7));
+    now += 1900;
+    h.calls[0].reply(timeout);
+    // The broker can still own the first request for five seconds.
+    const releaseAt = 1000 + 5000;
+    while (now < releaseAt) {
+      h.calls.at(-1).reply(busy);
+      assert.equal(typeof wake, 'function', action);
+      if (now + 120 >= releaseAt) {
+        if (action === 'replaceTimer') {
+          const staleTimer = wake;
+          h.send('webOSRelaunch', h.physical(8));
+          const count = h.calls.length;
+          staleTimer();
+          assert.equal(h.calls.length, count);
+          h.calls.at(-1).reply(h.context(8));
+          assert.deepEqual(h.events, ['show']);
+          break;
+        }
+        if (action === 'lateTimer') now += 1000;
+        if (action === 'rollback') now -= 200;
+        wake();
+        break;
+      }
+      wake();
+    }
+    if (action === 'replaceTimer') continue;
+    if (action === 'lateTimer' || action === 'rollback') {
+      assert.deepEqual(h.events, ['close']);
+      continue;
+    }
+    assert.deepEqual(h.events, []);
+    const last = h.calls.at(-1);
+    assert.equal(last.timeout, 1900);
+    if (action === 'back') h.controller.dismiss();
+    if (action === 'blur') h.win.dispatchEvent(new Event('blur'));
+    if (action === 'hidden') {
+      h.doc.hidden = true;
+      h.send('visibilitychange');
+    }
+    if (action === 'replace') h.send('webOSRelaunch', h.physical(8));
+    now += 300;
+    const grant = h.context(action === 'stale' ? 6 : 7);
+    if (action === 'aged') grant.observedAgeMs = 1800;
+    last.reply(
+      action === 'busy' ? busy : action === 'timeout' ? timeout : grant
+    );
+    if (action === 'replace') {
+      assert.deepEqual(h.events, []);
+      h.calls.at(-1).reply(h.context(8));
+    }
+    assert.deepEqual(
+      h.events,
+      ['show', 'replace'].includes(action)
+        ? ['show']
+        : ['hidden', 'blur'].includes(action)
+          ? []
+          : ['close'],
+      action
+    );
+    assert.equal(
+      h.mode(),
+      ['show', 'replace'].includes(action) ? 'overlay' : 'closed'
+    );
   }
 });

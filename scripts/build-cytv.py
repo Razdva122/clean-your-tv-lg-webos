@@ -238,23 +238,6 @@ def stage_theme_previews(payload):
         shutil.copy2(ROOT / source, target / name)
 
 
-# Preserve exact published Helper packages while their versions remain selected.
-HELPER_0_6_16_SHA256 = 'ccabf56c814d2aaf35853d95be2aac67614a67b79e223151b93260d58b82f5f1'
-HELPER_0_6_17_SHA256 = '165d933c17f1ed24f0ab65986293c7488b0b5d875db5f7b1215e46f24d422f92'
-
-HELPER_0_6_19_SHA256 = '52510c9115a518a05849f6618516b41886aea54b7f74ea4763ffeeaf63c03e7b'
-
-def helper_baseline(version):
-    expected = {'0.6.16': HELPER_0_6_16_SHA256, '0.6.17': HELPER_0_6_17_SHA256,
-                '0.6.19': HELPER_0_6_19_SHA256}.get(version)
-    if expected is None:
-        return None
-    data = (ROOT / ('native/published/com.local.nativehome_' + version + '_arm.ipk')).read_bytes()
-    if hashlib.sha256(data).hexdigest() != expected:
-        raise ValueError('Published Helper baseline hash mismatch')
-    return data
-
-
 def stage_updater(payload):
     app, service = updater_sources(ROOT)
     versions = json.loads((ROOT / 'release-versions.json').read_text())
@@ -309,11 +292,13 @@ def configure_no_root_window(app):
     critical = (b'<style>html[data-home-presentation="closed"],body[data-home-presentation="closed"]'
                 b'{background:transparent!important}html[data-home-presentation="closed"] body'
                 b'{visibility:hidden!important}</style>')
-    scripts = b'<script src="home-presentation.js"></script><script src="no-root-window.js"></script>'
-    app['index.html'] = (prefetch_bundled_appearance(page).replace(b'<html ', b'<html' + closed + b' style="background:transparent" ')
+    # Observe launch and focus before the app inventory and blocking styles.
+    visibility = b'<script src="page-visibility.js"></script>'
+    page = replace_home_source(page, visibility, b'')
+    scripts = visibility + b'<script src="home-presentation.js"></script><script src="no-root-window.js"></script>'
+    app['index.html'] = (prefetch_bundled_appearance(page).replace(b'<html ', b'<html' + closed + b' data-cytv-window="popup" style="background:transparent" ')
                          .replace(b'<body>', b'<body' + closed + b'>')
-                         .replace(b'<head>', b'<head>' + critical)
-                         .replace(b'</head>', scripts + b'</head>'))
+                         .replace(b'<head>', b'<head>' + critical + scripts))
     app['app.js'] = app['app.js'].replace(
         marker, marker + b"""
   window.NoRootHomeWindow = window.installNoRootWindow(callLuna, function () {
@@ -411,8 +396,8 @@ def no_root_web_apps(launcher, resolution, *, single_tile=False, version=None):
     app['appinfo.json'] = encoded(info)
     app['screensaver-config.js'] = settings_script()
     popup = retired_no_root_companion(app, info)
-    configure_no_root_window(app)
     configure_profile_prefetch(app, single_tile=single_tile)
+    configure_no_root_window(app)
     return app, popup
 
 
@@ -483,13 +468,13 @@ def compile_no_root_helper(app, service, work, scratch, *, source_root=ROOT):
 
 
 def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratch):
-    helper = None if single_tile else helper_baseline(versions['helper'])
-    if helper is None:
-        app, service = helper_sources()
-        if single_tile:
-            info = json.loads(app['appinfo.json'])
-            app['appinfo.json'] = json.dumps(dict(info, visible=False, cytvProductGeneration=2)).encode()
-        helper = compile_no_root_helper(app, service, work, scratch)
+    app, service = helper_sources()
+    info = json.loads(app['appinfo.json'])
+    if info['version'] != versions['helper']:
+        raise ValueError('Helper source version differs from the selected release')
+    if single_tile:
+        app['appinfo.json'] = json.dumps(dict(info, visible=False, cytvProductGeneration=2)).encode()
+    helper = compile_no_root_helper(app, service, work, scratch)
     (payload / 'helper.ipk').write_bytes(helper)
     from scripts.screensaver_package import build as screensaver_package
     (payload / 'screensaver.ipk').write_bytes(screensaver_package())

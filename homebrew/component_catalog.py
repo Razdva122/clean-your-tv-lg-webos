@@ -18,6 +18,14 @@ def encode(value):
     return (json.dumps(value, indent=2, sort_keys=True) + '\n').encode()
 
 
+def setup_script(base, components, *, pair_setup):
+    script = (b'window.desktopComponents = ' + encode(components) + b';\n'
+              + b'window.desktopFeed = ' + encode(base + '/components/apps.json') + b';\n')
+    if pair_setup:
+        script += b'window.pairSetup = true;\n'
+    return script
+
+
 def add_catalog_card(stage, base, raw, info, icon, total, architecture, description, *, root_required=False):
     app = info['id']
     digest = hashlib.sha256(raw).hexdigest()

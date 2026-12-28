@@ -17,13 +17,13 @@ const ids = ['io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper'];
       const errors = [],
         calls = [];
       const installed = new Set(['io.github.razdva122.cytvinstaller']);
+      let legacyStatus = { returnValue: false };
       let unknown = false,
         allow = false;
       page.on('pageerror', (e) => errors.push(e.message));
       await page.exposeFunction('rpc', (uri, data) => {
         const args = JSON.parse(data);
-        if (uri.endsWith('nativehome.service/status'))
-          return { returnValue: false };
+        if (uri.endsWith('nativehome.service/status')) return legacyStatus;
         if (uri.endsWith('/getAppLoadStatus')) {
           if (unknown && args.appId === ids[0]) return { returnValue: false };
           return { returnValue: true, exist: installed.has(args.appId) };
@@ -94,6 +94,37 @@ const ids = ['io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper'];
       await page.goto('https://setup.test/index.html');
       await step(0);
       assert.deepEqual(calls, []);
+      // A silent launch can time out before a late success reaches Setup.
+      await page.evaluate(() => {
+        const original = window.PalmServiceBridge.prototype.call;
+        const timer = window.setTimeout;
+        window.setTimeout = function (fn, delay, ...args) {
+          if (delay === 8000) {
+            window.setTimeout = timer;
+            window.timeoutLaunch = fn;
+            return 0;
+          }
+          return timer(fn, delay, ...args);
+        };
+        window.PalmServiceBridge.prototype.call = function (uri) {
+          if (!uri.endsWith('/launch')) throw Error('Expected catalog launch');
+          window.PalmServiceBridge.prototype.call = original;
+          window.lateReply = () =>
+            this.onservicecallback('{"returnValue":true}');
+        };
+      });
+      await page.keyboard.press('Enter');
+      await page.evaluate(() => window.timeoutLaunch());
+      await page.getByText(process.argv[3], { exact: false }).waitFor();
+      await page.evaluate(() => window.lateReply());
+      await page.reload();
+      await step(0);
+      assert.equal(
+        await page.evaluate(() =>
+          localStorage.getItem('cytv.requestedCatalog')
+        ),
+        null
+      );
       await page.keyboard.press('Enter');
       await page.getByText(process.argv[3], { exact: false }).waitFor();
       const catalog = {
@@ -123,6 +154,8 @@ const ids = ['io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper'];
       assert.deepEqual(calls.pop(), catalog);
       installed.add(ids[0]);
       await refresh('visibilitychange');
+      await step(1);
+      await page.reload();
       await step(1);
       assert.deepEqual(calls, [catalog, catalog]);
       await page.keyboard.press('Enter');
@@ -178,6 +211,35 @@ const ids = ['io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper'];
       unknown = false;
       for (const id of [ids[0], 'com.gathin.tvhome', 'com.local.nativehome'])
         installed.add(id);
+      const stopped = {
+        returnValue: true,
+        running: false,
+        state: { enabled: false }
+      };
+      for (const status of [
+        { returnValue: false },
+        { returnValue: true, running: false },
+        { ...stopped, running: true },
+        { ...stopped, state: { enabled: true } }
+      ]) {
+        legacyStatus = status;
+        await refresh();
+        const active = status.running || status.state?.enabled;
+        await page
+          .getByText(
+            active
+              ? /Остановите прежний|Stop the previous/
+              : /Проверить прежний Helper не удалось|Could not check the previous Helper/
+          )
+          .waitFor();
+        assert.equal(await page.locator('button:visible').count(), 1);
+        assert.equal(await page.locator('#refresh:focus').count(), 1);
+      }
+      assert.equal(calls.length, 6);
+      legacyStatus = { ...stopped, running: null };
+      await page.keyboard.press('Enter');
+      await step(2);
+      legacyStatus = stopped;
       await refresh();
       await step(2);
       assert.doesNotMatch(

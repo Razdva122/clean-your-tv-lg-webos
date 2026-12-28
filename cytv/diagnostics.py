@@ -11,7 +11,7 @@ import uuid
 from urllib.parse import urlencode
 
 from . import __version__, debloat, diagnostic_context as context
-from .storage import MEDIA_BLOCKERS, TVStorageShortfall, media_blocker
+from .storage import TVStorageShortfall, media_evidence, media_messages
 from .state import private_write
 from .terminal import console
 from .errors import TVConnectionError, DeveloperKeyError, UserError, TVCommandError, TVRejected, PythonPreflightError, PythonCacheError, connection_interrupted, root_recovery_details
@@ -43,8 +43,7 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
     }
     if isinstance(error, TVStorageShortfall):
         report.update(context.storage_shortfalls(error.measurements))
-        if media_blocker(error.media_blocker):
-            report['media_blocker'] = error.media_blocker
+        report.update(media_evidence(error.media_blocker, error.media_blocker_detail))
     if checklist:
         report['last_passed_check'] = next((name for name in reversed(checklist.passed_checks)
                                             if report['checks'].get(name) == 'pass'), 'unknown')
@@ -323,9 +322,7 @@ def issue_draft(report):
                 lines.append(f'Recorded Root window close ({key}): {close}')
     if reason == 'tv-storage-full' and report.get('error_type') == 'TVStorageShortfall':
         from .storage import mib
-        blocker = media_blocker(report.get('media_blocker'))
-        if blocker:
-            lines.append(MEDIA_BLOCKERS[blocker])
+        lines.extend(media_messages(report.get('media_blocker'), report.get('media_blocker_detail')))
         for row in context.storage_shortfalls(report.get('storage_shortfalls')).get('storage_shortfalls', []):
             lines.append(f"Storage shortfall ({row['location']}): {mib(row['shortfall_bytes'])} MiB")
     if summary['failed_checks']:
@@ -480,7 +477,7 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
     triggers = {'started', 'resumed', 'power', 'sample', 'home', 'launch-request', 'launch-result',
                 'launch-timeout', 'foreground', 'startup-foreground', 'foreground-windows',
                 'ir-home-unconfirmed', 'presentation-context', 'home-pause',
-                'home-window', 'presentation-dismissed', 'presentation-outcome', 'popup-handoff',
+                'home-window', 'presentation-dismissed', 'presentation-outcome', 'presentation-progress', 'popup-handoff', 'relay-exit',
                 'monitor', 'monitor-reset', 'expired', 'stopped'}
     monitors = {'starting', 'reset', 'screen-watch-connected', 'screen-watch-unavailable',
                 'screen-watch-error', 'screen-watch-disconnected'}
@@ -551,6 +548,14 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                     for name in ('openingKept', 'watchedExit'):
                         if type(item.get(name)) is bool:
                             clean[name] = item[name]
+                if clean['trigger'] == 'relay-exit':
+                    code = item.get('relayCode')
+                    if type(code) is int and 0 <= code <= 255:
+                        clean['relayCode'] = code
+                        if code == 27 and item.get('release') in ('triple-home', 'sync-dropped'):
+                            clean['release'] = item['release']
+                    if type(item.get('retry')) is bool:
+                        clean['retry'] = item['retry']
                 if clean['trigger'] == 'popup-handoff':
                     clean.pop('foreground', None)
                     clean.pop('id', None)
@@ -561,11 +566,36 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                             'wrong-generation', 'baseline', 'unchanged',
                             'pair-changed', 'unsupported-player', 'published', 'write-failed'):
                         clean['handoffState'] = item['handoffState']
+                if clean['trigger'] == 'presentation-progress':
+                    if item.get('launchEntry') in ('initial', 'launch', 'relaunch'):
+                        clean['launchEntry'] = item['launchEntry']
+                    if item.get('windowStage') in ('received', 'status', 'context', 'unobserved'):
+                        clean['windowStage'] = item['windowStage']
+                    if type(item.get('rendererReady')) is bool:
+                        clean['rendererReady'] = item['rendererReady']
+                    if type(item.get('contextTimeouts')) is int and 0 <= item['contextTimeouts'] <= 2:
+                        clean['contextTimeouts'] = item['contextTimeouts']
+                    if item.get('cancelledBy') in ('blur', 'hidden', 'pagehide'):
+                        clean['cancelledBy'] = item['cancelledBy']
                 if clean['trigger'] == 'presentation-outcome' and item.get('outcome') in (
-                        'full', 'overlay', 'timeout', 'busy', 'superseded', 'invalid', 'late'):
+                        'full', 'overlay', 'timeout', 'busy', 'superseded', 'invalid', 'late',
+                        'received', 'ready', 'blur', 'hidden', 'pagehide', 'back', 'frame', 'startup-timeout',
+                        'activation-error', 'no-signal'):
                     clean['outcome'] = item['outcome']
+                    for name, choices in (('host', ('popup', 'card')), ('entry', ('initial', 'launch', 'relaunch')),
+                                          ('mode', ('full', 'overlay'))):
+                        if item.get(name) in choices:
+                            clean[name] = item[name]
+                    for name in ('visible', 'focused'):
+                        if type(item.get(name)) is bool:
+                            clean[name] = item[name]
+                    elapsed = item.get('elapsedMs')
+                    if type(elapsed) is int and 0 <= elapsed <= 60000:
+                        clean['elapsedMs'] = elapsed
+                        if type(item.get('readyMs')) is int and 0 <= item['readyMs'] <= elapsed:
+                            clean['readyMs'] = item['readyMs']
                 if clean['trigger'] == 'home-window' and item.get('windowState') in (
-                        'unavailable', 'not-listed', 'hidden', 'popup', 'listed'):
+                        'unavailable', 'not-listed', 'hidden', 'popup', 'card', 'listed'):
                     clean['windowState'] = item['windowState']
                 if clean['trigger'] == 'home-pause' and item.get('pauseState') in (
                         'sent', 'send-failed', 'no-opening', 'no-session', 'ineligible',
@@ -574,6 +604,8 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                 if clean['trigger'] == 'presentation-context' and item.get('contextState') in (
                         'requested', 'superseded', 'replied', 'unavailable', 'write-failed'):
                     clean['contextState'] = item['contextState']
+                    if type(item.get('generationMatched')) is bool:
+                        clean['generationMatched'] = item['generationMatched']
                 if clean['trigger'] == 'ir-home-unconfirmed':
                     accepted = item.get('acceptedLaunches')
                     if type(accepted) is int and 1 <= accepted <= 3:
@@ -628,6 +660,15 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
             except Exception:
                 pass  # Helper expires the bounded request even if SSH remains unavailable.
     elapsed_ms = int((time.monotonic() - beginning) * 1000)
+    # SSH can remain healthy while Helper stops producing records. Read once
+    # before the owner can restart it. A saved exit may predate this session.
+    after_recording = None
+    if not complete and remote is not None:
+        from .helper_startup import observe_remote
+        try:
+            after_recording = observe_remote(remote)
+        except Exception:
+            after_recording = {'state': 'unavailable'}
     observations = home_scenarios.observed(ask if announced else None, write, scenario)
     timeline = list(records.values())
     # Only an actual start identifies the initial screen. A resumed capture can
@@ -643,6 +684,8 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                                     'initial_cached_foreground': initial,
                                     'last_cached_foreground': timeline[-1].get('foreground') if timeline else None,
                                     'records': timeline, **observations}
+    if after_recording is not None:
+        report['helper_diagnostics']['after_recording'] = after_recording
     report['helper_diagnostics']['connection'] = {
         'successful_reads': read_count, 'reconnect_attempts': reconnect_count,
         'elapsed_ms': elapsed_ms

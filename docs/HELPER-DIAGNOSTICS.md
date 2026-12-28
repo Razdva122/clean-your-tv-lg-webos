@@ -9,7 +9,7 @@ Choose the TV and No-root connection using the existing connection flow.
 
 1. Open an app on the TV and continue when ready to record.
 2. When prompted, press physical Home once, then leave the remote untouched.
-   Keep the installer open for one minute.
+   Keep the installer open until it asks what appeared, usually about a minute.
 3. Select **Save report** (desktop: **Save diagnostic report…**) and attach the
    resulting single JSON file to the issue. Say which app stayed visible.
 
@@ -48,7 +48,7 @@ before sending the reply and link that RC in the comment.
 
 ## Implementation and report meaning
 
-The ordinary Helper has an opt-in 60-second observation window. It adds no
+The ordinary Helper starts with an opt-in 60-second observation window. It adds no
 launches, retries, input grabs or extra SSAP connection. The existing control
 channel handles `diagnostics-start` and `diagnostics-stop`; the installer handles
 these automatically. A random session ID separates each capture from old logs.
@@ -57,8 +57,12 @@ expiry using the TV clock and persists it before acknowledging recording.
 This avoids depending on the computer and TV clocks matching.
 Helper preserves only a valid, unexpired diagnostic request during control
 initialization and resumes it before startup launch requests. The same-process
-standby path retains recording until wake, followed by up to one minute of
-observation within the original three-minute limit. Requests without an expiry
+standby path retains recording until wake, followed by a fresh observation
+window within the original three-minute limit. If the first Home arrives
+near the end of an active window, Helper keeps recording for up to 15 seconds
+after the press to capture late window samples and renderer replies. The
+original expiry still applies. Later presses do not extend the window.
+Requests without an expiry
 retain the legacy one-minute behavior. Expired requests and unrelated commands
 are cleared during startup as before. Completing a capture removes its saved
 request so a later Helper restart does not resume it.
@@ -77,8 +81,11 @@ window request (`requested`) and whether it wrote a session grant (`replied`),
 rejected an obsolete read (`superseded`), had no grant (`unavailable`) or
 failed to write the response (`write-failed`). Both records carry the latest
 `launchSequence` at read time, which can be zero during preload. A sequence
-can include background checks. A written reply alone cannot establish that
-the window received it or became visible.
+can include background checks. For a guarded webOS 5 fullscreen request,
+`generationMatched` compares its generation with the tracked Home launch at
+read time. A mismatch can indicate a late request. An absent field leaves
+the association unknown. A written reply alone cannot establish that the
+window received it or became visible.
 
 While a capture is active, Helper also requests `extraInfo` on the existing
 paired SSAP connection. A `foreground-windows` record includes the TV timestamp
@@ -87,9 +94,8 @@ surface over an app, but an absent surface may be missing from the TV's
 reported state. Older reports or unsupported firmware may lack these records.
 The normal foreground subscription still drives routing.
 
-For #1121, new No-root components add the following observations during
-an active recording of a physical Home launch. Match records by controller
-PID and launch sequence.
+During a physical Home recording, match records by controller PID,
+Home sequence and launch sequence.
 
 - `home-window` samples the existing SSAP connection about 0.8, 2.2 and
   4.2 seconds after dispatch, even if the foreground card never changes.
@@ -112,7 +118,37 @@ PID and launch sequence.
 
 Neither a renderer decision nor a window listing proves visible pixels.
 Keep the owner's observation separate. Earlier builds, including the
-1.34.1084 test installer, lack these three events.
+1.34.1084 test installer, lack these observations.
+
+For #1167, updated Home, Helper and installer builds also report
+`presentation-progress`. Match the controller PID and launch sequence as
+above. Read the last snapshot for that launch. The window sends each snapshot
+without waiting for a reply, including before the renderer is installed.
+
+| Last observation | Interpretation |
+| --- | --- |
+| `windowStage=unobserved` | Helper saw no matching progress by its last check at about 10 seconds. An undelivered launch, lost telemetry or an older Home can look the same. |
+| `received`, `rendererReady=false`, `cancelledBy=blur` | The pending launch lost focus before rendering. |
+| `received`, `rendererReady=false`, `cancelledBy=hidden` | The document became hidden before rendering. A page exit is recorded separately as `pagehide`. |
+| `context`, `contextTimeouts=2` | Both context lookups timed out in the window. This can survive loss of the final `presentation-outcome`. |
+
+`launchEntry` distinguishes initial launch parameters (`initial`) from
+`webOSLaunch` (`launch`) and `webOSRelaunch` (`relaunch`). `status` marks the
+cold readiness check on applicable TVs. `context` marks the attempt to call
+the service. Check `presentation-context` separately for receipt by Helper.
+The count includes only context bridge timeouts. A single observed timeout
+does not establish the result of the retry. A cancellation during a lookup
+retains its stage and the renderer readiness at that stage.
+
+The Home-only `presentationProgress` service method replaces a single private
+`presentation-progress.json` record (up to 256 bytes) outside the control
+queues. It uses the same per-launch token as the outcome, with a separate
+file so neither replaces the other. The token stays out of diagnostic events
+and exports. Helper reads changes on its existing outcome checks. Fast
+transitions can coalesce. A new press, a new launch or a stopped capture
+can end observation early. The progress and outcome paths share the TV
+message bus and can both fail. Ordinary launches without a trace send no
+progress messages.
 
 Foreground samples use the existing subscription cache and carry its age; they
 are not new queries. A blank app ID is a transition, while null means unknown.
@@ -144,7 +180,7 @@ in this reply, then:
    **Maintenance → Home button diagnostics**), connect to your TV, and follow the
    prompts to start recording.
 2. When prompted, press **Home once**, then leave the remote untouched and keep
-   the installer open for one minute. Note what stays on screen.
+   the installer open until the result prompt. Note what stays on screen.
 3. Tap **Save report** and attach that single JSON file here. Tell us whether you
    saw Clean Your TV, LG Home, the original app, or a black screen.
 
@@ -237,6 +273,19 @@ An explicit manual start keeps its requested Home opening.
 
 A diagnostic capture records `startup-foreground` with the query result in
 `id`. The usual `foreground` field still describes the subscription cache.
+An empty foreground between the boot cover and LG Home can leave the
+startup check pending. A fresh player reply still preserves that player.
+If the latest observation is empty, Helper rechecks before launching.
+
+## Physical Home while a launch is pending
+
+The development Helper keeps one pending press for up to 2.5 seconds
+while the application manager replies. A new press can proceed if the
+old activation was superseded before the press or an automatic launch
+was explicitly rejected. A repeat on the same live activation keeps
+the current request and its file watch. Back, a window change, loss of
+input, Stop and an unknown launch outcome discard the pending press.
+See the [webOS 5.6.2 replay](history/2026-12-26-issue1179-home.md).
 
 ## Returning after an app exits
 
@@ -284,6 +333,9 @@ An app in front of LG Home cancels the retry. On firmware without window
 information, Helper uses a fresh foreground read. An inconclusive retry waits
 for another LG Home observation. A manual Home launch cancels outstanding
 automatic retries. See the [standby replay](history/2026-12-17-home-standby.md).
+When CYTV came to the foreground after a wake launch and LG Home took
+over again, the first retry can use the 1.5-second stability check.
+An unconfirmed launch still gets five seconds to start.
 
 The switch is stored as `keepSource: true` in the existing Home preference
 record (`home-control.json`) only while it is on. Turning it off restores the
@@ -373,3 +425,28 @@ Correlate handoffState with launchSequence and the existing window timeline.
 Absence of an event is inconclusive. These records contain no application
 identity, raw window parameters or popup grant. The existing window records
 still contain observed application IDs. No extra foreground request is sent.
+
+## When Helper becomes unavailable after Home
+
+In the development installer, choose **Home from Live TV** and leave the
+remote untouched after the first press. Compare the launch result with the
+window and renderer records. A successful launch reply does not establish
+that input handling continued after the tuner went quiet.
+
+- During an active recording, the development Helper emits `relay-exit`
+  when the tracked input process closes. `relayCode` is the numeric exit
+  status if available. For a confirmed exit 27, `release` can distinguish
+  `triple-home` from `sync-dropped`. `retry` describes the watchdog decision.
+  It cannot establish successful recovery. A controller that disappears
+  abruptly may never record this event.
+- If recording started but never expired and SSH is still available, the
+  installer reads the existing Helper status once before asking what opened.
+  `after_recording` describes that read. A saved failure may belong to a
+  previous session. Compare it with the timestamped events before drawing
+  conclusions. No restart is attempted.
+- During installation, `setup_outcome.activation_guard` explains a deferred
+  start. `expanded-storage` means the installer could deliver files but
+  could not use the packaged state directory to authorize automatic startup.
+  `start-not-authorized` means the pre-launch Stop or generation checks did
+  not permit activation. `generation-changed` means a later check invalidated
+  the original generation. None of these describes a subsequent manual start.

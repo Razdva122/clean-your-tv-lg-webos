@@ -312,7 +312,6 @@ class Coordinator:
                     record['candidate_sha256']=submission['candidate_sha256']
                     if 'homebrew_settings' in submission:
                         self.device.homebrew_settings = submission['homebrew_settings']
-                        self.device.explicit_cytv_home = submission.get('explicit_cytv_home') is True
                     if submission.get('tv_activation') == TV_INSTALLER:
                         record['tv_activation'] = True
                     if submission.get('home_manager') == 'home-chooser':
@@ -1005,7 +1004,7 @@ def root_review_binding(payload, inventories):
             'code':{name:digest for name,digest in hashes.items() if not mutable(name)}}
 
 
-def submit(identifier, payload, migrate=False, prepare_supervisor=False, action='install', candidate=None, ownership=None, activate_after_install=False, homebrew_setup=False, home_chooser=False, cytv_home=False):
+def submit(identifier, payload, migrate=False, prepare_supervisor=False, action='install', candidate=None, ownership=None, activate_after_install=False, homebrew_setup=False, home_chooser=False):
     """Persist once, snapshot trusted worker material, then detach.
 
     The submission receipt precedes Popen. A lost reply or a failed spawn is
@@ -1023,8 +1022,6 @@ def submit(identifier, payload, migrate=False, prepare_supervisor=False, action=
     if action not in ('install','remove'): raise ValueError('invalid_product_action')
     if type(activate_after_install) is not bool or activate_after_install and (action != 'install' or not candidate):
         raise ValueError('invalid_setup_activation_request')
-    if type(cytv_home) is not bool or cytv_home and not (homebrew_setup and activate_after_install):
-        raise ValueError('invalid_cytv_home_request')
     # Home Chooser mode (#997): installs Root without ever enabling Change Home.
     if type(home_chooser) is not bool or home_chooser and (action != 'install' or not candidate or activate_after_install):
         raise ValueError('invalid_home_chooser_request')
@@ -1057,10 +1054,8 @@ def submit(identifier, payload, migrate=False, prepare_supervisor=False, action=
             raise ValueError('home_chooser_required')
         device=LocalDevice();device.preflight(payload,dict(migrate=migrate,prepare_supervisor=prepare_supervisor),product=action=='install')
         if home_chooser:device.require_lg_home_selected()
-        elif activate_after_install:device.require_local_home_control(explicit=cytv_home)
+        elif activate_after_install:device.require_local_home_control()
         receipt=dict(operation=identifier,stage='preparing',state='pending',code='operation_pending',action=action,home_changed=False,candidate_sha256=actual_candidate,options=dict(migrate=migrate,prepare_supervisor=prepare_supervisor),worker_sha256=hashlib.sha256((__import__('pathlib').Path(payload)/'root-updater/bundle.json').read_bytes()).hexdigest(),root_binding=binding,root_static={n:d for n,d in inventories['root']['files'].items() if n not in (inventories['root'].get('package'),'release.json','SHA256SUMS')})
-        if cytv_home:
-            receipt['explicit_cytv_home'] = True
         if settings is not None:
             receipt['homebrew_settings'] = settings
         if home_chooser:
@@ -1249,7 +1244,6 @@ def main():
     parser.add_argument('--migrate-packaged-home',action='store_true')
     parser.add_argument('--prepare-supervisor',action='store_true')
     parser.add_argument('--activate-after-install',action='store_true')
-    parser.add_argument('--cytv-home',action='store_true',help='Explicit CYTV choice with installed idle Home Chooser')
     parser.add_argument('--home-chooser',action='store_true',help='Install Root for Home Chooser; Change Home stays off')
     parser.add_argument('--verify-current',action='store_true',help='Read current completion proof without replay')
     parser.add_argument('--homebrew-setup',action='store_true',help=argparse.SUPPRESS)
@@ -1265,8 +1259,6 @@ def main():
                        if key not in ('action','operation','payload'))):
             parser.error('Homebrew removal requires --operation and only submission accepts --payload')
     if args.activate_after_install and (args.action != 'install' or args.resume):parser.error('--activate-after-install requires a fresh install')
-    if args.cytv_home and (not args.homebrew_setup or not args.activate_after_install or args.worker):
-        parser.error('--cytv-home requires Homebrew setup activation')
     if args.home_chooser and (args.action != 'install' or args.resume or args.worker or args.activate_after_install):
         parser.error('--home-chooser requires a fresh install without activation')
     if args.homebrew_setup and (args.action not in ('install','inspect') or args.worker or args.resume
@@ -1327,7 +1319,7 @@ def main():
             if args.worker:
                 result=coordinator.install(args.operation,args.payload,migrate=args.migrate_packaged_home,prepare_supervisor=args.prepare_supervisor,activate_after_install=args.activate_after_install)
             else:
-                result=submit(args.operation,args.payload,migrate=args.migrate_packaged_home,prepare_supervisor=args.prepare_supervisor,candidate=args.candidate,activate_after_install=args.activate_after_install,homebrew_setup=args.homebrew_setup,home_chooser=args.home_chooser,cytv_home=args.cytv_home)
+                result=submit(args.operation,args.payload,migrate=args.migrate_packaged_home,prepare_supervisor=args.prepare_supervisor,candidate=args.candidate,activate_after_install=args.activate_after_install,homebrew_setup=args.homebrew_setup,home_chooser=args.home_chooser)
         elif args.action=='remove':
             if args.worker: result=coordinator.remove(args.operation)
             else:

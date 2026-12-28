@@ -194,9 +194,31 @@ def repack(data, files, *, shared_directories):
     return ar(parts)
 
 
-def personalize(data, app, inventory, *, no_root_connection=None):
+def personalize(data, app, inventory, *, no_root_connection=None, home_window='popup'):
     files = data_files(data)
     script = inventory_script(inventory)
+    if home_window not in ('popup', 'fullscreen'):
+        raise ValueError('Unknown Home window')
+    if home_window == 'fullscreen':
+        # Derive only from the verified Developer Mode payload, before storage
+        # review and receipt hashing. The companion and renewal service stay intact.
+        prefix = 'usr/palm/applications/com.gathin.tvhome/'
+        if app != 'com.gathin.tvhome' or no_root_connection != 'developer-mode':
+            raise ValueError('Full-screen Home requires Developer Mode')
+        info = json.loads(files[prefix + 'appinfo.json'])
+        if (info.get('id') != app or info.get('defaultWindowType') != 'popup'
+                or info.get('transparent') is not True or info.get('handlesRelaunch') is not True
+                or not files.get(prefix + 'no-root-window.js') or info.get('cytvTwoPackage')):
+            raise ValueError('Incompatible Home window')
+        # Keep apps.js byte-compatible with inventory migration and transport detection.
+        entry = files[prefix + 'index.html']
+        marker = b'data-cytv-window="popup"'
+        if entry.count(marker) != 1:
+            raise ValueError('Missing Home window setting')
+        files[prefix + 'index.html'] = entry.replace(marker, b'data-cytv-window="card"')
+        info.update(defaultWindowType='card', transparent=False, cytvHomeWindow='fullscreen')
+        info.pop('cytvPreparesHome', None)
+        files[prefix + 'appinfo.json'] = (json.dumps(info, indent=2) + '\n').encode()
     if app == 'com.gathin.tvhome':
         popup_inventory = 'usr/palm/applications/' + app + '/ribbon-companion/files/apps.js'
         if popup_inventory in files:

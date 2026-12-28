@@ -331,7 +331,7 @@ def observe_root_package(package, observe, experimental_c1_gate, *, private_subm
         write_binding(STATE/'install-terminal.json',json.dumps(terminal,sort_keys=True).encode())
 
 
-def install(bundle, run=command, observe=observed_install, migrate=False, experimental_c1_gate=False, _experimental_admission=None, homebrew_settings=None, cytv_home=False):
+def install(bundle, run=command, observe=observed_install, migrate=False, experimental_c1_gate=False, _experimental_admission=None, homebrew_settings=None):
     if sys.version_info < (3, 9):
         raise RuntimeError('Root requires TV Python 3.9+')
     if STATE.exists() or STATE.is_symlink() or any(p.exists() or p.is_symlink() for p in installed_paths()):
@@ -367,8 +367,7 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
     write_stage('prepared', package=manifest['package'])
     if homebrew_settings is not None:
         # Keep the TV installer's policy after approval tokens are revoked by Restore.
-        marker = b'{"schema":1,"manager":"cytv"}\n' if cytv_home else b'{"schema":1}\n'
-        write_binding(STATE/'homebrew-setup.json', marker)
+        write_binding(STATE/'homebrew-setup.json', b'{"schema":1}\n')
     if single_tile:
         from package_identity import SINGLE_TILE_ORIGINAL
         if hashlib.sha256(raw).hexdigest() != manifest['files'][manifest['package']]:

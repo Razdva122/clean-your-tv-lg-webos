@@ -26,7 +26,13 @@ The accepted choice is restored on the next launch. Only **Try theme** inside **
 
 ## Browse themes on TV
 
-Open **Settings → Themes → Theme showcase**. Choose a miniature preview to see the theme's details. Only themes not installed on this TV appear here. The 1.7.0 built-ins Classic, Liquid Glass and Ribbon, and installed personal themes are hidden by identity, including when the catalogue has a newer version. Available external themes offer **Download theme**, then **Try theme**. After removal, an active catalog entry returns to Showcase. Choose **Remove** on a downloaded theme and confirm. Removing the active theme restores Classic before deleting its files. Built-in themes cannot be removed. Under **Add theme**, use **Add by ID** or **Receive from computer** to update a hidden installed theme. Confirm **Keep theme** within 20 seconds. Downloading alone never changes Home.
+Open **Settings → Themes → Theme showcase**. Choose a preview to see details. The showcase lists new themes and updates. An arrow between two versions indicates an update from the newest installed version. Built-in themes, the same version and older versions stay hidden.
+
+Choose **Download theme**, then **Try theme**. Confirm **Keep theme** within 20 seconds or choose **Revert** to return to the previous theme. Downloading alone leaves Home unchanged. You can also use **Add theme → Add by ID** or **Receive from computer**.
+
+The showcase lists one Minimal, **Original · @invrnt**. If you previously downloaded **Fork · @razdva122**, it remains in your installed themes. Installing the original keeps the fork and earlier versions available.
+
+To free space, select the version you want to keep first. Check the source and version on the unwanted card, choose **Remove** and confirm. Removing the active theme restores Classic. Built-in themes cannot be removed. An available theme reappears in the showcase if you remove its current version and have no newer version installed.
 
 Opening Theme showcase or choosing Refresh checks the main project repository for reviewed catalogue updates without updating Home or reloading the page. After a normal merge, new entries become available; an unmerged candidate may still show the bundled fallback. Offline or failed requests use bundled previews and entries. Online catalogue data and previews come from one exact project commit resolved through GitHub; downloading an external theme needs Internet access. A downloaded exact version is reused instead of fetched again. Theme files come from the recorded, commit-pinned source repository. Refreshing never installs a theme or changes the current selection. The scoped device check is recorded in [theme push acceptance](history/2026-10-29-theme-push-acceptance.md); complete release-package acceptance remains separate.
 

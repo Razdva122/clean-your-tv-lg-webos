@@ -13,6 +13,7 @@
     view = 0,
     settingsOwner = false,
     previewLeases = [],
+    sourceRoles = {},
     inlineHost = null,
     inlineActive = false;
   function t(s, p) {
@@ -231,6 +232,31 @@
       }
     );
   }
+  function sourceLabel(item) {
+    var role = sourceRoles[item.id];
+    if (role !== 'fork' && role !== 'original') return '';
+    return (
+      (role === 'fork' ? t('Fork') : t('Original')) +
+      ' · @' +
+      item.id.split(':')[1].split('/')[0]
+    );
+  }
+  function themeTitle(item) {
+    var source = sourceLabel(item);
+    return source ? item.title + ' · ' + source : item.title;
+  }
+  function cardTitle(button, item) {
+    button.appendChild(node('strong', item.title));
+    var source = sourceLabel(item);
+    if (source) button.appendChild(node('small', source));
+  }
+  function choiceLabel(item, selected) {
+    return (
+      themeTitle(item) +
+      (item.version ? ' ' + item.version : '') +
+      (selected ? ' · ' + t('Selected') : '')
+    );
+  }
   function render(focusId) {
     addMethod = null;
     stopReceiver();
@@ -253,16 +279,17 @@
       root.ThemeManager.list(true),
       root.ThemeData.request('theme-catalog.json', 65536, true)
         .then(function (bytes) {
-          return JSON.parse(root.ThemeData.decode(bytes)).themes || [];
+          return JSON.parse(root.ThemeData.decode(bytes)) || {};
         })
         .catch(function () {
-          return [];
+          return {};
         })
     ]).then(
       function (result) {
         var items = result[0],
-          previews = result[1];
+          previews = result[1].themes || [];
         if (version !== view) return;
+        sourceRoles = result[1].sourceRoles || {};
         var restoreSelected =
           !inlineHost ||
           panel.contains(document.activeElement) ||
@@ -329,12 +356,7 @@
           b.className = 'theme-choice';
           b.setAttribute('data-theme-id', item.id);
           b.setAttribute('aria-pressed', String(selected));
-          b.setAttribute(
-            'aria-label',
-            item.title +
-              (item.version ? ' ' + item.version : '') +
-              (selected ? ' · ' + t('Selected') : '')
-          );
+          b.setAttribute('aria-label', choiceLabel(item, selected));
           b.onclick = function () {
             selectInstalled(item);
           };
@@ -358,7 +380,7 @@
             mediaBadges(presentation || item, slot);
             installedPreview(item, slot);
           }
-          b.appendChild(node('strong', item.title));
+          cardTitle(b, item);
           b.appendChild(
             node(
               'small',
@@ -533,7 +555,8 @@
     return image;
   }
   function catalog() {
-    var installedIds = Object.create(null);
+    var latest = Object.create(null),
+      atLeast = root.ThemeData.versionAtLeast;
     standard();
     mode = 'catalog';
     if (signal) {
@@ -559,7 +582,14 @@
       heading('Theme showcase', 'Choose a preview to see details.');
       if (entries.notice) message(entries.notice);
       entries = entries.filter(function (entry) {
-        return !installedIds[entry.id];
+        var prior = latest[entry.id];
+        return (
+          !prior ||
+          (!prior.builtin &&
+            prior.digest !== entry.digest &&
+            atLeast(entry.version, prior.version) &&
+            !atLeast(prior.version, entry.version))
+        );
       });
       if (!entries.length)
         message('All available themes are already installed');
@@ -567,18 +597,23 @@
       grid.className = 'theme-catalog-grid';
       card.appendChild(grid);
       entries.forEach(function (entry, index) {
-        var b = node('button');
+        var b = node('button'),
+          prior = latest[entry.id];
         b.type = 'button';
         b.className = 'theme-catalog-card';
         b.setAttribute('data-theme-id', entry.id);
         // The leading cards render immediately; defer the rest when supported.
         previewImage(entry, b, index >= 3);
-        b.appendChild(node('strong', entry.title));
+        cardTitle(b, entry);
         b.appendChild(
           node(
             'small',
             [
-              entry.builtin ? t('Built-in') : entry.version,
+              prior
+                ? prior.version + ' → ' + entry.version
+                : entry.builtin
+                  ? t('Built-in')
+                  : entry.version,
               entry.packageSize === undefined ? '' : themeSize(entry)
             ]
               .filter(Boolean)
@@ -609,7 +644,10 @@
       .then(function (items) {
         if (version !== view) return [];
         items.forEach(function (item) {
-          if (!item.unavailable) installedIds[item.id] = true;
+          if (item.unavailable) return;
+          var prior = latest[item.id];
+          if (!prior || atLeast(item.version, prior.version))
+            latest[item.id] = item;
         });
         return root.ThemeManager.catalog(requestSignal, display);
       })
@@ -633,7 +671,7 @@
       'Remove theme?',
       item.unavailable
         ? unavailableLabel(item)
-        : item.title + (item.version ? ' · ' + item.version : '')
+        : themeTitle(item) + (item.version ? ' · ' + item.version : '')
     );
     function isActive(theme) {
       return item.unavailable
@@ -696,12 +734,7 @@
           choice = row.querySelector('.theme-choice');
         row.setAttribute('data-selected', String(selected));
         choice.setAttribute('aria-pressed', String(selected));
-        choice.setAttribute(
-          'aria-label',
-          item.title +
-            (item.version ? ' ' + item.version : '') +
-            (selected ? ' · ' + t('Selected') : '')
-        );
+        choice.setAttribute('aria-label', choiceLabel(item, selected));
         row
           .querySelector('.theme-selected')
           .setAttribute('aria-hidden', String(!selected));
@@ -734,7 +767,7 @@
   function detail(entry, installed, immediate) {
     mode = 'detail';
     var version = ++view;
-    heading(entry.title);
+    heading(themeTitle(entry));
     var hero = node('div');
     hero.className = 'theme-detail-preview';
     previewImage(entry, hero);
@@ -1005,7 +1038,7 @@
         heading('Choose a theme');
         if (!entries.length) message('This collection is empty');
         entries.forEach(function (entry) {
-          button(entry.title + ' · ' + entry.version, function () {
+          button(themeTitle(entry) + ' · ' + entry.version, function () {
             download(entry);
           });
         });
@@ -1024,7 +1057,7 @@
       cancelled: false
     };
     var version = ++view;
-    heading(entry.title || 'Add by ID');
+    heading(entry.title ? themeTitle(entry) : 'Add by ID');
     message('Downloading theme…');
     button('Cancel', function () {
       signal.cancelled = true;

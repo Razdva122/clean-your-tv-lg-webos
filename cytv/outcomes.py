@@ -65,6 +65,10 @@ def summary(value):
     value = value if type(value) is dict else {}
     result = {key: value[key] if type(value.get(key)) is str and value[key] in allowed else 'unknown'
               for key, allowed in FIELDS.items()}
+    guard = value.get('activation_guard')
+    if result['startup'] == 'stopped-during-setup' and guard in (
+            'expanded-storage', 'start-not-authorized', 'generation-changed'):
+        result['activation_guard'] = guard
     destination = value.get('home_destination')
     if type(destination) is str and destination in HOME_RESULTS:
         if result['home_button'] == HOME_RESULTS[destination][1]:
@@ -121,9 +125,11 @@ class SetupOutcome:
                       state, 'Startup could not be verified. Save the diagnostic report; do not reinstall blindly.')
         self.checks.update('startup', 'pass' if state in ('process-observed', 'root-state-verified') else 'unknown', detail)
 
-    def cancelled_by_stop(self):
+    def cancelled_by_stop(self, guard='start-not-authorized'):
         self.values['startup'] = 'stopped-during-setup'
+        self.values['activation_guard'] = guard
         self.checks.update('startup', 'unknown', START_HELPER)
+        self.checks.update('home-button', 'unknown', UNTESTED)
 
     def wait_for_selection(self, ask, write):
         if self.selected():

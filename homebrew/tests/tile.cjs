@@ -16,10 +16,18 @@ function fixture(
     pages = [],
     events = {},
     timers = new Map();
-  let nextTimer = 0;
+  let nextTimer = 0,
+    closed = 0,
+    reply;
   const storage = new Map(Object.entries(saved));
   const window = {
     CYTVTileEdition: edition,
+    addEventListener(name, callback) {
+      events[name] = callback;
+    },
+    close() {
+      closed++;
+    },
     location: { hash: '', replace: (page) => pages.push(page) },
     PalmSystem: { launchParams: JSON.stringify(params) },
     localStorage: {
@@ -36,7 +44,8 @@ function fixture(
       this.cancel = () => {};
       this.call = (uri, raw) => {
         calls.push({ uri, payload: JSON.parse(raw) });
-        if (response) this.onservicecallback(JSON.stringify(response));
+        reply = (value) => this.onservicecallback(JSON.stringify(value));
+        if (response) reply(response);
       };
     }
   };
@@ -53,6 +62,12 @@ function fixture(
     pages,
     window,
     events,
+    get closed() {
+      return closed;
+    },
+    reply(value) {
+      reply(value);
+    },
     runTimers() {
       for (const [id, cb] of [...timers]) {
         timers.delete(id);
@@ -60,6 +75,87 @@ function fixture(
       }
     }
   };
+}
+// On C3 the installer remains the visible CARD under the Root popup.
+for (const earlyBlur of [false, true]) {
+  const tile = fixture(null, { 'cytv.tile.home': 'root' }, null);
+  if (earlyBlur) tile.events.blur();
+  tile.reply({ returnValue: true });
+  if (!earlyBlur) tile.events.blur();
+  tile.runTimers();
+  assert.deepEqual(tile.pages, [], 'no failure behind a working popup');
+  assert.equal(tile.closed, 0, 'leave the popup alone until Back');
+  tile.events.focus();
+  tile.runTimers();
+  assert.equal(tile.closed, 1, 'Back dismisses the underlying tile');
+  assert.equal(tile.calls.length, 1, 'Back does not relaunch Home');
+  assert.deepEqual(tile.pages, []);
+}
+{
+  const tile = fixture('root');
+  tile.window.document.hidden = true;
+  tile.events.visibilitychange();
+  tile.window.document.hidden = false;
+  tile.events.visibilitychange();
+  tile.runTimers();
+  assert.equal(tile.closed, 1);
+  assert.deepEqual(tile.pages, []);
+}
+{
+  const tile = fixture('root', {}, null);
+  tile.events.blur();
+  tile.reply({ returnValue: false });
+  tile.events.focus();
+  tile.runTimers();
+  assert.deepEqual(tile.pages, ['recovery.html']);
+  assert.equal(tile.closed, 0);
+}
+{
+  const tile = fixture('root');
+  tile.events.blur();
+  tile.events.focus();
+  tile.events.webOSRelaunch({});
+  tile.runTimers();
+  assert.equal(tile.closed, 0, 'deliberate relaunch cancels Back');
+  assert.equal(tile.calls.length, 2);
+}
+{
+  const tile = fixture('no-root');
+  tile.events.blur();
+  tile.events.focus();
+  tile.runTimers();
+  assert.deepEqual(tile.pages, ['recovery.html'], 'No-root still needs a CARD');
+  assert.equal(tile.closed, 0);
+}
+{
+  const tile = fixture('root', {}, null);
+  tile.events.blur();
+  tile.events.focus();
+  tile.reply({ returnValue: true });
+  tile.runTimers();
+  assert.equal(tile.closed, 1, 'Back just before the success callback');
+  assert.deepEqual(tile.pages, []);
+}
+{
+  const tile = fixture('root', {}, null);
+  tile.events.blur();
+  tile.runTimers();
+  assert.deepEqual(
+    tile.pages,
+    ['recovery.html'],
+    'blur alone cannot confirm launch'
+  );
+}
+{
+  const tile = fixture('root');
+  tile.window.document.hidden = true;
+  tile.events.visibilitychange();
+  tile.events.webOSRelaunch({ detail: {} });
+  tile.window.document.hidden = false;
+  tile.events.visibilitychange();
+  tile.runTimers();
+  assert.equal(tile.closed, 0, 'a relaunch just before visibility is not Back');
+  assert.equal(tile.calls.length, 2);
 }
 for (const [edition, target] of [
   ['root', 'com.cleanyourtv.root.preview'],
@@ -90,8 +186,8 @@ for (const [edition, target] of [
   f.runTimers();
   assert.deepStrictEqual(
     f.pages,
-    ['recovery.html'],
-    'ack without backgrounding opens recovery'
+    [edition === 'root' ? 'recovery.html#controls' : 'recovery.html'],
+    'a visible tile retains manual recovery, but Root may be a popup'
   );
 }
 for (const [edition, target] of [
@@ -192,9 +288,18 @@ const timeout = fixture('root', {}, null);
 timeout.runTimers();
 assert.deepStrictEqual(timeout.pages, ['recovery.html']);
 {
+  const events = {},
+    pages = [];
   const elements = {};
   function node() {
-    return { focus() {}, scrollIntoView() {}, appendChild() {} };
+    return {
+      focus() {},
+      click() {
+        this.onclick();
+      },
+      scrollIntoView() {},
+      appendChild() {}
+    };
   }
   const document = {
     getElementById(id) {
@@ -202,7 +307,9 @@ assert.deepStrictEqual(timeout.pages, ['recovery.html']);
       return elements[id];
     },
     createElement: node,
-    addEventListener() {}
+    addEventListener(name, fn) {
+      events[name] = fn;
+    }
   };
   let external, saved, shown;
   const window = {
@@ -228,7 +335,12 @@ assert.deepStrictEqual(timeout.pages, ['recovery.html']);
       }
     },
     InstallerDiagnosticI18n: (key) => key,
-    location: { hash: '' },
+    location: {
+      hash: '',
+      replace(page) {
+        pages.push(page);
+      }
+    },
     CYTVTileEdition: 'no-root',
     HomeI18n: {
       ready(callback) {
@@ -247,10 +359,16 @@ assert.deepStrictEqual(timeout.pages, ['recovery.html']);
       }
     }
   };
-  vm.runInNewContext(fs.readFileSync('homebrew/app/tile-recovery.js', 'utf8'), {
-    window,
-    document
-  });
+  function loadRecovery() {
+    vm.runInNewContext(
+      fs.readFileSync('homebrew/app/tile-recovery.js', 'utf8'),
+      {
+        window,
+        document
+      }
+    );
+  }
+  loadRecovery();
   elements.recover.onclick();
   assert.equal(external.edition, 'no-root');
   assert.equal(elements.tileActions.hidden, true);
@@ -263,6 +381,46 @@ assert.deepStrictEqual(timeout.pages, ['recovery.html']);
   assert.equal(shown.persisted, true);
   assert.equal(shown.value.source, 'recovery');
   assert.equal(shown.value.code, 'update_service_unavailable');
+
+  window.CYTVTileEdition = 'root';
+  window.location.hash = '#controls';
+  vm.runInNewContext(fs.readFileSync('homebrew/app/tile-launch.js', 'utf8'), {
+    window
+  });
+  elements['tile-report-body'].hidden = true;
+  elements.tileActions.hidden = false;
+  loadRecovery();
+  assert.equal(
+    elements['save-report'].hidden,
+    true,
+    'no fabricated launch error'
+  );
+  assert.equal(elements.recover.disabled, false);
+  events.webOSRelaunch({ detail: { params: { cytvRecovery: true } } });
+  assert.equal(
+    external.edition,
+    'root',
+    'recovery opens even on the same document'
+  );
+  assert.equal(elements.tileActions.hidden, true);
+  external.onClose();
+  events.webOSRelaunch({ detail: { cytvMaintenance: true } });
+  assert.deepEqual(
+    pages,
+    ['recovery.html'],
+    'host tile maintenance stays accessible'
+  );
+  pages.length = 0;
+  elements.tileActions.hidden = true;
+  events.webOSRelaunch({ detail: {} });
+  assert.deepEqual(pages, [], 'do not leave active recovery');
+  elements.tileActions.hidden = false;
+  events.webOSRelaunch({ detail: {} });
+  assert.deepEqual(
+    pages,
+    ['index.html#openHome'],
+    'relaunch opens Home from the controls'
+  );
 }
 {
   const pages = [],

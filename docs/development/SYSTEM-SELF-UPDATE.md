@@ -5,6 +5,21 @@ rooted TVs. It does not repair older retained supervisors, switch edition on roo
 detection, or implement on-TV Developer Mode installation. Product release
 numbering remains the release coordinator's choice.
 
+## Root Home during initial registration
+
+The first supervisor setup holds the product mutex while registering services.
+A repeated boot callback in that interval sees a busy coordinator. For the
+nonterminal `system-bootstrap` reservation with journal `bootstrap.json`, the
+Root runtime preserves an already authorized, live guardian while the mutex is
+held. It never enables Home from this callback. A pending receipt without the
+lock, a competing update block, an inactive intent or a failed guardian check
+still takes the recovery path. Explicit Off and emergency recovery stay available.
+
+The installed Root runtime decides how to handle this callback before any
+signed product update. A later update must respect a disabled Home preference.
+Check the intent before registration and again before update suspension when
+diagnosing a skipped resume.
+
 ## Stable entry and replaceable engine
 
 The registered service calls the provisioned bootstrap. Before interpreting a

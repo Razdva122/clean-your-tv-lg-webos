@@ -28,6 +28,9 @@ def verify(feed):
     files = package.data_files(raw)
     prefix = 'usr/palm/applications/' + setup['id'] + '/'
     info = json.loads(files[prefix + 'appinfo.json'])
+    registration = json.loads(files[f"usr/palm/packages/{setup['id']}/packageinfo.json"])
+    assert registration == {'id': setup['id'], 'app': setup['id'], 'version': meta['version']}
+    assert info['id'] == setup['id'] and info['version'] == meta['version']
     assert setup['title'] == meta['title'] == info['title'] == 'CYTV No-root Setup'
     assert files[prefix + 'icon.png'] == (Path(__file__).resolve().parents[2] / 'assets/icons/setup-no-root.png').read_bytes()
     assert info['handlesRelaunch'] and set(info['requiredACG']) == {'application.query', 'application.launcher'}

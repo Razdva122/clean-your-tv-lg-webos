@@ -12,7 +12,11 @@ Clean Your TV 为 LG webOS 提供个人主屏幕：按自己的顺序排列应�
 [![下载 — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![下载 — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-如果 Homebrew Channel 中显示两个安装程序，只有已取得 root 权限的电视才应选择 **CYTV Root Setup**。使用 Developer Mode 且没有 root 权限时，请打开 **CYTV No-root Setup**。确认添加软件源，依次安装 CYTV Home 和 CYTV Helper，每次安装后都返回 Setup。看到 2/2 后，打开 Helper 并确认 LG 配对请求。
+如果 [Homebrew Channel](../../README.md#install-with-homebrew-channel) 中显示两个安装程序，只有已取得 root 权限的电视才应选择 **CYTV Root Setup**。使用 Developer Mode 且没有 root 权限时，请打开 **CYTV No-root Setup**。确认添加软件源，依次安装 CYTV Home 和 CYTV Helper，每次安装后都返回 Setup。看到 2/2 后，打开 Helper 并确认 LG 配对请求。
+
+如果 Setup 无法检查旧版 Helper 的状态，请确认它已停止运行，然后选择 **Check again**。
+
+如果 **CYTV Root Setup** 中的安装中断，请重新打开该应用并选择 **检查状态**。如果出现 **继续原操作**，请选择该选项，不要重新安装。
 
 <a id="选择版本"></a>
 
@@ -74,7 +78,11 @@ Developer Mode 让 CYTV 可以在没有 root 的电视上安装应用。
 
 **维护 → 仅检查存储空间**. 选择已配对的 No-root 电视（Developer Mode）。 仅供估算。不会发送任何安装包。
 
+通过 Developer Mode 安装 No-root 后，如果看不到 Home，请在电脑上核对版本时勾选 **全屏 Home**。Ribbon 将遮住视频。要恢复原来的模式，请在下次兼容更新时取消勾选。
+
 通过 Developer Mode 首次安装 No-root 时，如果完整软件包空间不足，CYTV 可能显示两种空间估算。仅在接受保留 1080p 视频和静态图片、移除内置 4K 视频时确认。按 Enter 取消。如果安装中断，请保留已保存的连接和恢复数据。只有验证所有软件包后才能完成设置。 安装中断后可能需要单独卸载。只能移除本次安装中已验证的软件包。
+
+如果无法使用 1080p，请查看空间估算下方的原因。如果无法确认是首次安装，请保留电视上的文件并分享诊断报告。
 
 如果电脑下载图标过慢，请选择“跳过其余图标”继续安装。
 
@@ -102,7 +110,7 @@ Root 安装程序会在需要时自动使用经过验证的内部临时存储空
 
 若电视安装程序要求使用 Home Chooser，请在安装 Home 前先安装并打开 Home Chooser。若 Clean Your TV 已在控制主页键，请先在 Clean Your TV 中恢复 LG Home，然后在 Home Chooser 中选择启动器。
 
-在电视上选择由谁控制主页键。已安装 Home Chooser 时默认选中它，也可以选择 **Clean Your TV**。未安装 Home Chooser 时只能使用 **Clean Your TV**。如果设置暂停，请在 Home Chooser 中选择 LG Home，然后重新检查状态。
+如果已安装 Home Chooser，**CYTV Root Setup** 会将主页键交给它管理。安装前，请在 Home Chooser 中选择 LG Home，然后返回安装程序。安装后，请在 Home Chooser 中选择 Clean Your TV Home。否则由 **Clean Your TV** 直接管理。
 
 **电脑或 Android 设备**
 
@@ -256,6 +264,8 @@ No-root: 要重新启动 Home 控制，请打开 Home Helper，选择启动 Help
 用 ↑ ↓ 选择分类，再按 → 或 OK 进入。← 返回分类；返回键先回到分类，再关闭设置。重新进入分类时，焦点返回上次可用的控件。“列数”中的方向键对应三列网格。“语言”会聚焦当前选中的语言。
 
 在**主题**中，按右方向键进入已安装的主题卡片。选中卡片后按 OK 应用主题。选择**添加主题**可从电脑接收主题，也可输入主题 ID。
+
+在**主题展示**中，两个版本号之间的箭头表示有可用更新。删除 Minimal 前，请核对卡片上的版本和来源。@invrnt 发布的是**原版**，@razdva122 发布的是**分支版**。
 
 在 **设置 → 主页键 → 时间格式** 中选择 **自动（电视区域设置）**、**12 小时制**或 **24 小时制**。
 

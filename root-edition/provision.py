@@ -297,6 +297,7 @@ def resume_pending():
 class RecoveryRPCError(ValueError):
     def __init__(self, reason, code=None):
         super().__init__('Recovery RPC failed: '+reason)
+        self.busy = False
         self.details = {'reason': reason}
         if type(code) is int and -(2**31) <= code < 2**31:
             self.details['luna_error_code'] = code
@@ -312,7 +313,7 @@ def startup_record():
         return None
 
 
-def rpc(method, *, writer=None):
+def rpc(method, *, writer=None, retry_busy=False):
     if method in ('register','unregister'):
         import activity
         sender = PALM_SENDER if palm_recovery_selected() else activity.SENDER
@@ -326,7 +327,22 @@ def rpc(method, *, writer=None):
         raise ValueError('Unsupported recovery method')
     uri, payload = home_calls.get(method, (NAME+'/'+method, {}))
     timeout = 610 if method == 'restore' else 5 if method in home_calls else 45
-    return _luna_reply('luna://'+uri, payload, timeout=timeout)
+    if method != 'status' or not retry_busy:
+        return _luna_reply('luna://'+uri, payload, timeout=timeout)
+
+    # A concurrent service request can reject the updater's read before
+    # executing it. Share the original timeout across all status probes.
+    deadline = time.monotonic() + timeout
+    for delay in (0.25, 0.5, 1, None):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RecoveryRPCError('timeout')
+        try:
+            return _luna_reply('luna://'+uri, payload, timeout=remaining)
+        except RecoveryRPCError as error:
+            if not error.busy or delay is None or time.monotonic() + delay >= deadline:
+                raise
+            time.sleep(delay)
 
 
 def _luna_reply(uri, payload, *, timeout):
@@ -367,6 +383,9 @@ def _luna_reply(uri, payload, *, timeout):
                     raise RecoveryRPCError('invalid-reply')
                 if reply['returnValue'] is False and not lease_probe:
                     error = RecoveryRPCError('negative-reply', reply.get('errorCode'))
+                    # Older services omit the code. Keep raw text out of diagnostics.
+                    error.busy = (reply.get('root') is True and reply.get('errorText') == 'Recovery busy'
+                                  and ('errorCode' not in reply or reply['errorCode'] == 'concurrent-status-read'))
                     text = reply.get('errorText')
                     text = text[:1024].lower() if isinstance(text, str) else ''
                     for category, phrases in (('permission-denied', ('denied methods call', 'permission denied', 'access denied')),

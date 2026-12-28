@@ -112,6 +112,8 @@ vm.runInNewContext(fs.readFileSync('renewal-service/service.js', 'utf8'), {
   clearTimeout,
   require(n) {
     if (n === 'fs') return jailed;
+    if (n === './contract-events')
+      return require('../native/app/contract-events');
     if (n === './state-permissions') {
       const storage = require('./storage-fixture.cjs').create(jailed);
       storage.watchChannelRecord = (dir, kind, callback) => {
@@ -126,6 +128,8 @@ vm.runInNewContext(fs.readFileSync('renewal-service/service.js', 'utf8'), {
       return storage;
     }
     if (n === 'webos-service') return Service;
+    if (n === './contract-events')
+      return require('../native/app/contract-events');
     if (n === './home-control') {
       const storage = require('./storage-fixture.cjs').create(jailed);
       return require('./storage-fixture.cjs').load(
@@ -385,6 +389,70 @@ async function olderHelper() {
         fs.readFileSync(root + '/state/home-control/presentation-outcome.json')
       ),
       report
+    );
+    const progress = {
+      trace: report.trace,
+      launchEntry: 'launch',
+      windowStage: 'received',
+      rendererReady: false,
+      contextTimeouts: 0,
+      cancelledBy: 'blur'
+    };
+    const record = (p, app = 'com.gathin.tvhome') =>
+      call(app, 'presentationProgress', p);
+    assert.equal(typeof methods.presentationProgress, 'function');
+    assert.equal((await record(progress, 'other.app')).returnValue, false);
+    for (const bad of [
+      { trace: 'bad' },
+      { extra: 'private' },
+      { launchEntry: 'private' },
+      { windowStage: 'unobserved' },
+      { rendererReady: 1 },
+      { cancelledBy: 'private' },
+      { contextTimeouts: 3 },
+      { contextTimeouts: 1 },
+      { contextTimeouts: false }
+    ])
+      assert.equal((await record({ ...progress, ...bad })).returnValue, false);
+    assert.equal((await record(progress)).returnValue, true);
+    assert.deepEqual(
+      JSON.parse(
+        fs.readFileSync(root + '/state/home-control/presentation-progress.json')
+      ),
+      progress
+    );
+    const timing = {
+      ...report,
+      outcome: 'blur',
+      host: 'card',
+      entry: 'launch',
+      elapsedMs: 25211,
+      readyMs: 25122,
+      focused: false,
+      visible: true
+    };
+    for (const bad of [
+      { ...timing, host: 'private' },
+      { ...timing, entry: 'private' },
+      { ...timing, elapsedMs: -1 },
+      { ...timing, readyMs: 25212 },
+      { ...timing, extra: 'private' }
+    ])
+      assert.equal(
+        (await call('com.gathin.tvhome', 'presentationOutcome', bad))
+          .returnValue,
+        false
+      );
+    assert.equal(
+      (await call('com.gathin.tvhome', 'presentationOutcome', timing))
+        .returnValue,
+      true
+    );
+    assert.deepEqual(
+      JSON.parse(
+        fs.readFileSync(root + '/state/home-control/presentation-outcome.json')
+      ),
+      timing
     );
     const beforeCatalog = writes.length;
     for (const app of [

@@ -6,6 +6,30 @@ The shared desktop, console and Android installer now exports diagnostic context
 without treating it as recovery authority. Use current released installers; older releases such as v1.5.4 lack this context. No TV compatibility or completed recovery follows
 from a diagnostic report.
 
+## No-root 1080p eligibility
+
+For a measured `tv-storage-full` failure, read `storage_shortfalls` together
+with `media_blocker`. Only `compact-shortfall` gives the smaller package's
+budget. For `installation-state`, the full budget remains visible and
+`media_blocker_detail` identifies the first check that prevented the offer
+or stopped setup after confirmation. The exported detail and saved failure
+history accept only the fixed codes in `cytv/storage.py`.
+
+- `pending`, `installer-state`, `update-state` indicate local recovery,
+  saved installer work on the TV or an external update respectively.
+- `project-listed`, `catalog` distinguish a listed component from an
+  unusable developer catalog.
+- `project-path`, `root-path`, `project-residue`, `registration` identify
+  a path check, possible Root files, other project traces or service records.
+- `inspection-blocked` covers an unsafe or inaccessible path or a conflicting
+  app location. `legacy-unverified` means the visible service registry did
+  not meet the [legacy checks](WALLPAPERS.md#legacy-service-visibility).
+
+An older report with no detail cannot distinguish these causes. A successful
+app inventory alone cannot establish that the installation is new. Use
+**Maintenance → Check storage only** with a saved pairing to inspect current
+eligibility without sending packages. Preserve any pending recovery.
+
 ## Power-off and standby observations
 
 With a trusted Root SSH connection, use **Installation status** or
@@ -475,6 +499,33 @@ of recorded Home, launch request, result, timeout and unconfirmed IR events.
 These counts cover the captured window only. A missing event cannot establish
 that the owner did not press a button, and a launch result cannot establish
 which screen was visible. App IDs and raw event records stay out of the draft.
+
+### No-root Home launch evidence
+
+During a Home recording, match `presentation-outcome` to `launchSequence`.
+Helper still takes three window samples. A listed Home can be a `popup` or
+`card`. For slow launches Helper follows the latest local renderer record
+every two seconds after the initial checks, up to about 40 seconds from the
+request. A new press, a different recording or stopping the recording ends
+observation of that press. There are no extra SSAP queries or launch retries.
+
+- `received` identifies the entry path (`initial`, `launch` or `relaunch`) and
+  host. `readyMs` measures time from receipt to the ready renderer handling the
+  request. `elapsedMs`, `visible` and `focused` refer to the reported stage.
+- `blur`, `hidden`, `pagehide` and `back` identify interrupted startup. `startup-timeout`
+  is the card's 35-second guard. `activation-error` records a failed activation.
+  A stale or refused presentation still follows normal grant validation.
+- `full` or `overlay` identifies the selected presentation. `frame` includes the
+  mode after two animation callbacks with the same visible presentation. Only
+  the viewer can confirm that the TV actually displayed it.
+- `no-signal` means no matching renderer record reached Helper by its deadline.
+  Missing launch delivery, unavailable telemetry and an older Home build can
+  look alike. A single slot can skip intermediate stages. A short recording
+  can end before the deadline.
+
+The correlation token stays on the TV. The installer exports only validated
+fields from this record. The separate install report records the requested
+`home_window` as `popup` or `fullscreen`.
 
 The next recovery candidate adds a fixed semantic `frontend` field:
 `console`, `desktop` or `android`. It is separate from the existing Python

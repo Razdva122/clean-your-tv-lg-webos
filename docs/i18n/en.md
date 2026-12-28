@@ -12,7 +12,11 @@ Click the picture for your device. The buttons download the latest published rel
 [![Download — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Download — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-If Homebrew Channel lists both installers, choose **CYTV Root Setup** only on a rooted TV. With Developer Mode and no root, open **CYTV No-root Setup**. Confirm adding the catalog, install CYTV Home and then CYTV Helper, and reopen Setup after each installation. At 2/2 open Helper and approve LG pairing.
+If [Homebrew Channel](../../README.md#install-with-homebrew-channel) lists both installers, choose **CYTV Root Setup** only on a rooted TV. With Developer Mode and no root, open **CYTV No-root Setup**. Confirm adding the catalog, install CYTV Home and then CYTV Helper, and reopen Setup after each installation. At 2/2 open Helper and approve LG pairing.
+
+If Setup cannot check the previous Helper, make sure it is stopped and select **Check again**.
+
+If installation stops in **CYTV Root Setup**, reopen it and select **Check status**. If **Continue original operation** appears, select it instead of starting over.
 
 <a id="choose-an-edition"></a>
 
@@ -74,7 +78,11 @@ The star link on the results screen opens the project on GitHub. You can close t
 
 **Maintenance → Check storage only**. Choose a paired No-root TV (Developer Mode). Estimates only. No packages will be sent.
 
+If Home stays invisible after a No-root installation with Developer Mode, select **Full-screen Home** when reviewing versions on your computer. Ribbon will cover the video. To switch back, clear the checkbox at the next supported update.
+
 For a first No-root installation in Developer Mode, CYTV may show two storage estimates if the full package does not fit. Confirm only if you want 1080p videos and still images without bundled 4K videos. Enter cancels. If interrupted, keep the saved connection and recovery data. Recovery can finish setup only if every package is verified. An interruption may require a separate uninstall. Only verified packages from this setup can be removed.
+
+If 1080p is unavailable, check the reason below the storage estimate. If the check cannot confirm a fresh installation, keep the files on the TV and share the diagnostic report.
 
 If icon downloads are slow on desktop, skip the remaining icons to continue setup.
 
@@ -102,7 +110,7 @@ To uninstall from the TV, open **Settings → Advanced → Clean Your TV recover
 
 If the TV installer requires Home Chooser, install it and open it once before installing Home. If Clean Your TV already controls the Home button, restore LG Home in Clean Your TV first. Then select your launcher in Home Chooser.
 
-Choose who controls the Home button on the TV. Home Chooser is selected by default when installed. You can select **Clean Your TV** instead. Without Home Chooser, only **Clean Your TV** is available. If setup pauses, select LG Home in Home Chooser and check the status again.
+When Home Chooser is installed, **CYTV Root Setup** uses it to manage the Home button. If another launcher is active before installation, choose **Open Home Chooser**, select LG Home and return to Setup. After installation, choose **Open Home Chooser** and select **Clean Your TV Home**. Without Home Chooser, **Clean Your TV** handles Home directly.
 
 **Computer or Android**
 
@@ -262,6 +270,8 @@ Under **Settings → Tiles and grid**, turn on **Sort by most used** to bring ap
 Use ↑ ↓ to choose a category and → or OK to enter it. ← returns to categories; Back returns there first, then closes settings. Within a section, returning from categories restores the last available control. In Columns, arrows follow the three-column grid. In Language, entry focuses the selected language.
 
 In **Themes**, press Right to enter the installed theme cards. Press OK on a card to apply it. Choose **Add theme** to receive a theme from your computer or enter its ID.
+
+In **Theme showcase**, an arrow between versions marks an update. Before removing a copy of Minimal, check its version and source. **Original** is from @invrnt and **Fork** is from @razdva122.
 
 In **Settings → Home button → Clock format**, choose **Automatic (TV locale)**, **12-hour**, or **24-hour**.
 

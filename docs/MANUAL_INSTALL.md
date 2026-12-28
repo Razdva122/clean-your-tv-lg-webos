@@ -171,14 +171,13 @@ bash scripts/test.sh
 ```
 
 These dependencies support the shared installer's tests; `cytv` itself is not
-run. The tests also require `cc`. The build produces `dist/SHA256SUMS`,
-`dist/com.local.nativehome_0.6.19_arm.ipk` and the Home IPK. The 1.1.0
-source uses Home **1.4.0**, Helper **0.6.19** and Root **0.2.0**, as recorded
-in [`release-versions.json`](../release-versions.json). For another source revision,
-check the Home manifest and use the matching generated package filenames:
+run. The tests also require `cc`. The build compiles Helper from the checkout
+and writes the Helper and Home IPKs and `dist/SHA256SUMS`. Select the exact
+filenames for this build from the staged manifests in the same shell.
 
 ```bash
-python3 -c 'import json; print(json.load(open("launcher/appinfo.json"))["version"])'
+helper_version=$(python3 -c 'import json; print(json.load(open("build/native-app/appinfo.json"))["version"])')
+home_version=$(python3 -c 'import json; print(json.load(open("build/home-app/appinfo.json"))["version"])')
 ```
 
 Keep known-working packages outside `dist/` before your next build.
@@ -187,11 +186,11 @@ Linux/WSL, or `shasum -a 256 -c SHA256SUMS` on macOS. Checksums establish
 integrity; trust in the source is a separate requirement. The list may include
 older IPKs left in `dist/`.
 
-Install Helper, then the **exact** new Home IPK, adjusting the version if needed:
+Install Helper first, followed by Home.
 
 ```bash
-ares-install -d lgtv dist/com.local.nativehome_0.6.19_arm.ipk
-ares-install -d lgtv dist/com.gathin.tvhome_1.4.0_all.ipk
+ares-install -d lgtv "dist/com.local.nativehome_${helper_version}_arm.ipk"
+ares-install -d lgtv "dist/com.gathin.tvhome_${home_version}_all.ipk"
 TV_HOST="$TV_HOST" DEVICE=lgtv bash scripts/configure-tv.sh
 ares-launch -d lgtv com.local.nativehome
 ```
@@ -216,7 +215,7 @@ After syncing your apps:
 mkdir -p dist
 python3 scripts/tv_web_build.py --input launcher --output build/home-app
 ares-package build/home-app renewal-service -o dist
-ares-install -d lgtv dist/com.gathin.tvhome_1.4.0_all.ipk
+ares-install -d lgtv "dist/com.gathin.tvhome_${home_version}_all.ipk"
 ares-launch -d lgtv com.gathin.tvhome
 ```
 

@@ -12,7 +12,11 @@ Kliknij obrazek swojego urządzenia. Przyciski pobierają najnowsze opublikowane
 [![Pobierz — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Pobierz — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-Jeśli Homebrew Channel pokazuje oba instalatory, wybierz **CYTV Root Setup** tylko na telewizorze z dostępem root. W trybie Developer Mode bez roota otwórz **CYTV No-root Setup**. Potwierdź dodanie katalogu i zainstaluj kolejno CYTV Home oraz CYTV Helper. Po każdej instalacji wróć do Setup. Gdy zobaczysz 2/2, otwórz Helper i potwierdź parowanie LG.
+Jeśli [Homebrew Channel](../../README.md#install-with-homebrew-channel) pokazuje oba instalatory, wybierz **CYTV Root Setup** tylko na telewizorze z dostępem root. W trybie Developer Mode bez roota otwórz **CYTV No-root Setup**. Potwierdź dodanie katalogu i zainstaluj kolejno CYTV Home oraz CYTV Helper. Po każdej instalacji wróć do Setup. Gdy zobaczysz 2/2, otwórz Helper i potwierdź parowanie LG.
+
+Jeśli Setup nie może sprawdzić stanu poprzedniego Helpera, upewnij się, że jest zatrzymany, i wybierz **Check again**.
+
+Jeśli instalacja w **CYTV Root Setup** zostanie przerwana, ponownie otwórz aplikację i wybierz **Sprawdź stan**. Jeśli pojawi się opcja **Kontynuuj pierwotną operację**, wybierz ją zamiast zaczynać od nowa.
 
 <a id="wybierz-edycję"></a>
 
@@ -74,7 +78,11 @@ Link z gwiazdką na ekranie wyników otwiera stronę projektu na GitHubie. Może
 
 **Konserwacja → Sprawdź tylko miejsce**. Wybierz sparowany telewizor No-root (Developer Mode). To tylko szacunki. Żadne pakiety nie zostaną wysłane.
 
+Jeśli po instalacji No-root przez Developer Mode nie widać Home, podczas sprawdzania wersji na komputerze zaznacz **Home na pełnym ekranie**. Ribbon zasłoni wideo. Aby wrócić do poprzedniego trybu, odznacz tę opcję przy następnej zgodnej aktualizacji.
+
 Jeśli przy pierwszej instalacji No-root przez Developer Mode brakuje miejsca na pełny pakiet, CYTV może pokazać dwa oszacowania. Potwierdź tylko wtedy, gdy chcesz filmy 1080p i obrazy statyczne bez dołączonych filmów 4K. Enter anuluje wybór. Po przerwaniu zachowaj zapisane połączenie i dane odzyskiwania. Zakończenie konfiguracji wymaga weryfikacji wszystkich pakietów. Po przerwaniu może być konieczna osobna deinstalacja. Można usunąć tylko zweryfikowane pakiety z tej instalacji.
+
+Jeśli opcja 1080p jest niedostępna, sprawdź przyczynę pod szacowaną ilością miejsca. Jeśli nie można potwierdzić pierwszej instalacji, zostaw pliki na telewizorze i udostępnij raport diagnostyczny.
 
 Jeśli pobieranie ikon na komputerze trwa długo, wybierz „Pomiń pozostałe ikony”, aby kontynuować.
 
@@ -102,7 +110,7 @@ Aby odinstalować na telewizorze, w Root Home otwórz **Ustawienia → Zaawansow
 
 Jeśli instalator na telewizorze wymaga Home Chooser, zainstaluj go i otwórz przed instalacją Home. Jeśli Clean Your TV już steruje przyciskiem Home, najpierw przywróć w nim LG Home. Następnie wybierz launcher w Home Chooser.
 
-Na telewizorze wybierz aplikację sterującą przyciskiem Home. Jeśli zainstalowano Home Chooser, jest on wybrany domyślnie. Możesz wybrać **Clean Your TV**. Bez Home Chooser dostępny jest tylko **Clean Your TV**. Jeśli konfiguracja się zatrzyma, wybierz LG Home w Home Chooser i ponownie sprawdź stan.
+Jeśli aplikacja Home Chooser jest zainstalowana, **CYTV Root Setup** pozostawia jej obsługę przycisku Home. Przed instalacją wybierz LG Home w Home Chooser i wróć do instalatora. Po instalacji wybierz Clean Your TV Home w Home Chooser. W przeciwnym razie przycisk obsługuje **Clean Your TV**.
 
 **Komputer lub Android**
 
@@ -259,6 +267,8 @@ W **Ustawienia → Kafelki i siatka** włącz opcję **Najczęściej używane na
 Wybierz kategorię przyciskami ↑ ↓ i wejdź do niej przez → lub OK. ← wraca do kategorii; Wstecz najpierw wraca do nich, a potem zamyka ustawienia. Po ponownym wejściu sekcja przywraca fokus na ostatnim dostępnym elemencie. W Kolumnach strzałki odpowiadają siatce trzech kolumn. W Języku fokus trafia na wybrany język.
 
 W sekcji **Motywy** naciśnij strzałkę w prawo, aby przejść do zainstalowanych motywów. Naciśnij OK na karcie, aby zastosować motyw. Wybierz **Dodaj motyw**, aby odebrać motyw z komputera lub wpisać jego identyfikator.
+
+W sekcji **Galeria motywów** strzałka między wersjami oznacza dostępną aktualizację. Przed usunięciem kopii motywu Minimal sprawdź wersję i źródło. **Oryginał** pochodzi od @invrnt, a **Fork** od @razdva122.
 
 W **Ustawienia → Przycisk Home → Format godziny** wybierz **Automatycznie (region telewizora)**, **12-godzinny** lub **24-godzinny**.
 

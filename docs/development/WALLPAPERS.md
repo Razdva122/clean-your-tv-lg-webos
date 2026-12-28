@@ -251,6 +251,23 @@ removal. Only the original staging area is eligible for filesystem cleanup.
 The package manager still operates by ID and cannot guarantee atomicity
 against a simultaneous installation by a different client.
 
+#### Legacy service visibility
+
+Some Developer Mode environments expose only the public legacy LS2 service
+directory. For the restricted layout, the inventory must account for each
+of the three fixed public service files and see ENOENT on all three peer
+directories (`services/prv`, `roles/pub`, `roles/prv`). A partial layout,
+permission denial, unsafe path or missing public evidence blocks the exception.
+The installer retains the limited-visibility flag for removal reports.
+
+Before offering 1080p and again after confirmation, require all public project
+registrations to be absent, along with the ordinary catalog, filesystem,
+reservation and storage checks. In this layout an additional read-only
+`getAppInfo` lookup can veto a conflicting or existing developer app. An
+unsupported lookup supplies no proof of absence. During explicit cancellation,
+public registrations must belong to the remaining verified slots. The original
+capsule, terminal results, file hashes and vendor-only removal rules still apply.
+
 #### Offline storage audit, 2026-12-19
 
 The four local IPKs were Home, Helper, screensaver and Ribbon. For each regular

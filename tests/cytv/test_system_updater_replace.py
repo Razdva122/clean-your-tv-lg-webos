@@ -53,7 +53,7 @@ class Tests(unittest.TestCase):
 
 
 class FlowFixture:
-    """Shared replacement fixture; version variants explicitly inherit FlowTests."""
+    """Ordinary Root supervisor replacement with a retained 1.2.12 installation."""
     def setUp(self):
         from cytv import system_updater_replace as module
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.base=Path(os.path.realpath(self.tmp.name))
@@ -68,9 +68,10 @@ class FlowFixture:
         self.runtime_status={'intent':{'enabled':False,'phase':'disabled'},'effective':{'sam_home':stock,
                              'profiles':{'defaultApps':{'categories':{'home':stock}},'idleApp':{'appId':stock,'support':True}}}}
         self.store=Store(self.base/'installation',uid=os.getuid());self.ownership=Ownership(self.store)
-        self.meta=self.make_bundle(self.bundle)
+        self.make_bundle(self.bundle, version='1.2.12')
         self.make_system(self.system,self.bundle)
-        self.appdir=self.installed/'usr/palm/applications'/self.ns['APP'];self.appdir.mkdir(parents=True);(self.appdir/'version').write_text('1.1.0')
+        self.meta=self.make_bundle(self.bundle)
+        self.appdir=self.installed/'usr/palm/applications'/self.ns['APP'];self.appdir.mkdir(parents=True);(self.appdir/'version').write_text('1.2.12')
         env=self
         class Device:
             def __init__(self,store,code=None):self.store=store;self.code=code;self.uid=os.getuid();self.root_updater=env.root/'updater'
@@ -93,7 +94,7 @@ class FlowFixture:
         self.manager=Manager()
         self.cleanup=types.SimpleNamespace(operate=self.cleanup_action,stop=lambda code:None)
         self.setup=types.SimpleNamespace(verify_bundle=self.verify_bundle,package_files=lambda raw:{k:v.encode() for k,v in json.loads(raw).items()},safe=lambda p:Path(p).read_bytes(),snapshot=self.snapshot,verify_baseline=self.verify_baseline,installed_data=lambda p,*args:Path(p).read_bytes(),infrastructure_readback=lambda item,raw:None,INSTALLED=self.installed,provision=self.provision,resume=self.resume)
-    def make_bundle(self,path,version='1.2.9'):
+    def make_bundle(self,path,version='1.2.13'):
         import hashlib
         data={name:b'' for name in ['installation.py','package_identity.py','system_updater/core.py','system_updater/device.py','system_updater/support/store.py']}
         data['setup-system-updater.py']=b'# trusted setup';data['system-updater.ipk']=json.dumps({'usr/palm/applications/'+self.ns['APP']+'/appinfo.json':json.dumps({'id':self.ns['APP'],'version':version})}).encode()
@@ -171,7 +172,7 @@ class FlowTests(FlowFixture, unittest.TestCase):
                 self.assertIsNone(self.store.read('system-replacement'))
                 self.assertIsNone(self.ownership.status())
     def test_success_captures_first_and_removes_only_supervisor(self):
-        result=self.run_replacement();self.assertTrue(result['installed']);self.assertEqual(result['version'],'1.2.9');self.assertTrue(result['profile_storage_untouched']);self.assertEqual(self.removals,1)
+        result=self.run_replacement();self.assertTrue(result['installed']);self.assertEqual(result['version'],'1.2.13');self.assertTrue(result['profile_storage_untouched']);self.assertEqual(self.removals,1)
         self.assertLess(self.calls.index('capture'),self.calls.index('disable'));self.assertLess(self.calls.index('sdk-remove'),self.calls.index('archive'))
         self.assertEqual(self.profile.read_bytes(),b'personal layout');self.assertEqual(self.home.read_text(),'{"enabled":false,"phase":"disabled"}')
         self.assertTrue(self.ownership.status()['terminal']);self.assertTrue(Path(result['archive']).is_dir())
@@ -245,41 +246,44 @@ class FlowTests(FlowFixture, unittest.TestCase):
         with self.assertRaises(ValueError):self.run_replacement()
         self.assertEqual(self.removals,0)
 
-class SelfUpdatingBaselineTests(FlowFixture, unittest.TestCase):
-    def setUp(self):
-        super().setUp()
-        self.make_bundle(self.bundle,version='1.2.11')
-        (self.appdir/'version').write_text('1.2.10')
+class SupervisorAdmissionTests(FlowFixture, unittest.TestCase):
+    def test_archived_targets_are_rejected_before_reservation(self):
+        for source, target in [('1.1.0', '1.2.9'), ('1.2.9', '1.2.10'),
+                               ('1.2.10', '1.2.11'), ('1.2.11', '1.2.12')]:
+            with self.subTest(target=target):
+                self.make_bundle(self.bundle, version=target)
+                (self.appdir/'version').write_text(source)
+                with self.assertRaisesRegex(ValueError, 'supported System Updater bundle'):
+                    self.run_replacement()
+                self.assertIsNone(self.store.read('system-replacement'))
+                self.assertIsNone(self.ownership.status())
+                self.assertEqual(self.removals, 0)
+                self.assertEqual(self.profile.read_bytes(), b'personal layout')
+                self.assertEqual(self.calls, [])
 
-    def test_preceding_supervisor_replacement_preserves_product_and_settings(self):
-        result=self.run_replacement()
-        self.assertEqual(result['version'],'1.2.11')
-        self.assertEqual(self.removals,1)
-        self.assertEqual(self.profile.read_bytes(),b'personal layout')
-        self.assertEqual(self.root_marker.read_bytes(),b'Root remains exact')
-
-    def test_old_broken_transition_is_not_newly_admitted(self):
-        (self.appdir/'version').write_text('1.2.9')
-        with self.assertRaisesRegex(ValueError,'not supported'):
+    def test_archived_bundle_cannot_take_over_an_interrupted_replacement(self):
+        self.fault = 'disable'
+        with self.assertRaises(KeyboardInterrupt):
             self.run_replacement()
-        self.assertEqual(self.removals,0)
-
-    def test_active_home_blocks_baseline_replacement(self):
-        self.runtime_status['intent']={'enabled':True,'phase':'active'}
-        with self.assertRaises(ValueError):self.run_replacement()
-        self.assertEqual(self.removals,0)
-
-
-class FastProfileSupervisorTests(FlowFixture, unittest.TestCase):
-    def setUp(self):
-        super().setUp()
-        self.make_bundle(self.bundle, version='1.2.13')
-        (self.appdir/'version').write_text('1.2.12')
+        journal = self.store.read('system-replacement')
+        lease = self.ownership.status()
+        archived = self.base / 'archived'
+        self.make_bundle(archived, version='1.2.12')
+        with self.assertRaisesRegex(ValueError, 'supported System Updater bundle'):
+            self.run_replacement(archived)
+        self.assertEqual(self.store.read('system-replacement'), journal)
+        self.assertEqual(self.ownership.status(), lease)
+        self.assertEqual(self.removals, 0)
+        self.fault = None
+        self.assertTrue(self.run_replacement()['installed'])
+        self.assertEqual(self.removals, 1)
+        self.assertEqual(self.profile.read_bytes(), b'personal layout')
 
     def test_exact_root_transition_preserves_home_and_profile(self):
         result = self.run_replacement()
         self.assertEqual(result['version'], '1.2.13')
         self.assertEqual(self.profile.read_bytes(), b'personal layout')
+        self.assertEqual(self.root_marker.read_bytes(), b'Root remains exact')
         self.assertTrue(result['root_unchanged'] and result['home_unchanged'])
         self.assertEqual(self.removals, 1)
 
@@ -322,44 +326,6 @@ class FastProfileSupervisorTests(FlowFixture, unittest.TestCase):
                 path.unlink()
 
 
-class RibbonSupervisorTests(FlowFixture, unittest.TestCase):
-    def setUp(self):
-        super().setUp()
-        self.make_bundle(self.bundle, version='1.2.12')
-        (self.appdir/'version').write_text('1.2.10')
-
-    def test_supported_root_source_preserves_home_and_profile(self):
-        result = self.run_replacement()
-        self.assertEqual(result['version'], '1.2.12')
-        self.assertEqual(self.profile.read_bytes(), b'personal layout')
-        self.assertTrue(result['root_unchanged'] and result['home_unchanged'])
-        self.assertEqual(self.removals, 1)
-
-    def test_requires_stock_home_before_reservation(self):
-        self.runtime_status['intent'] = {'phase': 'active', 'enabled': True}
-        with self.assertRaisesRegex(ValueError, 'Return to LG Home'):
-            self.run_replacement()
-        self.assertIsNone(self.ownership.status())
-        self.assertEqual(self.removals, 0)
-
-    def test_public_1_2_11_root_supervisor_can_be_replaced(self):
-        (self.appdir/'version').write_text('1.2.11')
-        self.assertEqual(self.run_replacement()['version'], '1.2.12')
-        self.assertEqual(self.removals, 1)
-
-    def test_single_tile_source_cannot_use_the_public_root_replacement(self):
-        from unittest.mock import patch
-        original = self.ns['old_proof']
-        def with_gen2_marker(*args):
-            proof = original(*args)
-            proof['code']['system_updater/product-generation.json'] = self.ns['digest'](b'2\n')
-            return proof
-        with patch.dict(self.ns, {'old_proof': with_gen2_marker}):
-            with self.assertRaisesRegex(ValueError, 'product generation'):
-                self.run_replacement()
-        self.assertIsNone(self.ownership.status())
-        self.assertEqual(self.removals, 0)
-
     def test_single_tile_target_cannot_replace_a_public_root_supervisor(self):
         manifest = self.bundle / 'bundle.json'
         manifest.write_text(json.dumps({**json.loads(manifest.read_text()), 'product_schema': 2}))
@@ -367,20 +333,6 @@ class RibbonSupervisorTests(FlowFixture, unittest.TestCase):
             self.run_replacement()
         self.assertIsNone(self.ownership.status())
         self.assertEqual(self.removals, 0)
-
-    def test_rejects_an_unsupported_predecessor(self):
-        (self.appdir/'version').write_text('1.1.0')
-        with self.assertRaisesRegex(ValueError, 'Installed System Updater is not supported'):
-            self.run_replacement()
-        self.assertIsNone(self.ownership.status())
-        self.assertEqual(self.removals, 0)
-
-
-class StockHomeFlowTests(FlowFixture, unittest.TestCase):
-    def setUp(self):
-        super().setUp()
-        self.make_bundle(self.bundle, version='1.2.10')
-        (self.appdir/'version').write_text('1.2.9')
 
     def test_unverified_stock_home_refuses_before_reservation(self):
         for check in ('intent', 'override', 'sam', 'profile', 'idle', 'idle-support'):
@@ -409,17 +361,12 @@ class StockHomeFlowTests(FlowFixture, unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             self.run_replacement(refresh=refresh)
         self.fault=None
-        self.assertEqual(self.run_replacement(refresh=refresh)['version'],'1.2.10')
+        self.assertEqual(self.run_replacement(refresh=refresh)['version'],'1.2.13')
         self.assertEqual(self.refreshes,[refresh,refresh])
         self.assertEqual(self.removals,1)
 
 
-class Retained111FlowTests(FlowTests):
-    """Run interruption/integrity coverage against the retained public owner."""
-    def setUp(self):
-        super().setUp()
-        (self.appdir/'version').write_text('1.1.1')
-
+class RetainedProfileTests(FlowFixture, unittest.TestCase):
     def check_terminal_profile_archive(self,phase):
         saved=Store(self.system,uid=os.getuid());profile='profile-'+'c'*32
         saved.write(profile,{'layout':{'apps':['synthetic']}})
@@ -430,7 +377,7 @@ class Retained111FlowTests(FlowTests):
         self.assertEqual((archive/(profile+'.json')).read_bytes(),original_profile)
         self.assertEqual((archive/'transaction.json').read_bytes(),original_transaction)
         self.assertEqual(self.profile.read_bytes(),b'personal layout')
-        self.assertEqual((self.appdir/'version').read_text(),'1.2.9')
+        self.assertEqual((self.appdir/'version').read_text(),'1.2.13')
 
     def test_completed_transaction_profile_is_archived_unchanged(self):
         self.check_terminal_profile_archive('complete')
@@ -447,7 +394,7 @@ class Retained111FlowTests(FlowTests):
         self.assertIsNone(self.ownership.status())
 
     def test_unrecognized_owners_refuse_before_reservation(self):
-        for version in ('1.0.0','1.1.2','1.1.10','1.2.1','1.2.2','1.2.3','1.2.4','1.2.5','1.2.6','1.2.7','1.2.8','1.2.9','2.0.0','unknown'):
+        for version in ('1.0.0','1.1.0','1.1.1','1.1.2','1.1.10','1.2.1','1.2.2','1.2.3','1.2.4','1.2.5','1.2.6','1.2.7','1.2.8','1.2.9','1.2.10','1.2.11','2.0.0','unknown'):
             with self.subTest(version=version):
                 (self.appdir/'version').write_text(version)
                 with self.assertRaisesRegex(ValueError,'System Updater'):
@@ -457,14 +404,14 @@ class Retained111FlowTests(FlowTests):
                 self.assertIsNone(self.ownership.status())
 
 class HistoricalReplacementTests(FlowFixture, unittest.TestCase):
-    def historical(self):
+    def historical(self, version='1.2.12'):
         import shutil
         self.run_replacement()
         job=self.store.read('system-replacement');root=Path(self.store.root)/('system-replacement-'+job['id'])
         historical_bundle=root/'bundle'
         raw=json.loads((historical_bundle/'system-updater.ipk').read_bytes())
         key='usr/palm/applications/'+self.ns['APP']+'/appinfo.json'
-        raw[key]=json.dumps({'id':self.ns['APP'],'version':'1.1.1'})
+        raw[key]=json.dumps({'id':self.ns['APP'],'version':version})
         (historical_bundle/'system-updater.ipk').write_text(json.dumps(raw))
         meta=json.loads((historical_bundle/'bundle.json').read_bytes())
         meta['files']['system-updater.ipk']=self.ns['digest']((historical_bundle/'system-updater.ipk').read_bytes())
@@ -472,7 +419,7 @@ class HistoricalReplacementTests(FlowFixture, unittest.TestCase):
         job['bundle_sha256']=self.ns['digest']((historical_bundle/'bundle.json').read_bytes())
         job['source_sha256']='d'*64;self.store.write('system-replacement',job)
         shutil.rmtree(self.system);self.make_system(self.system,historical_bundle)
-        (self.appdir/'version').write_text('1.1.1')
+        (self.appdir/'version').write_text(version)
         self.store.write('operation',{'schema':1,'id':'e'*32,'owner':'system-update','journal':'transaction.json','stage':'complete','terminal':True})
         self.calls=[];self.removals=0
         return job,root
@@ -482,22 +429,10 @@ class HistoricalReplacementTests(FlowFixture, unittest.TestCase):
         self.assertEqual((root/'completed-replacement.json').read_bytes(),raw)
         self.assertNotEqual(self.store.read('system-replacement')['id'],old['id'])
         self.assertTrue(Path(old['archive']).is_dir());self.assertEqual(self.removals,1)
-    def test_published_supervisor_can_migrate_after_completed_replacement(self):
-        self.run_replacement()
-        old = self.store.read('system-replacement')
-        root = Path(self.store.root) / ('system-replacement-' + old['id'])
-        bundle = self.bundle.parent / 'new-bundle'
-        self.make_bundle(bundle, version='1.2.10')
-        result = self.run_replacement(bundle)
-        self.assertEqual(result['version'], '1.2.10')
-        self.assertTrue(result['root_unchanged'])
-        self.assertTrue(result['home_unchanged'])
-        self.assertTrue(result['profile_storage_untouched'])
-        self.assertTrue((root / 'completed-replacement.json').is_file())
-
-    def fresh_root_bootstrap(self, *, live_version="1.2.9", target_version="1.2.10"):
+    def fresh_root_bootstrap(self):
         import shutil
-        historical, root = self.historical()
+        historical, root = self.historical(version='1.1.1')
+        live_version = '1.2.12'
         shutil.rmtree(historical['archive'])
         shutil.rmtree(self.system)
         self.make_bundle(self.bundle, version=live_version)
@@ -521,7 +456,7 @@ class HistoricalReplacementTests(FlowFixture, unittest.TestCase):
         self.store.write('operation', {'schema': 1, 'id': 'f'*32, 'owner': 'system-bootstrap',
                          'journal': 'bootstrap.json', 'stage': 'complete', 'terminal': True})
         bundle = self.bundle.parent/'new-bundle'
-        self.make_bundle(bundle, version=target_version)
+        self.make_bundle(bundle)
         return historical, root, active, bundle
 
     def test_completed_pre_engine_bundle_can_retire_after_fresh_bootstrap(self):
@@ -591,10 +526,9 @@ class HistoricalReplacementTests(FlowFixture, unittest.TestCase):
             verify_history()
 
     def same_binding_without_archive(self):
-        history, root, active, target = self.fresh_root_bootstrap(
-            live_version='1.2.10', target_version='1.2.11')
+        history, root, active, target = self.fresh_root_bootstrap()
         historical_bundle = root / 'bundle'
-        manifest = self.make_bundle(historical_bundle, version='1.2.10')
+        manifest = self.make_bundle(historical_bundle, version='1.2.12')
         binding = active.read('bootstrap-bundle')
         self.assertEqual(binding['bundle'], manifest)
         self.assertEqual(binding['package']['sha256'], manifest['files']['system-updater.ipk'])
@@ -609,7 +543,7 @@ class HistoricalReplacementTests(FlowFixture, unittest.TestCase):
 
         result = self.run_replacement(target)
 
-        self.assertEqual(result['version'], '1.2.11')
+        self.assertEqual(result['version'], '1.2.13')
         self.assertEqual((root / 'completed-replacement.json').read_bytes(), historical_bytes)
         self.assertFalse(Path(history['archive']).exists())
         self.assertEqual(self.removals, 1)
@@ -639,12 +573,12 @@ class HistoricalReplacementTests(FlowFixture, unittest.TestCase):
 
     def test_same_replacement_bundle_is_eligible_after_fresh_published_bootstrap(self):
         history, root, _, bundle = self.fresh_root_bootstrap()
-        self.make_bundle(root/'bundle', version='1.2.10')
+        self.make_bundle(root/'bundle')
         history['bundle_sha256'] = self.ns['digest']((root/'bundle/bundle.json').read_bytes())
         self.assertEqual(history['bundle_sha256'], self.ns['digest']((bundle/'bundle.json').read_bytes()))
         self.store.write('system-replacement', history)
         result = self.run_replacement(bundle, source_sha='b'*64)
-        self.assertEqual(result['version'], '1.2.10')
+        self.assertEqual(result['version'], '1.2.13')
         self.assertTrue(result['home_unchanged'])
         self.assertEqual(self.removals, 1)
         self.assertTrue((root/'completed-replacement.json').exists())
@@ -686,7 +620,7 @@ class HistoricalReplacementTests(FlowFixture, unittest.TestCase):
                     self.run_replacement(bundle)
                 self.assertEqual(self.removals, 0)
                 active.write('installed-terminal', terminal)
-                self.assertEqual(self.run_replacement(bundle)['version'], '1.2.10')
+                self.assertEqual(self.run_replacement(bundle)['version'], '1.2.13')
                 self.assertEqual((root/'completed-replacement.json').read_bytes(), old)
                 self.assertFalse(Path(historical['archive']).exists())
                 self.assertEqual(self.removals, 1)
@@ -849,9 +783,9 @@ class BoundaryTests(unittest.TestCase):
                 with self.assertRaisesRegex(UserError,'Return to LG Home'):
                     installer.replace_system_updater()
                 self.assertIsNone(store.pending(profile))
-                remote.run.return_value=json.dumps({'installed':True,'version':'1.2.9','root_unchanged':True,'home_unchanged':True,'profile_storage_untouched':True})
+                remote.run.return_value=json.dumps({'installed':True,'version':'1.2.13','root_unchanged':True,'home_unchanged':True,'profile_storage_untouched':True})
                 self.assertTrue(installer.replace_system_updater()['installed']);self.assertIsNone(store.pending(profile))
-                remote.run.return_value=json.dumps({'installed':True,'version':'1.2.1','root_unchanged':True,'home_unchanged':True,'profile_storage_untouched':True})
+                remote.run.return_value=json.dumps({'installed':True,'version':'1.2.12','root_unchanged':True,'home_unchanged':True,'profile_storage_untouched':True})
                 with self.assertRaises(UserError):installer.replace_system_updater()
                 self.assertIsNone(store.pending(profile))
             remote.upload.assert_not_called()

@@ -33,6 +33,10 @@ class ProductPending(RuntimeError):
     pass
 
 
+class ProductLocked(ProductPending):
+    """The coordinator currently holds the mutex, not just a pending receipt."""
+
+
 @contextmanager
 def product_control(root, uid):
     """Use the coordinator's mutex, without a second durable reservation.
@@ -57,7 +61,7 @@ def product_control(root, uid):
         if not stat.S_ISREG(info.st_mode) or info.st_uid!=uid or info.st_nlink!=1 or info.st_mode&0o022:
             raise ValueError('Unsafe installation lock')
         try: fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        except BlockingIOError: raise ProductPending('Product setup or removal is running; restore remains available') from None
+        except BlockingIOError: raise ProductLocked('Product setup or removal is running; restore remains available') from None
         path=state/'operation.json'
         if os.path.lexists(path):
             value=read(path,uid)

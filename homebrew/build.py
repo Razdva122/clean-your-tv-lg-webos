@@ -267,6 +267,8 @@ def build_payload(root_bundle, root_updater_bundle, supervisor_bundle, runtime_a
         for name in ('edition.py', 'debloat.py', 'no_root.py', 'pairing.py'):
             raw = read_file(Path(__file__).with_name(name))
             if qa_local_c3 and name == 'edition.py':
+                if raw.count(b'QA_LOCAL_C3 = False') != 1:
+                    raise ValueError('Expected a single C3 QA switch')
                 raw = raw.replace(b'QA_LOCAL_C3 = False', b'QA_LOCAL_C3 = True')
             (edition/name).write_bytes(raw)
         for module in NO_ROOT_MODULES:
@@ -473,8 +475,12 @@ def build_installer(payload, output, version='0.0.0', desktop_payload=None):
     files[APP_PREFIX+'bootstrap.js']=read_file(source/'bootstrap.js').replace(b'__CYTV_PAYLOAD_SHA256__',hashlib.sha256(read_file(Path(payload)/'manifest.json')).hexdigest().encode())
     for name in (*manifest['files'],'manifest.json'):files[APP_PREFIX+'payload/'+name]=read_file(Path(payload)/name)
     if b'QA_LOCAL_C3 = True' in files[APP_PREFIX+'payload/edition/edition.py']:
-        files[APP_PREFIX+'setup.html']=files[APP_PREFIX+'setup.html'].replace(
-            b'<h1 id="heading">Clean Your TV</h1>', b'<h1 id="heading">Clean Your TV - C3 No-root QA</h1>')
+        heading = b'<h1 id="heading">CYTV Root Setup</h1>'
+        setup = files[APP_PREFIX + 'setup.html']
+        if setup.count(heading) != 1:
+            raise ValueError('Cannot mark C3 QA heading')
+        files[APP_PREFIX + 'setup.html'] = setup.replace(
+            heading, b'<h1 id="heading">CYTV Root Setup - C3 No-root QA</h1>')
     raw=installer_ipk(version,files)
     installer_metadata(raw)
     packaged = installer_files(raw)
@@ -497,10 +503,17 @@ if __name__=='__main__':
     parser.add_argument('--qa-local-c3',action='store_true',help='Private C3 only: exercise local No-root after fresh Root compatibility checks')
     parser.add_argument('--desktop-payload', type=Path, help='Use the No-root product files from this desktop payload and verify their final bytes')
     parser.add_argument('--installer-payload',type=Path,help='Package an already built complete offline payload')
-    parser.add_argument('--version',default='0.0.0',help='Separate installer development/candidate version')
+    version_choice = parser.add_mutually_exclusive_group()
+    version_choice.add_argument('--version',default='0.0.0',help='Separate installer development/candidate version')
+    version_choice.add_argument('--candidate',action='store_true',help='Use the pinned Root Setup version for a normal installer payload')
     for name in ('root-bundle','root-updater-bundle','supervisor-bundle','runtime-archive'):parser.add_argument('--'+name,type=Path)
     parser.add_argument('--output',type=Path,required=True)
     args=vars(parser.parse_args());payload=args.pop('installer_payload');version=args.pop('version')
+    if args.pop('candidate'):
+        from homebrew.versions import ROOT_SETUP
+        if not payload or b'QA_LOCAL_C3 = True' in read_file(payload/'edition/edition.py'):
+            parser.error('--candidate requires a normal installer payload')
+        version = ROOT_SETUP
     if payload:
         if args['qa_local_c3'] or any(args[name] is not None for name in ('root_bundle','root_updater_bundle','supervisor_bundle','runtime_archive')):parser.error('Choose payload build or installer packaging')
         print(build_installer(payload,args['output'],version,args['desktop_payload']))
