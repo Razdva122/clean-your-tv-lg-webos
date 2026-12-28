@@ -1,6 +1,7 @@
 """Prepare and stage two Homebrew repositories for the existing GitHub Pages site."""
 import argparse
 import hashlib
+import html
 import json
 from pathlib import Path
 import re
@@ -45,6 +46,11 @@ def check_versions(actual):
                 HOME: versions.HOME, HELPER: versions.HELPER}
     require(actual == expected and '0.0.0' not in actual.values(),
             f'Homebrew candidate version mismatch: expected {expected}, got {actual}')
+
+
+def card_description(app):
+    # HBC 0.8.0 clips the first line of bare text with a negative top margin.
+    return '<p>' + html.escape(SUMMARIES[app]) + '</p>'
 
 
 def read_pair(feed):
@@ -121,7 +127,7 @@ def generate(root, feed, accepted=False):
             output[path + '.json'] = encode(data)
             cards.append({'id': app, 'title': title, 'iconUri': BASE + '/' + path + '.png',
                           'manifestUrl': BASE + '/' + path + '.json',
-                          'shortDescription': SUMMARIES[app],
+                          'shortDescription': card_description(app),
                           'requirements': {'webosRelease': '>=5.0' if app == APP_ID else '>=9.0'}})
             if accepted:
                 verify_download(data)

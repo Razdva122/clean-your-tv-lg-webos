@@ -76,7 +76,9 @@ or [Android requirements](android/README.md) for platform details.
 
 ## Install with Homebrew Channel
 
-**The catalogs below are not live yet.** For now, use the [computer or Android installer](#download-and-install). These steps apply once the catalogs are published, for a TV without an existing CYTV installation.
+**The catalogs below are not live yet.** Use the [computer or Android installer](#download-and-install). The v1.38.0 release does not include the Homebrew Setup packages. Adding these addresses before publication can return a download error.
+
+The following steps are for a fresh installation once the catalogs are available. If CYTV is already installed, use the original installer for updates and recovery. The standalone Home and Helper cards cannot be installed over a managed installation.
 
 1. Open **Homebrew Channel → Settings → Add repository** on your LG TV. Enter the installer catalog URL and confirm. If you already see the Setup cards, skip this step.
 
@@ -138,7 +140,7 @@ interface and 4K Dolby Vision playback on compatible TVs.
 - Test results are specific to devices and versions. Read [compatibility](docs/COMPATIBILITY.md); a successful install alone does not prove daily reliability.
 - The original **1.3.0 Root updater cannot install 1.4.0 through OTA**. Keep recovery records and read [the update limitations](docs/UPDATES.md) before attempting that transition.
 - No-root needs an active Developer Mode session. Automatic renewal is optional; continue monitoring LG's official timer.
-- The on-TV **Homebrew Installer is unreleased**. Use the published computer/Android installer; [candidate details](homebrew/README.md) are for coordinated testing.
+- The two **Homebrew Setup** apps are still in testing. See the [candidate details](homebrew/README.md) for requirements and recovery.
 
 <a id="languages"></a>
 <a id="software-updates"></a>

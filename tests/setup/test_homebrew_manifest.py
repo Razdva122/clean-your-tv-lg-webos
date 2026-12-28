@@ -180,7 +180,55 @@ class HomebrewReleaseIntegration(HomebrewFixture, unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Homebrew differs from desktop: helper.ipk'):
                 assemble(folder, out, approval, other)
             self.assertEqual(list(out.iterdir()), [])
+            # A matching visible desktop cannot replace a missing reference in release mode.
+            with self.assertRaises((ValueError, FileNotFoundError)):
+                assemble(folder, out, approval, reference, versions={'release': '9.8.7'})
+            self.assertEqual(list(out.iterdir()), [])
             self.assertEqual(assemble(folder, out, approval, reference), approval)
+
+    def test_matching_desktop_checks_generation_shared_assets_and_all_root_packages(self):
+        from homebrew.build import NO_ROOT_FILES
+        check = self.assemble['verify_homebrew_reference']
+        versions = {'release': '9.8.7'}
+        prefix = APP_PREFIX + 'payload/'
+        data = fixture()
+        names = json.loads(data[prefix + 'manifest.json'])['packages']
+        with tempfile.TemporaryDirectory() as tmp:
+            ref = Path(tmp).resolve()
+            hashes = {}
+            for key, name in names.items():
+                target = ref / ('system-updater' if key == 'supervisor' else key) / name
+                target.parent.mkdir()
+                raw = data[prefix + key + '/' + name]
+                target.write_bytes(raw)
+                hashes[target.relative_to(ref).as_posix()] = digest(raw)
+            stable = {}
+            for name in NO_ROOT_FILES:
+                raw = name.encode()
+                stable[name] = b'visible' if name.startswith(('launcher', 'helper')) else raw
+                data[prefix + 'no-root/' + name] = raw
+                (ref / name).write_bytes(raw)
+                hashes[name] = digest(raw)
+            stable['payload.json'] = encoded({'files': {k: digest(v) for k, v in stable.items()}})
+            manifest = {'files': hashes}
+            path = ref / 'payload.json'
+            path.write_bytes(encoded(manifest))
+            with patch.object(package, 'verify_payload'), patch('runpy.run_path') as builder:
+                with self.assertRaisesRegex(ValueError, 'single-tile desktop payload'):
+                    check(ref, versions, stable, data)
+                manifest['single_tile'] = {**package.TILE_FILES, 'version': versions['release']}
+                path.write_bytes(encoded(manifest))
+                check(ref, versions, stable, data)
+                for key, name in names.items():
+                    with self.assertRaisesRegex(ValueError, 'differs from single-tile'):
+                        check(ref, versions, stable, {**data, prefix + key + '/' + name: b'changed'})
+                with self.assertRaisesRegex(ValueError, 'differs from desktop: helper.ipk'):
+                    check(ref, versions, stable, {**data, prefix + 'no-root/helper.ipk': b'changed'})
+                stable['fallback.png'] = b'changed'
+                stable['payload.json'] = encoded({'files': {k: digest(stable[k]) for k in NO_ROOT_FILES}})
+                with self.assertRaisesRegex(ValueError, 'Shared desktop component'):
+                    check(ref, versions, stable, data)
+                builder.return_value['verify_release_versions'].assert_called_with(ref, versions)
 
     def test_carried_assets_and_changed_version_require_approval(self):
         metadata=self.manifest();raw=encoded(metadata);approval=self.accepted(metadata)

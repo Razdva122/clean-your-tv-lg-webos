@@ -4,7 +4,7 @@ See the [Homebrew Channel walkthrough](../README.md#install-with-homebrew-channe
 
 ## CYTV Root Setup
 
-The Clean Your TV tile is an unpublished Homebrew Channel candidate for compatible,
+The CYTV Root Setup tile is an unpublished Homebrew Channel candidate for compatible,
 already-rooted TVs. It can install Root or offer No-root when its compatibility checks
 select that edition.
 The current public installation paths are the desktop and Android installers.
@@ -48,7 +48,10 @@ controller stays stopped. If Home fails to open, choose **Recovery** to inspect
 an available product rollback or use the computer installer. **Restore LG Home**
 restores LG button routing. It does not change the installed product version.
 
-For an existing older edition, continue on the computer when prompted. Returning
+For an existing older edition, continue on the computer when prompted.
+If Recovery reports a permission error after opening an installation made
+with the desktop installer, use the original installer on the computer to
+check its status. Leave the TV's service permissions unchanged. Returning
 from the single-tile generation to the older edition requires complete removal
 and a fresh installation of that edition. The tile cannot restore that earlier
 generation. Desktop and Android distributions can install an edition-specific
