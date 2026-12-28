@@ -195,6 +195,11 @@ def plan(original, capabilities=None):
             # The activity creator must itself be allowed to invoke its
             # callback. Do not grant the shared activities.callbacks group.
             apis[group] = [NAME+'/status', NAME+'/restore', NAME+'/boot', LEASE_NAME+'/c1AdapterStatus']
+            # W17M's stock ActivityManager keeps a legacy LS2 role without
+            # client groups, so the hub lets it deliver callbacks only through
+            # 'private'. A denied callback cancels the new activity before the
+            # installer's readback (#410). Export only the boot callback.
+            apis['private'] = apis['private'] + [NAME+'/boot']
             role['permissions'][0]['inbound'].append('com.palm.activitymanager')
     result = {'service': original['service'].replace(expected,'Exec='+str(RUNNER)).encode(),
             'role':encoded(role), 'client':encoded(clients), 'api':encoded(apis)}

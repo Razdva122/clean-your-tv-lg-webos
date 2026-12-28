@@ -1,5 +1,6 @@
 # Release history and device evidence
 
+- [W17M recovery activity callback, 2026-12-28](2026-12-28-issue410-activity-callback.md) records the #410 legacy Activity Manager callback denial, the service adoption gap and the pending owner acceptance.
 - [Candidate #1267 verification, 2026-12-28](2026-12-28-candidate-1267-verification.md) records the Helper compatibility check and pending final artifact cases.
 - [No-root Home on webOS 5.6.2, 2026-12-26](2026-12-26-issue1179-home.md) compares physical input, boot and wake event sequences with the published Helper.
 - [G6 No-root Home and Helper, 2026-12-26](2026-12-26-issue1182-g6-helper.md) covers delayed launch replies, tuner exit and the remaining device checks.

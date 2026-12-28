@@ -35,6 +35,41 @@ try {
   process.argv = launcherArgs;
 }
 
+// W17M's legacy ActivityManager reaches the boot callback only through the
+// stock 'private' group, and this regular role may neither adopt nor complete
+// its activity there: a failed adopt drops the request and the idle exit makes
+// the vendor requeue and relaunch this service (#410). Track the Palm recovery
+// activity locally so the callback runs and its reply never completes the
+// persistent activity. Other registrations keep the vendor adoption.
+var vendorAdopt = service.activityManager && service.activityManager.adopt;
+if (typeof vendorAdopt === 'function')
+  service.activityManager.adopt = function (activity, callback) {
+    var manager = this;
+    if (process.getuid() !== 0 || !palmRecoveryActivity(activity))
+      return vendorAdopt.apply(manager, arguments);
+    activity.isDummyActivity = true;
+    manager._add(activity.activityId, { cancel: function () {} });
+    if (callback) callback({ payload: { returnValue: true, adopted: true } });
+  };
+function palmRecoveryActivity(activity) {
+  if (!activity || typeof activity.activityId !== 'number') return false;
+  try {
+    var receipt = JSON.parse(
+      require('fs').readFileSync(
+        '/var/lib/clean-your-tv-root/activity-registration.json',
+        'utf8'
+      )
+    );
+    return (
+      receipt.creator === 'com.palm.lunasend' &&
+      receipt.activity.callback.method ===
+        'luna://com.cleanyourtv.root.preview.service/boot'
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
 // Independent subscription lane: a serialized recovery operation cannot delay
 // lease revocation, and normal Root never spawns this C1-only helper.
 require('./compositor-home-lease')(service, {

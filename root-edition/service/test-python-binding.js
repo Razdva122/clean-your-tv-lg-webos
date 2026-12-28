@@ -84,6 +84,19 @@ const bootstrapArgs = [
   'service'
 ];
 const serviceProcess = { getuid: () => 0, argv: bootstrapArgs };
+let vendorAdopts = [];
+const vendorManager = {
+  activities: {},
+  timerStopped: 0,
+  _add(id, activity) {
+    this.timerStopped++;
+    this.activities[id] = activity;
+  },
+  adopt(activity, callback) {
+    vendorAdopts.push(activity);
+    if (callback) callback({ payload: { returnValue: false } });
+  }
+};
 vm.runInNewContext(fs.readFileSync(__dirname + '/service.js', 'utf8'), {
   require(name) {
     if (name === 'webos-service')
@@ -93,6 +106,7 @@ vm.runInNewContext(fs.readFileSync(__dirname + '/service.js', 'utf8'), {
           '--disable-activity-creation'
         ]);
         this.register = function () {};
+        this.activityManager = vendorManager;
       };
     if (name === './handlers') {
       const handlers = (fn) => {
@@ -198,6 +212,61 @@ assert.strictEqual(serviceProcess.argv, bootstrapArgs);
     30000,
     'descriptor does not extend other operations'
   );
+  // W17M: the Palm-created recovery activity is adopted locally; the vendor
+  // adoption (and its bus-side complete) stays for every other registration.
+  const receiptPath = state + '/activity-registration.json',
+    palmReceipt = JSON.stringify({
+      creator: 'com.palm.lunasend',
+      activity: {
+        name: 'com.cleanyourtv.root.preview.service.recovery',
+        callback: {
+          method: 'luna://com.cleanyourtv.root.preview.service/boot',
+          params: { reason: 'activity' }
+        }
+      }
+    });
+  function adopt(activity) {
+    const replies = [];
+    vendorManager.adopt(activity, (reply) => replies.push(reply));
+    return replies;
+  }
+  const foreign = { activityId: 7 };
+  assert.deepEqual(adopt(foreign), [{ payload: { returnValue: false } }]);
+  assert.deepEqual(vendorAdopts, [foreign]);
+  assert.equal(foreign.isDummyActivity, undefined);
+  files[receiptPath] = palmReceipt;
+  const palm = { activityId: 42 };
+  assert.deepEqual(adopt(palm), [
+    { payload: { returnValue: true, adopted: true } }
+  ]);
+  assert.deepEqual(vendorAdopts, [foreign], 'Palm activity reached the bus');
+  assert.equal(palm.isDummyActivity, true);
+  assert.equal(vendorManager.timerStopped, 1);
+  assert.equal(typeof vendorManager.activities[42].cancel, 'function');
+  for (const receipt of [
+    palmReceipt.replace(
+      'com.palm.lunasend',
+      'com.webos.lunasend-cytvrootrecovery'
+    ),
+    palmReceipt.replace('/boot', '/status'),
+    'not json'
+  ]) {
+    files[receiptPath] = receipt;
+    const other = { activityId: 43 };
+    assert.deepEqual(adopt(other), [{ payload: { returnValue: false } }]);
+    assert.equal(other.isDummyActivity, undefined);
+  }
+  files[receiptPath] = palmReceipt;
+  assert.deepEqual(adopt({ activityId: '44' }), [
+    { payload: { returnValue: false } }
+  ]);
+  assert.equal(vendorAdopts.length, 5);
+  serviceProcess.getuid = () => 1000;
+  assert.deepEqual(adopt({ activityId: 45 }), [
+    { payload: { returnValue: false } }
+  ]);
+  serviceProcess.getuid = () => 0;
+  assert.equal(vendorManager.timerStopped, 1);
   console.log(
     'Root service and boot reject invalid Python bindings before execution'
   );
