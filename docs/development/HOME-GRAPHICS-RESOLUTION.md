@@ -89,9 +89,13 @@ their existing selection rules. No package is rewritten to change its size.
 ### IR Home context
 
 The first IR launch also disappeared from the window list after about two
-seconds. If the context bridge times out, Home keeps the pending window
-transparent and requests fresh context once within 3.8 seconds total. Each
-reply still needs a current generation, session and fresh observation.
+seconds. Home normally allows two 1.9-second context lookups. If the
+first bridge times out and the service still reports a busy channel, both
+Magic Remote and IR requests can wait for the service’s five-second request
+deadline plus one 120 ms poll. Busy replies start no read. The first free
+slot gets at most 1.9 seconds for a fresh lookup. This keeps the original
+window pending without another launch. Each reply still needs a current
+generation, session and fresh observation.
 Back, blur, a newer activation and page hiding invalidate the pending show.
 The recording does not identify which service timed out, if any.
 

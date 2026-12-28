@@ -512,7 +512,9 @@
         started = Date.now(),
         limit = 1900,
         deadline = started + 2 * limit,
-        retried = false;
+        retried = false,
+        busyUntil = 0,
+        pollMs = 120;
       function query() {
         if (revision !== current) return;
         var remaining = limit - (Date.now() - started);
@@ -555,22 +557,51 @@
               reply &&
               reply.returnValue === false &&
               reply.errorText === 'Home control busy';
-            if (busy && elapsed >= 0 && elapsed + 120 < limit) {
-              retry = setTimeout(query, 120);
+            // Cancelling the bridge does not release the service's five-second
+            // request. BUSY means no new read started. Give the first free
+            // slot a fresh lookup, never another launch or a longer-lived grant.
+            if (
+              busy &&
+              busyUntil &&
+              elapsed >= 0 &&
+              elapsed <= limit &&
+              now + pollMs <= busyUntil
+            ) {
+              retry = setTimeout(function () {
+                if (revision !== current) return;
+                var next = Date.now();
+                if (next <= now || next > busyUntil) {
+                  report('late');
+                  return dismiss(current);
+                }
+                started = next;
+                query();
+              }, pollMs);
+              return;
+            }
+            if (
+              busy &&
+              !busyUntil &&
+              elapsed >= 0 &&
+              elapsed + pollMs < limit
+            ) {
+              retry = setTimeout(query, pollMs);
               return;
             }
             if (
               !retried &&
               elapsed >= 0 &&
-              now + (busy ? 120 : 0) < deadline &&
+              now + (busy ? pollMs : 0) < deadline &&
               reply &&
               reply.returnValue === false &&
               (reply.bridgeTimeout === true || busy)
             ) {
               retried = true;
+              // Allow one polling interval beyond the broker deadline.
+              if (!busy) busyUntil = started + 5000 + pollMs;
               started = now;
               limit = Math.min(limit, deadline - now);
-              if (busy) retry = setTimeout(query, 120);
+              if (busy) retry = setTimeout(query, pollMs);
               else query();
               return;
             }
