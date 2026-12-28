@@ -1,14 +1,16 @@
 """Materialize the first reviewed Pages tree only after public release checks."""
 import json
+import re
 from pathlib import Path
 import tempfile
 
+from cytv import package
 from homebrew import pages
 
 
 def download(meta, folder, tag):
     name = meta['ipkUrl'].rsplit('/', 1)[-1]
-    pages.package.safe_name(name)
+    package.safe_name(name)
     pages.require('/' not in name and name.endswith('.ipk') and
                   meta['ipkUrl'] == pages.RELEASES + tag + '/' + name, 'Unexpected package URL')
     pages.require(0 < meta['ipkSize'] < 300 * 1024 * 1024, 'Invalid package size')
@@ -27,6 +29,7 @@ def promote(catalog=pages.CATALOG):
     approval = pending['approval']
     root_release = json.loads((catalog.parent / 'release.json').read_bytes())
     tag = root_release['release']
+    pages.require(re.fullmatch(r'v[0-9]+[.][0-9]+[.][0-9]+', tag), 'Invalid release tag')
     with tempfile.TemporaryDirectory() as work:
         root = Path(work).resolve() / 'root'
         feed = root.parent / 'feed'
@@ -39,7 +42,7 @@ def promote(catalog=pages.CATALOG):
         for app in (pages.SETUP, pages.HOME, pages.HELPER):
             data = pending['packages'][app]
             key = data['ipkHash']['sha256']
-            pages.require(pages.re.fullmatch('[a-f0-9]{64}', key), 'Invalid component digest')
+            pages.require(re.fullmatch('[a-f0-9]{64}', key), 'Invalid component digest')
             download(data, feed / key, 'homebrew-no-root-' + pages.versions.NO_ROOT_SETUP)
             (feed / key / 'manifest.json').write_bytes(pages.encode(data))
             cards.append({'id': app, 'manifestUrl': pages.BASE + '/' + key + '/manifest.json'})

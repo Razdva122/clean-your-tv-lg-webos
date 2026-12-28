@@ -76,7 +76,7 @@ or [Android requirements](android/README.md) for platform details.
 
 ## Install with Homebrew Channel
 
-**The catalogs below are not live yet.** Use the [computer or Android installer](#download-and-install). Activation follows separate verification of the released packages.
+The two catalogs activate after the release downloads pass verification. If the addresses are unavailable, use the [computer or Android installer](#download-and-install).
 
 **Clean installation only.** Tested on the rooted LG C3 with Home Chooser and working Python. For an existing installation from a computer, use that installer for recovery. The TV Setup recovery control can be denied on the older multi-tile version. Do not install standalone Home or Helper over a managed installation. Developer Mode on an unrooted TV remains unverified.
 
@@ -89,7 +89,7 @@ or [Android requirements](android/README.md) for platform details.
    | Your TV | Choose | Next steps |
    | --- | --- | --- |
    | Active LG Developer Mode, no root | **CYTV No-root Setup** (NO ROOT) | Confirm adding the component catalog. Install **1. CYTV Home**, reopen Setup, install **2. CYTV Helper**, then reopen Setup. At **2/2**, open CYTV Helper, choose LG pairing and approve the TV prompt. Keep Developer Mode active. |
-   | Already rooted | **CYTV Root Setup** (ROOT) | Let Setup check the TV. Confirm installation. If Home Chooser is installed, choose **Open Home Chooser** after installation and select **Clean Your TV Home**. Otherwise CYTV handles Home directly. If Setup offers its built-in No-root option, continue in the same installer. No separate components or LG pairing are needed for that option. |
+   | Already rooted | **CYTV Root Setup** (ROOT) | Let Setup check the TV. Confirm installation. If Home Chooser is installed, choose **Open Home Chooser** after installation and select **Clean Your TV Home**. Wait for the check mark and **Done** before leaving. Otherwise CYTV handles Home directly. If Setup offers its built-in No-root option, continue in the same installer. No separate components or LG pairing are needed for that option. |
 
 3. Open an app and press **Home** on the remote. Check that CYTV opens and **Back** returns to the app.
 
