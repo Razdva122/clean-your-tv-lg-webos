@@ -299,6 +299,7 @@ def rollback_outcome_unknown(tx):
 
 def recover_update(manager, device, store, ownership, check, app, observe, close):
     from installation import terminal_install
+    from observed_install import OutcomeUnknown
 
     lease = ownership.status()
     if not lease or (lease['owner'], lease['journal']) != ('root-update', 'transaction.json'):
@@ -335,6 +336,10 @@ def recover_update(manager, device, store, ownership, check, app, observe, close
                 elif phase in ('installing', 'awaiting-launch'):
                     close()
                 return tx
+            # A normal OTA can lose the rollback receipt without ever having
+            # entered desktop recovery. Never submit the candidate again.
+            if rollback_outcome_unknown(tx):
+                raise InstallerOutcomeUnknown(rollback=True)
             if (record['terminal'] or tx['rollbackAttempted']
                     or tx['phase'] not in ('installing', 'recovery-required')
                     or evidence != {'submitted': submitted, 'terminal': None}):
@@ -360,8 +365,13 @@ def recover_update(manager, device, store, ownership, check, app, observe, close
                 tx = manager._save(tx, 'installing')
                 ownership.stage(record, 'installing')
 
-            result = observe(app, package, timeout=180, on_ready=on_ready,
-                             on_accepted=lambda event: audit.write('installer-accepted-' + tx['id'], event))
+            try:
+                result = observe(app, package, timeout=180, on_ready=on_ready,
+                                 on_accepted=lambda event: audit.write('installer-accepted-' + tx['id'], event))
+            except OutcomeUnknown:
+                if tx.get('installRecovery') != name:
+                    raise  # The observer failed before reserving a submission.
+                raise InstallerOutcomeUnknown(rollback=False) from None
             if tx.get('installRecovery') != name or not terminal_install(result, app):
                 raise InstallerOutcomeUnknown(rollback=False)
             tx['installEvidence']['terminal'] = {'success': True, 'event': result['event']}

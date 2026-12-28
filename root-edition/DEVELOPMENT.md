@@ -61,6 +61,23 @@ Existing failed installations and rollback baselines must remain recoverable.
 Component versions and the release candidate inventory are unchanged here.
 
 
+## Standalone update verification and lost receipts (#1278)
+
+After the registration scan, Root Updater verifies the recovery service with
+an empty `status` request. A concurrent request can produce `Recovery busy`
+before the handler runs. Only this read may retry a negative reply from the
+Root service with that exact message and either no code (older service) or
+`concurrent-status-read`. The three delays are 250, 500 and 1000 ms within
+the original 45-second budget. A positive reply must still confirm Root.
+Existing pinned updater code needs an updater deployment to gain this behavior.
+
+Desktop `recover-root-update` distinguishes a missing rollback result even
+when a normal OTA has no desktop recovery archive. Once the recovery submission
+is reserved, a lost installer observation is reported as an unknown install
+outcome on the first attempt. Neither condition permits another submission.
+Retain the transaction and inspect the original installer evidence. Manual app
+launch and a working LG Home cannot establish the package outcome.
+
 ## Current source delivery
 
 The paragraph above retains its original 1.3.0 implementation/freeze context.
