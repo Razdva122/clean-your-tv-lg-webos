@@ -366,6 +366,20 @@ jobs:
             dist/cytv-linux-x64.deb
             dist/cytv-windows-x64-desktop.zip
           if-no-files-found: error
+      # Keep the shipping multi-tile desktop intact. Build the matching
+      # desktop reference independently of the Linux Homebrew job.
+      - name: Verify the single-tile desktop payload for Homebrew
+        if: matrix.asset == 'cytv-macos-arm64' && needs.scope.outputs.homebrew_required == 'true'
+        run: python scripts/build-cytv.py --single-tile --payload-only
+      - uses: actions/upload-artifact@v4
+        if: matrix.asset == 'cytv-macos-arm64' && needs.scope.outputs.homebrew_required == 'true'
+        with:
+          name: cytv-homebrew-desktop-reference
+          path: build/cytv/payload/
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 90
+          if-no-files-found: error
 
   homebrew:
     needs: scope

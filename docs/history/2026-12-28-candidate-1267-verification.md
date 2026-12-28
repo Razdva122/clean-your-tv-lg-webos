@@ -279,3 +279,51 @@ Independent display investigation. One issue selected, one observed failure acro
 16:17–16:19 UTC. Wrapped the escaped short summaries in paragraphs. Six Pages tests passed, including the new rendering regression. Checked the four manifests and both listing schemas at webosbrew/apps-repo 17710b49. Only the two apps.json files changed compared with the unformatted v1.38.1 draft. Confirmed readable descriptions on the four C3 detail cards, including the Root control with identical markup. Four README tests passed. Closed the private feed. External manager Home Chooser, three routes Root, setup and bootstrap complete. Final Media Player → Root popup 930–4114 ms. Left Root active.
 
 No approval or publication. The remaining review, hardware and generation gaps are release blockers. Active minutes per issue unknown. No user wait excluded from elapsed times.
+
+### v1.38.1 Homebrew verification, 2026-12-28 UTC
+
+16:29:35 handoff. Preserve the original HB-CAT-01–08, HC-T1–T5 and Task 8
+selection above. New inputs are release assembly and the independent desktop
+reference, with no change to the four reviewed IPKs. HC-T5 now has explicit
+authorization for full removal and reinstallation. The earlier removal through
+the computer did not exercise this installer. Only the matching Homebrew
+installation can establish removal and recovery through the TV.
+
+**Human review.** Razdva122 confirmed review of both Setup 1.0.1 packages,
+Home 1.29.0 and Helper 0.11.23 identified by the hashes above. The maintainer
+tested Root and No-root installation and CYTV operation after installation
+on the project C3 and reported no problems. The launcher was already in use,
+and the review concerned the new installation path. AI assistance was used
+for implementation, automated QA and preparation of this record. This review
+does not claim the maintainer exercised the entire hardware matrix.
+
+**Build comparison.** 16:31–16:32 built the desktop with
+`--single-tile --payload-only`. All seven fallback files, Root Home, Root
+Updater and System Updater matched the reviewed IPK byte for byte. All four
+generation-independent files also matched the public v1.38.0 ARM64 installer.
+The three different packages in the original comparison were the embedded
+No-root Helper and the two Home resolutions. No OTA generation change.
+Local staging is preliminary. The final reference must come from the trusted
+macOS job in the selected build.
+
+**HC-T5.** 16:33–16:37. Same C3 and firmware, network remote. Selected LG Home
+and verified it from Media Player. The first navigation returned to Restore,
+so checked the screen and read back state before continuing. Confirmed full
+product removal in Root Setup. Observed package-removal then restart-required.
+Verified software restart (uptime 1298.30 to 33.24 seconds and marker absent).
+Reopened the same pending removal and continued once. Both UI and receipt
+confirmed verified-clean. No product applications, startup links, worker,
+executable target or mount remained. The process search matched its own parent
+shell only. Provisioning and worker locks and deployment/bootstrap records
+remained. No failsafe. Home Chooser retained LG Home and no longer listed
+CYTV. One network HOME from Media Player reached LG Home through 4379 ms.
+Removed the installer through its separate confirmation to allow a fresh
+installation from the same private catalog.
+
+16:35–16:41. Added a trusted independent reference and verified all ten
+matching inputs plus the shared assets against the real archives. A unit
+fixture initially passed a macOS temporary directory alias to the strict
+reader. Resolved that fixture path and reran the affected test. Local gates
+passed (20 Homebrew manifest, 15 automatic release, 10 release inputs, three
+workflow permissions). Initial PR run 52335376166 could not acquire hosted
+macOS runners. Recheck on the changed workflow commit. No acceptance claim.
