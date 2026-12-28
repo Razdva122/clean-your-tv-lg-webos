@@ -1082,7 +1082,8 @@ var diagnosticUntil = 0,
   homeSequence = 0,
   lastHomeAt = null,
   launchSequence = 0,
-  diagnosticSession = null;
+  diagnosticSession = null,
+  diagnosticOpening = null;
 function diagnostic(trigger, details) {
   if (!diagnosticUntil) return;
   var now = monotonic();
@@ -1140,6 +1141,12 @@ function observeHomeLaunch(sequence, capture, hint) {
     trace = require('crypto').randomBytes(16).toString('hex');
     hint.trace = trace;
   } catch (ignore) {}
+  var outcomeSeen = false;
+  diagnosticOpening = {
+    sequence: sequence,
+    press: homeSequence,
+    generation: hint.generation
+  };
   function readProgress(final) {
     try {
       var record = JSON.parse(
@@ -1164,6 +1171,7 @@ function observeHomeLaunch(sequence, capture, hint) {
   function readOutcome(final) {
     if (!trace) return;
     readProgress(final);
+    if (outcomeSeen) return;
     try {
       var result = JSON.parse(
         storage.readChannelRecord(renewalChannel, 'presentation-outcome')
@@ -1185,7 +1193,7 @@ function observeHomeLaunch(sequence, capture, hint) {
           launchSequence: sequence,
           outcome: result.outcome
         });
-        trace = null;
+        outcomeSeen = true;
       }
     } catch (ignore) {}
   }
@@ -1207,7 +1215,7 @@ function observeHomeLaunch(sequence, capture, hint) {
     if (index === 3) {
       // WAM may deliver Home after all three window samples. Allow one
       // more renderer budget for its local result, without another SSAP read.
-      if (trace)
+      if (trace && !outcomeSeen)
         setTimeout(function () {
           if (current()) readOutcome(true);
         }, 3800);
@@ -1325,6 +1333,7 @@ function diagnosticCommand(command, raw, restored) {
       );
     diagnosticNext = monotonic() + 1000;
     homeSequence = 0;
+    diagnosticOpening = null;
     lastHomeAt = null;
     diagnostic(restored ? 'resumed' : 'started', { durationMs: 60000 });
     syncDiagnosticWindows();
@@ -1740,13 +1749,31 @@ function readHomeRequest(channel, hints) {
     channel.ribbonOnly &&
     request.method === 'presentationContext' &&
     diagnosticSession;
-  var sequence = launchSequence;
+  var sequence = launchSequence,
+    press = homeSequence,
+    pressedAt = lastHomeAt;
+  // Only a guarded fullscreen lookup carries the opening generation.
+  // An ordinary lookup or a retained window is not proof of this launch.
+  var opening = diagnosticOpening;
   function recordContext(state) {
-    if (capture && capture === diagnosticSession)
-      diagnostic('presentation-context', {
-        launchSequence: sequence,
-        contextState: state
-      });
+    if (!capture || capture !== diagnosticSession) return;
+    var details = {
+      launchSequence: sequence,
+      homeSequence: press,
+      sinceHomeMs:
+        pressedAt === null ? null : Math.round(monotonic() - pressedAt),
+      contextState: state
+    };
+    if (
+      opening &&
+      opening.sequence === sequence &&
+      opening.press === press &&
+      typeof request.pauseGeneration === 'number' &&
+      request.browserPauseGeneration === undefined
+    )
+      details.generationMatched =
+        request.pauseGeneration === opening.generation;
+    diagnostic('presentation-context', details);
   }
   recordContext('requested');
   handleHomeRequest(channel, request, function (result) {

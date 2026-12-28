@@ -585,6 +585,8 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                 if clean['trigger'] == 'presentation-context' and item.get('contextState') in (
                         'requested', 'superseded', 'replied', 'unavailable', 'write-failed'):
                     clean['contextState'] = item['contextState']
+                    if type(item.get('generationMatched')) is bool:
+                        clean['generationMatched'] = item['generationMatched']
                 if clean['trigger'] == 'ir-home-unconfirmed':
                     accepted = item.get('acceptedLaunches')
                     if type(accepted) is int and 1 <= accepted <= 3:
