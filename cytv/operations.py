@@ -374,7 +374,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         pending=self.store.pending(self.profile)
         if pending:
             raise UserError('Previous operation is unresolved. Run cytv status; retain recovery state before retrying.')
-        from .system_updater_replace import REPLACEMENT_SOURCES, program
+        from .system_updater_replace import REPLACEMENT_TARGET, program
         failure='System updater setup was not confirmed. Keep recovery state and run cytv status.'
         try:
             source=program(self.payload.resolve()/'system-updater')
@@ -386,7 +386,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             raise UserError('Choose Return to LG Home in the installer before replacing System Updater, then retry.',
                             reason_code='controls-unverified')
         version=reply.get('version') if isinstance(reply,dict) else None
-        if not isinstance(version,str) or version not in REPLACEMENT_SOURCES or reply.get('installed') is not True or not all(reply.get(k) is True for k in ('root_unchanged','home_unchanged','profile_storage_untouched')):
+        if version != REPLACEMENT_TARGET or reply.get('installed') is not True or not all(reply.get(k) is True for k in ('root_unchanged','home_unchanged','profile_storage_untouched')):
             raise UserError(failure)
         return reply
 

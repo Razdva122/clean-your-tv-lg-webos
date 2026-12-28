@@ -472,26 +472,24 @@ Status, doctor, restore and uninstall never download a new interpreter.
 
 ## Root System Updater replacement
 
-Version 1.5.4 installers contain System 1.1.2; 1.6.0 selects System 1.2.0.
-The explicit replacement command still accepts only installed 1.1.0/1.1.1 after verifying its
-retained code, owner package, registration and finished recovery state.
-Installed 1.1.2 remains pinned with its old channels; 1.6.0 provides no
-general migration for it. Do not force replacement or remove recovery data.
-With the existing trusted Root connection:
+The current installer can replace System Updater 1.2.12 with 1.2.13 on an
+ordinary Root installation that still uses its bundled engine. Finish any
+pending recovery, choose **Return to LG Home** and use the existing trusted
+Root connection.
 
 ```sh
 cytv replace-system-updater --edition root
 ```
 
-This explicitly replaces only the supervisor, after checking that installation,
-rollback and Home resumption are finished. Root packages, launcher storage and
-preferences are preserved; the old supervisor state is archived. Normal trusted
-connection options apply; confirmation defaults to No (`--yes` accepts this
-summary). A matching interrupted replacement resumes with the same bundle;
-foreign pending operations and uncertain package outcomes remain blocked. Any
-existing legacy Root Updater transaction/backup also blocks replacement, including
-a completed one; keep that evidence for review, never delete it to force progress.
-See [replacement and recovery](RECOVERY.md#replace-the-root-system-updater-candidate).
+Confirmation defaults to No (`--yes` accepts the summary). The installer
+checks the installed package, registration, engine and recovery records,
+then archives the old supervisor state. Root packages, launcher storage and
+the saved profile stay in place. A legacy Root Updater transaction or backup
+blocks replacement even if complete. Keep it for review.
+
+For an earlier transition or interrupted replacement, see
+[replacement and recovery](RECOVERY.md#replace-the-root-system-updater-candidate).
+Resume with the exact installer that started the operation.
 
 ### Root compatibility and startup maintenance
 
