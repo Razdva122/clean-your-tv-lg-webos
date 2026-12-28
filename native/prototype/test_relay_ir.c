@@ -101,7 +101,7 @@ static ssize_t fake_write(int fd,const void*b,size_t size){
  if(fd==1&&size>=6&&!memcmp(b,"PANEL ",6)){
   assert(magic_batch&&batch);
   assert(size==11&&!memcmp(b,"PANEL 5100\n",11));
-  assert(passed==1 || passed==4 || passed==6);
+  assert(passed==1 || passed==4 || passed==6 || passed==8 || passed==10);
   panel_reports++;
  }
  if(fd==1){if(size==7&&!memcmp(b,"IRHOME\n",7))irhome++;if(size==8&&!memcmp(b,"IR_LOST\n",8))lost++;}
@@ -156,16 +156,18 @@ static void queued_cases(void){
    {5,100000,1,139,1},{5,200000,1,139,2},{5,300000,1,139,0},
    {1700000005,100000,1,793,1},{1700000005,200000,1,793,0},
    {5,100000,1,241,1},{5,200000,1,241,0},
+   {5,100000,1,936,1},{5,200000,1,936,0},
+   {5,100000,1,1023,1},{5,200000,1,1023,2},{5,300000,1,1023,0},
    {5,100000,1,115,1},{5,200000,1,115,0},
    {1,100000,1,139,1},{1,200000,1,139,0},
    {0,0,1,241,1},{0,0,1,241,0},
    {5,100000,3,139,1},{5,200000,0,0,0}
  };
  queued(panels,sizeof panels,0,0);
- assert(passed==LENGTH(panels)&&panel_reports==3);
+ assert(passed==LENGTH(panels)&&panel_reports==5);
  magic_batch=0;
  queued(panels,sizeof panels,0,0);
- assert(panel_reports==3);
+ assert(panel_reports==5);
  magic_batch=1;
  /* Switch both directions while Home is held. Stop while the third
   * forwarded press is still down, so cleanup must send the last up. */

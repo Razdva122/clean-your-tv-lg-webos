@@ -326,6 +326,27 @@ test('explicit Start after triple Home does not depend on relaunching Home', () 
   assert.equal(blocked(c), false);
   assert.deepEqual(c.launches, []);
 });
+test('#1182: a recording distinguishes a terminal relay exit from a watchdog retry', () => {
+  for (const code of [24, 27, 20]) {
+    const c = controller();
+    const nonce = 'b'.repeat(32);
+    c.files.set(
+      dir + 'control.json',
+      JSON.stringify({ cmd: 'diagnostics-start', nonce })
+    );
+    c.advance(400);
+    c.close(code, null, c.workers[0], code === 27 ? '27 sync-dropped' : code);
+    const record = c.logs.find((r) => r.trigger === 'relay-exit');
+    assert.equal(record.session, nonce);
+    assert.equal(record.relayCode, code);
+    assert.equal(record.retry, code === 20);
+    assert.equal(record.release, code === 27 ? 'sync-dropped' : undefined);
+  }
+  const ordinary = controller();
+  ordinary.close(24);
+  assert(!ordinary.logs.some((r) => r.trigger === 'relay-exit'));
+});
+
 test('confirmed panel restart after Stop waits for the Magic Remote to return', () => {
   const generation = 'S' + '1'.repeat(32);
   const c = controller({
