@@ -101,12 +101,16 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
         await focusIndex(2);
         await page.waitForFunction(() => {
           const title = document.querySelector('#hero');
+          const header = document.querySelector('header');
           return (
             title.textContent ===
               document.querySelector('#tiles .focused .name').textContent &&
             getComputedStyle(title).opacity === '1' &&
             title.getBoundingClientRect().bottom <=
-              document.querySelector('#dockBand').getBoundingClientRect().top
+              document.querySelector('#dockBand').getBoundingClientRect().top &&
+            (document.body.classList.contains('scrolled') ||
+              title.getBoundingClientRect().top >=
+                header.getBoundingClientRect().bottom + 24)
           );
         });
         assert.notEqual(await offset(), 'translateY(0px)');
