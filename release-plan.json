@@ -1,7 +1,13 @@
 {
   "schema": 1,
-  "version": null,
-  "changes": [],
+  "version": "1.38.1",
+  "changes": [
+    {
+      "pr": 1289,
+      "issues": [],
+      "summary": "Show Homebrew card descriptions and prepare v1.38.1 catalogs"
+    }
+  ],
   "excluded": [],
-  "acceptance": ""
+  "acceptance": "C3 clean-install evidence and explicit limitations in docs/history/2026-12-28-candidate-1267-verification.md. Final candidate verification pending."
 }

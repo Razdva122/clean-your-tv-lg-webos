@@ -137,7 +137,7 @@ or baseline cache member. Its other members retain a 16 MiB limit.
 
 ## Acceptance and existing release gate
 
-There is deliberately **no `homebrew/release.json`** in this candidate. Without it,
+The [release approval](release.json) selects the clean C3 installation scope only. Without a matching approval,
 assembly ignores Homebrew CI artifacts and includes no installer, catalog
 manifest or feed in the public asset list. Do not create that file until real
 human and TV acceptance has been recorded. At freeze record the installer version

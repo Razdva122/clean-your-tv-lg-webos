@@ -55,7 +55,7 @@ and creating your own theme.
 ## Download and install
 
 <!-- release:downloads -->
-Current stable release: **[v1.38.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.38.0)** — [release notes](docs/RELEASE-1.38.0.md).
+Current stable release: **[v1.38.1](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.38.1)** — [release notes](docs/RELEASE-1.38.1.md).
 <!-- /release:downloads -->
 
 [![Download Windows x64 graphical installer — GUI ZIP](assets/brand/downloads/windows.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-windows-x64-desktop.zip)
@@ -76,9 +76,9 @@ or [Android requirements](android/README.md) for platform details.
 
 ## Install with Homebrew Channel
 
-**The catalogs below are not live yet.** Use the [computer or Android installer](#download-and-install). The v1.38.0 release does not include the Homebrew Setup packages. Adding these addresses before publication can return a download error.
+**The catalogs below are not live yet.** Use the [computer or Android installer](#download-and-install). Activation follows separate verification of the released packages.
 
-The following steps are for a fresh installation once the catalogs are available. If CYTV is already installed, use the original installer for updates and recovery. The standalone Home and Helper cards cannot be installed over a managed installation.
+**Clean installation only.** Tested on the rooted LG C3 with Home Chooser and working Python. For an existing installation from a computer, use that installer for recovery. The TV Setup recovery control can be denied on the older multi-tile version. Do not install standalone Home or Helper over a managed installation. Developer Mode on an unrooted TV remains unverified.
 
 1. Open **Homebrew Channel → Settings → Add repository** on your LG TV. Enter the installer catalog URL and confirm. If you already see the Setup cards, skip this step.
 
@@ -140,7 +140,7 @@ interface and 4K Dolby Vision playback on compatible TVs.
 - Test results are specific to devices and versions. Read [compatibility](docs/COMPATIBILITY.md); a successful install alone does not prove daily reliability.
 - The original **1.3.0 Root updater cannot install 1.4.0 through OTA**. Keep recovery records and read [the update limitations](docs/UPDATES.md) before attempting that transition.
 - No-root needs an active Developer Mode session. Automatic renewal is optional; continue monitoring LG's official timer.
-- The two **Homebrew Setup** apps are still in testing. See the [candidate details](homebrew/README.md) for requirements and recovery.
+- Homebrew testing covers clean installation on a rooted C3 with Home Chooser. See the [Homebrew guide](homebrew/README.md) for requirements and recovery.
 
 <a id="languages"></a>
 <a id="software-updates"></a>

@@ -327,3 +327,71 @@ reader. Resolved that fixture path and reran the affected test. Local gates
 passed (20 Homebrew manifest, 15 automatic release, 10 release inputs, three
 workflow permissions). Initial PR run 52335376166 could not acquire hosted
 macOS runners. Recheck on the changed workflow commit. No acceptance claim.
+
+**Restoration on the project C3, 16:37–16:48 UTC.** The retained removal
+screen offered separate installer deletion. Used that action, then stock
+Homebrew Channel with the original private test entries. Root Setup 1.0.1
+download completed at 16:44. The description was visible. All 333 installed
+files matched the reviewed IPK. Closed temporary delivery. At 16:45 confirmed
+installation once with LG Home selected. The matching desktop read-only status
+saw provision-finalize-starting and did not offer to take over. After completion
+it returned installed-recovery-only before Home selection. Both installation
+and bootstrap completed. Hooks 50 and 52 resolved to root-owned executable
+targets, no failsafe. The first attempted Chooser confirmation while Setup still
+displayed component checks left all three routes at LG Home. Network HOME
+from Media Player stayed on stock through 11.59 seconds. No evidence that this
+first selection was saved. Reopened Chooser, selected CYTV, waited for Done
+and the check mark. Default, profile and idle all read back as Root. One
+network HOME from Media Player reached the Root popup at 931 ms and it stayed
+through 4250 ms. Later readback still showed all three Root routes. Left Root
+active. A prior installation on the same bytes covered restart. No claim
+that manual full removal preserves personal settings.
+
+#### Hardware scope reconciliation
+
+Use the [original catalog cases](../../homebrew/catalog/SUBMISSION.md#plan-the-first-catalog-checks)
+and [physical and Chooser cases](../development/HOMEBREW-INSTALL-ACCEPTANCE.md#task-8-physical-matrix).
+Number Task 8 rows 1–21 in document order. This inventory is for the private
+packages above. Public delivery and trusted build evidence are separate.
+
+- HB-CAT-01, -02 and -03 have partial results. The saved repositories do
+  not establish cancel and retry, this compatible TV selects Root, and a
+  previous legacy Helper was absent. The desktop fixtures cover the two
+  installation orders. HB-CAT-04–08 retain the pairing, Home, idle, reboot,
+  Stop and removal observations above. Physical video and HDMI, external app
+  idle and owner loss, old pair upgrade and explicit resume are not established.
+- HC-T4 and HC-T5 passed. HC-T1 needs an existing internal-manager installation
+  before handoff. HC-T2 has no permission denial recovery observation. HC-T3
+  has network rather than physical input evidence.
+- Task 8 rows 1 and 18 passed for the clean Chooser install and full product
+  removal. Row 2 lacks a TV without suitable Python. Row 3 exposed the earlier
+  visible-generation Recovery denial and directed the user to the original
+  computer installer. That combination cannot be treated as compatible.
+  Row 4 still needs the desktop restore and removal path. Row 5 needs concurrent
+  writers. Rows 6–7 lack an accepted signed generation-two update pair.
+  Rows 8–11 require controlled interruptions or an internal manager, including
+  emergency release with an unresponsive UI. Rows 12–13 require physical
+  standby and AC observations. Rows 14–17 need separate destructive component
+  deletion trials. Removing the installer after verified cleanup does not
+  cover them. Rows 19–21 have partial baseline, personalization and No-root
+  evidence. The standalone Helper is distinct from the managed Helper.
+
+Exit inventory at 16:49 UTC. Of 34 selected private hardware cases, four
+passed in full (HC-T4, HC-T5 and Task 8 rows 1 and 18), one failed for
+the old-generation Recovery control (Task 8 row 3), zero counted as
+external reused or blocked cases, and 29 partial or unavailable cases
+explicitly deferred by the maintainer. Zero independent untested cases
+remain within the approved first-launch scope. Earlier matching observations
+above are part of this same run. Developer Mode remains separately deferred.
+The maintainer approved only clean installation on this C3 configuration.
+Keep previous installations on computer recovery. No parity or release
+gate was waived. Do not claim a full matrix pass or upstream approval.
+
+16:49 UTC. Ordinary desktop Engine 1.2.30 matched the signed v1.38.0 archive
+(3b0931d0992894a4fcc8b54f353549fb7d045556b7978b2dbbe30b1c6c58696f).
+The ordinary Helper inputs are unchanged. PR #1289 integrated for the full
+candidate gate while the PR checks were running. No branch protection required
+a separate pre-merge matrix. Require the exact final hashes before reusing TV
+evidence. Documentation reviewed for setup, existing-install recovery, update
+limits and descriptions. Existing localized computer setup and controls remain
+unchanged. Catalog deployment and public URL checks follow asset verification.
