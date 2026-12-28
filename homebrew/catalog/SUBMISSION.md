@@ -244,3 +244,16 @@ as ES5. [Upstream web app analyzer](https://github.com/webosbrew/dev-toolbox-cli
 4. After protected publication, verify the public files, complete the upstream
    checks above, and add the representative TV images. Submit the two installer
    entries for catalog maintainer review when authorized.
+
+### First release on a release-only main branch
+
+The reviewed first-launch inputs live in `pending.json`. This file cannot
+activate staging by itself. After the release merge, the existing website
+workflow on main waits for the Root manifest, downloads the four public
+packages and runs the same accepted generator and checks as Pages verify.
+Only an exact match writes the approval and ten published files into the
+clean website workspace. A failure leaves the previous deployment intact.
+If publication takes longer than the wait, dispatch the website workflow
+again on main after the assets verify. For a permanent snapshot, commit
+the verified tree and record in the next integration PR, removing the pending
+file in the same commit. Never overwrite an existing approved catalog in place.

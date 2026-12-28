@@ -1,0 +1,68 @@
+{
+  "approval": {
+    "hardware_acceptance": "C3 clean installation only, limits and results https://github.com/Razdva122/clean-your-tv-lg-webos/blob/5a44b204ce9fa564cee1c768d74152b9fbcbd794/docs/history/2026-12-28-candidate-1267-verification.md#v1381-homebrew-verification-2026-12-28-utc",
+    "human_review": "Razdva122 reviewed all four packages on C3. AI-assisted implementation and verification. https://github.com/Razdva122/clean-your-tv-lg-webos/blob/5a44b204ce9fa564cee1c768d74152b9fbcbd794/docs/history/2026-12-28-candidate-1267-verification.md#v1381-homebrew-verification-2026-12-28-utc",
+    "sha256": {
+      "components/apps.json": "c69a93c94b101a285d2cb466f37a59f7b3f833fc74a9668f58b5536cf2d420b1",
+      "components/helper.json": "670de2404503060e385fa7173a98893ee020bad9edf374ae4b2565ada84f13d6",
+      "components/helper.png": "b72fdc63846a3579222a55c0dfbf1000620762c36d8e3ddf33eeb69692b47bdf",
+      "components/home.json": "550b6c42270075c856f98f7ab6bb06d82b901ee50100f17c9a9492a2e78cc780",
+      "components/home.png": "3a27a4e07cd7924612d8d95b6afd6e5d504215b2607094f96200571aea57e342",
+      "installers/apps.json": "32e864ec5f539ce4046d69bec9279f5fe16722f61cb89fc4c50e9a6e51828c7b",
+      "installers/no-root.json": "e353116870a63a7ce043b966b9a7356ed0643baa515cf69ada8fe17aee72c410",
+      "installers/no-root.png": "3282142c65852aafedced190f4ff97e89e1f9b08bbffb3870972e0803eb81b3e",
+      "installers/root.json": "4c87c828e875c176ca1e7824ea8314f48ceeafbc818bb83ab2458f8cd0e9d4c7",
+      "installers/root.png": "57fe30cd439a2b905ae43a4241fe8859a2a64aebc399add53e8c38560507bcb4"
+    }
+  },
+  "packages": {
+    "io.github.razdva122.cytvdesktopsetup": {
+      "appDescription": "Install CYTV Home and CYTV Helper using Developer Mode and Homebrew Channel.",
+      "iconUri": "https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/installers/no-root.png",
+      "id": "io.github.razdva122.cytvdesktopsetup",
+      "installedSize": 318838,
+      "ipkHash": {
+        "sha256": "58ac0b0ee85aa404e66ddbd45f07200ece4213c4dcc4aab67f887cdc95766fc7"
+      },
+      "ipkSize": 109882,
+      "ipkUrl": "https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/homebrew-no-root-1.0.1/io.github.razdva122.cytvdesktopsetup_1.0.1_all.ipk",
+      "rootRequired": false,
+      "sourceUrl": "https://github.com/Razdva122/clean-your-tv-lg-webos",
+      "title": "CYTV No-root Setup",
+      "type": "web",
+      "version": "1.0.1"
+    },
+    "io.github.razdva122.cytvhelper": {
+      "appDescription": "First install: open Helper and approve LG pairing. Updating Helper: fully restart the TV to load the new version.",
+      "iconUri": "https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/components/helper.png",
+      "id": "io.github.razdva122.cytvhelper",
+      "installedSize": 6385933,
+      "ipkHash": {
+        "sha256": "00bd55a490650ead61608498ef54e8a7e20fae6f450b401c17583ee545265b8f"
+      },
+      "ipkSize": 532024,
+      "ipkUrl": "https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/homebrew-no-root-1.0.1/io.github.razdva122.cytvhelper_0.11.23_arm.ipk",
+      "rootRequired": false,
+      "sourceUrl": "https://github.com/Razdva122/clean-your-tv-lg-webos",
+      "title": "2. CYTV Helper",
+      "type": "native",
+      "version": "0.11.23"
+    },
+    "io.github.razdva122.cytvhome": {
+      "appDescription": "Install Home, then install and open 2. CYTV Helper.",
+      "iconUri": "https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/components/home.png",
+      "id": "io.github.razdva122.cytvhome",
+      "installedSize": 38800511,
+      "ipkHash": {
+        "sha256": "30cacdbde99b2bfeb1aecad5c95f7993b920229cae505593059a15ec3658c698"
+      },
+      "ipkSize": 32818722,
+      "ipkUrl": "https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/homebrew-no-root-1.0.1/io.github.razdva122.cytvhome_1.29.0_all.ipk",
+      "rootRequired": false,
+      "sourceUrl": "https://github.com/Razdva122/clean-your-tv-lg-webos",
+      "title": "1. CYTV Home",
+      "type": "web",
+      "version": "1.29.0"
+    }
+  }
+}
