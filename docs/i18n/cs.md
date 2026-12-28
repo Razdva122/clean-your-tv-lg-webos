@@ -69,6 +69,8 @@ Odkaz s hvězdičkou na obrazovce výsledků otevře projekt na GitHubu. Průvod
 
 Pokud při první instalaci No-root přes Developer Mode chybí místo na celý balíček, CYTV může zobrazit dva odhady. Potvrďte pouze tehdy, pokud chcete videa v rozlišení 1080p a statické obrázky bez přibalených videí 4K. Enter volbu zruší. Při přerušení ponechte uložené připojení a data pro obnovení. Dokončení vyžaduje ověření všech balíčků. Po přerušení může být nutné samostatné odinstalování. Odebrat lze pouze ověřené balíčky z této instalace.
 
+Pokud není možnost 1080p dostupná, přečtěte si důvod pod odhadem místa. Pokud nelze potvrdit první instalaci, ponechte soubory v televizoru a sdílejte diagnostickou zprávu.
+
 Pokud se ikony na počítači stahují pomalu, pokračujte volbou „Přeskočit zbývající ikony“.
 
 V instalátoru pro počítač po úspěšné kontrole připojení zvolte **Pokračovat v nastavení**. Zachová se stejné připojení k televizoru a edice. Průvodce vysvětlí stav předchozí instalace; technické výsledky jsou v podrobnostech. Pokud předchozí operace vyžaduje obnovení, nejprve použijte nabídnutou akci obnovení. Průvodce před změnami zkontroluje nainstalované verze a požádá o potvrzení. Uložené požadavky na restart se znovu ověřují; průvodce požádá o restart pouze tehdy, když ho vyžaduje aktuální čištění.

@@ -1258,11 +1258,12 @@ printf '%s' "$cytv_state"
         try:
             return bundles, storage.install(self.remote, bundles, self.progress)
         except storage.TVStorageShortfall as full:
-            from .lightweight import compact, fresh
+            from .lightweight import compact, installation_blocker
             if self.confirm_lightweight is None:
                 full.media_blocker = self.lightweight_blocker
                 raise
-            if not fresh(self):
+            full.media_blocker_detail = installation_blocker(self)
+            if full.media_blocker_detail:
                 full.media_blocker = 'installation-state'
                 raise
             self.progress('Checking space for No-root with 1080p videos and still images instead of 4K videos.')
@@ -1280,7 +1281,8 @@ printf '%s' "$cytv_state"
             if self.confirm_lightweight() is not True:
                 raise EOFError
             # Recheck after the user has reviewed the offer.
-            if not fresh(self):
+            full.media_blocker_detail = installation_blocker(self)
+            if full.media_blocker_detail:
                 full.media_blocker = 'installation-state'
                 raise
             return selected, check_compact(lambda _: None)

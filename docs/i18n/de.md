@@ -80,6 +80,8 @@ Der Link mit dem Stern im Ergebnisfenster öffnet das Projekt auf GitHub. Du kan
 
 Wenn bei der ersten No-root-Installation im Developer Mode der Platz für das vollständige Paket fehlt, kann CYTV zwei Speicherberechnungen anzeigen. Bestätigen Sie nur, wenn Sie 1080p-Videos und Standbilder ohne die mitgelieferten 4K-Videos wünschen. Enter bricht ab. Behalten Sie bei einer Unterbrechung die gespeicherte Verbindung und die Wiederherstellungsdaten. Der Abschluss erfordert die Prüfung aller Pakete. Nach einer Unterbrechung kann eine separate Deinstallation nötig sein. Nur bestätigte Pakete dieser Installation können entfernt werden.
 
+Wenn 1080p nicht verfügbar ist, lies den Grund unter der Speicherabschätzung. Kann die Prüfung eine Erstinstallation nicht bestätigen, lass die Dateien auf dem Fernseher und teile den Diagnosebericht.
+
 Wenn das Laden der Symbole am Computer lange dauert, wählen Sie „Restliche Symbole überspringen“.
 
 Wähle im Desktop-Installationsprogramm nach erfolgreicher Verbindungsprüfung **Einrichtung fortsetzen**, um dieselbe TV-Verbindung und Edition zu behalten. Der Assistent erklärt den Zustand einer früheren Installation; technische Ergebnisse stehen unter **Details**. Falls eine frühere Aktion Wiederherstellung erfordert, nutze zuerst die angebotene Wiederherstellung. Vor Änderungen prüft die Einrichtung installierte Versionen und fragt nach Bestätigung. Gespeicherte Neustartanforderungen werden erneut geprüft; der Assistent fordert einen Neustart nur an, wenn die aktuelle Bereinigung ihn benötigt.

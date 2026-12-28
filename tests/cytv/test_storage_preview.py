@@ -97,7 +97,7 @@ class StoragePreviewTests(unittest.TestCase):
         self.assertFalse(self.remote.uploads)
         for kind, command, *_ in self.remote.calls:
             if kind == 'luna':
-                self.assertTrue(command.endswith(('/getSystemInfo', '/dev/listApps')), command)
+                self.assertTrue(command.endswith(('/getSystemInfo', '/dev/listApps', '/getAppInfo')), command)
             else:
                 self.assertEqual(kind, 'run')
                 self.assertTrue(command.startswith(('LC_ALL=C df -Pk ', 'if [ -e ')), command)
@@ -140,6 +140,20 @@ class StoragePreviewTests(unittest.TestCase):
         self.assertIn(storage.MEDIA_BLOCKERS['installation-state'], text)
         self.assertNotIn('1080p package', text)
         self.device.assert_not_called()
+
+    def test_public_only_legacy_view_previews_compact_without_staging(self):
+        from cytv.no_root_cleanup import APPS
+        self.device.return_value.update(legacy_layout=True, legacy_registrations_unverified=True,
+                                        legacy_public_only=True, legacy_registration_absent=list(APPS[:3]))
+        text = self.check()
+        self.assertIn('1080p package', text)
+        self.assertIn('No measured shortfall.', text)
+
+    def test_unverified_legacy_registry_explains_the_block_without_staging(self):
+        self.device.return_value.update(legacy_layout=True, legacy_registrations_unverified=True)
+        text = self.check()
+        self.assertIn(storage.MEDIA_DETAILS['legacy-unverified'], text)
+        self.assertNotIn('1080p package', text)
 
     def test_incomplete_inventory(self):
         self.tv.clear_media_catalogs = False

@@ -611,10 +611,11 @@ if(input.guard_owner){
   else developerBlocked('registrations legacy-public',e);
  }
  if(reply.legacy_layout){
+  var missingPeers=0;
   var registrations=function(folder,ids,suffix,peer){
    var dir=legacy+'/'+folder;
    try{
-    if(!exact(dir,true)){if(peer)reply.legacy_registrations_unverified=true;return;}
+    if(!exact(dir,true)){if(peer)missingPeers++;return;}
    }catch(e){
     if(e.code==='EACCES'||e.code==='EPERM')reply.legacy_registrations_unverified=true;
     else developerBlocked('registrations '+folder,e);
@@ -634,6 +635,14 @@ if(input.guard_owner){
   registrations('services/prv',services,'.service',true);
   registrations('roles/pub',apps.concat(services),'.json',true);
   registrations('roles/prv',apps.concat(services),'.json',true);
+  // Only ENOENT on all peers, with every public service accounted for.
+  // Keep the audit limitation even for this known Developer Mode layout.
+  if(missingPeers){
+   if(missingPeers===3&&!reply.legacy_registrations_unverified&&
+      reply.legacy_registration_absent.length+reply.legacy_registered.length===services.length)
+    reply.legacy_public_only=true;
+   reply.legacy_registrations_unverified=true;
+  }
  }
 }
 if(!input.guard_owner)installerRoots.forEach(function(root){try{privateInstaller(root);visit(root,'installer-private');}catch(e){blocked('installer-private',e);}});

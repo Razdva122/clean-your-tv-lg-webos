@@ -80,6 +80,8 @@ Link z gwiazdką na ekranie wyników otwiera stronę projektu na GitHubie. Może
 
 Jeśli przy pierwszej instalacji No-root przez Developer Mode brakuje miejsca na pełny pakiet, CYTV może pokazać dwa oszacowania. Potwierdź tylko wtedy, gdy chcesz filmy 1080p i obrazy statyczne bez dołączonych filmów 4K. Enter anuluje wybór. Po przerwaniu zachowaj zapisane połączenie i dane odzyskiwania. Zakończenie konfiguracji wymaga weryfikacji wszystkich pakietów. Po przerwaniu może być konieczna osobna deinstalacja. Można usunąć tylko zweryfikowane pakiety z tej instalacji.
 
+Jeśli opcja 1080p jest niedostępna, sprawdź przyczynę pod szacowaną ilością miejsca. Jeśli nie można potwierdzić pierwszej instalacji, zostaw pliki na telewizorze i udostępnij raport diagnostyczny.
+
 Jeśli pobieranie ikon na komputerze trwa długo, wybierz „Pomiń pozostałe ikony”, aby kontynuować.
 
 W instalatorze na komputer po udanym sprawdzeniu połączenia wybierz **Kontynuuj konfigurację**, aby zachować to samo połączenie i edycję. Kreator wyjaśnia stan wcześniejszej instalacji; wyniki techniczne są w szczegółach. Jeśli poprzednia operacja wymaga odzyskiwania, najpierw użyj proponowanego działania odzyskiwania. Konfigurator sprawdzi zainstalowane wersje i poprosi o potwierdzenie przed zmianami. Zapisane żądania restartu są sprawdzane ponownie; kreator prosi o restart tylko wtedy, gdy wymaga go bieżące czyszczenie.

@@ -70,7 +70,7 @@ class LightweightTests(unittest.TestCase):
                          staging_ids=[], legacy_registered=[], resident_installer=False,
                          protected_targets=[], external_update_hint=None)
         device = patch('cytv.no_root_cleanup._device', return_value=inventory)
-        device.start()
+        self.device = device.start()
         self.addCleanup(device.stop)
         self.messages = []
         self.installer.progress = self.messages.append
@@ -195,7 +195,9 @@ class LightweightTests(unittest.TestCase):
         remote = installer.remote
         remote.close = lambda: None
         (installer.payload / 'fallback.png').write_bytes(b'fallback')
-        for catalogs, inputs, reason in [(False, True, 'app-catalogs'), (True, False, 'tv-inputs')]:
+        self.device.return_value['legacy_registrations_unverified'] = True
+        for catalogs, inputs, reason in [(False, True, 'app-catalogs'), (True, False, 'tv-inputs'),
+                                         (True, True, 'installation-state')]:
             directory = installer.store.root / reason
             events = []
             with self.subTest(reason=reason), patch('cytv.tv.SSAP') as ssap, \
@@ -223,6 +225,13 @@ class LightweightTests(unittest.TestCase):
                 message = storage.MEDIA_BLOCKERS[reason]
                 self.assertTrue(any(k == 'error' and message in v for k, v in events))
                 self.assertIn(message, diagnostics.issue_draft(report)['body'])
+                if reason == 'installation-state':
+                    detail = 'legacy-unverified'
+                    self.assertEqual(report['media_blocker_detail'], detail)
+                    self.assertEqual(report['previous_attempt_failure']['media_blocker_detail'], detail)
+                    self.assertIn(storage.MEDIA_DETAILS[detail], diagnostics.issue_draft(report)['body'])
+                    report['media_blocker_detail'] = ['PRIVATE']
+                    self.assertNotIn('PRIVATE', diagnostics.issue_draft(report)['body'])
                 report['media_blocker'] = ['PRIVATE']
                 self.assertNotIn('PRIVATE', diagnostics.issue_draft(report)['body'])
 
@@ -248,6 +257,32 @@ class LightweightTests(unittest.TestCase):
         with self.assertRaises(storage.TVStorageShortfall) as caught:
             self.selected(45000)
         self.assertEqual(caught.exception.media_blocker, 'installation-state')
+        self.assertEqual(caught.exception.media_blocker_detail, 'project-listed')
+        self.assertIsNone(self.pending())
+        self.assertFalse(self.installer.remote.uploads)
+
+    def test_public_only_requires_complete_evidence_and_no_other_conflicts(self):
+        from cytv import lightweight, no_root_cleanup
+        observed = self.device.return_value
+        public = list(no_root_cleanup.APPS[:3])
+        observed.update(legacy_layout=True, legacy_public_only=True, legacy_registrations_unverified=True,
+                        legacy_registration_absent=public)
+        for key, value, reason in [
+                ('legacy_registration_absent', public[:2], 'legacy-unverified'),
+                ('legacy_registration_absent', public[:2] + public[:1], 'legacy-unverified'),
+                ('legacy_public_only', 1, 'legacy-unverified'),
+                ('legacy_layout', False, 'legacy-unverified'),
+                ('blocked', ['PRIVATE'], 'inspection-blocked'),
+                ('root_present', ['PRIVATE'], 'root-path'),
+                ('resident_installer', True, 'installer-state'),
+                ('staging_ids', ['PRIVATE'], 'installer-state'),
+                ('external_update_hint', 'installing', 'update-state'),
+                ('protected_targets', ['PRIVATE'], 'project-path'),
+                ('footprints', ['PRIVATE'], 'project-path'),
+                ('startup_services', ['PRIVATE'], 'registration'),
+                ('present', ['PRIVATE'], 'project-residue')]:
+            with self.subTest(key=key), patch.dict(observed, {key: value}):
+                self.assertEqual(lightweight.installation_blocker(self.installer), reason)
         self.assertIsNone(self.pending())
         self.assertFalse(self.installer.remote.uploads)
 
@@ -275,6 +310,7 @@ class LightweightTests(unittest.TestCase):
                     self.installer.install(self.inventory, 'paired')
                 self.assertTrue(remains)
                 self.assertEqual(caught.exception.media_blocker, 'installation-state')
+                self.assertEqual(caught.exception.media_blocker_detail, 'project-path')
                 row, = caught.exception.measurements
                 self.assertEqual(row['available_bytes'], 45000 * 1024)
                 self.assertGreater(row['required_bytes'], row['available_bytes'])

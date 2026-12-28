@@ -760,7 +760,9 @@ def failure_summary(value):
                    'OSError', 'RuntimeError', 'ValueError', 'TimeoutError', 'Exception')
     result['error_type'] = choice(value.get('error_type'), error_types, 'Exception')
     if result['error_type'] == 'TVStorageShortfall' and result['reason_code'] == 'tv-storage-full':
+        from .storage import media_evidence
         result.update(storage_shortfalls(value.get('storage_shortfalls')))
+        result.update(media_evidence(value.get('media_blocker'), value.get('media_blocker_detail')))
     if 'guidance' in value:
         from .failure_help import report_summary
         result['guidance'] = report_summary(value['guidance'])

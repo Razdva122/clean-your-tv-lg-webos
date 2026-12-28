@@ -48,6 +48,17 @@ class StorageTests(unittest.TestCase):
         self.assertNotIn('storage_shortfalls', failure_summary(dict(
             report, error_type='UserError', storage_shortfalls=[row])))
 
+    def test_media_detail_is_scoped_and_revalidated_in_history(self):
+        from cytv.diagnostic_context import failure_summary
+        report = dict(error_type='TVStorageShortfall', reason_code='tv-storage-full',
+                      media_blocker='installation-state', media_blocker_detail='legacy-unverified')
+        self.assertEqual(failure_summary(report)['media_blocker_detail'], 'legacy-unverified')
+        for change in (dict(media_blocker_detail='PRIVATE'), dict(media_blocker_detail=['PRIVATE']),
+                       dict(media_blocker='compact-shortfall'), dict(media_blocker=None),
+                       dict(error_type='UserError'), dict(reason_code='unknown')):
+            with self.subTest(change=change):
+                self.assertNotIn('media_blocker_detail', failure_summary(dict(report, **change)))
+
     def test_unknown_capacity_is_not_invented(self):
         remote = Mock(); remote.run.return_value = 'PRIVATE invalid result'
         messages = []
