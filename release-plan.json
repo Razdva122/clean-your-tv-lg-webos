@@ -1,7 +1,32 @@
 {
   "schema": 1,
   "version": null,
-  "changes": [],
+  "changes": [
+    {
+      "pr": 1261,
+      "issues": [
+        1072
+      ],
+      "summary": "Show profile-access in desktop results and issue previews"
+    },
+    {
+      "pr": 1269,
+      "issues": [],
+      "summary": "Prepare CYTV Homebrew catalogs and fix Root tile recovery after Back"
+    },
+    {
+      "pr": 1272,
+      "issues": [],
+      "summary": "Recover interrupted Homebrew setup without repeating unverified requests"
+    },
+    {
+      "pr": 1285,
+      "issues": [
+        1167
+      ],
+      "summary": "Trace early No-root Home cancellations and context timeouts in diagnostic reports"
+    }
+  ],
   "excluded": [],
   "acceptance": ""
 }
