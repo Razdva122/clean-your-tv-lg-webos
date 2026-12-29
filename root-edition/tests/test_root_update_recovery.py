@@ -167,14 +167,45 @@ class RootUpdateRecoveryTests(unittest.TestCase):
         tx = self.manager.status()
         tx['installEvidence']['terminal'] = {'success': True}
         self.manager._save(tx, 'awaiting-launch')
-        def reject_status(manifest):
-            import provision
-            rejection = provision.RecoveryRPCError('negative-reply')
-            rejection.details['luna_reason'] = 'permission-denied'
-            with patch.object(provision, '_luna_reply', side_effect=rejection):
-                provision.rpc('status', retry_busy=True)
-        self.device.verify_installed = reject_status
-        self.assertEqual('rolling-back', self.manager.run()['phase'])
+
+        # Exercise the updater's file-based loader even when discovery has
+        # already imported the unrelated runtime/provision.py as provision.
+        import hashlib
+        import json
+        from unittest.mock import MagicMock
+        import importlib.util
+        from updater.device import Device
+
+        spec = importlib.util.spec_from_file_location('fixture_provision', ROOT / 'provision.py')
+        support = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(support)
+        original = {'service': 'Exec=/usr/bin/run-js-service -n ' + str(support.SERVICE),
+                    'role': json.dumps({'appId': support.NAME}), 'client': '{}', 'api': '{}'}
+        installed = support.plan(original)
+        files = {str(path): {'original': original[key],
+                             'original_sha256': hashlib.sha256(original[key].encode()).hexdigest(),
+                             'installed_sha256': hashlib.sha256(installed[key]).hexdigest()}
+                 for key, path in support.FILES.items()}
+        device = Device(self.store, code=ROOT, root_state=self.device.root_state)
+        reads = {path: installed[key] for key, path in support.FILES.items()}
+        reads[device.root_state / 'ls2-provision-snapshot.json'] = json.dumps({'files': files}).encode()
+        self.device.verify_installed = lambda manifest: device.repair_registration()
+        child = MagicMock()
+        child.poll.return_value = 0
+        reply = b'{"returnValue":false,"errorText":"Permission denied PRIVATE"}'
+        with patch('updater.device.safe_bytes', side_effect=lambda path, **kw: reads[path]), \
+                patch.object(Path, 'is_file', return_value=True), patch('subprocess.run'), \
+                patch('subprocess.Popen', return_value=child) as start, \
+                patch('select.select', return_value=([child.stdout], [], [])), \
+                patch('os.read', return_value=reply):
+            rejected = self.manager.run()
+        start.assert_called_once()
+        self.assertEqual(['luna://' + support.NAME + '/status', '{}'], start.call_args.args[0][-2:])
+        self.assertEqual('rolling-back', rejected['phase'])
+        self.assertEqual('Recovery RPC failed: negative-reply', rejected['error'])
+        self.assertEqual({'phase': 'awaiting-launch', 'reason': 'permission-denied'},
+                         rejected['candidateStatusFailure'])
+        self.assertNotIn('PRIVATE', json.dumps(rejected))
         with self.assertRaises(KeyboardInterrupt):
             self.manager.run()
         pending = self.manager.reconcile()
