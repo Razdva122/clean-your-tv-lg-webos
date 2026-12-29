@@ -10,33 +10,37 @@ OLD_HOME = 'com.gathin.tvhome'
 OLD_HELPER = 'com.local.nativehome'
 
 
-def bind(raw):
+def bind(raw, target=False):
+    from homebrew.transition import build
+    home, helper = (build.HOME, build.HELPER) if target else (HOME, HELPER)
     # Shared app sources refer to the managed pair. Keep the desktop bundle,
     # retired companions and all previously published archives unchanged.
-    return (raw.replace(OLD_HOME.encode(), HOME.encode())
-            .replace(OLD_HELPER.encode(), HELPER.encode())
-            .replace(b'/tmp/nativehome-', b'/tmp/cytvhelper-'))
+    return (raw.replace(OLD_HOME.encode(), home.encode())
+            .replace(OLD_HELPER.encode(), helper.encode())
+            .replace(b'/tmp/nativehome-', b'/tmp/click-cytv-helper-' if target else b'/tmp/cytvhelper-'))
 
 
-def native_tree(scratch):
+def native_tree(scratch, target_pair=False):
     for name in ('app/detach.c', 'app/lock.h', 'app/resume.c', 'app/pair-screen.c',
                  'app/stop-generation.h', 'prototype/filter.c', 'prototype/filter.h',
                  'prototype/relay.c', 'prototype/startup.h'):
         target = scratch / 'native' / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(bind((ROOT / 'native' / name).read_bytes()))
+        target.write_bytes(bind((ROOT / 'native' / name).read_bytes(),target_pair))
     return scratch
 
 
 def standalone(raw, app, version):
-    helper = app == HELPER
+    from homebrew.transition import build
+    target_pair = app in (build.HOME,build.HELPER)
+    helper = app in (HELPER,build.HELPER)
     prefix = 'usr/palm/applications/' + app + '/'
     files = {}
     for name, data in package.data_files(raw).items():
-        target = bind(name.encode()).decode()
+        target = bind(name.encode(),target_pair).decode()
         legacy_guard = target == prefix + 'legacy-guard.js'
         if not legacy_guard and target.endswith(('.js', '.json', '.html', '.css')):
-            data = bind(data)
+            data = bind(data,target_pair)
         if target in files or (not legacy_guard and OLD_HELPER.encode() in data) or OLD_HOME.encode() in data:
             raise ValueError('Unbound pair member: ' + name)
         files[target] = data
