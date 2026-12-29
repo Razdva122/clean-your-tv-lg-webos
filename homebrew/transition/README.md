@@ -40,8 +40,13 @@ PYTHONPATH=. .venv-cytv/bin/python homebrew/tests/clean-root.py build/clean-root
 
 For clean testing, return Home to LG and complete removal through the current
 installer before removing its tile. Verify the old product and standalone
-Helper are absent before installing click.cytv.installer. Verify recovery
-status from the new tile and Home routing separately. The local baseline
+Helper are absent before installing click.cytv.installer. Wait for installation
+to finish, then fully exit Setup before opening Recovery from the tile.
+On the C3, requesting Recovery in the still-running installation process
+returned a denied status call. Exiting with Back and opening the tile again
+loaded status without any permission change. If access remains denied after
+a fresh launch, stop and record the failure. Verify Home routing separately.
+The local baseline
 does not establish OTA compatibility or approve public distribution.
 
 ## External Stop
