@@ -79,3 +79,36 @@ first run refused the macOS temporary directory alias. Using the canonical
 temporary directory passed with the original file checks. All four public
 packages matched the approval and checksums. RC3 still requires its own
 ARM64 reference, successful CI and published URL verification.
+
+## RC3 artifact audit
+
+[Run 52515734654](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52515734654)
+on 3d1e36d55f8b8b0a206e567967a6a223e093b57f started 11:58:54 UTC.
+RC2 stopped at 11:59:22 UTC after its two Mac capacity failures.
+The [RC3 catalog artifact](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52515734654/artifacts/18143265490)
+completed 12:03:03 UTC. Readback by 12:08:28 verified the new source,
+all checksums and the 14 accepted files against the RC2 approval.
+
+At 12:16 UTC the RC3 ARM64 installer passed 642 embedded file checks.
+The installer Engine matched the authenticated v1.38.2 baseline above.
+Managed Helper 0.11.23 matched the [v1.38.2 evidence](2026-12-29-candidate-1293-verification.md)
+with SHA-256 560e380cadb9da077457c9b671920550423227d50a996d0ce142bb4ffcd4bf96.
+Assembly using the independent ARM64 single-tile payload, the ordinary
+ARM64 executable and the Linux installer from this run passed for all four
+approved IPKs. The reviewed packages and affected preconditions are unchanged.
+No repeated TV installation. Public URL validation remains a post-release step.
+
+## RC3 exit reconciliation at 12:49 UTC
+
+RC1-01 blocked. All selected platform builds and independent jobs except
+macOS HEIC passed. GitHub cancelled the HEIC job for hosted ARM64 capacity
+on [attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52515734654/job/162473227788),
+[attempt 2](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52515734654/job/162482948096)
+and [attempt 3](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52515734654/job/162491993887).
+Retries at 12:17:58 and 12:33:53 UTC targeted only that job and its dependents.
+No HEIC steps started on those Macs. The dependent validation gates failed.
+RC1-02 and RC1-04 passed. RC1-03 passed for the reviewed packaging scope
+including reused matching C3 evidence. Four selected, two observed passes,
+one with reused evidence, one blocked, no independent untested cases or
+new deferrals. Pin and release acceptance remain blocked. Public assets,
+site validation and upstream submissions depend on verified publication.
