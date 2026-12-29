@@ -24,6 +24,22 @@ The old cross-app prototype failed on the C3 with access denied on
 transitionRead. The clean packages have no broker, transfer actions or
 cross-app profile calls. Existing published artifacts stay unchanged.
 
+## Standalone pairing on earlier firmware
+
+For [#1302](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1302),
+the clean Helper first probes Keymanager3. Only a specific LS2 missing-service
+reply on initial key generation selects file storage. DB8 must still work.
+Timeouts, access denials and failed decryption must stop pairing. The native
+window still requires a focused action and LG approval.
+
+The app writes an unencrypted credential to `state/standalone-pair.json`
+with mode 0600. The separate service does not need the key. Its isolation
+depends on the TV retaining the app UID, file permissions and jail boundaries.
+The packaged test checks storage and simulated replies. For device acceptance
+verify a stable identity, private readback after restart and cold boot, Home,
+Stop, input and scheduler cleanup and removal. Do not copy the file to reports.
+Retain the catalog floor pending device evidence.
+
 ## Private Root Setup
 
 Build the complete offline installer from the repository root with the

@@ -51,4 +51,5 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as d:
         audit(Path(sys.argv[1]), Path(d))
         subprocess.run(['node', 'homebrew/tests/transition.cjs', str(Path(d) / 'usr/palm')], check=True)
+        subprocess.run(['node', 'homebrew/tests/file-pair.cjs', str(Path(d) / 'usr/palm')], check=True)
         subprocess.run(['node', 'homebrew/tests/transition-ui.cjs', str(Path(d) / 'usr/palm')], check=True)
