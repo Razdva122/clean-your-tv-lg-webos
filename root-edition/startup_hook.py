@@ -250,7 +250,7 @@ def remove(secure):
                 (CONTENT,managed_content(),previous_managed_content()))
 
 
-def retire_setup_links(states, secure):
+def retire_root_links(states, secure):
     """Validate both v4 receipts before unlinking. Keep the supervisor last for retries."""
     links = ((HOOK, 'com.cleanyourtv.root.preview'),
              (HOOK.with_name('52-clean-your-tv-system-updater'), 'com.cleanyourtv.system.updater'))
