@@ -204,15 +204,47 @@ PROGRAM = READERS + CLIENT_RECEIPT + r'''
   if(!read(requestPath,65536).bytes.equals(requestRaw.bytes)||!read(leasePath,65536).bytes.equals(leaseRaw.bytes))fail('inconsistent');
   return result;
  }
+ function migratedRootHash(current,submission){
+  // deploy retains the original manifest before _capture_migrated_baseline
+  // rewrites the IPK, release and checksums in the worker's rollback copy.
+  var raw=read('/var/lib/clean-your-tv-root/bundle.json',1048576),original=parse(raw),hash=sha(raw.bytes);
+  if(submission.staging['root/bundle.json']!==hash||
+     Object.keys(original).sort().join(',')!=='files,package'||Object.keys(current).sort().join(',')!=='files,package'||
+     !rootPackage(original.package)||original.package!==current.package||
+     !original.files||typeof original.files!=='object'||
+     JSON.stringify(Object.keys(original.files).sort())!==JSON.stringify(Object.keys(current.files).sort()))fail('inconsistent');
+  var mutable=[original.package,'release.json','SHA256SUMS'];
+  mutable.forEach(function(name){if(!digest(original.files[name]))fail('inconsistent');});
+  Object.keys(original.files).forEach(function(name){
+   if(!digest(original.files[name])||!digest(current.files[name])||
+      (mutable.indexOf(name)===-1&&original.files[name]!==current.files[name]))fail('inconsistent');
+  });
+  return hash;
+ }
+ function updaterJournalTerminal(raw,first){
+  var base='/var/lib/clean-your-tv-root-updater/',path=base+'installed-terminal.json';
+  var saved=optional(path,65536),terminal=saved&&parse(saved);
+  var again=optional(path,65536);
+  if(!read(base+'bootstrap.json',65536).bytes.equals(raw.bytes)||
+     (saved?(!again||!again.bytes.equals(saved.bytes)):again))return 'unavailable';
+  if(!saved)return 'missing';
+  return terminal&&typeof terminal==='object'&&!('package' in terminal)&&!('acceptance' in terminal)&&
+   clientTerminal('com.cleanyourtv.root.updater',terminal,null,first)
+   ?'matches-acceptance':'inconsistent';
+ }
  function updaterFailure(worker,lines){
   var result={journal:'unavailable'};
   // This is the current global journal. It does not prove which attempt wrote it.
   try{
    var raw=optional('/var/lib/clean-your-tv-root-updater/bootstrap.json',65536);
-   var phase=raw&&parse(raw).phase,known=['prepared','installing-updater','submitting-updater',
+   var journal=raw&&parse(raw),phase=journal&&journal.phase,known=['prepared','installing-updater','submitting-updater',
                                         'accepted-updater','provisioning','complete'];
    if(!raw)result.journal='missing';
    else if(known.indexOf(phase)!==-1)result.journal=phase;
+   if(phase==='accepted-updater'&&matches('com.cleanyourtv.root.updater',journal.evidence,37)){
+    result.journal_terminal='unavailable';
+    result.journal_terminal=updaterJournalTerminal(raw,journal.evidence);
+   }
   }catch(e){}
   var prefix='  File "'+worker+'/root-updater/updater/bootstrap.py", line ';
   var checks={
@@ -262,6 +294,9 @@ PROGRAM = READERS + CLIENT_RECEIPT + r'''
    var manifest=parse(raw);
    if(!manifest.files||typeof manifest.files!=='object')fail('inconsistent');
    if(component==='root-updater')updater=manifest;
+   else if(failedUpdater&&submission.options&&submission.options.migrate===true&&
+           submission.options.prepare_supervisor===false&&submission.staging&&
+           hashes.root!==submission.staging['root/bundle.json'])hashes.root=migratedRootHash(manifest,submission);
   });
   if(hashes['root-updater']!==submission.worker_sha256||sha(JSON.stringify(hashes))!==submission.candidate_sha256||
      !digest(updater.files['install_driver.py'])||
