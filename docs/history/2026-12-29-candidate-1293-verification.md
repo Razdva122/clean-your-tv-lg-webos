@@ -1,8 +1,7 @@
 # v1.38.2 RC1 verification
 
 Handoff 2026-12-29 07:18:39 UTC. [Candidate PR](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1293).
-Shipping and device acceptance are pending. Record the source, trusted run,
-attempt and artifact hashes before accepting a build.
+Shipping and device acceptance are pending. The trusted build and the device decision are recorded separately.
 
 ## Scope and preflight
 
@@ -22,12 +21,12 @@ attempt and artifact hashes before accepting a build.
 
 | ID | Evidence needed | State |
 | --- | --- | --- |
-| RC1-01 | Trusted full candidate and platform artifacts for the frozen source | Pending |
-| RC1-02 | Scroll through dock rows, verify title clearance and restore header in both editions | PR browser checks passed, candidate validation pending |
-| RC1-03 | Root and No-root summaries, matching YAML, package identity and catalog hashes | Combined Pages tests passed, package verification tracked on PR |
-| RC1-04 | Legacy page paths, queries, fragments and direct JSON | Five browser routes and catalog checks on #1295, deployment outside RC |
-| RC1-05 | Verify packaged launcher versions and unchanged Helper and Engine against signed baselines | Pending build |
-| RC1-06 | C3 Root dock scroll and network Home on the selected authenticated build | Pending artifact and device window |
+| RC1-01 | Trusted full candidate and platform artifacts for the frozen source | Passed, attempt 2 |
+| RC1-02 | Scroll through dock rows, verify title clearance and restore header in both editions | Passed, all three candidate theme shards and browser gate |
+| RC1-03 | Root and No-root summaries, matching YAML, package identity and catalog hashes | Passed with four published packages and all ten catalog files |
+| RC1-04 | Legacy page paths, queries, fragments and direct JSON | Passed for five browser routes and catalog checks on #1295. Deployment outside RC |
+| RC1-05 | Verify packaged launcher versions and unchanged Helper and Engine against signed baselines | Passed for the Android and macOS ARM64 payloads |
+| RC1-06 | C3 Root dock scroll and network Home on the selected authenticated build | Blocked pending authorization to change the restored C3 installation |
 
 ## Separate unresolved work
 
@@ -38,3 +37,49 @@ See [#1296](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1296).
 The W17M change in [#1292](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1292)
 needs exact-head checks and target hardware evidence. No C3 result substitutes
 for W17M registration, boot recovery or persistence after cold boot.
+
+## Build evidence
+
+[Run 52472466508](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52472466508)
+started at 07:24:18 UTC from d32e055bd4f0cc57f29992c50d61b1eb1889efa3.
+Attempt 1 passed 22 jobs. The hosted ARM64 Mac was unavailable from 07:25:03
+until cancellation at 07:40:05 without executing a step. Only that job was
+retried at 07:43:26. Attempt 2 completed successfully with 23 passed and
+three conditional skips (Homebrew promotion, Windows fixtures and weather).
+The complete release marker, Android emulator, HEIC on both hosts and all
+four desktop builds passed. No public release was dispatched.
+
+| Artifact | GitHub ID | Archive SHA-256 |
+| --- | --- | --- |
+| cytv-android-arm64 | 18125316126 | `321b0b6de27f2e90a036f2dcc15c1e44255020161ecafd8a7605192ebbc9616f` |
+| cytv-linux-x64 | 18125243097 | `9b9b0ab0f39d5b59a9e259f625996602f9de616d6f55aa4ae3d199c150ef1906` |
+| cytv-linux-x64-desktop | 18125730711 | `44d6556ecbf1176277452bcb2756813c85c62ae6a5fe673f2d9b7f177ceabd10` |
+| cytv-macos-arm64 | 18125686336 | `e84671a282e31a4c5270f121cfdab819955c8cd1640f704a1d55fac089ed8381` |
+| cytv-macos-arm64-desktop | 18126116030 | `a0f14822044ad2853aab581aaaffa40bc0482b1e2de7b2b3b43c8b8c675a2b8e` |
+| cytv-macos-x64 | 18125620120 | `f89155e5211a4424bc607e46c3d4d34db5d86a507149f0210a111b066f8f4a86` |
+| cytv-macos-x64-desktop | 18125840032 | `99f3329dcfcdf163c4bf4225939084cb6ca87e85313fd3976257db47d229c529` |
+| cytv-windows-x64 | 18125720973 | `e4307193133cef486c188b828c57499055e91fd0d3da77b6a3d599c41bc78b05` |
+| cytv-windows-x64-desktop | 18124709501 | `0934928f9e24ffdad1dea5f43b7f793cfe7d5bdf6d76bb1c8e4bc172c9a306b0` |
+
+The table records GitHub archive digests. The Android package matched its
+build report, signer record and source. All 642 embedded entries passed.
+APK SHA-256 `f7d19896dd28513f5f989251c12f33128924751403abb5c925a935b5a1446bcd`.
+The Android Helper differs from the signed OTA in two pairing bitmaps.
+It matches the published v1.38.1 Android Helper byte for byte, SHA-256
+`d9f2c188bb215266b411246002751f10c30d58e522e19d13ca6479c9ab03df94`.
+
+The ARM64 Mac job finished at 07:49:08 UTC. Local archive verification
+finished at 07:53 UTC. All 642 entries passed. The Helper matched the
+verified signed v1.38.1 OTA digest
+`560e380cadb9da077457c9b671920550423227d50a996d0ce142bb4ffcd4bf96`.
+Home 1.29.1 SHA-256 `0479e45e1919263d880faaf945638a3f5f1bf269ccf1343bf09aa8cff5d8b51b`.
+Root 0.34.1 SHA-256 `0d800beae2bb2d02d44b6b278bd1e0f803014351b82a1e369f7723b3c0876403`.
+
+## Build exit
+
+Six selected cases. Four observed passes (01, 02, 03, 05), one covered
+by matching evidence (04), one blocked (06), zero failures, no approved
+deferrals and no independent untested cases. RC1-06 needs a separate C3
+installation window and a signed Root QA package. The prior ID migration
+session ended with Root 0.34.0 restored. It cannot certify Root 0.34.1.
+No candidate TV acceptance, physical remote result or rollback is claimed.
