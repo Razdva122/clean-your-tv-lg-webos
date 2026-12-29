@@ -112,3 +112,16 @@ including reused matching C3 evidence. Four selected, two observed passes,
 one with reused evidence, one blocked, no independent untested cases or
 new deferrals. Pin and release acceptance remain blocked. Public assets,
 site validation and upstream submissions depend on verified publication.
+
+## RC3 final acceptance on attempt 4
+
+The [HEIC-only retry](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52515734654/job/162501934411)
+was requested at 12:51:28 UTC. macOS ran the HEIC check from 12:56:34 to
+12:57:19. Both dependent gates and full-release passed by 12:57:43 UTC.
+The trusted run 52515734654:4 retained the original platform and catalog
+artifacts from 3d1e36d5. No package or TV precondition changed. The previous
+audit therefore applies without repeating installations. Final reconciliation
+against the four cases above: RC1-01, RC1-02 and RC1-04 passed directly,
+RC1-03 passed with matching C3 evidence and verified catalog hashes.
+No failures, blocked cases, new deferrals or independent untested cases.
+The clean-install limitations above remain. Public checks follow publication.
