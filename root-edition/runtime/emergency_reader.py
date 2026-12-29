@@ -97,11 +97,14 @@ def button_state(name, source):
     return bits
 
 
-def pressed_keys(remote):
+def pressed_keys(remote, *, held_channels=None):
     result = bytearray(256)
     sources = remote.devices.items() if isinstance(remote, InputChannels) else ((None, remote),)
     for name, source in sources:
-        for index, value in enumerate(button_state(name, source)):
+        bits = button_state(name, source)
+        if held_channels is not None and name in NAMES and any(bits):
+            held_channels.append('magic' if name == NAME else 'ir')
+        for index, value in enumerate(bits):
             result[index] |= value
     return result
 
@@ -177,9 +180,10 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
         if os.write(health, data) != len(data): raise RuntimeError('Short health write')
     transaction = os.environ.get('CYTV_INPUT_TRANSACTION', '')
 
-    def report(phase, reason, error=None, *, event='input-observer-fault'):
+    def report(phase, reason, error=None, *, event='input-observer-fault', channel=None):
         # Fixed codes only: no key history, device paths or private input data.
         record = {'event':event, 'phase':phase, 'reason':reason}
+        if channel is not None: record['channel'] = channel
         if error is not None: record['errno'] = error.errno
         if 0 < len(transaction) <= 128 and all(32 < ord(c) < 127 for c in transaction):
             mode = ('profile-rescan' if recover_profile_input or boot_wait else
@@ -198,20 +202,32 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
         return time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1_000_000
 
     last_wait = wait_started = None
-    wait_reported = False
-    def waiting(reason=None):
-        nonlocal last_wait, wait_started, wait_reported
+    # Trace only the first prolonged wait and its first recheck per reader.
+    wait_trace = None
+
+    def progress(reason):
+        nonlocal wait_trace
+        wait_trace = reason
+        report('rescan', reason, event='input-observer-progress')
+
+    def waiting(reason=None, held_channels=None):
+        nonlocal last_wait, wait_started, wait_trace
         now = time.monotonic()
         if last_wait is None:
             wait_started = now
         if last_wait is None or now - last_wait >= .5:
             send(('WAIT %d' % stamp()).encode('ascii'))
             last_wait = now
+            if wait_trace == 'check_sent':
+                progress('wait_sent')
             # Report a sampled reason once per profile reader, after sending
             # the heartbeat. A WAIT must never authorize the active route.
-            if recover_profile_input and reason and not wait_reported and now - wait_started >= 5:
-                wait_reported = True
-                report('rescan', reason, event='input-observer-wait')
+            if recover_profile_input and reason and wait_trace is None and now - wait_started >= 5:
+                wait_trace = 'waiting'
+                channel = None
+                if held_channels:
+                    channel = 'both' if len(held_channels) == 2 else held_channels[0]
+                report('rescan', reason, event='input-observer-wait', channel=channel)
 
     validation_stamp = None
     def reconnect(deadline):
@@ -451,8 +467,9 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                     if persistent or validation_stamp is None or stamp() - validation_stamp >= 250:
                         try:
                             require_emergency_keys(fd)
-                            if any(pressed_keys(fd)):
-                                if persistent: waiting('keys_held')
+                            held = [] if recover_profile_input and wait_trace is None else None
+                            if any(pressed_keys(fd, held_channels=held)):
+                                if persistent: waiting('keys_held', held)
                                 continue
                         except OSError as exc:
                             if exc.errno not in DISCONNECTED: raise
@@ -465,6 +482,8 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                             continue
                         validation_stamp = stamp()
                     send(('CHECK %d' % validation_stamp).encode('ascii'))
+                    if wait_trace == 'waiting':
+                        progress('check_sent')
                     # The guardian may accept CHECK before its acknowledgement is
                     # visible. A subsequent loss must revoke immediately again.
                     last_wait = None
@@ -478,6 +497,8 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                     continue
                 else:
                     send(b'PING')
+                    if wait_trace == 'check_sent':
+                        progress('ping_sent')
                 last_heartbeat = now
             else:
                 send(b'PING')

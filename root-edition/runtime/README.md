@@ -149,9 +149,17 @@ transition launches an app.
 After five seconds of continuous waiting, the profile reader can record
 one `input-observer-wait` sample per process in the private emergency log.
 `input_unavailable` means the scan found no usable replacement.
-`keys_held` means the validated input still reported a pressed key.
-The sample contains no key identities or event history. It describes that
-scan only. Use the current lease to determine whether protection is active.
+`keys_held` means a validated input reported a pressed key on that scan.
+The optional `channel` field identifies `magic`, `ir` or `both` after the
+existing Magic cursor exclusion. No key identities or input history are logged.
+
+For the same reader and transaction, look for up to two subsequent
+`input-observer-progress` records. `check_sent` marks the first CHECK after
+the sample. `ping_sent` marks the next PING, or `wait_sent` means the reader
+returned to WAIT first. Later retries are silent. These records show successful
+pipe writes only. A missing record is inconclusive, including on emergency exit
+or log failure. Compare the current lease and independent guardian readback
+to establish whether protection became active.
 
 On a normal boot, this rescan evidence can protect a retained, verified profile.
 If boot recovery has already restored stock routing, the selected Home stays
