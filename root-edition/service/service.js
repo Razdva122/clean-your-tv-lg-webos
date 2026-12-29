@@ -35,35 +35,78 @@ try {
   process.argv = launcherArgs;
 }
 
-// W17M's legacy ActivityManager reaches the boot callback only through the
-// stock 'private' group, and this regular role may neither adopt nor complete
-// its activity there: a failed adopt drops the request and the idle exit makes
-// the vendor requeue and relaunch this service (#410). Track the Palm recovery
-// activity locally so the callback runs and its reply never completes the
-// persistent activity. Other registrations keep the vendor adoption.
-var vendorAdopt = service.activityManager && service.activityManager.adopt;
-if (typeof vendorAdopt === 'function')
-  service.activityManager.adopt = function (activity, callback) {
-    var manager = this;
-    if (process.getuid() !== 0 || !palmRecoveryActivity(activity))
-      return vendorAdopt.apply(manager, arguments);
-    activity.isDummyActivity = true;
-    manager._add(activity.activityId, { cancel: function () {} });
-    if (callback) callback({ payload: { returnValue: true, adopted: true } });
+// W17M denies bus-side adopt/complete. Only the primary service's verified
+// boot request gets a local lifetime. The compositor shares the real manager.
+// Keep the original payload for handlers.boot and let Message.respond release
+// the vendor-created local hold, never the persistent activity's numeric ID.
+var vendorDispatch = service._dispatch;
+if (typeof vendorDispatch === 'function')
+  service._dispatch = function (handle, message) {
+    if (process.getuid() !== 0 || !palmRecoveryRequest(message))
+      return vendorDispatch.apply(this, arguments);
+    var manager = this.activityManager;
+    var request = Object.create(this);
+    var hold;
+    function acquire(callback) {
+      manager.create('boot', function (local) {
+        hold = local;
+        callback(local);
+      });
+    }
+    request.activityManager = {
+      adopt: function (activity, callback) {
+        acquire(function () {
+          callback({ payload: { returnValue: true, adopted: true } });
+        });
+      },
+      // Some vendor versions use create for continuous activities.
+      create: function (method, callback) {
+        acquire(callback);
+      },
+      complete: function (activity, callback) {
+        if (!hold) return;
+        var local = hold;
+        hold = null;
+        return manager.complete(local, callback);
+      }
+    };
+    return vendorDispatch.apply(request, arguments);
   };
-function palmRecoveryActivity(activity) {
-  if (!activity || typeof activity.activityId !== 'number') return false;
+
+function palmRecoveryRequest(message) {
   try {
+    if (
+      message.method() !== 'boot' ||
+      message.category() !== '/' ||
+      message.isSubscription() ||
+      message.senderServiceName() !== 'com.palm.activitymanager'
+    )
+      return false;
+    var payload = JSON.parse(message.payload());
+    var id = payload.$activity && payload.$activity.activityId;
+    if (
+      payload.reason !== 'activity' ||
+      Object.keys(payload).length !== 2 ||
+      !Number.isSafeInteger(id) ||
+      id <= 0
+    )
+      return false;
     var receipt = JSON.parse(
       require('fs').readFileSync(
         '/var/lib/clean-your-tv-root/activity-registration.json',
         'utf8'
       )
     );
+    var spec = receipt.activity;
     return (
       receipt.creator === 'com.palm.lunasend' &&
-      receipt.activity.callback.method ===
-        'luna://com.cleanyourtv.root.preview.service/boot'
+      spec.name === 'com.cleanyourtv.root.preview.service.recovery' &&
+      spec.callback.method ===
+        'luna://com.cleanyourtv.root.preview.service/boot' &&
+      spec.callback.params.reason === 'activity' &&
+      Object.keys(spec.callback.params).length === 1 &&
+      (payload.$activity.name === undefined ||
+        payload.$activity.name === spec.name)
     );
   } catch (_) {
     return false;
