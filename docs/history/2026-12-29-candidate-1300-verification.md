@@ -68,3 +68,14 @@ update or rollback. Existing computer installations require computer recovery.
 Retain the webOS minimums pending #1302. RC3 must match every reviewed byte
 except build.json and its checksum, which must identify the new build.
 Check both public endpoints after protected publication before submission.
+
+GitHub could not allocate the macOS ARM64 and HEIC runners on RC2.
+Both jobs were cancelled at 11:53 UTC due to hosted capacity. Dependent
+validation failed. RC2 cannot be used for publication. Retain both jobs.
+Local preflight passed 62 Python checks and the Node release feed suite.
+Compared the reviewed Linux installer with an independent Mac single-tile
+payload and shared files from the actual RC2 Intel Mac executable. The
+first run refused the macOS temporary directory alias. Using the canonical
+temporary directory passed with the original file checks. All four public
+packages matched the approval and checksums. RC3 still requires its own
+ARM64 reference, successful CI and published URL verification.

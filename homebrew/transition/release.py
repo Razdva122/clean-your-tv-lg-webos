@@ -80,7 +80,7 @@ reference, ipk, stable = map(Path, sys.argv[1:])
 verify = runpy.run_path('scripts/assemble-release.py')['verify_homebrew_reference']
 verify(reference, json.loads(Path('release-versions.json').read_bytes()),
        desktop_components(stable), installer_files(ipk.read_bytes()))
-""", str(reference.resolve()), str(ipk.resolve()), tmp)
+""", str(reference.resolve()), str(ipk.resolve()), str(Path(tmp).resolve()))
 
 
 def assemble(root, artifacts, output, build, stable):
