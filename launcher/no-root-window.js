@@ -65,6 +65,10 @@
   // webOS 4 still needs the cold readiness and superseded-grant checks.
   var webOS4 =
     closeOnDismiss && /\bChrome\/53\./.test(window.navigator.userAgent);
+  var webOS6Popup =
+    !card &&
+    closeOnDismiss &&
+    /\bChrome\/79\./.test(window.navigator.userAgent);
   var webOS5 =
     closeOnDismiss && /\bChrome\/68\./.test(window.navigator.userAgent);
   var wam =
@@ -762,7 +766,7 @@
             // Helper may see the next press before WAM delivers its relaunch.
             // Never use its grant or hide its window during that handoff.
             if (
-              cold &&
+              (cold || (webOS6Popup && current === coldRevision)) &&
               reply &&
               reply.generation > hint.generation &&
               elapsed <= limit &&
