@@ -42,3 +42,29 @@ matched the C3 hashes. Root Setup 1.0.5 embeds the new release baseline.
 No-root Setup 1.0.7 opens the short component URL. The Chrome launch request
 and offline authorization tests passed. Previous device evidence does not
 cover the two changed installer packages. Public downloads remain unchanged.
+
+## Unified publication for RC3
+
+RC2 run [52511721767](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52511721767)
+started at 11:33:32 UTC on 2648b815. The required catalog job passed.
+All 15 checksums matched local output including the RC2 provenance file.
+The maintainer requested a single public release including both catalogs.
+RC2 assembly omits those assets. Changing the publication workflow and
+adding a matching Mac reference requires a new full candidate.
+
+RC1-03 now includes approved promotion. Razdva122 tested the full installation
+and operation of both RC2 installers on the project C3 and reported success.
+Root Setup 1.0.5 and No-root Setup 1.0.7 were identified in the review request.
+The C3 previously reported OLED55C3RLA, firmware 43.21.71, SDK 11.2.0.
+Exact firmware, remote, transport and individual buttons were not recorded
+for the human run. This does not confirm the live URLs. Home 1.29.3 and
+Helper 0.11.28 match the earlier #1296 device tests. See the
+[reviewed hashes](../../homebrew/catalog-release.json). AI assistance was
+used during implementation, testing and submission preparation.
+
+Retain the limited clean-install scope. No claim for an unrooted Developer
+Mode TV, another Home manager, physical emergency keys, cold boot, standby,
+update or rollback. Existing computer installations require computer recovery.
+Retain the webOS minimums pending #1302. RC3 must match every reviewed byte
+except build.json and its checksum, which must identify the new build.
+Check both public endpoints after protected publication before submission.

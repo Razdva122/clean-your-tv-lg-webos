@@ -422,6 +422,8 @@ def _assemble_assets(artifacts, output, versions, commit, build_commit):
     if bootstrap.exists():
         info['system_engine'] = json.loads(bootstrap.read_text())['engine']
     if approval is not None: info['homebrew'] = approval
+    from homebrew.transition.release import assemble as assemble_catalogs
+    assemble_catalogs(ROOT, artifacts, output, info, arm_payload)
     (output / 'BUILD-INFO.json').write_text(json.dumps(info, indent=2) + '\n')
     (output / 'SHA256SUMS').write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.name + '\n' for p in sorted(output.iterdir())))
 

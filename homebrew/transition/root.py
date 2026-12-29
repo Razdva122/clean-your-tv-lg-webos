@@ -1,5 +1,6 @@
 """Build the private single-tile Root variant from an isolated source tree."""
 import argparse
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -41,14 +42,10 @@ def bind(source, destination):
         (destination / name).write_bytes(raw.replace(ORIGINAL.encode(), INSTALLER.encode()))
 
 
-def build(output):
-    from cytv.python_runtime import prime_cache
-    output = output.resolve()
-    if output.exists():
-        raise ValueError('Choose an unused output directory')
+@contextmanager
+def isolated():
     work = ROOT / 'build'
     work.mkdir(exist_ok=True)
-    runtime = prime_cache(work / 'homebrew-python', print)
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         tree = Path(tmp)
         tracked = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT)
@@ -68,11 +65,31 @@ def build(output):
                        input=tracked, cwd=tree, check=True)
         (tree / 'node_modules').symlink_to(ROOT / 'node_modules', target_is_directory=True)
         (tree / 'build').mkdir()
+        yield tree
+
+
+def run_tree(tree, *args):
+    env = dict(os.environ, PYTHONPATH=str(tree), RELEASE_SOURCE_ROOT=str(tree))
+    subprocess.run([sys.executable, *args], cwd=tree, check=True, env=env)
+
+
+def desktop_reference(output):
+    with isolated() as tree:
+        run_tree(tree, 'scripts/build-cytv.py', '--single-tile', '--payload-only')
+        shutil.copytree(tree / 'build/cytv/payload', output)
+
+
+def build(output):
+    from cytv.python_runtime import prime_cache
+    output = output.resolve()
+    if output.exists():
+        raise ValueError('Choose an unused output directory')
+    runtime = prime_cache(ROOT / 'build/homebrew-python', print)
+    with isolated() as tree:
         versions = json.loads((tree / 'release-versions.json').read_bytes())
 
         def run(*args):
-            subprocess.run([sys.executable, *args], cwd=tree, check=True,
-                           env=dict(os.environ, PYTHONPATH=str(tree)))
+            run_tree(tree, *args)
 
         run('root-edition/build.py', '--single-tile', '--output', 'build/root', '--version', versions['root'])
         run('root-edition/build_updater.py', '--output', 'build/updater')
@@ -99,4 +116,6 @@ meta = gate['manifest'](ipk.read_bytes(), gate['ASSETS'] + tag + '/' + ipk.name,
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
-    build(parser.parse_args().output)
+    parser.add_argument('--desktop-reference', action='store_true')
+    args = parser.parse_args()
+    (desktop_reference if args.desktop_reference else build)(args.output)

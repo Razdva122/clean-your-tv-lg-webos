@@ -562,6 +562,15 @@ function main(args) {
     const releaseAssets = JSON.parse(
       gh(['release', 'view', tag, '--json', 'assets'])
     ).assets;
+    execFileSync(
+      'python3',
+      [
+        path.join(__dirname, 'verify-release-catalogs.py'),
+        tag,
+        path.join(folder, 'BUILD-INFO.json')
+      ],
+      { stdio: 'inherit' }
+    );
     const homebrewAssets = releaseAssets.filter(
       (a) =>
         a.name === 'homebrew-manifest.json' ||
