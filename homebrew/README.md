@@ -2,6 +2,19 @@
 
 See the [Homebrew Channel walkthrough](../README.md#install-with-homebrew-channel) for the two repository addresses. For the Developer Mode route, see [No-root setup](#standalone-no-root-setup).
 
+## Standalone pairing
+
+CYTV No-root Setup, Home and Helper in the Homebrew catalogs require webOS TV 24
+(9.0) or later. On older TVs, start with the [computer installer](../docs/INSTALL.md).
+The wizard can show **2/2** even when Helper cannot store a pairing key.
+
+If Helper says storage is unavailable, press **Back**. If you have never paired
+this standalone installation, remove its Helper, Home and No-root Setup tiles
+before switching to the computer installer. If Helper was paired before, press **Home**
+three times within two seconds to stop it. Before removing the tiles, check
+that LG Home opens and the CYTV input disappears. If you
+cannot confirm this, [ask for help](../docs/FEEDBACK.md) before switching.
+
 ## CYTV Root Setup
 
 Use these catalogs for clean installation only. Check the [catalog status](../README.md#install-with-homebrew-channel)

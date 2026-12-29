@@ -1,11 +1,12 @@
 """Exercise a denied saved profile through the actual console entrypoint."""
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from cytv import state
 from tests.cytv.test_console_encoding import COMMAND, ROOT
@@ -41,6 +42,31 @@ def deny_profile_read(path):
 
 
 class ConsoleProfileAccessTests(unittest.TestCase):
+    @unittest.skipIf(os.name != 'nt' and os.geteuid() == 0,
+                     'POSIX mode bits do not deny access to root')
+    def test_profile_unlocks_after_initial_windows_retries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = state.Store(tmp)
+            selected = state.target('tv.local', 'root')
+            store.save(selected)
+            store.begin(selected, 'install', stage='coordinator-upload')
+            directory = store.device_dir(selected)
+            (directory / 'known_hosts').write_bytes(b'original pin')
+            original = {path: path.read_bytes() for path in directory.iterdir()}
+            waits = []
+            with ExitStack() as lock:
+                lock.enter_context(deny_profile_read(directory / 'profile.json'))
+
+                def wait(seconds):
+                    waits.append(seconds)
+                    if sum(waits) >= 0.3:
+                        lock.close()
+
+                with patch.object(state, 'platform', 'win32'), patch.object(state, 'sleep', wait):
+                    self.assertEqual(store.profiles(), [selected])
+            self.assertEqual(waits, [0.05, 0.1, 0.2])
+            self.assertEqual({path: path.read_bytes() for path in directory.iterdir()}, original)
+
     @unittest.skipIf(os.name != 'nt' and os.geteuid() == 0,
                      'POSIX mode bits do not deny access to root')
     def test_denied_profile_exports_unobserved_report_and_preserves_identity(self):

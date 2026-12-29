@@ -846,9 +846,22 @@ create a release, move a channel, upload release assets or approve a Helper
 transition. Normal stable signing/publication still runs only from `main` with
 its complete release/No-root compatibility gates.
 
-After a complete successful `cytv.yml` build from this repository's `release/next`,
-run the signing workflow on `release/next` with `publish=false`, the exact tag and
-its build run ID:
+For **Ribbon protocol 3**, pin the full build and follow
+[Sign a pinned candidate catalog](development/SYSTEM-SELF-UPDATE.md#sign-a-pinned-candidate-catalog)
+with `system_candidate_qa=true` and `publish=false`. The Root-only command
+below cannot sign that desktop payload. Only the preliminary direct TV route
+supports Root-only Ribbon feedback. Its results cannot certify a full build.
+
+Before any device update, compare the authenticated catalog schema and
+component set with the installed baseline. The standard desktop build targets
+generation 1 (Root, Root Updater and infrastructure). A single-tile generation
+2 installation has Root and infrastructure only. Signing the desktop catalog
+does not make it compatible with generation 2. Stop on mismatch. Never
+change the generation marker or substitute a Homebrew reference artifact.
+
+For **protocols 1 and 2**, after a complete successful `cytv.yml` build from
+this repository's `release/next`, run the Root-only signing workflow on
+`release/next` with `publish=false`, the exact tag and its build run ID:
 
 ```sh
 gh workflow run publish-release.yml --ref release/next \

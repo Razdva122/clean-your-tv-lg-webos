@@ -398,7 +398,22 @@ function watchHandoff(context, physical) {
               ? 'missing-generation'
               : 'wrong-generation'
           );
+        // A confirmed LG + tuner pair proves only that AirPlay was
+        // absent. Never use it as a player or panel origin.
+        if (popup.tunerPair) {
+          if (!pending.source && !pending.tunerPair) pending.tunerPair = popup;
+          return;
+        }
         var id = popup.appId;
+        if (
+          !pending.source &&
+          pending.tunerPair &&
+          id === 'airplay' &&
+          !popup.panelOverlay &&
+          popup.displayId === pending.tunerPair.displayId &&
+          popup.generation === pending.tunerPair.generation
+        )
+          return handoff(popup.observedAt);
         if (
           !id ||
           id === 'com.gathin.tvhome' ||

@@ -195,6 +195,11 @@ def plan(original, capabilities=None):
             # The activity creator must itself be allowed to invoke its
             # callback. Do not grant the shared activities.callbacks group.
             apis[group] = [NAME+'/status', NAME+'/restore', NAME+'/boot', LEASE_NAME+'/c1AdapterStatus']
+            # W17M's stock ActivityManager keeps a legacy LS2 role without
+            # client groups, so the hub lets it deliver callbacks only through
+            # 'private'. A denied callback cancels the new activity before the
+            # installer's readback (#410). Export only the boot callback.
+            apis['private'] = apis['private'] + [NAME+'/boot']
             role['permissions'][0]['inbound'].append('com.palm.activitymanager')
     result = {'service': original['service'].replace(expected,'Exec='+str(RUNNER)).encode(),
             'role':encoded(role), 'client':encoded(clients), 'api':encoded(apis)}
@@ -333,7 +338,9 @@ def rpc(method, *, writer=None, retry_busy=False):
     # A concurrent service request can reject the updater's read before
     # executing it. Share the original timeout across all status probes.
     deadline = time.monotonic() + timeout
-    for delay in (0.25, 0.5, 1, None):
+    # A parallel status child can hold the handler for 30 seconds. Keep
+    # fast initial probes, then cap the polling rate and the attempt count.
+    for delay in (0.25, 0.5, 1, 2) + (4,) * 7 + (None,):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise RecoveryRPCError('timeout')
@@ -341,6 +348,9 @@ def rpc(method, *, writer=None, retry_busy=False):
             return _luna_reply('luna://'+uri, payload, timeout=remaining)
         except RecoveryRPCError as error:
             if not error.busy or delay is None or time.monotonic() + delay >= deadline:
+                if error.details['reason'] == 'negative-reply':
+                    error.registration_rejection = ('busy' if error.busy else
+                                                    error.details.get('luna_reason', 'negative-reply'))
                 raise
             time.sleep(delay)
 

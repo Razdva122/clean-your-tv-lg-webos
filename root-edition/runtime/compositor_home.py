@@ -603,13 +603,18 @@ def filter_present(root, uid=0, *, timeout=5):
 
 
 def controller_filter_present(root, uid, token):
-    # Each read and its child cleanup have separate deadlines in the Luna
-    # transport. Two attempts leave time for the other lease checks.
+    # Keep the original one-second share of the two-second controller lease.
+    # A fast first cleanup leaves more time for a contended configd retry.
+    deadline = time.monotonic() + 1
     try:
         return filter_present(root, uid, timeout=.15)
     except TimeoutError:
         try:
-            return filter_present(root, uid, timeout=.35)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+            # Luna can spend the read timeout again reaping the child.
+            return filter_present(root, uid, timeout=remaining / 2)
         except TimeoutError:
             try:
                 print(json.dumps({'event':'controller-configd-timeout', 'token':token}), flush=True)
@@ -848,10 +853,13 @@ class HomeReconnecting(ValueError):
         self.guardian_pid = guardian_pid
 
 
-def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False):
+def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False, boot_restore=False):
     helper = binary(root, uid, capabilities=True) if args == ['--capabilities'] else binary(root, uid)
+    env={'PATH':'/usr/bin:/bin','LANG':'C'}
+    if boot_restore:
+        env['CYTV_BOOT_RESTORE']='1'
     reply=subprocess.run([str(helper),*args],stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,stderr=subprocess.PIPE,env={'PATH':'/usr/bin:/bin','LANG':'C'},timeout=timeout,check=False)
+        stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,timeout=timeout,check=False)
     if len(reply.stdout)>16384:
         raise ValueError('Native compositor recovery failed; retain evidence')
     if reply.returncode:
@@ -1266,7 +1274,7 @@ def can_restore_routing_only(root, uid):
         return False
 
 
-def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routing_only=False, missing_preview=None):
+def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routing_only=False, missing_preview=None, boot_restore=False):
     adapter = embedded_adapter(root, uid)
     selected = selection(root, uid)
     embedded_ribbon = selected is not None and selected['schema'] == 5
@@ -1275,15 +1283,16 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
         and reboot_resume_supported(selection(root, uid), root, uid))
     ui_failure = None
     surface_read = False
+    origin = {'boot_restore':True} if boot_restore else {}
     try:
         if verify_destination:
-            native(['--restore-routing'],root,uid)
+            native(['--restore-routing'],root,uid,**origin)
         elif for_removal or explicit_restore or adapter or embedded_ribbon:
-            restored = native(['--restore'], root, uid, allow_ui_failure=True)
+            restored = native(['--restore'], root, uid, allow_ui_failure=True,**origin)
             if restored['returnValue'] is False:
                 ui_failure = restored
         else:
-            native(['--restore'],root,uid)
+            native(['--restore'],root,uid,**origin)
     except Exception as error:
         if not for_removal and not getattr(error, 'restore_check', None):
             error.restore_check = 'native-restore-unverified'
@@ -1359,13 +1368,18 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             check = 'stock-foreground-unavailable'
             ribbon_launch_chain = None
             foreground_uri = 'luna://com.webos.applicationManager/getForegroundAppInfo'
+            webos5_removal = for_removal and generic and selected['admission']['webos'].startswith('5.')
             try:
                 foreground = luna(foreground_uri, {})
                 if not isinstance(foreground, dict) or foreground.get('returnValue') is not True:
                     raise ValueError('LG application manager foreground unavailable; retain evidence')
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
-                if not (for_removal and generic and selected['admission']['webos'].startswith('5.')):
+                if not webos5_removal:
                     raise
+                foreground = None
+            # A successful SAM read can still lack a foreground ID. Retry only
+            # the initial observation, never a conflicting app or the final proof.
+            if webos5_removal and (foreground is None or foreground.get('appId', '') == ''):
                 # The verified factory handler passes homeKey to present the
                 # ribbon. A bare launch from the native release can miss it.
                 ribbon_launch_chain = read_chain()
@@ -1386,8 +1400,7 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             check = 'stock-foreground-unverified'
             app = foreground.get('appId')
             # On webOS 5 SAM can report the Live TV card under the stock Home ribbon.
-            ribbon = (for_removal and generic and app == LIVE_TV
-                      and selected['admission']['webos'].startswith('5.'))
+            ribbon = webos5_removal and app == LIVE_TV
             # webOS 6 keeps the content card in SAM while stock Home is an
             # independent HOME surface above it (#440).
             overlay = (for_removal and generic and selected['admission']['webos'].startswith('6.')
@@ -1775,10 +1788,11 @@ def execute(mode,transaction=None,root=STATE,uid=0):
             if mode == 'boot':
                 # C1 boot recovery returns the Home key to LG without taking over the current input.
                 if selected and selected['schema'] == 2:
-                    return restore_locked(root, uid, routing_only=True)
+                    return restore_locked(root, uid, routing_only=True, boot_restore=True)
                 if resumable and (previous is not None or can_restore_routing_only(root, uid)):
-                    return restore_locked(root, uid, routing_only=True)
-            return restore_locked(root,uid,explicit_restore=mode=='restore')
+                    return restore_locked(root, uid, routing_only=True, boot_restore=True)
+                return restore_locked(root, uid, boot_restore=True)
+            return restore_locked(root, uid, explicit_restore=True)
         if mode in ('enable','trial','intent-trial','emergency-trial'):
             if mode == 'enable' and resumable:
                 return enable_locked(root, uid, 0, session=boot_session())
@@ -1992,6 +2006,42 @@ def watch(token,control,ready,root=STATE,uid=0):
     policy=ReturnPolicy(token); buffer=b''; initialized=False; armed=False; started=time.monotonic()
     def send(data):
         if os.write(control,data)!=len(data): raise ValueError('Partial controller health write')
+
+    def controller_proof():
+        intent=read_intent(root,uid)
+        if intent['token']!=token or intent['phase'] not in ('starting','active','trial'):
+            raise ValueError('Lifecycle intent inactive')
+        proof=validate_native(native(['--status'],root,uid,timeout=.3))
+        live=proof['token']==token and proof['healthy'] and not proof['stopped']
+        schema = selection(root,uid)['schema']
+        if (schema == 3 and not controller_filter_present(root,uid,token)
+                or schema in (4, 5) and not filter_present(root,uid,timeout=.5)):
+            raise ValueError('Volatile compositor filter lost; explicit Enable required')
+        return intent, proof, live
+
+    def supervised_return(intent, proof):
+        # --home can wait for effect.lock and SAM beyond the two-second
+        # CONTROL lease. Keep the controller responsible for every pulse.
+        # Only the existing native barrier may dispatch the single launch.
+        from concurrent.futures import ThreadPoolExecutor, wait
+        worker = ThreadPoolExecutor(max_workers=1)
+        try:
+            deadline = time.monotonic() + 2.5
+            launch = worker.submit(launch_return, root, uid, token)
+            while not wait([launch], timeout=.25).done:
+                current, status, live = controller_proof()
+                if (time.monotonic() >= deadline or current != intent
+                        or status['guardian_pid'] != proof['guardian_pid']
+                        or not (live or status['token'] == token and status['state'] == 'reconnecting')
+                        or child.poll() is not None):
+                    raise ValueError('Lifecycle supervision lost during Home launch')
+                send(b'PING\n')
+            launch.result()
+        finally:
+            # On failed supervision send LOST immediately. The native command
+            # retains its own timeout and stop barrier.
+            worker.shutdown(wait=False)
+
     try:
         if embedded:
             send(b'READY\n')
@@ -2023,16 +2073,7 @@ def watch(token,control,ready,root=STATE,uid=0):
                         os.close(ready); ready=None; initialized=True
                     if 'event' in value: policy.event(value,time.monotonic())
             if not initialized: continue
-            intent=read_intent(root,uid)
-            if intent['token']!=token or intent['phase'] not in ('starting','active','trial'):
-                raise ValueError('Lifecycle intent inactive')
-            # At most a brief startup grace while the parent starts the guard.
-            proof=validate_native(native(['--status'],root,uid,timeout=.3))
-            live=proof['token']==token and proof['healthy'] and not proof['stopped']
-            schema = selection(root,uid)['schema']
-            if (schema == 3 and not controller_filter_present(root,uid,token)
-                    or schema in (4, 5) and not filter_present(root,uid,timeout=.5)):
-                raise ValueError('Volatile compositor filter lost; explicit Enable required')
+            intent, proof, live = controller_proof()
             if live: armed=True
             recovering = proof['token']==token and proof['state']=='reconnecting'
             if not live and not recovering and (armed or time.monotonic()-started>8):
@@ -2047,7 +2088,7 @@ def watch(token,control,ready,root=STATE,uid=0):
                 if return_ready(root,uid,token,changed):
                     send(b'PING\n')
                     try:
-                        launch_return(root,uid,token)
+                        supervised_return(intent, proof)
                     except HomeReconnecting as wait:
                         # Input or broker loss can race the optional launch.
                         # Drop the hint. The next loop still requires fresh

@@ -669,6 +669,14 @@ class RuntimeTests(unittest.TestCase):
                             tv.stock.reverse()
                         self.k.probe.return_value = self.admission
 
+    def test_boot_restore_origin_is_scoped_to_native_restore(self):
+        reply = SimpleNamespace(returncode=0, stdout=json.dumps(self.proof()).encode())
+        with patch.object(self.k, 'binary'), patch.object(self.k.subprocess, 'run', return_value=reply) as run, \
+                patch.dict(os.environ, CYTV_BOOT_RESTORE='1'):
+            for boot in (True, False):
+                self.k.native(['--restore'], self.root, self.uid, boot_restore=boot)
+                self.assertEqual(run.call_args.kwargs['env'].get('CYTV_BOOT_RESTORE'), '1' if boot else None)
+
     def test_restore_failure_preserves_native_reason_without_accepting_refusal(self):
         from types import SimpleNamespace
         failure = dict(self.proof(), returnValue=False, reason='ui_release_failed')
@@ -1060,7 +1068,7 @@ class RuntimeTests(unittest.TestCase):
                         patch.object(self.k, 'verify_ready', return_value={'integrity_verified': verified}), \
                         patch.object(self.k, 'restore_locked', return_value='restored') as restore:
                     self.assertEqual(self.k.execute('boot', root=self.root, uid=self.uid), 'restored')
-                    restore.assert_called_once_with(self.root, self.uid, routing_only=True)
+                    restore.assert_called_once_with(self.root, self.uid, routing_only=True, boot_restore=True)
 
     def test_failed_enable_retires_filter_when_stock_home_is_independently_verified(self):
         self.admission = dict(self.generic(), model='55UM7450PLA', firmware='05.40.97', webos='4.10.0')
@@ -1161,7 +1169,7 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(self.k.execute('boot', root=self.root, uid=self.uid), 'restored')
             observe.assert_not_called()
             enable.assert_not_called()
-            restore.assert_called_once_with(self.root, self.uid, explicit_restore=False)
+            restore.assert_called_once_with(self.root, self.uid, boot_restore=True)
 
     def test_reboot_resume_requires_matching_guard_and_shutdown_capabilities(self):
         descriptor = self.prepare_schema3()
@@ -1418,7 +1426,7 @@ class RuntimeTests(unittest.TestCase):
                         patch.object(self.k, 'enable_locked', side_effect=TimeoutError('startup failed')) as enable, \
                         patch.object(self.k, 'restore_locked', return_value='restored') as restore:
                     self.assertEqual(self.k.execute('boot', root=self.root, uid=self.uid), 'restored')
-                    restore.assert_called_once_with(self.root, self.uid, routing_only=True)
+                    restore.assert_called_once_with(self.root, self.uid, routing_only=True, boot_restore=True)
                     self.assertEqual(enable.call_count, int(case=='activation-failure'))
                     startup.assert_not_called()
 
@@ -1518,7 +1526,7 @@ class RuntimeTests(unittest.TestCase):
                 patch.object(self.k, 'restore_locked', return_value='restored') as restore:
             self.assertEqual(self.k.execute('boot', root=self.root, uid=self.uid), 'restored')
             status.assert_not_called()
-            restore.assert_called_once_with(self.root, self.uid, routing_only=True)
+            restore.assert_called_once_with(self.root, self.uid, routing_only=True, boot_restore=True)
 
     def test_schema3_configd_reset_cancels_lifecycle_return_without_reinstalling(self):
         self.admission=self.generic();self.prepare()
@@ -2082,6 +2090,7 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(self.k.execute('boot', root=self.root, uid=self.uid), 'restored')
                 self.assertEqual(chain, stock)
                 self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'disabled')
+                self.assertTrue(native.call_args_list[0].kwargs['boot_restore'])
                 self.assertEqual([call.args[0] for call in native.call_args_list],
                                  [['--restore-routing'], ['--status'], ['--status']])
             configd.assert_called_once_with(stock)
@@ -2233,7 +2242,8 @@ class RuntimeTests(unittest.TestCase):
         stopped = self.proof()
         failure = dict(stopped, returnValue=False, reason='ui_release_failed')
         factory = b'factory-webos5-system-ui'
-        for case in ('restored', 'foreign-home', 'foreign-handler', 'changed-guardian',
+        recovered = ('restored', 'missing-id', 'empty-id')
+        for case in (*recovered, 'foreign-id', 'invalid-id', 'empty-alias', 'foreign-home', 'foreign-handler', 'changed-guardian',
                      'no-sam', 'no-stock-surface', 'stock-card', 'screensaver', 'chain-drift',
                      'final-sam-error', 'final-sam-empty'):
             with self.subTest(case=case):
@@ -2250,7 +2260,14 @@ class RuntimeTests(unittest.TestCase):
 
                 def luna(uri, payload, **_kwargs):
                     calls.append(uri)
-                    if uri == sam or (uri == alias and case == 'no-sam'):
+                    if uri == sam:
+                        if case == 'missing-id':
+                            return {'returnValue': True}
+                        if case in ('empty-id', 'empty-alias', 'foreign-home', 'foreign-id', 'invalid-id'):
+                            app = {'foreign-id': 'other.app', 'invalid-id': []}.get(case, '')
+                            return {'returnValue': True, 'appId': app}
+                        raise RuntimeError('client-error')
+                    if uri == alias and case == 'no-sam':
                         raise RuntimeError('client-error')
                     if uri == settings:
                         return {'returnValue': True, 'settings': {'defaultApps': {
@@ -2260,6 +2277,8 @@ class RuntimeTests(unittest.TestCase):
                         return {'returnValue': True}
                     if uri == alias:
                         self.assertIn(launch, calls)
+                        if case == 'empty-alias':
+                            return {'returnValue': True, 'appId': ''}
                         if calls.count(alias) == 2:
                             if case == 'final-sam-error':
                                 raise RuntimeError('client-error')
@@ -2274,7 +2293,7 @@ class RuntimeTests(unittest.TestCase):
                             'stock-card': [dict(stock, windowType=self.k.CARD)],
                             'screensaver': [stock, dict(appId=self.k.SCREENSAVER[0], windowType=self.k.SCREENSAVER[1])],
                         }.get(case, [stock])
-                        if case == 'restored' and calls.count(surfaces) == 1:
+                        if case in recovered and calls.count(surfaces) == 1:
                             rows = []
                         return {'returnValue': True, 'foregroundAppInfo': rows}
                     self.fail(uri)
@@ -2285,9 +2304,11 @@ class RuntimeTests(unittest.TestCase):
                         patch.object(self.k, 'vendor_script',
                                      return_value=b'unverified' if case == 'foreign-handler' else factory), \
                         patch.object(self.k, 'WEBOS5_RIBBON_SYSTEM_UI_SHA256', hashlib.sha256(factory).hexdigest()):
-                    if case == 'restored':
+                    if case in recovered:
                         self.assertEqual(self.k.restore_for_removal(self.root, self.uid), 'restored')
                         self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'disabled')
+                        self.assertEqual(calls.count(alias), 2)
+                        self.assertEqual(calls.count(surfaces), 2)
                     else:
                         with self.assertRaises((ValueError, RuntimeError)) as caught:
                             self.k.restore_for_removal(self.root, self.uid)
@@ -2296,7 +2317,7 @@ class RuntimeTests(unittest.TestCase):
                             self.assertEqual(calls.count(alias), 2)
                             self.assertEqual(caught.exception.restore_check, 'stock-foreground-unavailable'
                                              if case == 'final-sam-error' else 'stock-foreground-unverified')
-                    should_launch = case not in ('foreign-home', 'foreign-handler', 'changed-guardian')
+                    should_launch = case not in ('foreign-id', 'invalid-id', 'foreign-home', 'foreign-handler', 'changed-guardian')
                     self.assertEqual(calls.count(launch), int(should_launch))
 
     def test_review_recovery_reconciles_ui_failure_on_reported_c1(self):
@@ -2714,15 +2735,55 @@ class RuntimeTests(unittest.TestCase):
                 self.assertFalse(self.k.return_ready(self.root,self.uid,'1'*32,lambda:next(changes)))
 
     def test_controller_configd_timeout_retries_once_before_renewal(self):
-        self.prepare()
+        self.prepare_schema3()
         token = '1' * 32
-        key = self.k.KEY
-        reply = {'returnValue': True, 'configs': {key: [self.k.filter_entry(self.root)]}}
-        with patch.object(self.k, 'embedded_adapter', return_value=None), \
-                patch.object(self.k, 'luna', side_effect=[TimeoutError(), reply]) as luna:
-            self.assertTrue(self.k.controller_filter_present(self.root, self.uid, token))
-        self.assertEqual([call.kwargs['timeout'] for call in luna.call_args_list], [.15, .35])
+        reply = {'returnValue': True, 'configs': {self.k.KEY: [self.k.filter_entry(self.root)]}}
+        # Model a 400 ms getConfigs call on both attempts. The transport
+        # can spend up to another read timeout reaping each child.
+        for cleanup, expected in ((.01, True), (.15, False)):
+            with self.subTest(cleanup=cleanup):
+                elapsed = 0
+                def delayed(uri, payload, timeout):
+                    nonlocal elapsed
+                    self.assertEqual(uri, 'luna://com.webos.service.config/getConfigs')
+                    elapsed += min(.4, timeout) + min(cleanup, timeout)
+                    if timeout < .4:
+                        raise TimeoutError(uri)
+                    return reply
 
+                with patch.object(self.k.time, 'monotonic', side_effect=lambda: elapsed), \
+                        patch.object(self.k, 'luna', side_effect=delayed) as luna, \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    if expected:
+                        self.assertTrue(self.k.controller_filter_present(self.root, self.uid, token))
+                    else:
+                        with self.assertRaises(TimeoutError):
+                            self.k.controller_filter_present(self.root, self.uid, token)
+                first, retry = (call.kwargs['timeout'] for call in luna.call_args_list)
+                self.assertEqual(first, .15)
+                self.assertAlmostEqual(first + cleanup + 2 * retry, 1)
+                self.assertLessEqual(elapsed, 1)
+
+    def test_controller_configd_exhausted_budget_skips_retry(self):
+        with patch.object(self.k.time, 'monotonic', side_effect=[0, 1]), \
+                patch.object(self.k, 'filter_present', side_effect=TimeoutError) as read, \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            with self.assertRaises(TimeoutError):
+                self.k.controller_filter_present(self.root, self.uid, '1' * 32)
+        read.assert_called_once_with(self.root, self.uid, timeout=.15)
+        self.assertEqual(json.loads(output.getvalue())['event'], 'controller-configd-timeout')
+
+    def test_controller_configd_missing_filter_is_definitive_even_after_timeout(self):
+        self.prepare_schema3()
+        missing = {'returnValue': True, 'configs': {self.k.KEY: []}}
+        for replies in ([missing], [TimeoutError(), missing]):
+            with patch.object(self.k, 'luna', side_effect=replies) as luna:
+                self.assertFalse(self.k.controller_filter_present(self.root, self.uid, '1' * 32))
+            self.assertEqual(luna.call_count, len(replies))
+
+    def test_controller_configd_reports_persistent_timeout(self):
+        self.prepare_schema3()
+        token = '1' * 32
         output = io.StringIO()
         with patch.object(self.k, 'embedded_adapter', return_value=None), \
                 patch.object(self.k, 'luna', side_effect=TimeoutError('private')) as luna, \
@@ -2837,6 +2898,74 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(luna.call_count, len(luna_replies))
                 self.assertEqual(native.call_count, len(native_replies))
                 launch.assert_not_called()
+
+    def test_slow_lifecycle_launch_needs_fresh_controller_proof_before_expiry(self):
+        import threading
+        self.admission.update(model='OLED55C15LA')
+        self.assertEqual(self.prepare()['schema'], 2)
+        token = '1' * 32
+        armed = dict(self.proof(), healthy=True, stopped=False, state='armed',
+                     guardian_pid=123, stock_verified=False, reason='none')
+        for change in ('healthy', 'guardian', 'token', 'off', 'subscription', 'stopped', 'attachment'):
+            with self.subTest(change=change):
+                child = Mock()
+                child.poll.return_value = None
+                policy = Mock(generation=0)
+                policy.due.return_value = True
+                started = threading.Event()
+                renewed = threading.Event()
+                checked = threading.Event()
+                finish = threading.Event()
+                done = threading.Event()
+                self.k.write_intent(self.root, True, token, 'active', self.uid)
+
+                def launch(*args):
+                    if change == 'off':
+                        self.k.write_intent(self.root, False, token, 'disabled', self.uid)
+                    started.set()
+                    # A queued --home can take longer than the 2 s CONTROL lease.
+                    finish.wait(2)
+                    child.poll.return_value = 0
+                    done.set()
+
+                def status(*args, **kwargs):
+                    if started.is_set():
+                        checked.set()
+                        if change == 'guardian':
+                            return dict(armed, guardian_pid=124)
+                        if change == 'token':
+                            return dict(armed, token='2' * 32)
+                        if change == 'subscription':
+                            child.poll.return_value = 0
+                        if change == 'stopped':
+                            return dict(self.proof(), reason='escape')
+                    return armed
+
+                def send(fd, data):
+                    if data == b'LOST\n':
+                        finish.set()
+                    if data == b'PING\n' and started.is_set():
+                        self.assertTrue(checked.is_set())
+                        renewed.set()
+                        finish.set()
+                    return len(data)
+
+                with patch.object(self.k.subprocess, 'Popen', return_value=child), \
+                        patch.object(self.k, 'ReturnPolicy', return_value=policy), \
+                        patch.object(self.k.select, 'select', return_value=([child.stdout], [], [])), \
+                        patch.object(self.k.os, 'read', return_value=b'{"returnValue":true,"subscribed":true}\n'), \
+                        patch.object(self.k.os, 'set_blocking'), patch.object(self.k.os, 'close'), \
+                        patch.object(self.k.os, 'write', side_effect=send), \
+                        patch.object(self.k, 'selection', return_value={'schema': 3 if change == 'attachment' else 2}), \
+                        patch.object(self.k, 'controller_filter_present', side_effect=[True, False]), \
+                        patch.object(self.k, 'native', side_effect=status), \
+                        patch.object(self.k, 'return_ready', return_value=True), \
+                        patch.object(self.k, 'launch_return', side_effect=launch) as dispatch:
+                    with contextlib.nullcontext() if change == 'healthy' else self.assertRaises(ValueError):
+                        self.k.watch(token, 10, 11, self.root, self.uid)
+                dispatch.assert_called_once_with(self.root, self.uid, token)
+                self.assertTrue(done.wait(1))
+                self.assertEqual(renewed.is_set(), change == 'healthy')
 
     def test_lifecycle_return_losing_input_keeps_only_the_same_live_guardian(self):
         self.prepare()

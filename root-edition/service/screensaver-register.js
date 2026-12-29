@@ -151,10 +151,10 @@ module.exports = function (service, options) {
         expires: now() + 10000
       };
       binding = launch;
-      var settled = false;
+
       function completed(message) {
-        if (settled) return;
-        settled = true;
+        if (launch.settled) return;
+        launch.settled = true;
         var accepted = !!(
           message &&
           message.payload &&
@@ -162,6 +162,7 @@ module.exports = function (service, options) {
         );
         if (!accepted && binding === launch) stop();
         done(accepted);
+        if (launch.report) launch.report(accepted);
       }
       try {
         service.call(
@@ -425,7 +426,8 @@ module.exports = function (service, options) {
         message.respond(response(true));
         return;
       }
-      var expected = revision,
+      var replyDeadline = now() + 4000,
+        expected = revision,
         command = 'status';
       if (method === 'screensaverConfigure') {
         revision += 1;
@@ -516,6 +518,24 @@ module.exports = function (service, options) {
               : adapter.eligible(value.generation);
             if (started && binding) binding.preview = preview;
             if (!started) stop();
+            // SAM can reject after adapter.preview returns. Launch is already
+            // underway. Wait only within the Home RPC budget (5 s), keeping
+            // the normal handoff guard if SAM never answers.
+            if (preview && started && binding && !binding.settled) {
+              var launch = binding;
+              var timer = setTimeout(
+                function () {
+                  launch.report(true);
+                },
+                Math.max(0, replyDeadline - now())
+              );
+              launch.report = function (accepted) {
+                clearTimeout(timer);
+                launch.report = null;
+                message.respond(response(true, accepted && binding === launch));
+              };
+              return;
+            }
             message.respond(response(true, started));
           });
         }

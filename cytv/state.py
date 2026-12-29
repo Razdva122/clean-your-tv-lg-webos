@@ -88,15 +88,15 @@ def private_write(path, data):
             os.unlink(name)
 
 
-def _read_with_windows_retry(read):
-    for attempt in range(3):
+def _read_with_windows_retry(read, *, delays=(0.05, 0.1)):
+    for attempt in range(len(delays) + 1):
         try:
             return read()
         except PermissionError as error:
             # Windows file opens can report sharing violations as plain EACCES.
-            if platform != 'win32' or getattr(error, 'winerror', None) not in (None, 32, 33) or attempt == 2:
+            if platform != 'win32' or getattr(error, 'winerror', None) not in (None, 32, 33) or attempt == len(delays):
                 raise
-            sleep(0.05 * (attempt + 1))
+            sleep(delays[attempt])
 
 
 SSH_IDENTITY_REVIEW = 'ssh-identity-review.json'
@@ -321,7 +321,8 @@ class Store:
     @staticmethod
     def _read_profile(path):
         try:
-            raw = _read_with_windows_retry(path.read_text)
+            # A profile can still be locked after the short receipt retry window.
+            raw = _read_with_windows_retry(path.read_text, delays=(0.05, 0.1, 0.2, 0.4))
         except PermissionError:
             raise LocalRecoveryError('profile-access', 'profile') from None
         saved = json.loads(raw)

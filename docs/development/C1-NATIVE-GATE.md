@@ -361,6 +361,18 @@ for the matching attempt. A stop recorded by Restore itself (`explicit_off`),
 a different attempt or an unavailable read leaves the earlier snapshot intact.
 The original launch error and recovery result are preserved.
 
+An `explicit_off` latch identifies a Restore operation. On the compositor
+backend, the ordinary boot callback can also request Restore when it cannot
+verify continued routing. If that callback first sets the latch (including
+replacement of `normal_shutdown`), the guard appends a token-bound
+`boot-restore-off` event to the existing private `native.log`. A matching
+diagnostic reports `restore_origin=boot` alongside `original_stop=explicit_off`.
+The event identifies the caller only. It cannot establish an AC interruption,
+a failed prerequisite or the owner's intent. A repeated callback preserves a
+prior Off, fault or emergency stop. Older guards, an unavailable or rotated
+log, and mismatched boot evidence can leave the origin unknown. Never infer
+permission to resume from this observation or its absence.
+
 | Reason                  | Observation                                                                            |
 | ----------------------- | -------------------------------------------------------------------------------------- |
 | `launch-rejected`       | The launch reply contained `returnValue: false`.                                       |

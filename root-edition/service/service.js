@@ -35,6 +35,84 @@ try {
   process.argv = launcherArgs;
 }
 
+// W17M denies bus-side adopt/complete. Only the primary service's verified
+// boot request gets a local lifetime. The compositor shares the real manager.
+// Keep the original payload for handlers.boot and let Message.respond release
+// the vendor-created local hold, never the persistent activity's numeric ID.
+var vendorDispatch = service._dispatch;
+if (typeof vendorDispatch === 'function')
+  service._dispatch = function (handle, message) {
+    if (process.getuid() !== 0 || !palmRecoveryRequest(message))
+      return vendorDispatch.apply(this, arguments);
+    var manager = this.activityManager;
+    var request = Object.create(this);
+    var hold;
+    function acquire(callback) {
+      manager.create('boot', function (local) {
+        hold = local;
+        callback(local);
+      });
+    }
+    request.activityManager = {
+      adopt: function (activity, callback) {
+        acquire(function () {
+          callback({ payload: { returnValue: true, adopted: true } });
+        });
+      },
+      // Some vendor versions use create for continuous activities.
+      create: function (method, callback) {
+        acquire(callback);
+      },
+      complete: function (activity, callback) {
+        if (!hold) return;
+        var local = hold;
+        hold = null;
+        return manager.complete(local, callback);
+      }
+    };
+    return vendorDispatch.apply(request, arguments);
+  };
+
+function palmRecoveryRequest(message) {
+  try {
+    if (
+      message.method() !== 'boot' ||
+      message.category() !== '/' ||
+      message.isSubscription() ||
+      message.senderServiceName() !== 'com.palm.activitymanager'
+    )
+      return false;
+    var payload = JSON.parse(message.payload());
+    var id = payload.$activity && payload.$activity.activityId;
+    if (
+      payload.reason !== 'activity' ||
+      Object.keys(payload).length !== 2 ||
+      !Number.isSafeInteger(id) ||
+      id <= 0
+    )
+      return false;
+    var receipt = JSON.parse(
+      require('fs').readFileSync(
+        '/var/lib/clean-your-tv-root/activity-registration.json',
+        'utf8'
+      )
+    );
+    var spec = receipt.activity;
+    return (
+      receipt.creator === 'com.palm.lunasend' &&
+      spec.name === 'com.cleanyourtv.root.preview.service.recovery' &&
+      spec.callback.method ===
+        'luna://com.cleanyourtv.root.preview.service/boot' &&
+      spec.callback.params.reason === 'activity' &&
+      Object.keys(spec.callback.params).length === 1 &&
+      (payload.$activity.name === undefined ||
+        payload.$activity.name === spec.name)
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
 // Independent subscription lane: a serialized recovery operation cannot delay
 // lease revocation, and normal Root never spawns this C1-only helper.
 require('./compositor-home-lease')(service, {
