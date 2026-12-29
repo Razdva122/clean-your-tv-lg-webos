@@ -55,7 +55,7 @@ and creating your own theme.
 ## Download and install
 
 <!-- release:downloads -->
-Current stable release: **[v1.38.1](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.38.1)** — [release notes](docs/RELEASE-1.38.1.md).
+Current stable release: **[v1.38.2](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.38.2)** — [release notes](docs/RELEASE-1.38.2.md).
 <!-- /release:downloads -->
 
 [![Download Windows x64 graphical installer — GUI ZIP](assets/brand/downloads/windows.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-windows-x64-desktop.zip)
@@ -169,9 +169,9 @@ For contributors: [build and technical references](docs/development/README.md),
 | Component | Stable version |
 | --- | --- |
 | cytv installer | 0.32.0 |
-| Home | 1.29.0 |
+| Home | 1.29.1 |
 | Home Helper | 0.11.23 |
-| Root edition | 0.34.0 |
+| Root edition | 0.34.1 |
 | Both edition Updaters | 0.6.20 |
 | Android installer / versionCode | 0.29.0 / 68 |
 <!-- /release:components -->

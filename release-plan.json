@@ -1,7 +1,23 @@
 {
   "schema": 1,
-  "version": null,
-  "changes": [],
+  "version": "1.38.2",
+  "changes": [
+    {
+      "pr": 1287,
+      "issues": [],
+      "summary": "Fix dock hero title overlapping header while scrolling"
+    },
+    {
+      "pr": 1294,
+      "issues": [],
+      "summary": "Clarify installation steps on both Homebrew Setup cards"
+    },
+    {
+      "pr": 1295,
+      "issues": [],
+      "summary": "Move website out of the product repository and redirect legacy Pages to cytv.click"
+    }
+  ],
   "excluded": [],
   "acceptance": ""
 }
