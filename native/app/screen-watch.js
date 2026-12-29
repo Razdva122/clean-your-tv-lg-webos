@@ -115,6 +115,36 @@ function handoffWindow(payload) {
     card.panelOverlay = item.appId;
     return card;
   }
+  // G6 can keep both LG Home and the tuner as cards. Neither is a
+  // reliable foreground origin. Only the private observer may confirm
+  // this exact stack as a baseline for incoming AirPlay.
+  if (list.length === 3) {
+    var lg, tuner, popup;
+    for (var j = 0; j < list.length; j++) {
+      var win = list[j];
+      if (!win) return;
+      if (win.appId === stockHome) lg = win;
+      if (win.appId === 'com.webos.app.livetv') tuner = win;
+      if (win.appId === 'com.gathin.tvhome') popup = win;
+    }
+    if (
+      lg &&
+      tuner &&
+      popup &&
+      (!payload.appId ||
+        payload.appId === lg.appId ||
+        payload.appId === tuner.appId ||
+        payload.appId === popup.appId)
+    ) {
+      var pair = popupCard({ foregroundAppInfo: [lg, popup] });
+      if (pair && popupCard({ foregroundAppInfo: [tuner, popup] }))
+        return {
+          tunerPair: true,
+          displayId: pair.displayId,
+          generation: pair.generation
+        };
+    }
+  }
   return popupCard(payload);
 }
 // Return only a routing fact. Do not retain the list or log other apps.
@@ -678,6 +708,7 @@ module.exports = function (
             age >= 0 &&
             age <= 400 &&
             current &&
+            current.tunerPair === read.hint.tunerPair &&
             current.appId === read.hint.appId &&
             current.panelOverlay === read.hint.panelOverlay &&
             current.displayId === read.hint.displayId &&
