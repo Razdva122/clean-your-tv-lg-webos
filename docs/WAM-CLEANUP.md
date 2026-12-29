@@ -47,6 +47,10 @@ A positive reply means the request was accepted. Recheck actual free space:
 df -Pk /var/lib
 ```
 
+If the TV rejects `codecache` with error 3002, the installer stops without
+retrying with fewer types. The estimate does not show how much space was
+freed. Check free space in `/var/lib` before deciding how to proceed.
+
 If the connection fails, some cache may already have been cleared. Inspect space
 before deciding to retry; cytv does not retry automatically. No reboot, service
 restart or installation resume is requested. Start setup again explicitly after

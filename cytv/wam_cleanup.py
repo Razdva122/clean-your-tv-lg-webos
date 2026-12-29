@@ -1,7 +1,7 @@
 """Explicit Root cache maintenance through WAM, without deleting app files."""
 import re
 
-from .errors import UserError
+from .errors import TVRejected, UserError
 from .python_runtime import _run
 
 ERROR = 'WAM cache cleanup could not be verified. Some cache data may already have been cleared. Check free space before retrying; no automatic retry was attempted.'
@@ -63,6 +63,10 @@ def clean(remote):
                             {'types': ['cache', 'codecache']}, timeout=60)
         if isinstance(reply, dict) and reply.get('returnValue') is True:
             return
+    except TVRejected as exc:
+        if exc.wam_codecache_unsupported:
+            raise UserError('The TV rejected codecache (3002). No space recovery was confirmed. Check free space in /var/lib. No automatic retry was attempted.',
+                            reason_code='wam-codecache-unsupported') from None
     except Exception:
         # Once submitted, parser/transport failures all leave an unknown outcome.
         pass

@@ -770,6 +770,29 @@ class CLITests(unittest.TestCase):
                 installer.return_value.install.assert_not_called()
                 payload.assert_not_called()
 
+    def test_wam_codecache_rejection_is_visible_and_does_not_confirm_space(self):
+        from unittest.mock import MagicMock
+        from cytv.transport import SSH
+        remote = SSH(MagicMock(), root=True)
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch('cytv.wam_cleanup.inspect', return_value={'bytes': 1024, 'available_kib': 511948}), \
+             patch('cytv.transport.command_output') as command, patch('cytv.cli.Installer') as installer:
+            command.return_value.__enter__.return_value = [
+                b'{"errorCode":3002,"returnValue":false,"errorText":"Unknown data: codecache"}']
+            messages = []
+            code = cli.main(['clean-wam-cache', '--host', '192.0.2.10', '--edition', 'root',
+                             '--language', 'en', '--data-dir', tmp], ask=lambda _: 'y',
+                            write=messages.append, connect=lambda *args: remote)
+            output = ' '.join(' '.join(messages).split())
+            self.assertEqual(code, 2, output)
+            self.assertIn('rejected codecache (3002)', output)
+            self.assertIn('No space recovery was confirmed', output)
+            self.assertNotIn('request accepted', output)
+            command.assert_called_once()
+            installer.return_value.install.assert_not_called()
+            report, = (Path(tmp) / 'reports').glob('diagnostic-*.json')
+            self.assertEqual(json.loads(report.read_text())['reason_code'], 'wam-codecache-unsupported')
+
     def test_wam_cleanup_rechecks_pending_receipt_after_acquiring_lock(self):
         from contextlib import contextmanager
         from unittest.mock import MagicMock
