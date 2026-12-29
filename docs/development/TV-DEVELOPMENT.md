@@ -501,8 +501,9 @@ change should reuse applicable evidence, not reinstall equal components.
 
 A returned admission phase means the worker was started, not that installation
 completed. Observe ordinary System Updater status, real launcher/profile health,
-original component hashes and supported rollback. Request owner confirmation for
-physical controls and sound. Record actual model, firmware/webOS, remote if known,
+original component hashes and supported rollback. Apply the
+[owner action criteria](#select-device-checks-and-owner-actions) separately
+to each affected control or audio path after update and rollback. Record actual model, firmware/webOS, remote if known,
 versions, installer platform, tests, failures, workarounds and untested cases.
 Keep raw profiles/logs private. Share results only within the authorization and
 redaction rules in [AGENTS.md](../../AGENTS.md#installation-results-and-user-consent).
