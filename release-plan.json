@@ -19,5 +19,11 @@
     }
   ],
   "excluded": [],
-  "acceptance": "C3 clean-install evidence and explicit limitations in docs/history/2026-12-28-candidate-1267-verification.md. Final candidate verification pending."
+  "acceptance": "OLED55C3RLA 43.21.71, SDK 11.2.0. Clean installation with Home Chooser 0.3.0 and HBC 0.8.0. Reviewed Root Setup 1.0.1 and manifest matched RC2 byte for byte. Verified standalone pairing, emergency exit, reboot, complete Root removal, reinstallation and network HOME. Existing multi-tile installations require computer recovery. Developer Mode and remaining matrix deferred by maintainer. See docs/history/2026-12-28-candidate-1267-verification.md for exact hashes, preconditions, failures and limitations.",
+  "build": {
+    "run_id": 52344628406,
+    "attempt": 8,
+    "source": "07de0d233170424ff7c0d4da64e4fbe4b9dfeb65"
+  },
+  "acceptance_build": "52344628406:8"
 }

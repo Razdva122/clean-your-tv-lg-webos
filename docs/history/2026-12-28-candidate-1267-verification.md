@@ -423,3 +423,24 @@ No public Pages claim. Thirty integrated Homebrew tests passed. 17:10 freeze
 RC2 with #1289, #1290 and #1291. No linked issues. Reuse the Engine check,
 C3 and human results only for matching packages. Require a replacement full
 run because packaging, workflows and tests changed.
+
+#### v1.38.1 RC2 final verification
+
+[Trusted run 52344628406, attempt 8](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52344628406/attempts/8)
+at 07de0d233170424ff7c0d4da64e4fbe4b9dfeb65. Started 2026-12-28
+17:11 UTC. Homebrew passed at 17:15 and both files matched the reviewed
+C3 bytes by 17:19. Hosted macOS capacity delayed the Mac builds until
+attempt 2. At 18:11 the independent assembly audit compared all ten inputs
+and the four shared files using the trusted ARM64 desktop, single-tile
+reference and Homebrew artifacts. Attempts 1–7 could not acquire the macOS
+HEIC runner. 2026-12-29 04:53 UTC the targeted eighth attempt ran HEIC
+in WebKit and Chromium. It passed, followed by all required aggregate gates
+by 04:55. No change of runner label, installer rebuild or device retest.
+
+Root Setup SHA-256 `92e386caced2b0450032f29ca443ce43d1339c091e67c9a981328b490efeef17`.
+Manifest SHA-256 `4c87c828e875c176ca1e7824ea8314f48ceeafbc818bb83ab2458f8cd0e9d4c7`.
+The matching device state and exact hashes above support carrying the
+controls, UI, startup and recovery observations into this pin. The separate
+three standalone downloads matched their original reviewed digests. The same
+C3-only scope, prior-generation recovery failure and explicit deferrals apply.
+Publication, feed and public catalog verification are separate gates.
