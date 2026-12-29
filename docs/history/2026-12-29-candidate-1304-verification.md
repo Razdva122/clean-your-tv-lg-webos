@@ -59,3 +59,49 @@ Reconcile each selected ID before the fix batch, preserving blocked dependencies
 - P04. 16:34–16:35. Stop confirmed. One network HOME from Media Player reached stock LG at 0.335 s, no popup through 4.562 s. The [archive approval](../../native/helper-rollback-compatibility.json) passed verify_helper_transition against the actual candidate and both authenticated prior packages. No physical input or final artifact acceptance inferred.
 - P05. All 25 PRs and linked issues verified. Four README tests passed. Main policy passed for the frozen metadata. The previous ZIP digest matched GitHub. A01 still requires a full run and extracted artifact verification.
 - After rechecking the temporary pair, observed removal completed. Both temporary IDs and their input were absent. The original Root packages remained installed. LG Home was active. Home Chooser was opened for the owner to restore the previous selection.
+
+## RC1 build and artifact audit
+
+P04 return to baseline at 16:37 UTC. The owner reselected CYTV in Home Chooser. Root status again reported the expected Home. From Media Player, network HOME opened the original Root popup after 3.641 s. A foreground-only assertion timed out because the underlying app remained Media Player. Two independent compositor samples 1.1 s apart confirmed the popup remained visible. No additional keypress. The initial paired-client read had no foreground and the first probe had an existing overlay. Neither is counted as a pass. P01–P05 passed for preflight only.
+
+[Run 52565371573](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52565371573), source ee1c5f2a0e8afb612d2fbf58b143f139c0a95a1c, 2026-12-29 UTC.
+Attempt 1 ran 16:36:17–16:57:59. Hosted capacity cancelled the ARM64 job before allocation. Attempt 2 retried only that job at 16:58:52 and ended 17:13:53 for the same reason. Attempt 3 queued at 17:14:31, started on a Mac at 17:24:36 and passed at 17:34:24. All 24 executed jobs passed across attempts. Three conditional jobs skipped. The project pin verifier accepted 52565371573:3.
+
+A01 build and host audit through 17:41:07 UTC. Verified 11 artifact archive digests and 5,782 embedded file checks across nine installer packages, including both graphics variants. Android signer report, APK digest, embedded source and CI API 35 emulator smoke passed. The Apple Silicon CLI Helper matched the C3 IPK byte for byte and passed the transition verifier. The Android and Linux CLI Helper file differences were limited to the two host-rendered pairing bitmaps. Neither replaces the shipping archive. Engine matched the preflight digest across four CLI targets and Android. Private catalogs passed inventory, source and checksum review. Root Setup matched the independent ARM64 reference. No public promotion or signing. Signed system admission and final device acceptance are pending.
+
+### C3 baseline and remaining decision
+
+Root 0.34.1 is generation 2 under Home Chooser with no separate edition Updater. The desktop catalog targets generation 1. [Generation rules](../RELEASE-FLOW.md#root-only-candidate-signing-for-maintainer-qa) prohibit an in-place desktop update here. R01 and R06 require a matching source, explicit authorization and owner presence. R03–R05 require CYTV-managed routing. Do not remove the working installation to force eligibility. No final TV case is marked passed. Retain all original cases including the clean Homebrew sessions and model-specific gaps above.
+
+### GitHub archive hashes
+
+| Artifact | SHA-256 |
+| --- | --- |
+| cytv-android-arm64 | `b28541fab461784020101ef0f5a59d330e64c6c0f3fae53982f9ce3a32d494f0` |
+| cytv-catalog-reference | `e5ce09e64fed0871afaafd001a59c6a6e76ed74a6b348865254cddb6600d8ec6` |
+| cytv-linux-x64 | `dd7c0790f05fb16677e0e8e21bff259c4fd223db757f2f5f429ddb259cc9d5e0` |
+| cytv-linux-x64-desktop | `070e013b1a695f6c544df66bd287c31b4827c8048898551ea8128ba13e800a7d` |
+| cytv-macos-arm64 | `3337c1d8d07923cb34b4af6af9be6cc8ee0752b70886e1096d381baa2558ceac` |
+| cytv-macos-arm64-desktop | `8993c72543e424a37416a001652c5d0b572a42a8b90fad09348bd64838cb3eb2` |
+| cytv-macos-x64 | `496ebc3955b6a960bb60e4f353858527203fa9d2fc1b75a56aac54a631a95922` |
+| cytv-macos-x64-desktop | `0228beee29f4b6e0b06f4ea7a1a6d5d4119480a3b2b2f6ff2e462ea41fccf87c` |
+| cytv-windows-x64 | `5f2d4437481bd2765ab83eab89de69c27d19e792af1a75e5011b3b83f53254b2` |
+| cytv-windows-x64-desktop | `899f98422759fa042e6c49a540caaebcb4bedc21fa9480430ac75313c3749912` |
+| homebrew-catalogs | `c9c3963c067e4d12e1afe5a74fbf88dcb4816fafa8c3537110fac0e099312b93` |
+
+### Selected Apple Silicon payload and private catalog hashes
+
+| Component | SHA-256 |
+| --- | --- |
+| helper | `914e8d9dd9b60426ce93ac229589e0698d1a2757822e789fcabf25f98444e9ca` |
+| archive | `3943a685fc6cb31ccf0b0d2fe18ea7a82cd01351c809bd1af5ae02154ffb1d0a` |
+| engine | `786e0fec8d5d38c9c308563f0094238c1d7d60f471e03e087fd7ad9a6edaaf2a` |
+| launcher.ipk | `3e523791c8a533f802b446f3d155905754732b844d003ba720e0bce24fbc2605` |
+| launcher-720p.ipk | `6f79c79ca049d9c897eaf894283a151f5913080a05ad2812c59be9f3f8d8cc07` |
+| updater.ipk | `02be15fa3e118b96e66083ee79ed8e3fa09fd5a53406140e59c36adb705c3bcf` |
+| root/com.cleanyourtv.root.preview_0.34.2_all.ipk | `8992e2b48d53457bff88c820975499033b4490c3e62c7557fa8fca49df52059a` |
+| root-720p/com.cleanyourtv.root.preview_0.34.2_all.ipk | `e455401a661b54e51bc0c260872056bafa7d51281349c776f2c8cfe3c0664cde` |
+| packages/click.cytv.helper_0.11.29_arm.ipk | `4eb626baaf9c0d2bb4b4524631a810569fe3c9e9c8725e5ab2871fa11d0458a4` |
+| packages/click.cytv.home_1.29.4_all.ipk | `23ada5d4981f2cbe8b2624cd26c996f3d2baf9b0d72cb7d9f3449f476bdd3639` |
+| packages/click.cytv.installer_1.0.6_all.ipk | `5c2829c28d00b139b406dc94a7a9067c042a8cc972f0b422ea12feff590274e8` |
+| packages/click.cytv.setup_1.0.8_all.ipk | `7e54d65a0a889d124f977926a88d46c28ba4be4057dcb7f2102f067f31513eab` |
