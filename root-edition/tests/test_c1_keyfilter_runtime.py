@@ -669,6 +669,14 @@ class RuntimeTests(unittest.TestCase):
                             tv.stock.reverse()
                         self.k.probe.return_value = self.admission
 
+    def test_boot_restore_origin_is_scoped_to_native_restore(self):
+        reply = SimpleNamespace(returncode=0, stdout=json.dumps(self.proof()).encode())
+        with patch.object(self.k, 'binary'), patch.object(self.k.subprocess, 'run', return_value=reply) as run, \
+                patch.dict(os.environ, CYTV_BOOT_RESTORE='1'):
+            for boot in (True, False):
+                self.k.native(['--restore'], self.root, self.uid, boot_restore=boot)
+                self.assertEqual(run.call_args.kwargs['env'].get('CYTV_BOOT_RESTORE'), '1' if boot else None)
+
     def test_restore_failure_preserves_native_reason_without_accepting_refusal(self):
         from types import SimpleNamespace
         failure = dict(self.proof(), returnValue=False, reason='ui_release_failed')
@@ -1060,7 +1068,7 @@ class RuntimeTests(unittest.TestCase):
                         patch.object(self.k, 'verify_ready', return_value={'integrity_verified': verified}), \
                         patch.object(self.k, 'restore_locked', return_value='restored') as restore:
                     self.assertEqual(self.k.execute('boot', root=self.root, uid=self.uid), 'restored')
-                    restore.assert_called_once_with(self.root, self.uid, routing_only=True)
+                    restore.assert_called_once_with(self.root, self.uid, routing_only=True, boot_restore=True)
 
     def test_failed_enable_retires_filter_when_stock_home_is_independently_verified(self):
         self.admission = dict(self.generic(), model='55UM7450PLA', firmware='05.40.97', webos='4.10.0')
@@ -1161,7 +1169,7 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(self.k.execute('boot', root=self.root, uid=self.uid), 'restored')
             observe.assert_not_called()
             enable.assert_not_called()
-            restore.assert_called_once_with(self.root, self.uid, explicit_restore=False)
+            restore.assert_called_once_with(self.root, self.uid, boot_restore=True)
 
     def test_reboot_resume_requires_matching_guard_and_shutdown_capabilities(self):
         descriptor = self.prepare_schema3()
@@ -1418,7 +1426,7 @@ class RuntimeTests(unittest.TestCase):
                         patch.object(self.k, 'enable_locked', side_effect=TimeoutError('startup failed')) as enable, \
                         patch.object(self.k, 'restore_locked', return_value='restored') as restore:
                     self.assertEqual(self.k.execute('boot', root=self.root, uid=self.uid), 'restored')
-                    restore.assert_called_once_with(self.root, self.uid, routing_only=True)
+                    restore.assert_called_once_with(self.root, self.uid, routing_only=True, boot_restore=True)
                     self.assertEqual(enable.call_count, int(case=='activation-failure'))
                     startup.assert_not_called()
 
@@ -1518,7 +1526,7 @@ class RuntimeTests(unittest.TestCase):
                 patch.object(self.k, 'restore_locked', return_value='restored') as restore:
             self.assertEqual(self.k.execute('boot', root=self.root, uid=self.uid), 'restored')
             status.assert_not_called()
-            restore.assert_called_once_with(self.root, self.uid, routing_only=True)
+            restore.assert_called_once_with(self.root, self.uid, routing_only=True, boot_restore=True)
 
     def test_schema3_configd_reset_cancels_lifecycle_return_without_reinstalling(self):
         self.admission=self.generic();self.prepare()
@@ -2082,6 +2090,7 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(self.k.execute('boot', root=self.root, uid=self.uid), 'restored')
                 self.assertEqual(chain, stock)
                 self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'disabled')
+                self.assertTrue(native.call_args_list[0].kwargs['boot_restore'])
                 self.assertEqual([call.args[0] for call in native.call_args_list],
                                  [['--restore-routing'], ['--status'], ['--status']])
             configd.assert_called_once_with(stock)

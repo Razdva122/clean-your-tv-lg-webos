@@ -128,6 +128,7 @@ def guardian_diagnostics(directory, uid, token, stop):
     keys = {'returnValue', 'backend', 'routing', 'state', 'mounted', 'healthy',
             'stock_verified', 'stopped', 'token', 'guardian_pid', 'reason', 'profiles'}
     stop_diagnostics = {}
+    origin = {}
     controller_timeout = {}
     controller_stopped = stop in ('controller_lost', 'controller_expired')
     for line in reversed(lines):
@@ -139,8 +140,12 @@ def guardian_diagnostics(directory, uid, token, stop):
             continue
         if type(value) is not dict:
             continue
+        if stop == 'explicit_off' and value == {'event':'boot-restore-off', 'token':token}:
+            origin['restore_origin'] = 'boot'
+            continue
         if stop in (None, 'explicit_off') and value == {'event':'controller-watch-unacknowledged', 'token':token}:
-            return {'controller_startup':'watch-unacknowledged'}
+            origin['controller_startup'] = 'watch-unacknowledged'
+            continue
         if controller_stopped and value == {'event':'controller-configd-timeout', 'token':token}:
             controller_timeout = {'controller_timeout_phase':'configd-read'}
             if stop_diagnostics:
@@ -167,12 +172,12 @@ def guardian_diagnostics(directory, uid, token, stop):
                 elif phase in INPUT_TIMEOUT_PHASES and activation_phase is None:
                     result['input_timeout_phase'] = phase
             if result:
-                if not controller_stopped:
+                if not controller_stopped and stop != 'explicit_off':
                     return result
                 stop_diagnostics = result
                 if controller_timeout:
                     break
-    return {**stop_diagnostics, **controller_timeout}
+    return {**stop_diagnostics, **controller_timeout, **origin}
 
 
 def stop_records(directory, uid):
