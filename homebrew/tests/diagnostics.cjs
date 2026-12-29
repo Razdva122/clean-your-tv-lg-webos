@@ -169,8 +169,8 @@ assert.equal(
   'diagnostic-homebrew-20261126T155004.json'
 );
 const url = new URL(reportFormat.url(exported));
-assert.equal(url.origin, 'https://razdva122.github.io');
-assert.equal(url.pathname, '/clean-your-tv-lg-webos/support/homebrew/');
+assert.equal(url.origin, 'https://cytv.click');
+assert.equal(url.pathname, '/support/homebrew/');
 assert.equal(url.search, '', 'report does not leave the URL fragment');
 assert.deepEqual(reportFormat.decode(url.hash), exported);
 assert.equal(reportFormat.decode(hashWithPrivateInput(url.hash)), null);

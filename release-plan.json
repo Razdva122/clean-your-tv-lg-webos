@@ -1,29 +1,34 @@
 {
   "schema": 1,
-  "version": "1.38.1",
+  "version": "1.38.2",
   "changes": [
     {
-      "pr": 1289,
+      "pr": 1287,
       "issues": [],
-      "summary": "Show Homebrew card descriptions and prepare v1.38.1 catalogs"
+      "summary": "Fix dock hero title overlapping header while scrolling"
     },
     {
-      "pr": 1290,
+      "pr": 1294,
       "issues": [],
-      "summary": "Make Homebrew Helper pairing images identical across platforms"
+      "summary": "Clarify installation steps on both Homebrew Setup cards"
     },
     {
-      "pr": 1291,
+      "pr": 1295,
       "issues": [],
-      "summary": "Verify public Homebrew packages before staging the first two Pages catalogs"
+      "summary": "Move website out of the product repository and redirect legacy Pages to cytv.click"
+    },
+    {
+      "pr": 1299,
+      "issues": [],
+      "summary": "Scope manual TV checks to affected behavior and missing evidence"
     }
   ],
   "excluded": [],
-  "acceptance": "OLED55C3RLA 43.21.71, SDK 11.2.0. Clean installation with Home Chooser 0.3.0 and HBC 0.8.0. Reviewed Root Setup 1.0.1 and manifest matched RC2 byte for byte. Verified standalone pairing, emergency exit, reboot, complete Root removal, reinstallation and network HOME. Existing multi-tile installations require computer recovery. Developer Mode and remaining matrix deferred by maintainer. See docs/history/2026-12-28-candidate-1267-verification.md for exact hashes, preconditions, failures and limitations.",
+  "acceptance": "C3 43.21.71, SDK 11.2.0, signed System QA 52477716082. Generation 1 Root 0.34.0 to 0.34.1, dock, network Home, retained rollback and profile checks passed. Assisted clean baseline. Generation 2 restored separately. No public feed, physical remote or power-cycle claim. See docs/history/2026-12-29-candidate-1293-verification.md.",
   "build": {
-    "run_id": 52344628406,
-    "attempt": 8,
-    "source": "07de0d233170424ff7c0d4da64e4fbe4b9dfeb65"
+    "run_id": 52472466508,
+    "attempt": 2,
+    "source": "d32e055bd4f0cc57f29992c50d61b1eb1889efa3"
   },
-  "acceptance_build": "52344628406:8"
+  "acceptance_build": "52472466508:2"
 }

@@ -562,6 +562,13 @@ whose failure would change the release decision. Keep one short candidate table:
   related cases instead of reinstalling once per issue. Keep independent recovery
   readiness before any device change; exercising destructive fault/failsafe cases
   is selected only when their mechanisms or preconditions are affected.
+- For each proposed owner action, record the affected change or observed
+  failure, the risk and the evidence still missing after agent checks.
+  Follow [device check selection](development/TV-DEVELOPMENT.md#select-device-checks-and-owner-actions).
+  For example, verify a scrolling title fix with focus, pointer and layout
+  observations on the launcher. If the updater suspended Home, verify its
+  return with network HOME. Neither observation requires a volume test.
+  Preserve authorization, recovery readiness and any required owner presence.
 - Record why unrelated cases are **not selected for this regression pass**.
   Keep their historical observations and limitations, without calling them passes
   on new artifacts. An existing unresolved release-blocking failure stays a gate;

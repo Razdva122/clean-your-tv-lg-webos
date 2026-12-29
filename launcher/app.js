@@ -2122,10 +2122,12 @@
             scrollOffset = Math.max(0, top - 24 - ceiling);
         }
         setScroll(scrollOffset, fromGridWheel);
+        // Fade the header before the hero title above the dock can overlap it.
         document.body.classList.toggle(
           'scrolled',
           layoutPreset === 'dock-grid' &&
-            DOCK_TOP - scrollOffset < headerBottom + 24
+            Math.min(DOCK_TOP, TILE_BASE - HERO_OFFSET) - scrollOffset <
+              headerBottom + 24
         );
       }
       coverShelf(false, headerBottom);

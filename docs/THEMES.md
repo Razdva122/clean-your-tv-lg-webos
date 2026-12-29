@@ -73,7 +73,7 @@ If the service is unavailable, use the original full GitHub descriptor URL.
 
 ## Add another repository by URL
 
-1. Browse themes in the [main browser preview](https://razdva122.github.io/clean-your-tv-lg-webos/) using the cards above Home. To install on the TV, use the on-TV Theme showcase, or copy the exact commit-pinned descriptor URL from the reviewed theme repository and enter it with the TV keyboard. Computer transfer above is the easier path for unpublished local work.
+1. Browse themes in the [main browser preview](https://cytv.click/demo/) using the cards above Home. To install on the TV, use the on-TV Theme showcase, or copy the exact commit-pinned descriptor URL from the reviewed theme repository and enter it with the TV keyboard. Computer transfer above is the easier path for unpublished local work.
 2. On TV, open **Settings → Themes → Add theme → Add by ID**. Focus **Theme ID** and use OK/native keyboard to type or paste. Move to **Load** and select it.
 3. Choose the returned theme. For a repository containing several themes, choose the specific entry; the installer does not select one silently. The download progress is shown. Cancel or Back stops the request.
 4. After validation/saving, choose the new **Downloaded** version in Themes. Review its author/license and select it to apply and save immediately, without a timer.

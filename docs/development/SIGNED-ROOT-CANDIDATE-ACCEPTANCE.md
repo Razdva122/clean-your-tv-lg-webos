@@ -99,15 +99,23 @@ send its ordinary health signal. Require completed component installer terminals
 verified package/infrastructure hashes and normal Home resumption. Unknown package
 outcomes require supported recovery; do not retry an install or force rollback.
 
-After successful update, obtain owner confirmation of Home, arrows/OK/Back,
-volume/audio and emergency behavior. Explicit/emergency off must stay off. Keep
+After update and rollback, verify the expected Home state yourself. For
+automatic resumption, send network HOME from Media Player and verify the
+destination and its stability. Explicit/emergency off must stay off.
+
+[Select cases by risk](../RELEASE-FLOW.md#select-cases-by-the-failure-they-could-detect)
+and apply the [owner action criteria](TV-DEVELOPMENT.md#select-device-checks-and-owner-actions).
+Request only the physical observation an affected case still needs, such as a
+hardware key release after a key filter change. Network input cannot establish
+physical key behavior. Owner presence for recovery does not select a general
+remote, sound or emergency drill. Keep
 standby, normal restart and true AC-off results separate; update acceptance alone
 does not accept all lifecycle paths or firmware blocking.
 
 Invoke retained rollback through the **ordinary installed System Updater service**.
 Observe its unchanged worker, real launcher/profile health and completed rollback
 terminals. Compare original versions, exact baseline/code/profile hashes and
-owner-confirmed controls. Preserve journals, original caches and rollback evidence.
+the selected control results. Preserve journals, original caches and rollback evidence.
 
 ## Evidence and final release boundary
 
