@@ -19,10 +19,11 @@
     }
   ],
   "excluded": [],
-  "acceptance": "",
+  "acceptance": "C3 43.21.71, SDK 11.2.0, signed System QA 52477716082. Generation 1 Root 0.34.0 to 0.34.1, dock, network Home, retained rollback and profile checks passed. Assisted clean baseline. Generation 2 restored separately. No public feed, physical remote or power-cycle claim. See docs/history/2026-12-29-candidate-1293-verification.md.",
   "build": {
     "run_id": 52472466508,
     "attempt": 2,
     "source": "d32e055bd4f0cc57f29992c50d61b1eb1889efa3"
-  }
+  },
+  "acceptance_build": "52472466508:2"
 }
