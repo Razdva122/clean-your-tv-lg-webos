@@ -2783,13 +2783,19 @@ print('CYTV_BOOTSTRAP_IDLE')
             return 'unknown'
         return home_input_state(reply)
 
-    def _delete_home_input(self, live_eim):
+    def _delete_home_input(self, live_eim, observed_path):
         from .no_root_cleanup import home_input_cleared
+        from .state import private_write
+        if live_eim is True:
+            private_write(observed_path, b'true')
         try:
             reply = self.remote.luna('com.webos.service.eim/deleteDevice', {'appId': HOME})
         except (OSError, RuntimeError, ValueError):
             reply = None
-        return home_input_cleared(self.read_eim(timeout=5), observed=live_eim is True,
+        remaining = self.read_eim(timeout=5)
+        if remaining is True and live_eim is not True:
+            private_write(observed_path, b'true')
+        return home_input_cleared(remaining, observed=live_eim is True,
                                   acknowledged=isinstance(reply, dict) and reply.get('returnValue') is True)
 
     def save_eim(self, value):
@@ -2874,15 +2880,22 @@ print('CYTV_ROOT_FILES_OK')
         installation = json.loads(receipt.read_text()) if receipt.exists() else {}
         pending = self.store.pending(self.profile) or {}
         eim = pending.get('eim_registered', installation.get('eim_registered', 'unknown'))
+        # A previous Restore saw this shortcut but never verified its absence.
+        # This marker can require readback, never authorize a blind delete.
+        observed_path = receipt.with_name('restore-input-observed.json')
+        observed = observed_path.exists()
         live_eim = self.read_eim(timeout=5)
-        if live_eim == 'unknown' and eim is False:
-            # Recheck once before a stale receipt can suppress the owned delete.
+        if live_eim == 'unknown' and (observed or eim is False):
             live_eim = self.read_eim(timeout=5)
         input_restored = True
-        if live_eim is True or eim is not False:
-            input_restored = live_eim is False or self._delete_home_input(live_eim)
+        if live_eim == 'unknown' and observed:
+            input_restored = False
+        elif observed or live_eim is True or eim is not False:
+            input_restored = live_eim is False or self._delete_home_input(live_eim, observed_path)
             if input_restored:
                 self.save_eim(False)
+                if observed or live_eim is True:
+                    observed_path.unlink(missing_ok=True)
         from .no_root_cleanup import restore_stock_home
         stock_evidence = restore_stock_home(self)
         if not input_restored:
