@@ -132,6 +132,7 @@
           'Заставка недоступна на этом телевизоре.',
         'Could not save screensaver settings.':
           'Не удалось сохранить настройки заставки.',
+        'Opening preview…': 'Открываем предпросмотр…',
         'Screensaver preview is unavailable right now.':
           'Предпросмотр заставки сейчас недоступен.',
         'For a preview, open one app full screen, then reopen Home.':
@@ -491,6 +492,19 @@
       (rootEdition() ? ' ' + t('Auto-start is off on HDMI.') : '')
     );
   }
+  function renderPreviewHint() {
+    if (!host) return;
+    var hint = host.querySelector('#screensaverPreviewHint');
+    hint.hidden = !running();
+    hint.textContent = t(
+      previewBlocked
+        ? 'For a preview, open one app full screen, then reopen Home.'
+        : rootEdition() && handoff && handoff.preview
+          ? 'Opening preview…'
+          : 'Press Back to return here.'
+    );
+    return hint;
+  }
   function render() {
     if (!host) return;
     var focused = doc.activeElement;
@@ -587,13 +601,7 @@
     renderQuality();
     var preview = host.querySelector('#screensaverPreview');
     preview.disabled = busy || !running() || previewBlocked;
-    var hint = host.querySelector('#screensaverPreviewHint');
-    hint.hidden = !running();
-    hint.textContent = t(
-      previewBlocked
-        ? 'For a preview, open one app full screen, then reopen Home.'
-        : 'Press Back to return here.'
-    );
+    var hint = renderPreviewHint();
     host.setAttribute('aria-busy', String(busy));
     status(
       !known
@@ -759,13 +767,13 @@
       if (epoch !== requestEpoch) return;
       busy = false;
       var ok = accepted(reply);
+      handoff = null;
+      actionPending = null;
       render();
       if (!ok && !clockSync) status('Could not save screensaver settings.');
       if (!ok || !available) retryStatus(true);
       contextActive = false;
       releaseMedia();
-      handoff = null;
-      actionPending = null;
       if (idle) idle.destroy();
       idle = null;
       tick();
@@ -1068,6 +1076,7 @@
     var previewEpoch = requestEpoch;
     handoff = attempt;
     actionPending = attempt;
+    if (preview && rootEdition()) renderPreviewHint();
     function current() {
       return handoff === attempt;
     }
@@ -1077,7 +1086,10 @@
       actionPending = null;
       root.clearTimeout(handoffTimer);
       releaseMedia();
-      if (preview) status('Screensaver preview is unavailable right now.');
+      if (preview) {
+        if (rootEdition()) renderPreviewHint();
+        status('Screensaver preview is unavailable right now.');
+      }
     }
     function expired() {
       if (!current() || !localContext(preview)) return;
@@ -1264,6 +1276,7 @@
     root.clearTimeout(handoffTimer);
     contextActive = false;
     if (idle) idle.refresh();
+    if (rootEdition()) renderPreviewHint();
     restorePreviewFocus();
     refresh();
   }
