@@ -381,6 +381,19 @@ jobs:
           retention-days: 90
           if-no-files-found: error
 
+      - name: Build independent desktop reference for the clean Root installer
+        if: matrix.asset == 'cytv-macos-arm64' && needs.scope.outputs.full == 'true'
+        run: python -m homebrew.transition.root --desktop-reference --output build/catalog-desktop
+      - uses: actions/upload-artifact@v4
+        if: matrix.asset == 'cytv-macos-arm64' && needs.scope.outputs.full == 'true'
+        with:
+          name: cytv-catalog-reference
+          path: build/catalog-desktop/
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 90
+          if-no-files-found: error
+
   homebrew:
     needs: scope
     continue-on-error: ${{ needs.scope.outputs.homebrew_required != 'true' }}

@@ -54,6 +54,10 @@ def check(bundle):
     assert {f.relative_to(bundle).as_posix() for f in bundle.rglob('*') if f.is_file()} == expected | {'SHA256SUMS'}
     for name in expected:
         assert hashlib.sha256((bundle / name).read_bytes()).hexdigest() == sums[name], name
+    from homebrew.transition.release import RECORD, selected, verify_bundle
+    approval = selected(json.loads(Path(RECORD).read_bytes()), 'v' + info['release'])
+    if approval:
+        verify_bundle(bundle, approval, info['source'])
     print('Verified both Homebrew catalogs, four packages and source', info['source'])
 
 

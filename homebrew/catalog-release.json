@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "release": "v1.38.3",
+  "human_review": "Razdva122 reports full installation and operation of both RC2 Setup packages on C3 with no problems. AI-assisted implementation and verification.",
+  "hardware_acceptance": "Project C3, clean installation scope. Root Setup 1.0.5 and No-root Setup 1.0.7 reviewed from run 52511721767. See docs/history/2026-12-29-candidate-1300-verification.md for scope and exclusions.",
+  "sha256": {
+    "get/apps.json": "9c1af0c0f60a8f5b6bc27cd6b2c06826b2e59d55aca12695ff54e61925d73134",
+    "get/no-root.json": "5a474b46904332f170625e20541946a2ade5ae75072bd27f5b1c5be6c525afdc",
+    "get/no-root.png": "3282142c65852aafedced190f4ff97e89e1f9b08bbffb3870972e0803eb81b3e",
+    "get/root.json": "f22d857b15766bbeb8ab36de29c472a12f118a6a033a220df506dadc15a4d86e",
+    "get/root.png": "57fe30cd439a2b905ae43a4241fe8859a2a64aebc399add53e8c38560507bcb4",
+    "ipk/apps.json": "62a3c113ba46437b4d831979baf296218d546fbb26114d79c3ed4d4afa2767eb",
+    "ipk/helper.json": "5011f949326d66abdc124c360f1971c29a93556896234ba0a0f0153ebc6ad860",
+    "ipk/helper.png": "b72fdc63846a3579222a55c0dfbf1000620762c36d8e3ddf33eeb69692b47bdf",
+    "ipk/home.json": "71bd49cd6eeec961e6ff7e3f12824b321c0fda4d365e11df37033a13f367e361",
+    "ipk/home.png": "3a27a4e07cd7924612d8d95b6afd6e5d504215b2607094f96200571aea57e342",
+    "packages/click.cytv.helper_0.11.28_arm.ipk": "d558c3eff7f8b944b249712a74535587182c509d0a597b94f0317cd0c2dc23f3",
+    "packages/click.cytv.home_1.29.3_all.ipk": "91977143272269ac30419014f60c6d7a48d4e39ec3ce6f7158e0ae723801e528",
+    "packages/click.cytv.installer_1.0.5_all.ipk": "274872af09b9298221a93842dff957d9c42f39316a2573cbc965cebd23cebca2",
+    "packages/click.cytv.setup_1.0.7_all.ipk": "35546a68bf0f710faee551df4f1cf40d70a2aaea2f983aeb5b4b925ec5ff2820"
+  }
+}
