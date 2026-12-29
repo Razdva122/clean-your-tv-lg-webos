@@ -907,7 +907,13 @@ For an ordinary Root install, the desktop installer keeps the matched request
 ID in memory until it selects the failed step for the recovery summary. The
 export omits that ID. At `root-updater`, Status can report the original request's
 exception type and a recognized check from the bound worker traceback.
-A bootstrap journal phase alone cannot identify that check. Without the local
+A bootstrap journal phase alone cannot identify that check. For a valid
+`accepted-updater` event, `updater_failure.journal_terminal` can distinguish
+a missing receipt from a completion saved before observer shutdown.
+`matches-acceptance` means both global events identify the same Updater,
+installer client and IPK path. A conflicting receipt gives `inconsistent`.
+An unsafe, unreadable or changing pair gives `unavailable`. The journal
+may belong to a different attempt. Without the local
 receipt, a matching active TV request can explain the failure while the
 `foreign-operation` restriction remains. These observations cannot prove package
 completion, authorize a retry or change Home routing.

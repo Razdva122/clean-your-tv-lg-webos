@@ -554,6 +554,10 @@ def updater_failure_summary(value):
     result = {'journal': choice(failure.get('journal'), (
         'missing', 'unavailable', 'prepared', 'installing-updater', 'submitting-updater',
         'accepted-updater', 'provisioning', 'complete'), 'unavailable')}
+    if result['journal'] == 'accepted-updater':
+        terminal = choice(failure.get('journal_terminal'), ('missing', 'unavailable', 'inconsistent', 'matches-acceptance'), None)
+        if terminal:
+            result['journal_terminal'] = terminal
     for field, allowed in (
             ('boundary', ('preflight', 'apply', 'finish_registration')),
             ('check', ('stock-home-routing', 'recovery-infrastructure', 'baseline-package-bytes',

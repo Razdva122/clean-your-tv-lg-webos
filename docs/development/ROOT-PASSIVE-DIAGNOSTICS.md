@@ -161,15 +161,29 @@ new host trust and automatic agent reconnect are refused. Nothing is staged
 before or after authentication. EOF, cancellation, timeout and partial SSH auth
 stop the invocation without changing pending/trust/profile bytes.
 
-The trusted host Node program reads only the exact UUID's request, submission,
+The trusted host Node program reads the exact UUID's request, submission,
 root/updater manifests, pinned worker driver bytes and bounded worker-log tail.
 It compares UUID/action, candidate and worker-manifest hashes; this is internal
 consistency, not authentication of every original package or an admission proof.
 It never scans other operations or `/tmp`. For a failed `root-updater` step
 it also checks the product lease and unchanged Home flag. The saved exception
 type and a recognized check in the worker traceback are separate observations.
-The global bootstrap phase may belong to another attempt. A blocked request
-or an unknown candidate layout cannot supply a worker diagnosis.
+A blocked request or an unknown candidate layout cannot supply a worker diagnosis.
+
+For a desktop Home migration, the worker can rebuild its Root rollback copy
+after deployment. At a failed Updater step, the reader checks the original
+Root manifest retained by deploy against the submission's staging digest
+and uses that digest to check the original candidate. The worker manifest
+must keep the same package name, file list and support digests. Only the IPK,
+release descriptor and checksums can have different digests. This check
+does not authenticate the rebuilt package or admit it for continuation.
+
+The global Updater bootstrap journal may belong to another attempt.
+If it retains an acceptance at `accepted-updater`, the reader compares
+`installed-terminal.json` with that event and checks both files again.
+The export records only the comparison. A match links the two events to
+one another. It cannot bind the journal to the failed operation or establish
+registration, current installation or eligibility for recovery.
 
 Python path selection reads binding/launcher/inventory/executable as data in the
 normal Root, Root Updater and System Updater order. Only exact archive paths
