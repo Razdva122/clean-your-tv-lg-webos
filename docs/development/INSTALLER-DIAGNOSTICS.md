@@ -450,8 +450,11 @@ Optional `local_recovery` distinguishes host directory ownership/permissions,
 directory type/access, unavailable storage, missing/unsafe/changed/invalid capsule
 bytes, invalid operation selectors and incompatible retained observer source.
 `profile-access` identifies a saved connection file that could not be read. Windows
-sharing and lock violations are retried briefly when reading profiles and operation
-receipts. `operation-access` identifies an unreadable operation receipt and holds
+profile reads retry after 50, 100, 200 and 400 ms for sharing or lock violations
+and for permission errors without a Windows code. The latter can also indicate
+permanent denial, so `profile-access` alone does not establish a lock. Explicit
+access denied (Windows error 5) stops immediately. Operation receipt reads
+retain the shorter 50 and 100 ms delays. `operation-access` identifies an unreadable operation receipt and holds
 recovery before SSH. Once readable, the existing removal receipt is reused.
 Status and doctor can offer
 readable connections; recovery still requires verification of its saved identity.
