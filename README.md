@@ -55,7 +55,7 @@ and creating your own theme.
 ## Download and install
 
 <!-- release:downloads -->
-Current stable release: **[v1.38.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.38.0)** — [release notes](docs/RELEASE-1.38.0.md).
+Current stable release: **[v1.38.1](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.38.1)** — [release notes](docs/RELEASE-1.38.1.md).
 <!-- /release:downloads -->
 
 [![Download Windows x64 graphical installer — GUI ZIP](assets/brand/downloads/windows.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-windows-x64-desktop.zip)
@@ -76,7 +76,9 @@ or [Android requirements](android/README.md) for platform details.
 
 ## Install with Homebrew Channel
 
-**The catalogs below are not live yet.** For now, use the [computer or Android installer](#download-and-install). These steps apply once the catalogs are published, for a TV without an existing CYTV installation.
+The two catalogs activate after the release downloads pass verification. If the addresses are unavailable, use the [computer or Android installer](#download-and-install).
+
+**Clean installation only.** Tested on the rooted LG C3 with Home Chooser and working Python. For an existing installation from a computer, use that installer for recovery. The TV Setup recovery control can be denied on the older multi-tile version. Do not install standalone Home or Helper over a managed installation. Developer Mode on an unrooted TV remains unverified.
 
 1. Open **Homebrew Channel → Settings → Add repository** on your LG TV. Enter the installer catalog URL and confirm. If you already see the Setup cards, skip this step.
 
@@ -87,7 +89,7 @@ or [Android requirements](android/README.md) for platform details.
    | Your TV | Choose | Next steps |
    | --- | --- | --- |
    | Active LG Developer Mode, no root | **CYTV No-root Setup** (NO ROOT) | Confirm adding the component catalog. Install **1. CYTV Home**, reopen Setup, install **2. CYTV Helper**, then reopen Setup. At **2/2**, open CYTV Helper, choose LG pairing and approve the TV prompt. Keep Developer Mode active. |
-   | Already rooted | **CYTV Root Setup** (ROOT) | Let Setup check the TV. Confirm installation. If Home Chooser is installed, choose **Open Home Chooser** after installation and select **Clean Your TV Home**. Otherwise CYTV handles Home directly. If Setup offers its built-in No-root option, continue in the same installer. No separate components or LG pairing are needed for that option. |
+   | Already rooted | **CYTV Root Setup** (ROOT) | Let Setup check the TV. Confirm installation. If Home Chooser is installed, choose **Open Home Chooser** after installation and select **Clean Your TV Home**. Wait for the check mark and **Done** before leaving. Otherwise CYTV handles Home directly. If Setup offers its built-in No-root option, continue in the same installer. No separate components or LG pairing are needed for that option. |
 
 3. Open an app and press **Home** on the remote. Check that CYTV opens and **Back** returns to the app.
 
@@ -138,7 +140,7 @@ interface and 4K Dolby Vision playback on compatible TVs.
 - Test results are specific to devices and versions. Read [compatibility](docs/COMPATIBILITY.md); a successful install alone does not prove daily reliability.
 - The original **1.3.0 Root updater cannot install 1.4.0 through OTA**. Keep recovery records and read [the update limitations](docs/UPDATES.md) before attempting that transition.
 - No-root needs an active Developer Mode session. Automatic renewal is optional; continue monitoring LG's official timer.
-- The on-TV **Homebrew Installer is unreleased**. Use the published computer/Android installer; [candidate details](homebrew/README.md) are for coordinated testing.
+- Homebrew testing covers clean installation on a rooted C3 with Home Chooser. See the [Homebrew guide](homebrew/README.md) for requirements and recovery.
 
 <a id="languages"></a>
 <a id="software-updates"></a>

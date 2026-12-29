@@ -4,12 +4,12 @@ See the [Homebrew Channel walkthrough](../README.md#install-with-homebrew-channe
 
 ## CYTV Root Setup
 
-The Clean Your TV tile is an unpublished Homebrew Channel candidate for compatible,
-already-rooted TVs. It can install Root or offer No-root when its compatibility checks
-select that edition.
-The current public installation paths are the desktop and Android installers.
-The candidate and its catalog draft still require exact-package TV acceptance,
-public asset verification, screenshots, human review and catalog approval.
+Use these catalogs for clean installation only. Check the [catalog status](../README.md#install-with-homebrew-channel)
+before adding them. Testing covered the rooted LG C3 with Home Chooser and
+working Python. For an existing computer installation, recover with the computer.
+The previous multi-tile edition can deny the TV Setup recovery request.
+See the [hardware limitations](../docs/RELEASE-1.38.1.md).
+
 [Desktop setup](../docs/INSTALL.md) · [Android setup](../android/README.md) ·
 [Localized guides](../docs/LANGUAGES.md)
 
@@ -25,7 +25,7 @@ Clean Your TV handles Home directly.
 If another launcher is active before installation, choose **Open Home Chooser**,
 select LG Home and return. Setup checks automatically. Choose **Install** and
 confirm. After setup, choose **Open Home Chooser** and select **Clean Your TV
-Home**. Setup shows whether it is selected when you return. Change Home stays off.
+Home**. Wait for the check mark and Done before leaving. If LG Home still opens, confirm your choice again. Change Home stays off.
 
 For a fresh Root setup without Home Chooser, choose **Install and activate** and confirm once.
 This includes preparing the bundled Python runtime when needed. The Installer checks the payload and
@@ -48,7 +48,10 @@ controller stays stopped. If Home fails to open, choose **Recovery** to inspect
 an available product rollback or use the computer installer. **Restore LG Home**
 restores LG button routing. It does not change the installed product version.
 
-For an existing older edition, continue on the computer when prompted. Returning
+For an existing older edition, continue on the computer when prompted.
+If Recovery reports a permission error after opening an installation made
+with the desktop installer, use the original installer on the computer to
+check its status. Leave the TV's service permissions unchanged. Returning
 from the single-tile generation to the older edition requires complete removal
 and a fresh installation of that edition. The tile cannot restore that earlier
 generation. Desktop and Android distributions can install an edition-specific
@@ -146,8 +149,8 @@ emergency release, standby and separate cold boot still require physical accepta
 ## Development and publication gates
 
 Build and CI artifacts are development candidates. They do not authorize a public
-release or catalog submission. `homebrew/release.json` is absent; promotion remains
-disabled until exact-artifact TV acceptance and meaningful human review are recorded.
+release or catalog submission. The [approval](release.json) covers the exact Root Setup package for the limited
+[C3 scope](../docs/RELEASE-1.38.1.md). The catalogs require separate verification.
 
 Required evidence includes clean setup, storage/staging measurement, both client
 handoffs, upgrade/rollback, System Updater setup, setup with and without

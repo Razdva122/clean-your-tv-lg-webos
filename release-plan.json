@@ -1,133 +1,29 @@
 {
   "schema": 1,
-  "version": "1.38.0",
+  "version": "1.38.1",
   "changes": [
     {
-      "pr": 1255,
+      "pr": 1289,
       "issues": [],
-      "summary": "Retire the offline Gen2 migration experiment"
+      "summary": "Show Homebrew card descriptions and prepare v1.38.1 catalogs"
     },
     {
-      "pr": 1256,
+      "pr": 1290,
       "issues": [],
-      "summary": "Limit Root System Updater replacement to 1.2.12 \u2192 1.2.13"
+      "summary": "Make Homebrew Helper pairing images identical across platforms"
     },
     {
-      "pr": 1257,
+      "pr": 1291,
       "issues": [],
-      "summary": "Build Helper from source without selecting archived IPKs"
-    },
-    {
-      "pr": 1258,
-      "issues": [
-        1079
-      ],
-      "summary": "Record No-root Home window delivery and match fullscreen context during diagnostics"
-    },
-    {
-      "pr": 1259,
-      "issues": [],
-      "summary": "Show theme updates in Home and distinguish Minimal from its retired fork"
-    },
-    {
-      "pr": 1260,
-      "issues": [
-        1084
-      ],
-      "summary": "Keep the first No-root Home diagnostic outcome when one press triggers a retry"
-    },
-    {
-      "pr": 1261,
-      "issues": [
-        1072
-      ],
-      "summary": "Show profile-access in desktop results and issue previews"
-    },
-    {
-      "pr": 1262,
-      "issues": [
-        1179
-      ],
-      "summary": "Preserve No-root Home presses across late replies and shorten confirmed wake recovery (#1179)"
-    },
-    {
-      "pr": 1269,
-      "issues": [],
-      "summary": "Prepare CYTV Homebrew catalogs and fix Root tile recovery after Back"
-    },
-    {
-      "pr": 1270,
-      "issues": [
-        160
-      ],
-      "summary": "Let users confirm a different installer when resuming Root Beta removal"
-    },
-    {
-      "pr": 1271,
-      "issues": [
-        1182
-      ],
-      "summary": "Guard No-root Home across late Live TV replies and uncover Home Hub and AirPlay"
-    },
-    {
-      "pr": 1272,
-      "issues": [],
-      "summary": "Recover interrupted Homebrew setup without repeating unverified requests"
-    },
-    {
-      "pr": 1275,
-      "issues": [
-        1273
-      ],
-      "summary": "Offer 1080p on clean public-only webOS service layouts and explain blocked installs"
-    },
-    {
-      "pr": 1276,
-      "issues": [
-        1274
-      ],
-      "summary": "Offer full-screen Home in No-root Developer Mode and trace slow launches"
-    },
-    {
-      "pr": 1282,
-      "issues": [
-        1278
-      ],
-      "summary": "Retry busy Root status checks and identify missing rollback results"
-    },
-    {
-      "pr": 1283,
-      "issues": [
-        133
-      ],
-      "summary": "Keep C3 Home status polling when resuming a Root reinstall"
-    },
-    {
-      "pr": 1284,
-      "issues": [
-        1277
-      ],
-      "summary": "Keep No-root Home pending while a timed-out context request clears"
-    },
-    {
-      "pr": 1285,
-      "issues": [
-        1167
-      ],
-      "summary": "Trace early No-root Home cancellations and context timeouts in diagnostic reports"
-    },
-    {
-      "pr": 1286,
-      "issues": [],
-      "summary": "Preserve active Root Home during System Updater registration"
+      "summary": "Verify public Homebrew packages before staging the first two Pages catalogs"
     }
   ],
   "excluded": [],
-  "acceptance": "OLED55C3RLA 43.21.71 SDK 11.2.0, macOS ARM64. Private signed Root 0.33.0 to 0.34.0 and product rollback passed, Engine 1.2.30 retained. Home survived controlled boot during first System setup and verified software restart. Network Home and controls passed. Matching No-root update, rollback, physical keys and standby evidence reused. Maintainer deferred live Developer Mode, AC cycles, Root standby and physical Root buttons. All nine platform payloads verified. See docs/history/2026-12-28-candidate-1267-verification.md for SHA-256 and limits.",
+  "acceptance": "OLED55C3RLA 43.21.71, SDK 11.2.0. Clean installation with Home Chooser 0.3.0 and HBC 0.8.0. Reviewed Root Setup 1.0.1 and manifest matched RC2 byte for byte. Verified standalone pairing, emergency exit, reboot, complete Root removal, reinstallation and network HOME. Existing multi-tile installations require computer recovery. Developer Mode and remaining matrix deferred by maintainer. See docs/history/2026-12-28-candidate-1267-verification.md for exact hashes, preconditions, failures and limitations.",
   "build": {
-    "run_id": 52305238076,
-    "attempt": 3,
-    "source": "2accde6c46694b0f46c73444bf6226aa9bbec695"
+    "run_id": 52344628406,
+    "attempt": 8,
+    "source": "07de0d233170424ff7c0d4da64e4fbe4b9dfeb65"
   },
-  "acceptance_build": "52305238076:3"
+  "acceptance_build": "52344628406:8"
 }

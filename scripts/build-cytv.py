@@ -63,8 +63,10 @@ def helper_sources():
 
 def compile_helper_sources(app, service):
     if 'owner-pairing.js' in app:
-        from scripts.helper_pair_art import assets as pair_art
-        app = {**app, **pair_art(ROOT)}
+        from scripts.helper_pair_art import assets, reviewed_assets
+        info = json.loads(app['appinfo.json'])
+        homebrew = info.get('cytvProductGeneration') == 2 or info.get('cytvTwoPackage') is True
+        app = {**app, **(reviewed_assets(ROOT) if homebrew else assets(ROOT))}
     if 'screensaver-controller.js' in app:
         from scripts.screensaver_package import runtime_files
         app = {**app, **runtime_files()}

@@ -137,7 +137,7 @@ or baseline cache member. Its other members retain a 16 MiB limit.
 
 ## Acceptance and existing release gate
 
-There is deliberately **no `homebrew/release.json`** in this candidate. Without it,
+The [release approval](release.json) selects the clean C3 installation scope only. Without a matching approval,
 assembly ignores Homebrew CI artifacts and includes no installer, catalog
 manifest or feed in the public asset list. Do not create that file until real
 human and TV acceptance has been recorded. At freeze record the installer version
@@ -224,3 +224,29 @@ alone does not replace retained private product code. Fresh setup can authorize
 the separate activation attempt together with installation. Maintenance also
 offers explicit activation and Restore. See the
 [candidate authority and acceptance record](../docs/development/HOMEBREW-INSTALL-ACCEPTANCE.md#cold-boot-data-authority-correction).
+
+### Match the desktop generation during release assembly
+
+The ordinary desktop release uses visible Home and Helper packages. Root Setup
+includes a local No-root fallback with hidden generation-two packages. Comparing
+that fallback with the visible desktop fails for Helper and both Home resolutions.
+Do not replace the ordinary desktop or its update feeds to resolve this difference.
+
+When Homebrew approval selects this release, the macOS ARM64 job builds the
+single-tile desktop payload after uploading the regular desktop. The existing
+release workflow downloads `cytv-homebrew-desktop-reference` from the same
+trusted run. This internal artifact is not a public installer. Assembly verifies
+its inventory, component versions and edition-bound tiles. It compares all
+fallback files and the Root, Root Updater and System Updater packages byte for
+byte with the independent Linux Homebrew build. Screensaver, both Ribbon files
+and the fallback image must also match the ordinary desktop. Missing or different
+inputs stop assembly before copying the installer or manifest. Public release
+checksums, exact-package acceptance and the separate Pages approval still apply.
+
+For a distribution-only patch, an optional `root_baseline` in the selected
+approval identifies the original offline rollback set. The v1.38.1 package
+retains the single-tile v1.38.0 source baseline used on C3. This is separate
+from the public installer URL. The build regenerates the baseline from the
+current components and requires the exact original manifest hash, including
+the component hashes. Any changed component requires a new baseline and
+review. The complete IPK and public manifest are still pinned independently.

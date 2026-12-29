@@ -207,7 +207,36 @@ def verify_android_package(path, report, versions, commit, *, allow_legacy=False
         return verify_embedded(lambda name: archive.read('assets/payload/' + name), versions, allow_legacy=allow_legacy)
 
 
-def assemble_homebrew(artifacts, output, approval, desktop_payload):
+def verify_homebrew_reference(reference, versions, stable, contents):
+    """Match both editions to the independent single-tile desktop from this run."""
+    from homebrew.build import APP_PREFIX, desktop_components, desktop_parity, desktop_component_hashes
+    package.verify_payload(reference)
+    builder = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
+    builder['verify_release_versions'](reference, versions)
+    components = desktop_components(reference)
+    manifest = json.loads(components['payload.json'])
+    if manifest.get('single_tile') != {**package.TILE_FILES, 'version': versions['release']}:
+        raise ValueError('Matching single-tile desktop payload required')
+    hashes = desktop_parity(components, contents)
+    # The visible desktop shares every file except its three generation-specific apps.
+    shared = desktop_component_hashes(stable)
+    if set(hashes) != set(shared):
+        raise ValueError('Desktop component inventory mismatch')
+    for name in hashes.keys() - {'helper.ipk', 'launcher.ipk', 'launcher-720p.ipk'}:
+        if components[name] != stable[name]:
+            raise ValueError('Shared desktop component mismatch: ' + name)
+    prefix = APP_PREFIX + 'payload/'
+    packages = json.loads(contents[prefix + 'manifest.json'])['packages']
+    for component, folder in [('root', 'root'), ('root-updater', 'root-updater'), ('supervisor', 'system-updater')]:
+        name = package.safe_name(packages[component])
+        path = folder + '/' + name
+        raw = contents[prefix + component + '/' + name]
+        if (hashlib.sha256(raw).hexdigest() != manifest['files'].get(path)
+                or raw != (reference / path).read_bytes()):
+            raise ValueError('Homebrew differs from single-tile desktop: ' + path)
+
+
+def assemble_homebrew(artifacts, output, approval, desktop_payload, *, versions=None):
     """Unaccepted CI artifacts never enter the public release asset directory."""
     if approval is None: return None
     gate=runpy.run_path(str(ROOT / 'scripts/homebrew-manifest.py'))
@@ -222,7 +251,11 @@ def assemble_homebrew(artifacts, output, approval, desktop_payload):
     contents = installer_files(raw)
     # Legacy Root-only releases have no No-root product to compare.
     if any(name.startswith(APP_PREFIX + 'payload/no-root/') for name in contents):
-        desktop_parity(desktop_payload, contents)
+        if versions is None:
+            desktop_parity(desktop_payload, contents)
+        else:
+            verify_homebrew_reference(artifacts / 'cytv-homebrew-desktop-reference',
+                                      versions, desktop_payload, contents)
     (output/name).write_bytes(raw)
     (output/gate['MANIFEST_NAME']).write_bytes(metadata)
     return approval
@@ -384,7 +417,7 @@ def _assemble_assets(artifacts, output, versions, commit, build_commit):
             'embedded_payload_verification': checks,
             'hardware_evidence': json.loads((ROOT / 'release-plan.json').read_text()).get('acceptance', 'No physical acceptance recorded.'),
             'acceptance_build': json.loads((ROOT / 'release-plan.json').read_text()).get('acceptance_build')}
-    approval = assemble_homebrew(artifacts, output, selected_homebrew_approval(), arm_payload)
+    approval = assemble_homebrew(artifacts, output, selected_homebrew_approval(), arm_payload, versions=versions)
     bootstrap = output / 'system-bootstrap-manifest.json'
     if bootstrap.exists():
         info['system_engine'] = json.loads(bootstrap.read_text())['engine']

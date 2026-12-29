@@ -179,7 +179,7 @@ class AutomaticRelease(unittest.TestCase):
     def test_resolver_requires_all_successful_candidate_jobs(self):
         import runpy
         names = runpy.run_path(str(ROOT / 'scripts/release-flow.py'))['BUILD_JOBS']
-        jobs = [{'name': name, 'conclusion': 'success'} for name in names]
+        jobs = [{'name': name, 'conclusion': 'success'} for name in sorted(set(names) | {'homebrew'})]
         run = {'id': 42, 'head_sha': SHA}
         for explicit in (None, 42):
             responses = [run, jobs] if explicit else [{'workflow_runs': [run]}, jobs]

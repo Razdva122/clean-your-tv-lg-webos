@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "release": "v1.38.1",
+  "version": "1.0.1",
+  "ipk_sha256": "92e386caced2b0450032f29ca443ce43d1339c091e67c9a981328b490efeef17",
+  "manifest_sha256": "4c87c828e875c176ca1e7824ea8314f48ceeafbc818bb83ab2458f8cd0e9d4c7",
+  "ipk_url": "https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/v1.38.1/io.github.razdva122.cytvinstaller_1.0.1_all.ipk",
+  "icon_url": "https://raw.githubusercontent.com/Razdva122/clean-your-tv-lg-webos/97e7bcd473b876a691bcf8850bb395e0b42e5389/assets/icons/setup-root.png",
+  "source_url": "https://github.com/Razdva122/clean-your-tv-lg-webos",
+  "hardware_acceptance": "OLED55C3RLA 43.21.71, SDK 11.2.0. Clean install with Home Chooser only. See removal, limitations and Task 8 disposition in https://github.com/Razdva122/clean-your-tv-lg-webos/blob/v1.38.1/docs/history/2026-12-28-candidate-1267-verification.md#v1381-homebrew-verification-2026-12-28-utc",
+  "human_review": "Razdva122 tested both installations and CYTV after setup on the project C3, no issues reported. AI-assisted implementation and verification. https://github.com/Razdva122/clean-your-tv-lg-webos/blob/v1.38.1/docs/history/2026-12-28-candidate-1267-verification.md#v1381-homebrew-verification-2026-12-28-utc",
+  "root_baseline": {
+    "release": "v1.38.0",
+    "sha256": "3dfc1af8777cb995e09ce38b1fc023fa509dd076736c9ac21236c94bb6a8c9d1"
+  }
+}

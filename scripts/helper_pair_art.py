@@ -36,3 +36,16 @@ def assets(root):
         image.save(stream, format='BMP')
         files['pair-'+lang+'.bmp'] = stream.getvalue()
     return files
+
+
+def reviewed_assets(root):
+    """Use the accepted panels for Homebrew and its desktop reference.
+
+    Font rasterization differs across build hosts. For text or layout changes,
+    regenerate both gzip files from assets(root) with mtime=0 and review them
+    together with the affected packages.
+    """
+    import gzip
+    folder = root / 'assets/helper-pair'
+    return {name: gzip.decompress((folder / (name + '.gz')).read_bytes())
+            for name in ('pair-en.bmp', 'pair-ru.bmp')}

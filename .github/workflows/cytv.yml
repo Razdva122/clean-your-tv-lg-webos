@@ -366,6 +366,20 @@ jobs:
             dist/cytv-linux-x64.deb
             dist/cytv-windows-x64-desktop.zip
           if-no-files-found: error
+      # Keep the shipping multi-tile desktop intact. Build the matching
+      # desktop reference independently of the Linux Homebrew job.
+      - name: Verify the single-tile desktop payload for Homebrew
+        if: matrix.asset == 'cytv-macos-arm64' && needs.scope.outputs.homebrew_required == 'true'
+        run: python scripts/build-cytv.py --single-tile --payload-only
+      - uses: actions/upload-artifact@v4
+        if: matrix.asset == 'cytv-macos-arm64' && needs.scope.outputs.homebrew_required == 'true'
+        with:
+          name: cytv-homebrew-desktop-reference
+          path: build/cytv/payload/
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 90
+          if-no-files-found: error
 
   homebrew:
     needs: scope
@@ -406,7 +420,7 @@ jobs:
           approval=json.loads(approval_path.read_text()) if approval_path.exists() else {}
           if approval.get('release') != tag: approval={}
           runtime=prime_cache(Path(os.environ['RUNNER_TEMP'])/'homebrew-python', print)
-          build_payload('build/homebrew-root','build/homebrew-updater','build/homebrew-supervisor',runtime,'build/homebrew-payload')
+          build_payload('build/homebrew-root','build/homebrew-updater','build/homebrew-supervisor',runtime,'build/homebrew-payload',root_baseline=approval.get('root_baseline'))
           ipk=build_installer('build/homebrew-payload','dist/homebrew-candidate',approval.get('version','0.0.0'))
           gate=runpy.run_path('scripts/homebrew-manifest.py')
           ipk_url=approval.get('ipk_url',gate['ASSETS']+tag+'/'+ipk.name)
@@ -414,7 +428,17 @@ jobs:
           value=gate['manifest'](ipk.read_bytes(),ipk_url,icon_url,approval.get('source_url',gate['REPOSITORY']))
           manifest=ipk.parent/gate['MANIFEST_NAME']
           manifest.write_text(json.dumps(value,sort_keys=True,indent=2)+'\n')
-          if approval: gate['verify_accepted'](ipk.read_bytes(),manifest.read_bytes(),approval)
+          if approval:
+              import hashlib
+              from homebrew.build import installer_files
+              try:
+                  gate['verify_accepted'](ipk.read_bytes(),manifest.read_bytes(),approval)
+              except ValueError:
+                  print('Package SHA256', hashlib.sha256(ipk.read_bytes()).hexdigest())
+                  print('Manifest SHA256', hashlib.sha256(manifest.read_bytes()).hexdigest())
+                  for name, raw in sorted(installer_files(ipk.read_bytes()).items()):
+                      print('Packaged file', hashlib.sha256(raw).hexdigest(), name)
+                  raise
           PYTHON
       - uses: actions/upload-artifact@v4
         with:

@@ -217,3 +217,230 @@ Last platform artifact created 14:19:39 UTC. All nine GitHub archives verified b
 2026-12-28 15:16:51 UTC coordinator handoff. The maintainer explicitly deferred the live Developer Mode grant check (N03) and approved release of v1.38.0 from 52305238076:3. This supersedes the earlier hold. The hardware limitation remains. No package or build input changed.
 
 [Original plan](#final-artifact-cases-pending) and [RC2 evidence](#rc2-exit-reconciliation). Final scope of 16 includes seven observed passes, five matching previous results, zero observed failures, zero remaining blocked cases, four approved deferrals (N03, N05, R04, R05) and zero independently untested cases. Manual Root keys remain deferred within R01. No live Developer Mode claim. No repeated TV operation.
+
+## Homebrew follow-up, 2026-12-28 UTC
+
+15:38:51 handoff after publication. Separate local evaluation on the v1.38.0 product tree. The published tag has no Homebrew approval, Setup IPK or manifest. The old four-card preparation used different versions. Align standalone component pins to 1.29.0 and 0.11.23. Keep both unpublished Setup versions at 1.0.0. Check the exact local bytes, [catalog cases](../../homebrew/catalog/SUBMISSION.md#plan-the-first-catalog-checks), [Root matrix and managers](../development/HOMEBREW-INSTALL-ACCEPTANCE.md#task-8-physical-matrix), public addresses and active Root recovery. No older QA substituted.
+
+C3 inspection found both Setup 1.0.0 packages installed from a previous test. To avoid replacing equal versions, use 1.0.1 for both candidate wizards. Reuse component bytes and the normal offline payload. Verify HBC presentation with private test URLs. Do not mix the standalone pair with the current managed Root.
+
+15:54 UTC. On the existing macOS-managed Root, the updated Setup opened Home. After Back, Recovery displayed a service permission denial. The multi-tile supervisor does not grant the Setup ID recovery access. Maintenance correctly directed migration to the computer. Standalone Setup refused a mixed installation. No independent old-state check requires another install. Save the current profile and verify stock recovery with the published desktop installer. A clean state is required for separate HBC-only checks.
+
+### Homebrew preparation for v1.38.1
+
+The maintainer selected a separate patch release using v1.38.0 component versions. Keep v1.38.0 immutable. [Catalog plan](../../homebrew/catalog/SUBMISSION.md#plan-the-first-catalog-checks). Maintainer review on the project C3 covered installation of both Root and No-root and using CYTV after installation. No problem reported in that review. The previous package versions, hashes, session details and specific control checks were not supplied. AI-assisted implementation and automated verification. Do not bind the earlier human report to new bytes without evidence.
+
+macOS ARM64, project OLED55C3RLA, firmware 43.21.71, SDK 11.2.0. HBC 0.8.0 and Home Chooser 0.3.0 installed. Paired network remote, Root SSH observation. Developer Mode left off. Pre-existing multi-tile Root 0.34.0 with Engine 1.2.30, active guardian. Two Setup apps 1.0.0, neither standalone component installed.
+
+- HB-CAT-01. Both TinyURLs returned 308 to the documented Pages paths, both paths returned 404. Reused the TV's private test repository entries. Corrected local server mapping after a 404. Stock HBC displayed Root and No-root badges and the two numbered components. Only transport URLs changed in the local copies. No public promotion.
+- Updated both Setup apps through stock HBC to 1.0.1. On-device file hashes matched 333/333 and 8/8. No-root Setup correctly refused a mixed installation and showed the expected component versions. Packaged RU/EN wizard tests passed for both orders and guards. Component handoff tests passed. Recovered from host build network and browser sandbox errors using the same inputs.
+- Existing managed Root. Launch opened Home. Back then Recovery showed a permission denial from the System Updater. The supervisor grants the tile recovery rights only with single-tile provisioning. Maintenance reported the earlier installation and directed the user to the computer. Existing baseline intact. Network HOME from Media Player opened Root before transition. Preserve this failure separately from fresh-install checks. No ACL change.
+
+15:55:37–15:58:15 published desktop removal. Required restart, uptime 3080.07 → 31.68 seconds and marker gone. Resumed removal returned verified clean, LG Home from Media Player passed. Both Setup packages present. HB-CAT-01 cancel, reopen and explicit Add catalog again each worked. HBC displayed the permanent components URL. Declined adding the unpublished address. HB-CAT-03 installed Helper first and reopened Setup, which identified missing Home. Removed that unopened Helper via HBC after confirming no relay. Normal order Home then Helper, reopened after each, correct 1/2 then 2/2. Verified 194/194 and 94/94 files on device. HB-CAT-04 first status unavailable, retry offered pairing. Declined LG dialog then retried and approved through the network remote. Populated Home, relay active, one input. One network HOME from clear Media Player showed LG card under the standalone popup 747–4195 ms. Back exposed LG Home. Check a verified standalone software restart as no earlier evidence covers these startup and pairing bytes.
+
+HB-CAT-06/07. Requested Live TV then verified software restart, marker gone, uptime 435.27 → 35.72 s. Observed the standalone popup after reconnect, populated tiles without a fresh pairing dialog, one relay and one registered input. This sample cannot establish the first physical surface. HB-CAT-05 Home idle showed the clock. Network Right dismissed it and kept Home.
+
+### Homebrew release inputs
+
+Both Setup candidates are 1.0.1. Root Setup contains single-tile Root 0.34.0, Updater 0.6.20, supervisor 1.2.13 and Engine 2.0.2. Standalone packages use distinct IDs. Rebuilt only the draft metadata for the proposed v1.38.1 URLs. The local feed used identical IPKs. Offline installer package/payload tests 27 passed, Pages tests five passed. No public asset claim.
+
+| File | SHA-256 |
+| --- | --- |
+| io.github.razdva122.cytvinstaller_1.0.1_all.ipk | `92e386caced2b0450032f29ca443ce43d1339c091e67c9a981328b490efeef17` |
+| homebrew-manifest.json | `4c87c828e875c176ca1e7824ea8314f48ceeafbc818bb83ab2458f8cd0e9d4c7` |
+| io.github.razdva122.cytvhelper_0.11.23_arm.ipk | `00bd55a490650ead61608498ef54e8a7e20fae6f450b401c17583ee545265b8f` |
+| io.github.razdva122.cytvhome_1.29.0_all.ipk | `30cacdbde99b2bfeb1aecad5c95f7993b920229cae505593059a15ec3658c698` |
+| io.github.razdva122.cytvdesktopsetup_1.0.1_all.ipk | `58ac0b0ee85aa404e66ddbd45f07200ece4213c4dcc4aab67f887cdc95766fc7` |
+
+The publication preflight compared the installer payload to the verified v1.38.0 ARM64 desktop archive using the existing desktop_parity check. It rejected helper.ipk, launcher-720p.ipk and launcher.ipk. Root Setup bundles hidden single-tile components and the stable desktop release uses visible multi-tile apps. A patch number change alone cannot make these inputs equivalent. Keep both approval records absent until the selected generation, evidence and public versioned assets satisfy the required checks.
+
+HB-CAT-08. Maintainer pressed physical Home three times, then once after four seconds. LG Home stayed open. Observed the blocked flag, zero relays, zero CYTV inputs and stock network HOME through 4190 ms. Preserved the stop state. Removed the test Helper and Home via HBC. Setup returned to 0/2. Neither standalone package nor input remained.
+
+Card display observation. In stock HBC 0.8.0 the project page was visible but Description appeared blank on all four detail screens. The client renders the shortDescription field from apps.json inside a rich description container with negative top margin. On a private copy of the installer feed the identical text inside an HTML paragraph appeared on Root Setup. The plain No-root Setup control remained blank. No IPK changes.
+
+HB-CAT-02 and HC-T2/T3. Verified LG Home selected in Home Chooser. Stock Root Setup with ordinary payload offered Home Chooser. 16:09 UTC confirmed Install. Progress finished without another submission. Product and bootstrap terminal complete, Engine 2.0.2 and generation-two baseline verified. Root Home was discoverable. Chose Use as Home. Three routes matched Root. One network HOME from clear Media Player showed Root 5479–6977 ms, populated icons and input control, Classic 36 tiles. Network Right and Left changed focus 0 → 1 → 0. Back restored Media Player. Original profile and settings matched except the layout catalog cache (36 → 35 records). Order, hidden entries and display choice matched. Check HC-T4 after software reboot because earlier desktop evidence used different hooks.
+
+HC-T4. Verified restart 522.46 → 35.64 s, marker gone. Both 50 and 52 links resolved to root-owned executable targets. No failsafe. The three routes remained Root. Network Home showed Root 863–4596 ms. Setup opened Home and Recovery reported no prior update without the multi-tile permission denial. Selected LG Home again through Home Chooser, verified stock network Home. HC-T5 requires ordinary on-TV complete removal of this installation. The earlier desktop removal does not exercise that client or generation. Reinstall after verification to meet the requested final state.
+### Homebrew case reconciliation
+
+[Initial catalog selection](../../homebrew/catalog/SUBMISSION.md#plan-the-first-catalog-checks) and [Root cases](../development/HOMEBREW-INSTALL-ACCEPTANCE.md#task-8-physical-matrix). Partial observations do not make a case pass.
+
+- HB-CAT-01 passed with private delivery. The missing public Pages tree prevents a live download test.
+- HB-CAT-02 normal Chooser path passed. The supported C3 does not naturally offer the integrated fallback. Forced-simulation evidence cannot certify the normal IPK.
+- HB-CAT-03 confirmed both first-package states, version cards and complete installation. A stopped legacy Helper was absent on the clean TV. Only the packaged fixtures cover that guard.
+- HB-CAT-04 covered LG rejection and approval, populated Home, network Home and Back. HB-CAT-05 covered Home idle and dismissal. HB-CAT-06 covered a software restart. No physical video/Ribbon sequence, external-app idle or owner loss, initial HDMI surface, standby or AC result claimed.
+- HB-CAT-07 wizard updates and restart passed. There was no prior installed standalone pair for an in-place product upgrade. Removal of the owner's existing Setup apps was outside the clean pair test. HB-CAT-08 witnessed physical emergency release and stock recovery. Kept the emergency stop set until removal. No separate resume claim.
+- HC-T1 cannot exercise a current-generation internal manager already controlling Home on this Chooser installation. HC-T2 observed discovery and populated icons, no injected permission denial. HC-T3 verified network Home, Back, relaunch and return to stock, physical Root key unverified. HC-T4 checked reboot, links and routing.
+- The complete Root matrix remains open. This C3 has suitable Python and Home Chooser. No missing-Python installation or alternate manager without changing the environment. No matching signed generation-two update/rollback set in v1.38.0. No forced lock contention, service freeze, power interruption, direct component deletion, destructive failure or upstream review claim. Desktop recovery for the single-tile generation requires a matching build.
+- HC-T5 blocked by the automated approval review for full removal on the TV. Returned the Home Chooser selection to CYTV. Do not equate manual stock selection with removal.
+
+Independent display investigation. One issue selected, one observed failure across both repositories, zero passes, reused, blocked, deferred or independently untested display cases. Correct the catalog rendering separately. The hardware matrix above is incomplete. No installer fixes, release acceptance or promotion.
+
+16:17–16:19 UTC. Wrapped the escaped short summaries in paragraphs. Six Pages tests passed, including the new rendering regression. Checked the four manifests and both listing schemas at webosbrew/apps-repo 17710b49. Only the two apps.json files changed compared with the unformatted v1.38.1 draft. Confirmed readable descriptions on the four C3 detail cards, including the Root control with identical markup. Four README tests passed. Closed the private feed. External manager Home Chooser, three routes Root, setup and bootstrap complete. Final Media Player → Root popup 930–4114 ms. Left Root active.
+
+No approval or publication. The remaining review, hardware and generation gaps are release blockers. Active minutes per issue unknown. No user wait excluded from elapsed times.
+
+### v1.38.1 Homebrew verification, 2026-12-28 UTC
+
+16:29:35 handoff. Preserve the original HB-CAT-01–08, HC-T1–T5 and Task 8
+selection above. New inputs are release assembly and the independent desktop
+reference, with no change to the four reviewed IPKs. HC-T5 now has explicit
+authorization for full removal and reinstallation. The earlier removal through
+the computer did not exercise this installer. Only the matching Homebrew
+installation can establish removal and recovery through the TV.
+
+**Human review.** Razdva122 confirmed review of both Setup 1.0.1 packages,
+Home 1.29.0 and Helper 0.11.23 identified by the hashes above. The maintainer
+tested Root and No-root installation and CYTV operation after installation
+on the project C3 and reported no problems. The launcher was already in use,
+and the review concerned the new installation path. AI assistance was used
+for implementation, automated QA and preparation of this record. This review
+does not claim the maintainer exercised the entire hardware matrix.
+
+**Build comparison.** 16:31–16:32 built the desktop with
+`--single-tile --payload-only`. All seven fallback files, Root Home, Root
+Updater and System Updater matched the reviewed IPK byte for byte. All four
+generation-independent files also matched the public v1.38.0 ARM64 installer.
+The three different packages in the original comparison were the embedded
+No-root Helper and the two Home resolutions. No OTA generation change.
+Local staging is preliminary. The final reference must come from the trusted
+macOS job in the selected build.
+
+**HC-T5.** 16:33–16:37. Same C3 and firmware, network remote. Selected LG Home
+and verified it from Media Player. The first navigation returned to Restore,
+so checked the screen and read back state before continuing. Confirmed full
+product removal in Root Setup. Observed package-removal then restart-required.
+Verified software restart (uptime 1298.30 to 33.24 seconds and marker absent).
+Reopened the same pending removal and continued once. Both UI and receipt
+confirmed verified-clean. No product applications, startup links, worker,
+executable target or mount remained. The process search matched its own parent
+shell only. Provisioning and worker locks and deployment/bootstrap records
+remained. No failsafe. Home Chooser retained LG Home and no longer listed
+CYTV. One network HOME from Media Player reached LG Home through 4379 ms.
+Removed the installer through its separate confirmation to allow a fresh
+installation from the same private catalog.
+
+16:35–16:41. Added a trusted independent reference and verified all ten
+matching inputs plus the shared assets against the real archives. A unit
+fixture initially passed a macOS temporary directory alias to the strict
+reader. Resolved that fixture path and reran the affected test. Local gates
+passed (20 Homebrew manifest, 15 automatic release, 10 release inputs, three
+workflow permissions). Initial PR run 52335376166 could not acquire hosted
+macOS runners. Recheck on the changed workflow commit. No acceptance claim.
+
+**Restoration on the project C3, 16:37–16:48 UTC.** The retained removal
+screen offered separate installer deletion. Used that action, then stock
+Homebrew Channel with the original private test entries. Root Setup 1.0.1
+download completed at 16:44. The description was visible. All 333 installed
+files matched the reviewed IPK. Closed temporary delivery. At 16:45 confirmed
+installation once with LG Home selected. The matching desktop read-only status
+saw provision-finalize-starting and did not offer to take over. After completion
+it returned installed-recovery-only before Home selection. Both installation
+and bootstrap completed. Hooks 50 and 52 resolved to root-owned executable
+targets, no failsafe. The first attempted Chooser confirmation while Setup still
+displayed component checks left all three routes at LG Home. Network HOME
+from Media Player stayed on stock through 11.59 seconds. No evidence that this
+first selection was saved. Reopened Chooser, selected CYTV, waited for Done
+and the check mark. Default, profile and idle all read back as Root. One
+network HOME from Media Player reached the Root popup at 931 ms and it stayed
+through 4250 ms. Later readback still showed all three Root routes. Left Root
+active. A prior installation on the same bytes covered restart. No claim
+that manual full removal preserves personal settings.
+
+#### Hardware scope reconciliation
+
+Use the [original catalog cases](../../homebrew/catalog/SUBMISSION.md#plan-the-first-catalog-checks)
+and [physical and Chooser cases](../development/HOMEBREW-INSTALL-ACCEPTANCE.md#task-8-physical-matrix).
+Number Task 8 rows 1–21 in document order. This inventory is for the private
+packages above. Public delivery and trusted build evidence are separate.
+
+- HB-CAT-01, -02 and -03 have partial results. The saved repositories do
+  not establish cancel and retry, this compatible TV selects Root, and a
+  previous legacy Helper was absent. The desktop fixtures cover the two
+  installation orders. HB-CAT-04–08 retain the pairing, Home, idle, reboot,
+  Stop and removal observations above. Physical video and HDMI, external app
+  idle and owner loss, old pair upgrade and explicit resume are not established.
+- HC-T4 and HC-T5 passed. HC-T1 needs an existing internal-manager installation
+  before handoff. HC-T2 has no permission denial recovery observation. HC-T3
+  has network rather than physical input evidence.
+- Task 8 rows 1 and 18 passed for the clean Chooser install and full product
+  removal. Row 2 lacks a TV without suitable Python. Row 3 exposed the earlier
+  visible-generation Recovery denial and directed the user to the original
+  computer installer. That combination cannot be treated as compatible.
+  Row 4 still needs the desktop restore and removal path. Row 5 needs concurrent
+  writers. Rows 6–7 lack an accepted signed generation-two update pair.
+  Rows 8–11 require controlled interruptions or an internal manager, including
+  emergency release with an unresponsive UI. Rows 12–13 require physical
+  standby and AC observations. Rows 14–17 need separate destructive component
+  deletion trials. Removing the installer after verified cleanup does not
+  cover them. Rows 19–21 have partial baseline, personalization and No-root
+  evidence. The standalone Helper is distinct from the managed Helper.
+
+Exit inventory at 16:49 UTC. Of 34 selected private hardware cases, four
+passed in full (HC-T4, HC-T5 and Task 8 rows 1 and 18), one failed for
+the old-generation Recovery control (Task 8 row 3), zero counted as
+external reused or blocked cases, and 29 partial or unavailable cases
+explicitly deferred by the maintainer. Zero independent untested cases
+remain within the approved first-launch scope. Earlier matching observations
+above are part of this same run. Developer Mode remains separately deferred.
+The maintainer approved only clean installation on this C3 configuration.
+Keep previous installations on computer recovery. No parity or release
+gate was waived. Do not claim a full matrix pass or upstream approval.
+
+16:49 UTC. Ordinary desktop Engine 1.2.30 matched the signed v1.38.0 archive
+(3b0931d0992894a4fcc8b54f353549fb7d045556b7978b2dbbe30b1c6c58696f).
+The ordinary Helper inputs are unchanged. PR #1289 integrated for the full
+candidate gate while the PR checks were running. No branch protection required
+a separate pre-merge matrix. Require the exact final hashes before reusing TV
+evidence. Documentation reviewed for setup, existing-install recovery, update
+limits and descriptions. Existing localized computer setup and controls remain
+unchanged. Catalog deployment and public URL checks follow asset verification.
+
+#### v1.38.1 RC1 failure inventory and RC2 preflight
+
+16:51 UTC RC1 run 52341039617. At 16:52–16:53 the three approved standalone
+packages were published under homebrew-no-root-1.0.1. All three public URLs
+returned the approved sizes and digests. Stable latest remained v1.38.0.
+16:54 approval mismatch on the Linux Root Setup job. The Linux runtime
+shard 2 successful-build fixture omitted the now-required Homebrew job.
+The hosted macOS phone image check was cancelled for lack of runner capacity.
+Dependent aggregate gates failed. Desktop builds succeeded. No RC1 pin.
+
+16:55–17:01 diagnostic run 52341748576 and local inspection of 334 files.
+The native English and Russian pairing BMPs were rasterized differently.
+#1290 uses the exact approved images for generation two and standalone.
+17:02–17:03 focused run 52342936641 still failed approval. 17:04–17:07 run
+52343392757 isolated the remaining difference to the generated rollback
+release label and the two derived hashes. Keep the v1.38.0 product baseline
+and require its entire inventory digest. 17:07–17:09 run 52343897394 passed
+the original IPK and manifest approval unchanged. Local successful-build
+fixture passed after including Homebrew. No new TV inputs.
+
+17:03–17:10 #1291 added verification on the existing main website deployment
+because final public assets appear only after the release merge. Staged
+locally with fixtures, ten of ten files matched the reviewed catalog bytes.
+No public Pages claim. Thirty integrated Homebrew tests passed. 17:10 freeze
+RC2 with #1289, #1290 and #1291. No linked issues. Reuse the Engine check,
+C3 and human results only for matching packages. Require a replacement full
+run because packaging, workflows and tests changed.
+
+#### v1.38.1 RC2 final verification
+
+[Trusted run 52344628406, attempt 8](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52344628406/attempts/8)
+at 07de0d233170424ff7c0d4da64e4fbe4b9dfeb65. Started 2026-12-28
+17:11 UTC. Homebrew passed at 17:15 and both files matched the reviewed
+C3 bytes by 17:19. Hosted macOS capacity delayed the Mac builds until
+attempt 2. At 18:11 the independent assembly audit compared all ten inputs
+and the four shared files using the trusted ARM64 desktop, single-tile
+reference and Homebrew artifacts. Attempts 1–7 could not acquire the macOS
+HEIC runner. 2026-12-29 04:53 UTC the targeted eighth attempt ran HEIC
+in WebKit and Chromium. It passed, followed by all required aggregate gates
+by 04:55. No change of runner label, installer rebuild or device retest.
+
+Root Setup SHA-256 `92e386caced2b0450032f29ca443ce43d1339c091e67c9a981328b490efeef17`.
+Manifest SHA-256 `4c87c828e875c176ca1e7824ea8314f48ceeafbc818bb83ab2458f8cd0e9d4c7`.
+The matching device state and exact hashes above support carrying the
+controls, UI, startup and recovery observations into this pin. The separate
+three standalone downloads matched their original reviewed digests. The same
+C3-only scope, prior-generation recovery failure and explicit deferrals apply.
+Publication, feed and public catalog verification are separate gates.

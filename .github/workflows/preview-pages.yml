@@ -67,6 +67,16 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: python -m pip install -r scripts/build-requirements.txt
       - run: npm ci --prefix website --ignore-scripts --no-audit --no-fund
+      - name: Verify the first Homebrew catalogs against public releases
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && hashFiles('homebrew/catalog/pending.json') != ''
+        run: |
+          # Publication and Pages start on the same merge. Wait only for availability.
+          url=$(python -c "import json; print(json.load(open('homebrew/release.json'))['ipk_url'].rsplit('/', 1)[0] + '/homebrew-manifest.json')")
+          for attempt in {1..30}; do
+            if curl -fsIL --max-time 15 "$url" >/dev/null 2>&1; then break; fi
+            sleep 30
+          done
+          python -m homebrew.promote
       - name: Check and build multilingual website with unchanged launcher demo
         env:
           ASTRO_TELEMETRY_DISABLED: '1'
