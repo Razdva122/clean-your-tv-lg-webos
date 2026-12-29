@@ -30,7 +30,7 @@ def build(resolution, *, clean=False):
     home_id, helper_id = (CLEAN_HOME, CLEAN_HELPER) if clean else (HOME, HELPER)
     api = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
     app, service = api['helper_sources']()
-    helper_version = '0.11.27' if clean else versions.HELPER
+    helper_version = '0.11.28' if clean else versions.HELPER
     app['startup-input.js'] = (ROOT / 'homebrew/startup-input.js').read_bytes()
     for files, key in ((app, 'appinfo.json'), (service, 'package.json')):
         meta = json.loads(files[key])
@@ -52,6 +52,31 @@ def build(resolution, *, clean=False):
     app['legacy-guard.js'] = (ROOT / 'homebrew/legacy-guard.js').read_bytes()
     if clean:
         app['external-stop.js'] = (ROOT / 'homebrew/transition/external-stop.js').read_bytes()
+        app['disable-boot.js'] = (ROOT / 'homebrew/transition/disable-boot.js').read_bytes()
+        app['native.js'] = api['replace_home_source'](app['native.js'], b"""  try {
+    service.call(
+      'luna://com.local.nativehome.service/disable',
+      {},
+      function (m) {
+        log({
+          event: 'boot-start-disabled',
+          result: !!(m && m.payload && m.payload.returnValue)
+        });
+        settle();
+      }
+    );
+  } catch (e) {
+    settle();
+  }""",
+            b"  require('./disable-boot')(service, log, settle);")
+        service['service.js'] = api['replace_home_source'](service['service.js'], b"""    call(
+      'luna://com.palm.activitymanager/cancel',
+      { activityName: name },
+      function (r) {
+        m.respond({ returnValue: true, cancel: r });
+      }
+    );""",
+            b"    m.respond({ returnValue: true });")
         # Run before afterBootOff drains callbacks and releases the singleton.
         anchor = b'  if (decision.block && generationCurrent()) block(!terminalUI);'
         app['native.js'] = api['replace_home_source'](app['native.js'], anchor,

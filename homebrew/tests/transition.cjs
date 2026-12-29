@@ -55,3 +55,32 @@ const source = require('node:fs').readFileSync(
   'utf8'
 );
 assert.match(source, /external-stop/);
+assert.match(source, /disable-boot/);
+const disable = require(path.join(helper, 'disable-boot.js'));
+for (const cancel of [true, false, undefined]) {
+  const events = [],
+    requests = [];
+  let done = 0;
+  disable(
+    {
+      call(uri, args, callback) {
+        requests.push({ uri, args, callback });
+      }
+    },
+    (event) => events.push(event),
+    () => done++
+  );
+  assert.equal(requests[0].uri, 'luna://click.cytv.helper.service/disable');
+  assert.equal(requests[1].uri, 'luna://com.palm.activitymanager/cancel');
+  assert.deepEqual(requests[1].args, {
+    activityName: 'click.cytv.helper.boot'
+  });
+  requests[1].callback({ payload: { returnValue: cancel } });
+  requests[1].callback({ payload: { returnValue: true } });
+  assert.equal(done, 0);
+  requests[0].callback({ payload: { returnValue: true } });
+  assert.equal(done, 1);
+  assert.equal(events[0].event, 'boot-activity-cancelled');
+  assert.equal(events[0].result, cancel === true);
+  assert.equal(events[1].result, true);
+}

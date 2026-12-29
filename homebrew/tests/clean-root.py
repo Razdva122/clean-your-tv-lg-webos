@@ -26,6 +26,7 @@ def check(output):
         files = builder['installer_files'](raw)
         prefix = builder['APP_PREFIX']
         payload = prefix + 'payload/'
+        assert b'window.CYTVFreshRecovery=true;' in files[prefix + 'candidate.js']
         for name in ('bootstrap.js', 'bridge.js', 'payload/runtime.js', 'payload/root/installation.py',
                      'payload/supervisor/setup-system-updater.py'):
             assert INSTALLER.encode() in files[prefix + name], name

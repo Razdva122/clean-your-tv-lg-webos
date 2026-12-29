@@ -477,12 +477,14 @@ def build_tile(output: Path, version: str, edition: str) -> Path:
     return output
 
 
-def build_installer(payload, output, version='0.0.0', desktop_payload=None):
+def build_installer(payload, output, version='0.0.0', desktop_payload=None, *, fresh_recovery=False):
     output=Path(output).absolute()
     if '..' in output.parts or any(p.is_symlink() for p in (output,*output.parents)):raise ValueError('Unsafe output')
     manifest=verify_offline(payload)
     source=Path(__file__).parent
     files=tile_web_files(version, versions=manifest['versions'])
+    if fresh_recovery:
+        files[APP_PREFIX+'candidate.js'] += b'window.CYTVFreshRecovery=true;\n'
     if json.loads(read_file(Path(payload)/'root/release.json')).get('home_chooser_required'):
         files[APP_PREFIX+'candidate.js'] += b'window.CYTVHomeChooserRequired=true;\n'
     files[APP_PREFIX+'bootstrap.js']=read_file(source/'bootstrap.js').replace(b'__CYTV_PAYLOAD_SHA256__',hashlib.sha256(read_file(Path(payload)/'manifest.json')).hexdigest().encode())

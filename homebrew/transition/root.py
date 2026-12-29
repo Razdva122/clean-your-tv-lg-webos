@@ -11,7 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 ORIGINAL = 'io.github.razdva122.cytvinstaller'
 INSTALLER = 'click.cytv.installer'
-VERSION = '1.0.3'
+VERSION = '1.0.4'
 # Each variant has exactly one recovery caller. Never add an alternate caller
 # to the desktop supervisor or the already published offline package.
 BINDINGS = {
@@ -83,7 +83,7 @@ from pathlib import Path
 if APP_ID != sys.argv[2]:
     raise ValueError('Wrong tile identity')
 build_payload('build/root', 'build/updater', 'build/supervisor', Path(sys.argv[1]), 'build/payload')
-build_installer('build/payload', 'build/installer', sys.argv[3])
+build_installer('build/payload', 'build/installer', sys.argv[3], fresh_recovery=True)
 """, str(runtime), INSTALLER, VERSION)
         output.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(tree / 'build/installer', output)

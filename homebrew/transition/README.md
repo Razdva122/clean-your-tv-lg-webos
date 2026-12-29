@@ -41,12 +41,11 @@ PYTHONPATH=. .venv-cytv/bin/python homebrew/tests/clean-root.py build/clean-root
 For clean testing, return Home to LG and complete removal through the current
 installer before removing its tile. Verify the old product and standalone
 Helper are absent before installing click.cytv.installer. Wait for installation
-to finish, then fully exit Setup before opening Recovery from the tile.
-On the C3, requesting Recovery in the still-running installation process
-returned a denied status call. Exiting with Back and opening the tile again
-loaded status without any permission change. If access remains denied after
-a fresh launch, stop and record the failure. Verify Home routing separately.
-The local baseline
+to finish. On the Home Chooser path, the installer saves the verified Root
+selection, opens Home Chooser and closes its own pre-registration process.
+Choose Clean Your TV Home and check Recovery on the first new tile launch.
+An access denial or a required manual exit fails this check. Do not change
+bus permissions. Verify Home routing separately. The local baseline
 does not establish OTA compatibility or approve public distribution.
 
 ## External Stop
@@ -56,3 +55,12 @@ reads the command. The standalone Helper disables boot and withdraws its
 own startup input before exit. A pause for installation does not select
 that operation. Confirm the blocked latch, disabled boot service, absence
 of workers and absence of the input before removing a test pair.
+
+The controller creates the boot activity and must cancel it under its own
+identity. The separate service persists the disabled flag. Check both
+`boot-activity-cancelled` and `boot-start-disabled` replies. For device QA,
+use the detailed activity inventory described in
+[`clean_removal.activities`](../../root-edition/clean_removal.py) before and
+after Stop. Match the app creator, `click.cytv.helper.boot` and the Helper
+tick callback before Stop. Verify zero matching activities afterwards.
+A disabled service flag alone cannot establish scheduler cleanup.
