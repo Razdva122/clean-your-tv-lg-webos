@@ -1,12 +1,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { webosCategory } from '../src/lib/webos.mjs';
+import { webosCategory } from './webos.mjs';
 
 const block =
   /(?<=<!-- compatibility:readme -->\n)[\s\S]*?(?=<!-- \/compatibility:readme -->)/;
-const readmePath = new URL('../../README.md', import.meta.url);
+const readmePath = new URL('../README.md', import.meta.url);
 const catalogPath = new URL(
-  '../../docs/compatibility-reports.json',
+  '../docs/compatibility-reports.json',
   import.meta.url
 );
 const verified = (report) => report.result === 'controls-tested';
