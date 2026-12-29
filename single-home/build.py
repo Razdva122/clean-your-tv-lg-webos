@@ -179,7 +179,8 @@ def desktop_setup_entry(stage, base, cards, version, resolution, *, pair_setup=F
     for name in ('style.css', 'icon.png'):
         assets[name] = (source / 'app' / name).read_bytes()
     assets['style.css'] += b'\n' + (source / 'desktop-setup/style.css').read_bytes()
-    assets['components.js'] = setup_script(base, components, pair_setup=pair_setup)
+    assets['components.js'] = setup_script(base, components, pair_setup=pair_setup,
+                                           short=clean and base == 'https://cytv.click')
     from scripts.tv_web_build import compile_web
     if pair_setup:
         assets['icon.png'] = (ROOT / 'assets/icons/setup-no-root.png').read_bytes()

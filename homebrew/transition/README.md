@@ -64,3 +64,18 @@ use the detailed activity inventory described in
 after Stop. Match the app creator, `click.cytv.helper.boot` and the Helper
 tick callback before Stop. Verify zero matching activities afterwards.
 A disabled service flag alone cannot establish scheduler cleanup.
+
+## Full candidate artifact
+
+Every full candidate must pass the `homebrew-catalogs` job. Download the
+artifact of the same name from the selected run and verify `SHA256SUMS`
+from its root. `build.json` identifies the release and source commit.
+`get/apps.json` lists Root and No-root Setup. `ipk/apps.json` lists Home
+and Helper. Each directory also contains its manifests and icons. All four
+IPKs are under `packages/`. No-root Setup requests the short component feed
+at `https://cytv.click/ipk/apps.json`.
+
+The URLs in these manifests target the planned release assets. They will
+work only after the corresponding approved files and site catalogs ship.
+Artifact creation grants no approval to publish or replace a live feed.
+Keep the existing publication review and hash checks in place.

@@ -447,3 +447,39 @@ jobs:
           name: homebrew-candidate
           path: dist/homebrew-candidate/
           if-no-files-found: error
+
+  homebrew-catalogs:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scripts/build-requirements.txt
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: python -m pip install -r scripts/build-requirements.txt ziglang==0.14.1 websockets==15.0.1
+      - name: Build and verify both Homebrew catalogs and all four IPKs
+        env:
+          PYTHONPATH: .
+        run: |
+          python -m homebrew.transition.root --output build/catalog-root
+          python homebrew/tests/clean-root.py build/catalog-root
+          python -m homebrew.transition.build --output build/catalog-pair --base-url https://cytv.click
+          python homebrew/tests/transition.py build/catalog-pair
+          python -m homebrew.transition.catalogs --root build/catalog-root --pair build/catalog-pair --output dist/homebrew-catalogs
+          python homebrew/tests/catalogs.py dist/homebrew-catalogs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: homebrew-catalogs
+          path: dist/homebrew-catalogs/
+          retention-days: 90
+          overwrite: true
+          if-no-files-found: error

@@ -11,11 +11,24 @@ const { chromium } = require('playwright');
     page.setDefaultTimeout(5000);
     const installed = new Set();
     const launches = [];
+    let acknowledge;
+    const waitForLaunch = () =>
+      new Promise((resolve, reject) => {
+        const deadline = setTimeout(
+          () => reject(Error('No launch request')),
+          5000
+        );
+        acknowledge = () => {
+          clearTimeout(deadline);
+          resolve();
+        };
+      });
     await page.exposeFunction('rpc', (uri, args) => {
       if (uri.endsWith('/getAppLoadStatus'))
         return { returnValue: true, exist: installed.has(args.appId) };
       assert.equal(uri, 'luna://com.webos.applicationManager/launch');
-      launches.push(args.id);
+      launches.push(args);
+      acknowledge();
       return { returnValue: true };
     });
     await page.addInitScript(() => {
@@ -51,12 +64,19 @@ const { chromium } = require('playwright');
     }
     await page.goto(url);
     await page.locator('#catalog').waitFor();
+    const feed = await page.evaluate(() => window.desktopFeed);
+    await Promise.all([waitForLaunch(), page.locator('#catalog').click()]);
     installed.add('click.cytv.home');
     installed.add('click.cytv.helper');
     await page.reload();
-    await page.locator('#pair').click();
-    await page.waitForTimeout(100);
-    assert.deepEqual(launches, ['click.cytv.helper']);
+    await Promise.all([waitForLaunch(), page.locator('#pair').click()]);
+    assert.deepEqual(launches, [
+      {
+        id: 'org.webosbrew.hbchannel',
+        params: { launchMode: 'addRepository', url: feed }
+      },
+      { id: 'click.cytv.helper', params: {} }
+    ]);
   } finally {
     await browser.close();
   }

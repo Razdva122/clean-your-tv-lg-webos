@@ -18,9 +18,10 @@ def encode(value):
     return (json.dumps(value, indent=2, sort_keys=True) + '\n').encode()
 
 
-def setup_script(base, components, *, pair_setup):
+def setup_script(base, components, *, pair_setup, short=False):
+    feed = base + ('/ipk/apps.json' if short else '/components/apps.json')
     script = (b'window.desktopComponents = ' + encode(components) + b';\n'
-              + b'window.desktopFeed = ' + encode(base + '/components/apps.json') + b';\n')
+              + b'window.desktopFeed = ' + encode(feed) + b';\n')
     if pair_setup:
         script += b'window.pairSetup = true;\n'
     return script

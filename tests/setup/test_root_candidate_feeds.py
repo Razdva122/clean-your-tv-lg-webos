@@ -137,7 +137,7 @@ class AdmissionTests(unittest.TestCase):
   run=dict(self.run,run_attempt=2)
   artifact={'id':34,'name':'cytv-macos-arm64','expired':False,'size_in_bytes':50,'digest':'sha256:'+'b'*64,'workflow_run':{'id':12,'head_sha':'a'*40}}
   final={'name':'validation / full-release','conclusion':'success'}
-  first=[dict(name=name,conclusion='success') for name in sorted(m.BUILD_JOBS) if name!=final['name']]+[{'name':'scope','conclusion':'success'}]
+  first=[dict(name=name,conclusion='success') for name in sorted(m.BUILD_JOBS) if name!=final['name']]
   self.assertEqual(len(first),10)
   for damage in (None,'missing-second-page','failed-second-page','later-page-error'):
    calls=[]
