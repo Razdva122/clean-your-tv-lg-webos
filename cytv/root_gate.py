@@ -156,16 +156,22 @@ def verify_repair_reply(installer, stage, reply, *, operation=None):
     return reply
 
 
-def completed_native_setup(profile, pending, result):
+def native_setup_receipt(profile, pending):
     from .root_passive import is_native_pending
     if (profile['edition'] != 'root' or profile.get('root_variant') or not is_native_pending(pending)
-            or result.get('active_operation') is not None or result.get('pending') != pending
             or pending.get('requires_updater') is not False or pending.get('migrate') is not False
             or any(key in pending for key in ('previous', 'activation_restore_pending', 'recovery_protocol',
                                              'home_manager', 'home_token', 'native_payload'))
             or not root_staging.product_path(pending.get('product_payload'))
             or not all(isinstance(pin, str) and re.fullmatch('[a-f0-9]{64}', pin)
                        for pin in (pending.get('release_sha'), pending.get('bundle_sha')))):
+        return False
+    return True
+
+
+def completed_native_setup(profile, pending, result):
+    if (not native_setup_receipt(profile, pending) or result.get('active_operation') is not None
+            or result.get('pending') != pending):
         return False
     product = result.get('device', {}).get('product')
     return (isinstance(product, dict) and product.get('operation') == pending['product_operation']

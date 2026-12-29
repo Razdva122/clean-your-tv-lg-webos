@@ -793,7 +793,19 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             if desktop_install and store.root_reinstall(profile, include_completed_removal=resume_reinstall) != reinstall_step:
                 raise UserError('The saved Root reinstallation changed. Return to the start screen and check again.')
             replacement_receipt = None
-            if reinstall_step and reinstall_step.payload != reinstall_payload:
+            native_review = None
+            different_build = reinstall_step and reinstall_step.payload != reinstall_payload
+            if different_build and resume_reinstall:
+                from .root_gate import native_setup_receipt
+                pending = store.pending(profile)
+                if (reinstall_step.stage == 'installing' and reinstall_step.home in (None, 'cytv')
+                        and not manifest.get('single_tile') and not args.home_manager and not args.migrate_home
+                        and native_setup_receipt(profile, pending)):
+                    # Delivery may have run. Review the original operation with its
+                    # saved pins, never bind it to this build or fall back to install.
+                    native_review = pending
+                    args.command = 'recover'
+            if different_build and native_review is None:
                 pending = store.pending(profile)
                 if (not resume_reinstall or reinstall_step.variant != 'node012-beta'
                         or reinstall_step.stage != 'removing' or not pending
@@ -1444,7 +1456,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 phase = 'recover'
                 if saved_review:
                     write.recovery(profile)
-                recover(installer, ask, write, args.non_interactive, review_confirmed=bool(saved_review))
+                recover(installer, ask, write, args.non_interactive, review_confirmed=bool(saved_review),
+                        expected_native=native_review)
             elif args.command == 'repair-root-recovery':
                 from .root_gate import repair_retained_root
                 phase = args.command
