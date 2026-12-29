@@ -6,13 +6,15 @@ from cytv import package
 ROOT = Path(__file__).resolve().parents[1]
 HOME = 'io.github.razdva122.cytvhome'
 HELPER = 'io.github.razdva122.cytvhelper'
+CLEAN_HOME = 'click.cytv.home'
+CLEAN_HELPER = 'click.cytv.helper'
+CLEAN_SETUP = 'click.cytv.setup'
 OLD_HOME = 'com.gathin.tvhome'
 OLD_HELPER = 'com.local.nativehome'
 
 
 def bind(raw, target=False):
-    from homebrew.transition import build
-    home, helper = (build.HOME, build.HELPER) if target else (HOME, HELPER)
+    home, helper = (CLEAN_HOME, CLEAN_HELPER) if target else (HOME, HELPER)
     # Shared app sources refer to the managed pair. Keep the desktop bundle,
     # retired companions and all previously published archives unchanged.
     return (raw.replace(OLD_HOME.encode(), home.encode())
@@ -26,21 +28,20 @@ def native_tree(scratch, target_pair=False):
                  'prototype/relay.c', 'prototype/startup.h'):
         target = scratch / 'native' / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(bind((ROOT / 'native' / name).read_bytes(),target_pair))
+        target.write_bytes(bind((ROOT / 'native' / name).read_bytes(), target_pair))
     return scratch
 
 
 def standalone(raw, app, version):
-    from homebrew.transition import build
-    target_pair = app in (build.HOME,build.HELPER)
-    helper = app in (HELPER,build.HELPER)
+    target_pair = app in (CLEAN_HOME, CLEAN_HELPER)
+    helper = app in (HELPER, CLEAN_HELPER)
     prefix = 'usr/palm/applications/' + app + '/'
     files = {}
     for name, data in package.data_files(raw).items():
-        target = bind(name.encode(),target_pair).decode()
+        target = bind(name.encode(), target_pair).decode()
         legacy_guard = target == prefix + 'legacy-guard.js'
         if not legacy_guard and target.endswith(('.js', '.json', '.html', '.css')):
-            data = bind(data,target_pair)
+            data = bind(data, target_pair)
         if target in files or (not legacy_guard and OLD_HELPER.encode() in data) or OLD_HOME.encode() in data:
             raise ValueError('Unbound pair member: ' + name)
         files[target] = data

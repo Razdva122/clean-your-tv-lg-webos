@@ -121,7 +121,7 @@ def build(output, version):
     print(f'{output.name}  {len(raw)} bytes  SHA-256 {hashlib.sha256(raw).hexdigest()}')
 
 
-def write_catalog(output, base, entries, *, setup_version=None, resolution=None, pair_setup=False, transition=False):
+def write_catalog(output, base, entries, *, setup_version=None, resolution=None, pair_setup=False, clean=False):
     base = base.rstrip('/')
     uri = urlsplit(base)
     if (uri.scheme not in ('http', 'https') or not uri.hostname or uri.username is not None
@@ -134,21 +134,21 @@ def write_catalog(output, base, entries, *, setup_version=None, resolution=None,
         stage = Path(temp) / 'feed'
         cards = [add_catalog_card(stage, base, *entry) for entry in entries]
         from homebrew.pair_identity import HOME, HELPER
-        if transition:
-            from homebrew.transition.build import HOME, HELPER
+        if clean:
+            from homebrew.pair_identity import CLEAN_HOME as HOME, CLEAN_HELPER as HELPER
             if not pair_setup:
-                raise ValueError('Transition requires standalone pair')
+                raise ValueError('Clean Setup requires standalone pair')
         if pair_setup and (not setup_version or [c['id'] for c in cards] != [HOME, HELPER]):
             raise ValueError('Pair Setup needs exactly Home followed by Home Helper')
         if setup_version is not None:
             components = stage / 'components'
             components.mkdir()
             (components / 'apps.json').write_bytes(encode({'packages': cards}))
-            entry = desktop_setup_entry(stage, base, cards, setup_version, resolution, pair_setup=pair_setup, transition=transition)
+            entry = desktop_setup_entry(stage, base, cards, setup_version, resolution, pair_setup=pair_setup, clean=clean)
             cards = [add_catalog_card(stage, base, *entry)]
         for card in cards:
-            if transition:
-                card['requirements']={'webosRelease':'>=9.0'}
+            if clean:
+                card['requirements'] = {'webosRelease': '>=9.0'}
             elif card['id'] in CARD_RELEASES:
                 card['requirements'] = {'webosRelease': '>=9.0' if pair_setup else CARD_RELEASES[card['id']]}
         (stage / 'apps.json').write_bytes(encode({'packages': cards}))
@@ -160,9 +160,9 @@ def catalog(ipk, output, base):
     write_catalog(output, base, [(raw, *inspect(raw), 'all', 'Private Home pilot. TV pairing requires Keymanager3 (webOS TV 24 or later).')])
 
 
-def desktop_setup_entry(stage, base, cards, version, resolution, *, pair_setup=False, transition=False):
-    from homebrew.transition.build import SETUP
-    app = SETUP if transition else SETUP_APP
+def desktop_setup_entry(stage, base, cards, version, resolution, *, pair_setup=False, clean=False):
+    from homebrew.pair_identity import CLEAN_SETUP
+    app = CLEAN_SETUP if clean else SETUP_APP
     info = {'id': app, 'version': version_number(version), 'type': 'web', 'main': 'index.html',
             'title': 'CYTV No-root Setup' if pair_setup else 'Clean Your TV Setup', 'vendor': 'Clean Your TV', 'icon': 'icon.png',
             'resolution': resolution, 'requiredACG': ['application.query', 'application.launcher']}
@@ -184,10 +184,13 @@ def desktop_setup_entry(stage, base, cards, version, resolution, *, pair_setup=F
     if pair_setup:
         assets['icon.png'] = (ROOT / 'assets/icons/setup-no-root.png').read_bytes()
         assets['index.html'] = assets['index.html'].replace(b'<title>Clean Your TV</title>', b'<title>CYTV No-root Setup</title>')
-    if transition:
-        assets['components.js'] += (ROOT/'homebrew/transition/setup.js').read_bytes()
-        from homebrew.transition.build import setup_ui
-        assets['ui.js'] = setup_ui(assets['ui.js'])
+    if clean:
+        from homebrew.pair_identity import HOME, HELPER
+        # Treat previous standalone apps as conflicts, never read their data.
+        anchor = b"          'com.gathin.tvhome.ribbon',"
+        if assets['ui.js'].count(anchor) != 1:
+            raise ValueError('Setup owner list changed')
+        assets['ui.js'] = assets['ui.js'].replace(anchor, b','.join(encode(app_id).strip() for app_id in (HOME, HELPER)) + b',' + anchor)
     assets = compile_web(assets)
     assets['appinfo.json'] = encode(info)
     files = {'usr/palm/applications/' + app + '/' + name: data for name, data in assets.items()}
@@ -197,6 +200,8 @@ def desktop_setup_entry(stage, base, cards, version, resolution, *, pair_setup=F
         raise ValueError('Desktop setup package readback differs')
     description = ('Install CYTV Home and CYTV Helper using Developer Mode and Homebrew Channel.'
                    if pair_setup else 'Open the desktop component catalog in Homebrew Channel and set up Helper.')
+    if clean:
+        description = 'Install Home and Helper through Homebrew Channel, then approve LG pairing.'
     return raw, info, assets['icon.png'], sum(map(len, files.values())), 'all', description
 
 

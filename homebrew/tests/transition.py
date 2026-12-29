@@ -8,40 +8,39 @@ import tempfile
 
 from cytv import package
 from homebrew.build import verify_no_root_control
-from homebrew.transition.build import HOME, HELPER, INSTALLER, SETUP
-from homebrew.pair_identity import HOME as SOURCE, HELPER as CONTROLLER
+from homebrew.pair_identity import CLEAN_HOME as HOME, CLEAN_HELPER as HELPER, CLEAN_SETUP as SETUP
 
 
 def audit(base, work):
-    for path, ids in [('bridge/apps.json', [SOURCE, CONTROLLER]),
-                      ('target/apps.json', [INSTALLER, SETUP]),
-                      ('target/components/apps.json', [HOME, HELPER])]:
+    for path, ids in [('apps.json', [SETUP]), ('components/apps.json', [HOME, HELPER])]:
         cards = json.loads((base / path).read_bytes())['packages']
         assert [c['id'] for c in cards] == ids
         for card in cards:
             app = card['id']
-            folder = base / path.split('/')[0] / card['manifestUrl'].split('/')[-2]
+            folder = base / card['manifestUrl'].split('/')[-2]
             meta = json.loads((folder / 'manifest.json').read_bytes())
-            assert meta['id'] == app and meta['rootRequired'] == (app == INSTALLER)
+            assert meta['id'] == app and meta['rootRequired'] is False
             raw = (folder / package.safe_name(meta['ipkUrl'].split('/')[-1])).read_bytes()
             assert hashlib.sha256(raw).hexdigest() == meta['ipkHash']['sha256'] == folder.name
             assert meta['ipkSize'] == len(raw)
             files = package.data_files(raw)
             assert meta['installedSize'] == sum(map(len, files.values()))
-            arch = 'arm' if app in (HELPER, CONTROLLER) else 'all'
+            arch = 'arm' if app == HELPER else 'all'
             verify_no_root_control(raw, app, meta['version'], arch)
             prefix = 'usr/palm/applications/' + app + '/'
             info = json.loads(files[prefix + 'appinfo.json'])
             assert info['id'] == app and info['version'] == meta['version']
             pkg = json.loads(files['usr/palm/packages/' + app + '/packageinfo.json'])
             assert pkg['app'] == pkg['id'] == app
-            if app in (HOME, SOURCE, HELPER, CONTROLLER):
+            if app in (HOME, HELPER):
                 service = app + ('.service' if arch == 'arm' else '.renewal')
                 assert pkg['services'] == [service]
                 assert json.loads(files['usr/palm/services/' + service + '/services.json'])['id'] == service
                 if arch == 'arm':
                     assert app.encode() in files[prefix + 'detach']
             for name, data in files.items():
+                assert not name.endswith(('/handoff.js', '/transition.js'))
+                assert b'transitionRead' not in data and b'cytvImport' not in data
                 target = work / package.safe_name(name)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)

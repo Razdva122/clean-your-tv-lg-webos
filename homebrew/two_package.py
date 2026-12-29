@@ -25,15 +25,12 @@ def entry(raw, app, version, architecture, title, description):
     return raw, dict(info, title=title), icon, sum(map(len, files.values())), architecture, description
 
 
-def build(resolution, *, transition=None):
-    if transition not in (None,'bridge','target'):
-        raise ValueError('Unknown transition lane')
-    from homebrew.transition import build as migration
-    target = transition == 'target'
-    home_id, helper_id = (migration.HOME,migration.HELPER) if target else (HOME,HELPER)
+def build(resolution, *, clean=False):
+    from homebrew.pair_identity import CLEAN_HOME, CLEAN_HELPER
+    home_id, helper_id = (CLEAN_HOME, CLEAN_HELPER) if clean else (HOME, HELPER)
     api = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
     app, service = api['helper_sources']()
-    helper_version = '0.11.25' if transition else versions.HELPER
+    helper_version = '0.11.26' if clean else versions.HELPER
     app['startup-input.js'] = (ROOT / 'homebrew/startup-input.js').read_bytes()
     for files, key in ((app, 'appinfo.json'), (service, 'package.json')):
         meta = json.loads(files[key])
@@ -53,14 +50,15 @@ def build(resolution, *, transition=None):
         b"  require('./open-pair-screen')(root, params.nativeHomeLanguage);",
         b"  require('./legacy-guard').run(function () { require('./open-pair-screen')(root, params.nativeHomeLanguage); });")
     app['legacy-guard.js'] = (ROOT / 'homebrew/legacy-guard.js').read_bytes()
-    if transition: migration.configure_helper(app, transition, api['replace_home_source'])
+    if clean:
+        app['legacy-guard.js'] += b'\n' + (ROOT / 'homebrew/transition/peer-guard.js').read_bytes()
     work = ROOT / 'build'
     work.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work) as scratch:
-        helper = api['compile_no_root_helper'](app, service, work, Path(scratch), source_root=native_tree(Path(scratch), target))
+        helper = api['compile_no_root_helper'](app, service, work, Path(scratch), source_root=native_tree(Path(scratch), clean))
     helper = standalone(helper, helper_id, helper_version)
     launcher, renewal = api['no_root_home_sources']()
-    home_version = '1.29.2' if transition else versions.HOME
+    home_version = '1.29.3' if clean else versions.HOME
     app, _ = api['no_root_web_apps'](launcher, resolution, version=home_version)
     info = json.loads(app['appinfo.json'])
     info['requiredACG'].append('application.query')
@@ -71,7 +69,6 @@ def build(resolution, *, transition=None):
         b'<script src="no-root-window.js"></script>')
     renewal['package.json'] = json.dumps(dict(json.loads(renewal['package.json']), version=home_version)).encode()
     app['helper-control.js'] = app['helper-control.js'].replace(b'2. Home Helper', b'2. CYTV Helper')
-    if transition: migration.configure_home(app, renewal, transition, api['replace_home_source'])
     home = standalone(api['pack_app'](app, renewal), home_id, home_version)
     return [
         entry(home, home_id, home_version, 'all', '1. CYTV Home', 'Install Home, then install and open 2. CYTV Helper.'),
