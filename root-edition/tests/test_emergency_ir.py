@@ -196,6 +196,65 @@ class InfraredRecoveryTests(unittest.TestCase):
                 self.assertEqual(scans, 1)
                 self.assertEqual(remote.devices[first], original)
 
+    def test_optional_scan_disconnect_after_input_loss_preserves_replacement_escape(self):
+        for error, expected in ((errno.ENODEV, b'ESCAPE'), (errno.EIO, b'LOST')):
+            with self.subTest(error=error), self.channels((IR,)) as (remote, _), \
+                    self.channels((IR,)) as (replacement, new):
+                clock = [0.]
+                original = remote.devices[IR]
+                read = reader.read_remote
+
+                def ready(*args):
+                    clock[0] += .6
+                    return [], [], []
+
+                def read_input(source):
+                    if clock[0] and source.devices[IR] == original:
+                        raise OSError(errno.ENODEV, 'active input removed')
+                    return read(source)
+
+                def rescan():
+                    if remote.devices[IR] == original:
+                        os.write(new[0], taps(3))
+                        return replacement
+                    raise OSError(error, 'optional channel scan')
+
+                with patch.object(reader.time, 'monotonic', side_effect=lambda: clock[0]), \
+                        patch.object(reader, 'read_remote', side_effect=read_input):
+                    messages, scans = self.replay(remote, ready, rescan)
+                self.assertEqual(scans, 2)
+                self.assertEqual([frame.split()[0] for frame in messages], [b'READY', b'WAIT', expected])
+
+    def test_optional_node_vanishing_during_key_query_cannot_renew_input_by_itself(self):
+        with self.channels((IR,)) as (remote, writes), self.channels() as (candidate, _), \
+                self.channels((IR,)) as (replacement, new):
+            rounds = 0
+            vanished = candidate.devices[MAGIC]
+            state = reader.button_state
+
+            def key_state(name, fd):
+                if fd == vanished:
+                    os.close(writes[0])  # The owned stream also disappeared.
+                    raise OSError(errno.ENODEV, 'candidate gone')
+                return state(name, fd)
+
+            def ready(*args):
+                nonlocal rounds
+                rounds += 1
+                if rounds == 6:
+                    os.write(new[0], taps(3))
+                return [], [], []
+
+            with patch.object(reader.time, 'monotonic', side_effect=lambda: .6 if rounds else 0.), \
+                    patch.object(reader, 'button_state', side_effect=key_state), \
+                    patch.object(reader, 'recheck_acknowledged', return_value=True):
+                messages, scans = self.replay(remote, ready, [candidate, replacement])
+            self.assertEqual(scans, 2)
+            self.assertEqual([frame.split()[0] for frame in messages],
+                             [b'READY', b'PING', b'WAIT', b'CHECK', b'PING', b'ESCAPE'])
+            with self.assertRaises(OSError):
+                REAL_FSTAT(vanished)
+
     def test_either_channel_loss_waits_for_the_whole_validated_set_before_ir_escape(self):
         for lost in (0, 1):
             with self.subTest(lost=lost), self.channels() as (remote, writes), \
