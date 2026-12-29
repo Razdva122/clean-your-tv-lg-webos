@@ -1262,6 +1262,14 @@ stdout/stderr and local variables are excluded. Invalid, oversized or unavailabl
 child diagnostics leave the existing generic failure. Import/launch failures
 before the reporting wrapper may remain generic.
 
+During webOS 5 Root removal, an initial successful SAM read with an absent
+or empty string `appId` now follows the same guarded ribbon recovery as a failed
+read. Only a verified factory handler, stock destination, stable filter chain
+and stopped guardian permit one Home key launch. The alternate SAM service
+must report LG Home or Live TV, the compositor must show a stock HOME window,
+and the final SAM read must match. A conflicting initial app ID does not
+trigger this launch.
+
 After webOS 5 ribbon recovery or when webOS 6 shows LG Home over content,
 removal rechecks the foreground app. If that final application manager call
 fails, `cleanup_probe.restore_check` records `stock-foreground-unavailable`.

@@ -1368,13 +1368,18 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             check = 'stock-foreground-unavailable'
             ribbon_launch_chain = None
             foreground_uri = 'luna://com.webos.applicationManager/getForegroundAppInfo'
+            webos5_removal = for_removal and generic and selected['admission']['webos'].startswith('5.')
             try:
                 foreground = luna(foreground_uri, {})
                 if not isinstance(foreground, dict) or foreground.get('returnValue') is not True:
                     raise ValueError('LG application manager foreground unavailable; retain evidence')
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
-                if not (for_removal and generic and selected['admission']['webos'].startswith('5.')):
+                if not webos5_removal:
                     raise
+                foreground = None
+            # A successful SAM read can still lack a foreground ID. Retry only
+            # the initial observation, never a conflicting app or the final proof.
+            if webos5_removal and (foreground is None or foreground.get('appId', '') == ''):
                 # The verified factory handler passes homeKey to present the
                 # ribbon. A bare launch from the native release can miss it.
                 ribbon_launch_chain = read_chain()
@@ -1395,8 +1400,7 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             check = 'stock-foreground-unverified'
             app = foreground.get('appId')
             # On webOS 5 SAM can report the Live TV card under the stock Home ribbon.
-            ribbon = (for_removal and generic and app == LIVE_TV
-                      and selected['admission']['webos'].startswith('5.'))
+            ribbon = webos5_removal and app == LIVE_TV
             # webOS 6 keeps the content card in SAM while stock Home is an
             # independent HOME surface above it (#440).
             overlay = (for_removal and generic and selected['admission']['webos'].startswith('6.')

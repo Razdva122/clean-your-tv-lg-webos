@@ -2242,7 +2242,8 @@ class RuntimeTests(unittest.TestCase):
         stopped = self.proof()
         failure = dict(stopped, returnValue=False, reason='ui_release_failed')
         factory = b'factory-webos5-system-ui'
-        for case in ('restored', 'foreign-home', 'foreign-handler', 'changed-guardian',
+        recovered = ('restored', 'missing-id', 'empty-id')
+        for case in (*recovered, 'foreign-id', 'invalid-id', 'empty-alias', 'foreign-home', 'foreign-handler', 'changed-guardian',
                      'no-sam', 'no-stock-surface', 'stock-card', 'screensaver', 'chain-drift',
                      'final-sam-error', 'final-sam-empty'):
             with self.subTest(case=case):
@@ -2259,7 +2260,14 @@ class RuntimeTests(unittest.TestCase):
 
                 def luna(uri, payload, **_kwargs):
                     calls.append(uri)
-                    if uri == sam or (uri == alias and case == 'no-sam'):
+                    if uri == sam:
+                        if case == 'missing-id':
+                            return {'returnValue': True}
+                        if case in ('empty-id', 'empty-alias', 'foreign-home', 'foreign-id', 'invalid-id'):
+                            app = {'foreign-id': 'other.app', 'invalid-id': []}.get(case, '')
+                            return {'returnValue': True, 'appId': app}
+                        raise RuntimeError('client-error')
+                    if uri == alias and case == 'no-sam':
                         raise RuntimeError('client-error')
                     if uri == settings:
                         return {'returnValue': True, 'settings': {'defaultApps': {
@@ -2269,6 +2277,8 @@ class RuntimeTests(unittest.TestCase):
                         return {'returnValue': True}
                     if uri == alias:
                         self.assertIn(launch, calls)
+                        if case == 'empty-alias':
+                            return {'returnValue': True, 'appId': ''}
                         if calls.count(alias) == 2:
                             if case == 'final-sam-error':
                                 raise RuntimeError('client-error')
@@ -2283,7 +2293,7 @@ class RuntimeTests(unittest.TestCase):
                             'stock-card': [dict(stock, windowType=self.k.CARD)],
                             'screensaver': [stock, dict(appId=self.k.SCREENSAVER[0], windowType=self.k.SCREENSAVER[1])],
                         }.get(case, [stock])
-                        if case == 'restored' and calls.count(surfaces) == 1:
+                        if case in recovered and calls.count(surfaces) == 1:
                             rows = []
                         return {'returnValue': True, 'foregroundAppInfo': rows}
                     self.fail(uri)
@@ -2294,9 +2304,11 @@ class RuntimeTests(unittest.TestCase):
                         patch.object(self.k, 'vendor_script',
                                      return_value=b'unverified' if case == 'foreign-handler' else factory), \
                         patch.object(self.k, 'WEBOS5_RIBBON_SYSTEM_UI_SHA256', hashlib.sha256(factory).hexdigest()):
-                    if case == 'restored':
+                    if case in recovered:
                         self.assertEqual(self.k.restore_for_removal(self.root, self.uid), 'restored')
                         self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'disabled')
+                        self.assertEqual(calls.count(alias), 2)
+                        self.assertEqual(calls.count(surfaces), 2)
                     else:
                         with self.assertRaises((ValueError, RuntimeError)) as caught:
                             self.k.restore_for_removal(self.root, self.uid)
@@ -2305,7 +2317,7 @@ class RuntimeTests(unittest.TestCase):
                             self.assertEqual(calls.count(alias), 2)
                             self.assertEqual(caught.exception.restore_check, 'stock-foreground-unavailable'
                                              if case == 'final-sam-error' else 'stock-foreground-unverified')
-                    should_launch = case not in ('foreign-home', 'foreign-handler', 'changed-guardian')
+                    should_launch = case not in ('foreign-id', 'invalid-id', 'foreign-home', 'foreign-handler', 'changed-guardian')
                     self.assertEqual(calls.count(launch), int(should_launch))
 
     def test_review_recovery_reconciles_ui_failure_on_reported_c1(self):
