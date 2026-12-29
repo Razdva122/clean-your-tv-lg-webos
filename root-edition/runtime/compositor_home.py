@@ -1992,6 +1992,42 @@ def watch(token,control,ready,root=STATE,uid=0):
     policy=ReturnPolicy(token); buffer=b''; initialized=False; armed=False; started=time.monotonic()
     def send(data):
         if os.write(control,data)!=len(data): raise ValueError('Partial controller health write')
+
+    def controller_proof():
+        intent=read_intent(root,uid)
+        if intent['token']!=token or intent['phase'] not in ('starting','active','trial'):
+            raise ValueError('Lifecycle intent inactive')
+        proof=validate_native(native(['--status'],root,uid,timeout=.3))
+        live=proof['token']==token and proof['healthy'] and not proof['stopped']
+        schema = selection(root,uid)['schema']
+        if (schema == 3 and not controller_filter_present(root,uid,token)
+                or schema in (4, 5) and not filter_present(root,uid,timeout=.5)):
+            raise ValueError('Volatile compositor filter lost; explicit Enable required')
+        return intent, proof, live
+
+    def supervised_return(intent, proof):
+        # --home can wait for effect.lock and SAM beyond the two-second
+        # CONTROL lease. Keep the controller responsible for every pulse.
+        # Only the existing native barrier may dispatch the single launch.
+        from concurrent.futures import ThreadPoolExecutor, wait
+        worker = ThreadPoolExecutor(max_workers=1)
+        try:
+            deadline = time.monotonic() + 2.5
+            launch = worker.submit(launch_return, root, uid, token)
+            while not wait([launch], timeout=.25).done:
+                current, status, live = controller_proof()
+                if (time.monotonic() >= deadline or current != intent
+                        or status['guardian_pid'] != proof['guardian_pid']
+                        or not (live or status['token'] == token and status['state'] == 'reconnecting')
+                        or child.poll() is not None):
+                    raise ValueError('Lifecycle supervision lost during Home launch')
+                send(b'PING\n')
+            launch.result()
+        finally:
+            # On failed supervision send LOST immediately. The native command
+            # retains its own timeout and stop barrier.
+            worker.shutdown(wait=False)
+
     try:
         if embedded:
             send(b'READY\n')
@@ -2023,16 +2059,7 @@ def watch(token,control,ready,root=STATE,uid=0):
                         os.close(ready); ready=None; initialized=True
                     if 'event' in value: policy.event(value,time.monotonic())
             if not initialized: continue
-            intent=read_intent(root,uid)
-            if intent['token']!=token or intent['phase'] not in ('starting','active','trial'):
-                raise ValueError('Lifecycle intent inactive')
-            # At most a brief startup grace while the parent starts the guard.
-            proof=validate_native(native(['--status'],root,uid,timeout=.3))
-            live=proof['token']==token and proof['healthy'] and not proof['stopped']
-            schema = selection(root,uid)['schema']
-            if (schema == 3 and not controller_filter_present(root,uid,token)
-                    or schema in (4, 5) and not filter_present(root,uid,timeout=.5)):
-                raise ValueError('Volatile compositor filter lost; explicit Enable required')
+            intent, proof, live = controller_proof()
             if live: armed=True
             recovering = proof['token']==token and proof['state']=='reconnecting'
             if not live and not recovering and (armed or time.monotonic()-started>8):
@@ -2047,7 +2074,7 @@ def watch(token,control,ready,root=STATE,uid=0):
                 if return_ready(root,uid,token,changed):
                     send(b'PING\n')
                     try:
-                        launch_return(root,uid,token)
+                        supervised_return(intent, proof)
                     except HomeReconnecting as wait:
                         # Input or broker loss can race the optional launch.
                         # Drop the hint. The next loop still requires fresh
