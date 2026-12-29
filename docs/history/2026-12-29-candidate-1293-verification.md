@@ -26,7 +26,7 @@ Shipping and device acceptance are pending. The trusted build and the device dec
 | RC1-03 | Root and No-root summaries, matching YAML, package identity and catalog hashes | Passed with four published packages and all ten catalog files |
 | RC1-04 | Legacy page paths, queries, fragments and direct JSON | Passed for five browser routes and catalog checks on #1295. Deployment outside RC |
 | RC1-05 | Verify packaged launcher versions and unchanged Helper and Engine against signed baselines | Passed for the Android and macOS ARM64 payloads |
-| RC1-06 | C3 Root dock scroll and network Home on the selected authenticated build | Blocked pending authorization to change the restored C3 installation |
+| RC1-06 | C3 Root dock scroll and network Home on the selected authenticated build | Blocked by signing refusal and incompatible product generations |
 
 ## Separate unresolved work
 
@@ -79,7 +79,24 @@ Root 0.34.1 SHA-256 `0d800beae2bb2d02d44b6b278bd1e0f803014351b82a1e369f7723b3c08
 
 Six selected cases. Four observed passes (01, 02, 03, 05), one covered
 by matching evidence (04), one blocked (06), zero failures, no approved
-deferrals and no independent untested cases. RC1-06 needs a separate C3
-installation window and a signed Root QA package. The prior ID migration
-session ended with Root 0.34.0 restored. It cannot certify Root 0.34.1.
-No candidate TV acceptance, physical remote result or rollback is claimed.
+deferrals and no independent untested cases. RC1-06 was authorized after the initial build audit.
+
+## RC1-06 device preflight (07:54–07:56 UTC)
+
+Project OLED55C3RLA, firmware 43.21.71, SDK 11.2.0. macOS, Root SSH,
+network remote. The [private signing run](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52476701384)
+at 5d3d08b2108e859cb6ef7a817e62e95611f3b6ef refused the Root candidate.
+No release or signed test package resulted. The extracted Root declares
+companion protocol 3. The Root-only signer requires preliminary direct TV
+provenance for protocol 3, which this full desktop build cannot provide.
+A preliminary package cannot certify this candidate.
+
+Independently, the C3 has a generation 2 two-component single-tile baseline
+(Root and infrastructure 0.34.0, System Updater 1.2.13). The ARM64 artifact
+provides a generation 1 three-component Root 0.34.1 set. No cross-generation
+install, uninstallation or rollback attempted. The running profile was saved
+privately. A pre-existing popup prevented the first baseline start. After
+confirming Media Player alone, one network HOME opened the expected
+com.cleanyourtv.root.preview popup and it remained visible. Current Root
+remains working. Candidate dock scrolling and Home on hardware, physical
+remote and rollback remain unverified. No change to the six-case totals.
