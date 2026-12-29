@@ -2878,6 +2878,74 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(native.call_count, len(native_replies))
                 launch.assert_not_called()
 
+    def test_slow_lifecycle_launch_needs_fresh_controller_proof_before_expiry(self):
+        import threading
+        self.admission.update(model='OLED55C15LA')
+        self.assertEqual(self.prepare()['schema'], 2)
+        token = '1' * 32
+        armed = dict(self.proof(), healthy=True, stopped=False, state='armed',
+                     guardian_pid=123, stock_verified=False, reason='none')
+        for change in ('healthy', 'guardian', 'token', 'off', 'subscription', 'stopped', 'attachment'):
+            with self.subTest(change=change):
+                child = Mock()
+                child.poll.return_value = None
+                policy = Mock(generation=0)
+                policy.due.return_value = True
+                started = threading.Event()
+                renewed = threading.Event()
+                checked = threading.Event()
+                finish = threading.Event()
+                done = threading.Event()
+                self.k.write_intent(self.root, True, token, 'active', self.uid)
+
+                def launch(*args):
+                    if change == 'off':
+                        self.k.write_intent(self.root, False, token, 'disabled', self.uid)
+                    started.set()
+                    # A queued --home can take longer than the 2 s CONTROL lease.
+                    finish.wait(2)
+                    child.poll.return_value = 0
+                    done.set()
+
+                def status(*args, **kwargs):
+                    if started.is_set():
+                        checked.set()
+                        if change == 'guardian':
+                            return dict(armed, guardian_pid=124)
+                        if change == 'token':
+                            return dict(armed, token='2' * 32)
+                        if change == 'subscription':
+                            child.poll.return_value = 0
+                        if change == 'stopped':
+                            return dict(self.proof(), reason='escape')
+                    return armed
+
+                def send(fd, data):
+                    if data == b'LOST\n':
+                        finish.set()
+                    if data == b'PING\n' and started.is_set():
+                        self.assertTrue(checked.is_set())
+                        renewed.set()
+                        finish.set()
+                    return len(data)
+
+                with patch.object(self.k.subprocess, 'Popen', return_value=child), \
+                        patch.object(self.k, 'ReturnPolicy', return_value=policy), \
+                        patch.object(self.k.select, 'select', return_value=([child.stdout], [], [])), \
+                        patch.object(self.k.os, 'read', return_value=b'{"returnValue":true,"subscribed":true}\n'), \
+                        patch.object(self.k.os, 'set_blocking'), patch.object(self.k.os, 'close'), \
+                        patch.object(self.k.os, 'write', side_effect=send), \
+                        patch.object(self.k, 'selection', return_value={'schema': 3 if change == 'attachment' else 2}), \
+                        patch.object(self.k, 'controller_filter_present', side_effect=[True, False]), \
+                        patch.object(self.k, 'native', side_effect=status), \
+                        patch.object(self.k, 'return_ready', return_value=True), \
+                        patch.object(self.k, 'launch_return', side_effect=launch) as dispatch:
+                    with contextlib.nullcontext() if change == 'healthy' else self.assertRaises(ValueError):
+                        self.k.watch(token, 10, 11, self.root, self.uid)
+                dispatch.assert_called_once_with(self.root, self.uid, token)
+                self.assertTrue(done.wait(1))
+                self.assertEqual(renewed.is_set(), change == 'healthy')
+
     def test_lifecycle_return_losing_input_keeps_only_the_same_live_guardian(self):
         self.prepare()
         token = '1' * 32
