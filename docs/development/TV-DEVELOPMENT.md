@@ -274,6 +274,12 @@ state in the verification ledger. Reuse a prior result when the relevant
 inputs, TV state and artifact match. A new branch or release number alone
 does not select a physical case.
 
+Treat general control lists in acceptance procedures as case libraries.
+Before requesting a manual check, record the changed behavior or observed
+failure, the risk and the specific evidence missing after automated checks.
+An installation or rollback alone does not select a full remote or audio check.
+Keep required safety gates and previously selected cases in force.
+
 | What changed | Agent checks first | When to involve the owner and exactly what to ask |
 | --- | --- | --- |
 | Installer setup, retained receipts, file permissions, cleanup or edition handoff | Run the ordinary installer and check original operation identity, package versions, protected state, Stop and terminal readback. Use a verified software restart for reboot-dependent file and cleanup cases. | If SSH fails to return, check discovery and the saved connection. If the screen is off, ask the owner to turn it on with the remote. Apply the AC criteria below if recovery still needs a verified full restart. For an on-screen pairing prompt, ask the owner to approve it and report the outcome. |
@@ -501,8 +507,9 @@ change should reuse applicable evidence, not reinstall equal components.
 
 A returned admission phase means the worker was started, not that installation
 completed. Observe ordinary System Updater status, real launcher/profile health,
-original component hashes and supported rollback. Request owner confirmation for
-physical controls and sound. Record actual model, firmware/webOS, remote if known,
+original component hashes and supported rollback. Apply the
+[owner action criteria](#select-device-checks-and-owner-actions) separately
+to each affected control or audio path after update and rollback. Record actual model, firmware/webOS, remote if known,
 versions, installer platform, tests, failures, workarounds and untested cases.
 Keep raw profiles/logs private. Share results only within the authorization and
 redaction rules in [AGENTS.md](../../AGENTS.md#installation-results-and-user-consent).
