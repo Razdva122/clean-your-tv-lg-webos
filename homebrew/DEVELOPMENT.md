@@ -18,12 +18,26 @@ licenses are bundled with that archive, and Noto fonts carry OFL files. Project
 source is [MIT licensed](../LICENSE); see [third-party notices](../THIRD_PARTY_NOTICES.md)
 and the pinned [runtime source contract](../cytv/python_runtime.py).
 
-The two standalone `click.cytv` Setup IPKs use webOS package format 2.
-Their control records identify the reproducible CYTV writer as
-`X-CYTV-Packager: homebrew.build`. Its first versioned implementation is
-`webOS-Packager-Version: 1.0.0`. This version belongs to the archive writer
-and is independent of Setup, the project release and LG CLI versions.
-The writer computes `Installed-Size` from the exact uncompressed file bytes.
+Run `npm ci` with Node 22 before building either standalone Setup. The
+`click.cytv.installer` and `click.cytv.setup` targets require the locked
+`@webos-tools/cli` and run its `ares-package --no-minify` command. The TV
+scripts have already passed compilation. A missing or failed CLI stops the build.
+
+LG's CLI excludes nested IPKs and interprets nested `services.json` files
+as services of the enclosing application. The Root build stages those offline
+assets with a temporary `.bin` suffix. After packaging, `homebrew/ares.py`
+reads the CLI archive, restores only the mapped names and compares every file
+against the input. It checks generated package metadata before restoring
+canonical JSON and the empty Root service list. Missing, changed, duplicate
+or unexpected files fail the build.
+
+The raw CLI archive varies by host and time. Before calculating hashes, the
+build normalizes tar order, timestamps, owners, modes and compression, and
+sets `Installed-Size` to the sum of file bytes without filesystem directory
+overhead. Other control fields come from LG, including the literal `x.y.x`
+packager marker emitted by CLI 3.2.6. Use the lockfile for the CLI version.
+Compare the final IPKs from two separate output directories by SHA-256.
+
 Keep the original desktop tiles and historical package controls unchanged.
 For a new release, check both final Setup IPKs with `webosbrew-ipk-verify`
 and record fresh approval for their hashes before publication.

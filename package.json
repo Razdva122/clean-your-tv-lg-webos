@@ -23,6 +23,7 @@
   "devDependencies": {
     "@babel/core": "7.29.7",
     "@babel/preset-env": "7.29.7",
+    "@webos-tools/cli": "3.2.6",
     "acorn": "8.19.0",
     "core-js-bundle": "3.51.0",
     "doiuse": "6.0.6",
