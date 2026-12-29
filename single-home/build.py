@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from cytv import package
-from homebrew.build import NO_ROOT_GRAPHICS, ipk_control_lines
+from homebrew.build import NO_ROOT_GRAPHICS, installer_ipk, ipk_control_lines
 from homebrew.component_catalog import add_catalog_card, desktop_entries, encode, setup_script
 
 APP = 'io.github.razdva122.cytvhomepilot'
@@ -181,7 +181,7 @@ def desktop_setup_entry(stage, base, cards, version, resolution, *, pair_setup=F
     assets['appinfo.json'] = encode(info)
     files = {'usr/palm/applications/' + app + '/' + name: data for name, data in assets.items()}
     files['usr/palm/packages/' + app + '/packageinfo.json'] = encode({'id': app, 'version': version, 'app': app})
-    raw = package.ipk(app, version, files)
+    raw = installer_ipk(version, files, app_id=app) if pair_setup else package.ipk(app, version, files)
     if package.data_files(raw) != files:
         raise ValueError('Desktop setup package readback differs')
     description = ('Install CYTV Home and CYTV Helper using Developer Mode and Homebrew Channel.'

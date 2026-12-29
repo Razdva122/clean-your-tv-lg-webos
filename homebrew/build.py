@@ -305,10 +305,10 @@ APP_PREFIX='usr/palm/applications/'+APP_ID+'/'
 PACKAGE_INFO='usr/palm/packages/'+APP_ID+'/packageinfo.json'
 
 
-def installer_ipk(version, files):
+def installer_ipk(version, files, *, app_id=APP_ID):
     """Build Homebrew control metadata from the same file bytes as the manifest."""
     installed_size = sum(len(contents) for contents in files.values())
-    control = (f'Package: {APP_ID}\nVersion: {version}\nArchitecture: all\n'
+    control = (f'Package: {app_id}\nVersion: {version}\nArchitecture: all\n'
                f'Installed-Size: {installed_size}\n'
                'Maintainer: Clean Your TV\nDescription: Clean Your TV\n')
     return package.ar({
