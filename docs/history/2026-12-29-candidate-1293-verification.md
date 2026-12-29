@@ -100,3 +100,22 @@ confirming Media Player alone, one network HOME opened the expected
 com.cleanyourtv.root.preview popup and it remained visible. Current Root
 remains working. Candidate dock scrolling and Home on hardware, physical
 remote and rollback remain unverified. No change to the six-case totals.
+
+## RC1-06 signing investigation and supported route
+
+The [pinned System signing workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52477716082)
+succeeded with publication disabled against the original RC1 build 52472466508:2.
+The Root-only refusal above applies to a different signing mode. The full
+Ribbon release requires System QA. No signing policy change was needed.
+Verification completed 2026-12-29 08:04 UTC.
+
+- Artifact 18126452235 SHA-256 `75c2c13fd6a85903861276a87f8975bdd4130e466cf7a302e41edd5c9f3f71ca`.
+- Signed bootstrap SHA-256 `dc97300e36a8e4bddd09c4a035f2d1bf66857628bf7056f999f13d6fcbc34880`.
+- Verified the pinned bootstrap signature, all four product proofs, versions,
+  source, attempt, ARM64 archive binding, exact file inventory and all nine
+  distinct assets. HD and FHD Root and No-root use generation 1 and protocol 3.
+- RC1-06 remains blocked solely at the device compatibility stage. The C3's
+  generation 2 installation cannot accept this generation 1 set. Use a matching
+  test baseline. Any clean change of generation on the C3 needs an explicit
+  decision covering removal, data loss and restoration. No TV changes during
+  this investigation. The original totals and pending acceptance stand.
