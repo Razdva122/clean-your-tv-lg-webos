@@ -1,0 +1,18 @@
+# Clean Your TV v1.39.0
+
+- No-root handles a fresh Home press after a delayed refusal and keeps a late popup available on webOS 6. The AirPlay handoff now distinguishes LG Home plus a tuner from a real playback origin. Tuner audio still needs a listening check.
+- Root gives slow Home and settings replies more time, tolerates an optional remote reader disappearing, and releases the screensaver preview button after a failed launch. It retries busy recovery checks and retains the reason for an update rejection.
+- The installer distinguishes a deliberate Off from startup recovery, reports more detail about held buttons and migration, and lets you review interrupted C3 setup across builds. Windows retries brief profile read errors. No-root Restore keeps uncertain Home input removal visible. Older Root installations have additional recovery safeguards.
+- Standalone Homebrew test packages use LG packaging. Removing only Root Setup leaves Home and updates installed. Use the installer for full removal. Standalone No-root targets webOS 4 and later for field testing. Without Keymanager3 it can store a pairing credential unencrypted in an owner-only file. Catalog publication and hardware coverage are separate decisions.
+
+See [installation and recovery](INSTALL.md). Model-specific changes need confirmation on the affected firmware.
+
+| Component | v1.38.3 | v1.39.0 |
+| --- | --- | --- |
+| Installer | 0.32.0 | 0.33.0 |
+| Home FHD/HD | 1.29.1 | 1.29.2 |
+| Helper | 0.11.23 | 0.11.24 |
+| Root | 0.34.1 | 0.34.2 |
+| Edition Updaters | 0.6.20 | 0.6.21 |
+| System Engine | 1.2.30 | 1.2.31 |
+| Android | 0.29.0 (68) | 0.30.0 (69) |

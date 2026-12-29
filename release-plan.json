@@ -1,7 +1,174 @@
 {
   "schema": 1,
-  "version": null,
-  "changes": [],
+  "version": "1.39.0",
+  "changes": [
+    {
+      "pr": 1292,
+      "issues": [
+        410
+      ],
+      "summary": "Deliver the W17M recovery activity callback through the legacy private bus"
+    },
+    {
+      "pr": 1297,
+      "issues": [],
+      "summary": "Explain Ribbon QA routing before signing and report generation mismatches"
+    },
+    {
+      "pr": 1305,
+      "issues": [],
+      "summary": "Restore GitHub MIT detection and retain the Outfit attribution"
+    },
+    {
+      "pr": 1306,
+      "issues": [],
+      "summary": "Build both Homebrew Setup IPKs with LG ares-package reproducibly"
+    },
+    {
+      "pr": 1307,
+      "issues": [
+        1279
+      ],
+      "summary": "Give slow Root configd retries the remaining controller read budget"
+    },
+    {
+      "pr": 1308,
+      "issues": [
+        1280
+      ],
+      "summary": "Preserve Root emergency input recovery when an optional device disappears mid-scan"
+    },
+    {
+      "pr": 1309,
+      "issues": [
+        1182
+      ],
+      "summary": "Handle incoming AirPlay after a confirmed LG Home and Live TV pair on No-root G6"
+    },
+    {
+      "pr": 1310,
+      "issues": [
+        1278
+      ],
+      "summary": "Avoid premature Root rollback during longer status reads and retain the startup rejection"
+    },
+    {
+      "pr": 1311,
+      "issues": [
+        1179
+      ],
+      "summary": "Keep a fresh No-root Home press after a late refusal on the previous app"
+    },
+    {
+      "pr": 1312,
+      "issues": [
+        143
+      ],
+      "summary": "Recover the webOS 5 Home ribbon when the initial SAM reply lacks an app ID"
+    },
+    {
+      "pr": 1313,
+      "issues": [
+        1281
+      ],
+      "summary": "Distinguish compositor boot recovery from a prior deliberate Off in Root diagnostics"
+    },
+    {
+      "pr": 1314,
+      "issues": [
+        1072
+      ],
+      "summary": "Retry brief Windows profile read failures during TV selection"
+    },
+    {
+      "pr": 1315,
+      "issues": [
+        1189
+      ],
+      "summary": "Release Root Preview after asynchronous launch rejection and show progress on OK"
+    },
+    {
+      "pr": 1316,
+      "issues": [
+        923
+      ],
+      "summary": "Keep the Root controller supervised during a slow C1 Home return"
+    },
+    {
+      "pr": 1317,
+      "issues": [
+        1121
+      ],
+      "summary": "Keep a late webOS 6 No-root popup alive for the next Home press"
+    },
+    {
+      "pr": 1318,
+      "issues": [
+        946
+      ],
+      "summary": "Keep Root Updater diagnostics after Home migration and distinguish saved completion"
+    },
+    {
+      "pr": 1319,
+      "issues": [
+        133
+      ],
+      "summary": "Review interrupted C3 Root setup across desktop installer builds"
+    },
+    {
+      "pr": 1320,
+      "issues": [
+        949
+      ],
+      "summary": "Keep observed No-root Home inputs unconfirmed across Restore retries"
+    },
+    {
+      "pr": 1321,
+      "issues": [
+        1069,
+        1185
+      ],
+      "summary": "Verify an interrupted direct Root Beta upload during explicit removal"
+    },
+    {
+      "pr": 1322,
+      "issues": [
+        1035
+      ],
+      "summary": "Preserve system-profile Home recovery reasons in Root diagnostics"
+    },
+    {
+      "pr": 1323,
+      "issues": [
+        1227
+      ],
+      "summary": "Identify the held input channel and first CHECK outcome during Root profile recovery"
+    },
+    {
+      "pr": 1324,
+      "issues": [
+        1302
+      ],
+      "summary": "Explain the standalone No-root pairing requirement before Homebrew installation"
+    },
+    {
+      "pr": 1325,
+      "issues": [
+        1302
+      ],
+      "summary": "Allow standalone No-root installation from webOS 4.0 and pair without Keymanager3"
+    },
+    {
+      "pr": 1326,
+      "issues": [],
+      "summary": "Stop Homebrew Root startup after removal of the visible Setup tile"
+    },
+    {
+      "pr": 1327,
+      "issues": [],
+      "summary": "Keep Root Home running when the Setup tile is removed"
+    }
+  ],
   "excluded": [],
   "acceptance": ""
 }

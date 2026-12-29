@@ -30,7 +30,7 @@ def build(resolution, *, clean=False):
     home_id, helper_id = (CLEAN_HOME, CLEAN_HELPER) if clean else (HOME, HELPER)
     api = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
     app, service = api['helper_sources']()
-    helper_version = '0.11.28' if clean else versions.HELPER
+    helper_version = '0.11.29' if clean else versions.HELPER
     app['startup-input.js'] = (ROOT / 'homebrew/startup-input.js').read_bytes()
     for files, key in ((app, 'appinfo.json'), (service, 'package.json')):
         meta = json.loads(files[key])
@@ -99,7 +99,7 @@ def build(resolution, *, clean=False):
         helper = api['compile_no_root_helper'](app, service, work, Path(scratch), source_root=native_tree(Path(scratch), clean))
     helper = standalone(helper, helper_id, helper_version)
     launcher, renewal = api['no_root_home_sources']()
-    home_version = '1.29.3' if clean else versions.HOME
+    home_version = '1.29.4' if clean else versions.HOME
     app, _ = api['no_root_web_apps'](launcher, resolution, version=home_version)
     info = json.loads(app['appinfo.json'])
     info['requiredACG'].append('application.query')
