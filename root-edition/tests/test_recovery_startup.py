@@ -484,6 +484,29 @@ setImmediate(() => {
                         p.rpc('status', retry_busy=True)
                 self.assertEqual(2 if retry else 1, start.call_count)
 
+    def test_updater_can_outlast_a_parallel_status_child(self):
+        for seconds, code in [(2.2, {}), (30, {'errorCode': 'concurrent-status-read'})]:
+            busy = dict(returnValue=False, root=True, errorText='Recovery busy', **code)
+            success = dict(returnValue=True, root=True)
+            elapsed = 0
+            child = MagicMock()
+            child.poll.return_value = 0
+
+            def sleep(delay):
+                nonlocal elapsed
+                elapsed += delay
+
+            def reply(*args):
+                return json.dumps(busy if elapsed < seconds else success).encode()
+
+            with self.subTest(seconds=seconds), patch.object(p.subprocess, 'Popen', return_value=child), \
+                    patch.object(p.select, 'select', return_value=([child.stdout], [], [])), \
+                    patch.object(p.os, 'read', side_effect=reply), \
+                    patch.object(p.time, 'monotonic', side_effect=lambda: elapsed), \
+                    patch.object(p.time, 'sleep', side_effect=sleep):
+                self.assertEqual(success, p.rpc('status', retry_busy=True))
+                self.assertEqual(3.75 if seconds == 2.2 else 31.75, elapsed)
+
     def test_updater_busy_wait_is_bounded_and_only_for_status(self):
         child = MagicMock()
         child.poll.return_value = 0
@@ -491,9 +514,10 @@ setImmediate(() => {
         with patch.object(p.subprocess, 'Popen', return_value=child) as start, \
                 patch.object(p.select, 'select', return_value=([child.stdout], [], [])), \
                 patch.object(p.os, 'read', return_value=raw), patch.object(p.time, 'sleep'):
-            with self.assertRaises(p.RecoveryRPCError):
+            with self.assertRaises(p.RecoveryRPCError) as caught:
                 p.rpc('status', retry_busy=True)
-            self.assertEqual(4, start.call_count)
+            self.assertEqual('busy', caught.exception.registration_rejection)
+            self.assertEqual(12, start.call_count)
             for method, retry in [('restore', True), ('status', False)]:
                 start.reset_mock()
                 with self.assertRaises(p.RecoveryRPCError):
