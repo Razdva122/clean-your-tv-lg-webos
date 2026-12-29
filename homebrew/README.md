@@ -4,8 +4,7 @@ See the [Homebrew Channel walkthrough](../README.md#install-with-homebrew-channe
 
 ## Standalone pairing
 
-CYTV No-root Setup, Home and Helper in the Homebrew catalogs require webOS TV 24
-(9.0) or later. On older TVs, start with the [computer installer](../docs/INSTALL.md).
+CYTV No-root Setup, Home and Helper in the Homebrew catalogs require webOS 4.0 or later. On older TVs, start with the [computer installer](../docs/INSTALL.md).
 The wizard can show **2/2** even when Helper cannot store a pairing key.
 
 If Helper says storage is unavailable, press **Back**. If you have never paired

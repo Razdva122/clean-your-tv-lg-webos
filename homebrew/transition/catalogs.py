@@ -11,7 +11,7 @@ from cytv import package
 from homebrew import pages
 from homebrew.build import ipk_control_lines, verify_no_root_control
 from homebrew.component_catalog import SOURCE, encode, setup_script
-from homebrew.pair_identity import CLEAN_SETUP, CLEAN_HOME, CLEAN_HELPER
+from homebrew.pair_identity import CLEAN_SETUP, CLEAN_HOME, CLEAN_HELPER, CLEAN_WEBOS
 from homebrew.transition.root import INSTALLER, ROOT, VERSION
 
 SITE = 'https://cytv.click'
@@ -70,7 +70,7 @@ def stage(root, pair, output, release):
             meta.update(iconUri=url + '.png', ipkUrl=base + ipk.name)
             cards.append(dict(id=app, title=title, iconUri=meta['iconUri'], manifestUrl=url + '.json',
                               shortDescription=pages.card_description(legacy),
-                              requirements={'webosRelease': '>=5.0' if is_root else '>=9.0'}))
+                              requirements={'webosRelease': '>=5.0' if is_root else CLEAN_WEBOS}))
             (folder / (slug + '.png')).write_bytes(icon)
             (folder / (slug + '.json')).write_bytes(encode(meta))
             shutil.copyfile(ipk, packages / ipk.name)

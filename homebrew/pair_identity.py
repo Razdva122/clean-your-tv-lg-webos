@@ -9,6 +9,7 @@ HELPER = 'io.github.razdva122.cytvhelper'
 CLEAN_HOME = 'click.cytv.home'
 CLEAN_HELPER = 'click.cytv.helper'
 CLEAN_SETUP = 'click.cytv.setup'
+CLEAN_WEBOS = '>=4.0'
 OLD_HOME = 'com.gathin.tvhome'
 OLD_HELPER = 'com.local.nativehome'
 
