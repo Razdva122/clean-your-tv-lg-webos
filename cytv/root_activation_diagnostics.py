@@ -18,6 +18,8 @@ INPUT_TIMEOUT_PHASES = ('waiting-for-ready', 'waiting-for-ping', 'waiting-for-in
 ACTIVATION_TIMEOUT_PHASES = INPUT_TIMEOUT_PHASES + (
     'waiting-for-controller', 'waiting-for-broker', 'activation-deadline')
 
+BOUND_EXIT_REASONS = ('supervisor_error', 'escape', 'observer_exit', 'device_removed',
+                      'input_lost', 'heartbeat_timeout', 'channel_error', 'bad_protocol')
 BOUND_EXIT_PHASES = ('disabled', 'trial', 'active', 'stopping', 'recovering', 'starting')
 BOUND_EXIT_FLAGS = ('enabled', 'shutdown', 'home_present')
 BOUND_EXIT_NULLABLE_FLAGS = ('failsafe_present', 'same_session')
@@ -41,6 +43,7 @@ COMPOSITOR_STOPS = COMPOSITOR_STOP_VALUES
 HOME_FAILURE_REASONS = HOME_FAILURE_VALUES
 INPUT_TIMEOUT_PHASES = INPUT_TIMEOUT_PHASE_VALUES
 ACTIVATION_TIMEOUT_PHASES = ACTIVATION_TIMEOUT_PHASE_VALUES
+BOUND_EXIT_REASONS = BOUND_EXIT_REASON_VALUES
 BOUND_EXIT_PHASES = BOUND_EXIT_PHASE_VALUES
 BOUND_EXIT_FLAGS = BOUND_EXIT_FLAG_VALUES
 BOUND_EXIT_NULLABLE_FLAGS = BOUND_EXIT_NULLABLE_FLAG_VALUES
@@ -299,9 +302,9 @@ def snapshot(root=ROOT, installed=INSTALLED, uid=0, cursor=None):
             lines=lines[1:]
         lines=lines[:-1]  # Only complete terminated records.
         health={'status':'read','scope':scope}
-        # Only the latest supervisor recovery in this log window can supply a
+        # Only the latest emergency recovery in this log window can supply a
         # decision. Keep its transaction private and decline conflicting retries.
-        supervisor_transaction = None
+        recovery_transaction = recovery_reason = None
         decision = None
         ambiguous = False
         # Compare only inside the existing bounded read. Neither the private
@@ -321,12 +324,14 @@ def snapshot(root=ROOT, installed=INSTALLED, uid=0, cursor=None):
             if event=='emergency-recovery':
                 if reason=='supervisor_error':
                     health['supervisor_error']=True
-                    supervisor_transaction = transaction if type(transaction) is str and 0 < len(transaction) <= 128 else None
-                    decision, ambiguous = None, False
-                elif transaction == supervisor_transaction:
-                    supervisor_transaction = None
-            if (event=='bound-exit-decision' and reason=='supervisor_error'
-                    and supervisor_transaction is not None and transaction == supervisor_transaction):
+                recovery_transaction = transaction if type(transaction) is str and 0 < len(transaction) <= 128 else None
+                recovery_reason = reason if reason in BOUND_EXIT_REASONS else None
+                decision, ambiguous = None, False
+            if (event=='bound-exit-decision' and recovery_transaction is not None
+                    and transaction == recovery_transaction and recovery_reason is not None):
+                if reason != recovery_reason:
+                    ambiguous = True
+                    continue
                 phase = value.get('phase')
                 if (phase not in BOUND_EXIT_PHASES
                         or any(type(value.get(k)) is not bool for k in BOUND_EXIT_FLAGS)
@@ -335,6 +340,7 @@ def snapshot(root=ROOT, installed=INSTALLED, uid=0, cursor=None):
                     continue
                 candidate = {k:value[k] for k in (*BOUND_EXIT_FLAGS, *BOUND_EXIT_NULLABLE_FLAGS)}
                 candidate['phase'] = phase
+                candidate['reason'] = recovery_reason
                 ambiguous = ambiguous or (decision is not None and decision != candidate)
                 decision = candidate
         if decision is not None and not ambiguous:
@@ -364,6 +370,7 @@ if __name__=='__main__':
     'HOME_FAILURE_VALUES', repr(HOME_FAILURE_REASONS)).replace(
     'INPUT_TIMEOUT_PHASE_VALUES', repr(INPUT_TIMEOUT_PHASES)).replace(
     'ACTIVATION_TIMEOUT_PHASE_VALUES', repr(ACTIVATION_TIMEOUT_PHASES)).replace(
+    'BOUND_EXIT_REASON_VALUES', repr(BOUND_EXIT_REASONS)).replace(
     'BOUND_EXIT_PHASE_VALUES', repr(BOUND_EXIT_PHASES)).replace(
     'BOUND_EXIT_FLAG_VALUES', repr(BOUND_EXIT_FLAGS)).replace(
     'BOUND_EXIT_NULLABLE_FLAG_VALUES', repr(BOUND_EXIT_NULLABLE_FLAGS))

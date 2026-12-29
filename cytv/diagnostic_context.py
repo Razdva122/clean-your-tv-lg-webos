@@ -149,15 +149,21 @@ def root_diagnostics_summary(value):
             'binding-restored','generation-mismatch','token-mismatch','boot-mismatch','phase-inactive','failsafe-present'))
     if type(log.get('supervisor_error')) is bool:result['health_log']['supervisor_error']=log['supervisor_error']
     decision=mapping(log.get('bound_exit_decision'))
-    if log.get('status')=='read' and log.get('supervisor_error') is True and decision:
-        from .root_activation_diagnostics import BOUND_EXIT_FLAGS, BOUND_EXIT_NULLABLE_FLAGS, BOUND_EXIT_PHASES
+    if log.get('status')=='read' and decision:
+        from .root_activation_diagnostics import (
+            BOUND_EXIT_FLAGS, BOUND_EXIT_NULLABLE_FLAGS, BOUND_EXIT_PHASES, BOUND_EXIT_REASONS)
+        # Older reports only captured supervisor decisions and omitted the reason.
+        reason=decision.get('reason', 'supervisor_error')
         phase=decision.get('phase')
-        if (phase in BOUND_EXIT_PHASES
+        if (reason in BOUND_EXIT_REASONS and phase in BOUND_EXIT_PHASES
+                and (reason != 'supervisor_error' or log.get('supervisor_error') is True)
                 and all(type(decision.get(k)) is bool for k in BOUND_EXIT_FLAGS)
                 and all(k in decision and (decision[k] is None or type(decision[k]) is bool)
                         for k in BOUND_EXIT_NULLABLE_FLAGS)):
             result['health_log']['bound_exit_decision'] = {
                 'phase':phase, **{k:decision[k] for k in (*BOUND_EXIT_FLAGS, *BOUND_EXIT_NULLABLE_FLAGS)}}
+            if 'reason' in decision:
+                result['health_log']['bound_exit_decision']['reason'] = reason
     compositor=mapping(value.get('compositor'))
     if compositor:
         from .root_activation_diagnostics import (
