@@ -1,29 +1,7 @@
 {
   "schema": 1,
-  "version": "1.38.3",
-  "changes": [
-    {
-      "pr": 1296,
-      "issues": [],
-      "summary": "Build clean click.cytv Root and No-root packages and release the owned input on Stop"
-    },
-    {
-      "pr": 1301,
-      "issues": [],
-      "summary": "Build both click.cytv Homebrew catalogs in every full release candidate"
-    },
-    {
-      "pr": 1303,
-      "issues": [],
-      "summary": "Verify four reviewed Homebrew packages and both catalogs against the approved hashes before publication"
-    }
-  ],
+  "version": null,
+  "changes": [],
   "excluded": [],
-  "acceptance": "Clean installation on project C3. Maintainer tested both Setup flows and operation. All 14 reviewed catalog files and packages matched. ARM64 reference parity, managed Helper, Engine and HEIC passed. No unrooted Developer Mode, power, OTA or rollback claim. See docs/history/2026-12-29-candidate-1300-verification.md.",
-  "build": {
-    "run_id": 52515734654,
-    "attempt": 4,
-    "source": "3d1e36d55f8b8b0a206e567967a6a223e093b57f"
-  },
-  "acceptance_build": "52515734654:4"
+  "acceptance": ""
 }
