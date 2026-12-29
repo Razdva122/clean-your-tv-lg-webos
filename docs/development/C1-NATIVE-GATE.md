@@ -235,6 +235,17 @@ interrupted readback. The installed runtime must independently report stock
 routing before normal activation. No package is resubmitted. The report field
 `tv.root_c3_setup` identifies the check without file names or attempt IDs.
 
+The [December 27 reinstall](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-8117371490)
+reached a completed product operation with stock routing still unverified.
+Polling during delivery cannot resolve an existing host receipt at setup.
+Across desktop builds, **Continue Root reinstallation** can enter the same
+recovery review for a saved native setup after cleanup. The original host key,
+operation and package hashes remain pinned. A missing terminal observation
+or changed receipt stops review. This path cannot continue removal, install a
+replacement payload or reconcile a pending Root Updater submission.
+The offline replay models the terminal response. The live package and Home
+checks for this interrupted installation remain outstanding.
+
 ### webOS 6 without a defaultApps setting
 
 On schema 3, some webOS 6 systems have no System Profile service and
