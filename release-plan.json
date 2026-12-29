@@ -1,7 +1,13 @@
 {
   "schema": 1,
-  "version": null,
-  "changes": [],
+  "version": "1.38.3",
+  "changes": [
+    {
+      "pr": 1296,
+      "issues": [],
+      "summary": "Build clean click.cytv Root and No-root packages and release the owned input on Stop"
+    }
+  ],
   "excluded": [],
   "acceptance": ""
 }
