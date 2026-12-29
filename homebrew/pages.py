@@ -42,8 +42,8 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def check_versions(actual):
-    expected = {APP_ID: versions.ROOT_SETUP, SETUP: versions.NO_ROOT_SETUP,
+def check_versions(actual, *, setup_version=versions.NO_ROOT_SETUP):
+    expected = {APP_ID: versions.ROOT_SETUP, SETUP: setup_version,
                 HOME: versions.HOME, HELPER: versions.HELPER}
     require(actual == expected and '0.0.0' not in actual.values(),
             f'Homebrew candidate version mismatch: expected {expected}, got {actual}')
@@ -94,7 +94,7 @@ def read_pair(feed):
     return result
 
 
-def generate(root, feed, accepted=False):
+def generate(root, feed, accepted=False, *, setup_version=versions.NO_ROOT_SETUP):
     gate = runpy.run_path(str(ROOT / 'scripts/homebrew-manifest.py'))
     manifest = (root / gate['MANIFEST_NAME']).read_bytes()
     ipk, = root.glob(APP_ID + '_*_all.ipk')
@@ -112,7 +112,7 @@ def generate(root, feed, accepted=False):
     require(meta['ipkUrl'].endswith('/' + ipk.name), 'Wrong Root filename')
     items = read_pair(feed)
     items[APP_ID] = (meta, installer_files(raw)[APP_PREFIX + 'icon.png'])
-    check_versions({app: data['version'] for app, (data, _) in items.items()})
+    check_versions({app: data['version'] for app, (data, _) in items.items()}, setup_version=setup_version)
     output = {}
     for route, apps in ROUTES.items():
         cards = []

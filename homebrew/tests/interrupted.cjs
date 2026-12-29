@@ -95,6 +95,50 @@ module.exports = async function interrupted(fixture, ID) {
       );
     }
   );
+  await check(
+    'Retire stale Root Setup only after verified Chooser installation',
+    { state: 'fresh', savedOperation: true, holdPoll: true },
+    async (page) => {
+      await page.waitForSelector('[data-screen=progress]');
+      await page.evaluate((id) => {
+        window.CYTVFreshRecovery = true;
+        window.close = () => {
+          window.retired = true;
+        };
+        if (window.openedChooser) throw Error('premature handoff');
+        model.state = 'installed';
+        model.homeChooser = {
+          installed: true,
+          launcher_active: false,
+          external_home: true
+        };
+        model.status = {
+          operation: id,
+          state: 'complete',
+          action: 'install',
+          home_manager: 'home-chooser',
+          result: { external_home: 'home-chooser', home_changed: false }
+        };
+        window.pollNow();
+      }, ID);
+      await page.waitForFunction(() => window.retired);
+      assert.equal(
+        await page.evaluate(() => window.openedChooser),
+        'org.webosbrew.homechooser'
+      );
+      assert.equal(
+        await page.evaluate(() => localStorage.getItem('cytv.tile.home')),
+        'root'
+      );
+      assert.equal(await saved(page), null);
+      assert.equal(await page.locator('#activate,#resume,#install').count(), 0);
+      assert(
+        (await commands(page)).every(
+          (c) => c.includes(' inspect') || c.includes(' status ')
+        )
+      );
+    }
+  );
   for (const [state, suffix] of [
     [{ state: 'fresh' }, ''],
     [noRoot, '.edition']

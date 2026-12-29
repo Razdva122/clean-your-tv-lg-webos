@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from cytv import package
-from homebrew import pages, two_package, versions
+from homebrew import build, pages, two_package, versions
 
 
 class HomebrewPages(unittest.TestCase):
@@ -48,6 +48,14 @@ class HomebrewPages(unittest.TestCase):
                 feed = Path(work) / version
                 entries = [component(pages.HOME, '1.0.0'), component(pages.HELPER, version)]
                 two_package.write_setup(feed, pages.BASE, entries, '1920x1080')
+                setup, = json.loads((feed / 'apps.json').read_bytes())['packages']
+                folder = feed / setup['manifestUrl'].split('/')[-2]
+                meta = json.loads((folder / 'manifest.json').read_bytes())
+                raw = next(folder.glob('*.ipk')).read_bytes()
+                size = sum(map(len, package.data_files(raw).values()))
+                self.assertEqual(meta['installedSize'], size)
+                self.assertEqual([line for line in build.ipk_control_lines(raw)
+                                  if line.startswith('Installed-Size:')], [f'Installed-Size: {size}'])
                 pair = pages.read_pair(feed)
                 self.assertEqual(pair[pages.HELPER][0]['version'], version)
                 feeds.append(feed)

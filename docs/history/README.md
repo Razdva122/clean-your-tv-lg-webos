@@ -1,5 +1,6 @@
 # Release history and device evidence
 
+- [Candidate #1300 verification, 2026-12-29](2026-12-29-candidate-1300-verification.md) covers the clean Homebrew packages.
 - [Candidate #1293 verification, 2026-12-29](2026-12-29-candidate-1293-verification.md) covers the dock grid, Setup descriptions and legacy Pages.
 - [Candidate #1267 verification, 2026-12-28](2026-12-28-candidate-1267-verification.md) records the Helper compatibility check and pending final artifact cases.
 - [No-root Home on webOS 5.6.2, 2026-12-26](2026-12-26-issue1179-home.md) compares physical input, boot and wake event sequences with the published Helper.

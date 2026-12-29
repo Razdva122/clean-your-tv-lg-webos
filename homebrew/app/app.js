@@ -273,13 +273,17 @@
     return value.installed === true && value.launcher_active === false;
   }
   var chooserBridge = null;
-  function openChooser() {
+  function openChooser(retire) {
     if (chooserBridge) return;
     var request, timer;
     function finish(ok) {
       if (chooserBridge !== request) return;
       clearTimeout(timer);
       chooserBridge = null;
+      if (retire === true) {
+        close();
+        return;
+      }
       if (!ok && doc.getElementById('open-chooser'))
         hint.textContent = t('chooserOpenFailed');
     }
@@ -1029,7 +1033,10 @@
     if (result.operation) remember(result.operation, 'no-root');
     job = Object.assign({ action: 'install' }, result);
   }
+  // A client opened before supervisor registration retains its original
+  // bus permissions. Retire only that client after confirmed installation.
   function refresh(focusId) {
+    var registeredRoot = false;
     if (busy) return;
     if (cleanOperation) return requestClean('cleanStatus');
     busy = refreshing = true;
@@ -1197,6 +1204,7 @@
           return bridge.status(operation).then(function (status) {
             if (activationStatus(status)) return;
             if (homeChooserInstalled(status)) {
+              registeredRoot = root.CYTVFreshRecovery === true;
               job = null;
               message = null;
               forgetOperation();
@@ -1231,13 +1239,15 @@
               : inspected.state === 'no_root_installed'
                 ? 'no-root'
                 : null;
-            if (
-              installedEdition &&
-              dailyHome(installedEdition) &&
-              root.location.hash === '#open'
-            ) {
-              root.location.replace('index.html');
-              return;
+            if (installedEdition && dailyHome(installedEdition)) {
+              if (registeredRoot && installedEdition === 'root') {
+                openChooser(true);
+                return;
+              }
+              if (root.location.hash === '#open') {
+                root.location.replace('index.html');
+                return;
+              }
             }
           }
           render();
