@@ -38,7 +38,10 @@ depends on the TV retaining the app UID, file permissions and jail boundaries.
 The packaged test checks storage and simulated replies. For device acceptance
 verify a stable identity, private readback after restart and cold boot, Home,
 Stop, input and scheduler cleanup and removal. Do not copy the file to reports.
-Retain the catalog floor pending device evidence.
+The catalog allows installation from webOS 4.0, the Setup presence query
+minimum. This is an eligibility threshold. The oldest offline pairing test
+ran the packaged JS on webOS 4.4.3 ARM Node under QEMU with simulated LG
+and DB8 responses. End-to-end operation on older TVs remains unverified.
 
 ## Private Root Setup
 

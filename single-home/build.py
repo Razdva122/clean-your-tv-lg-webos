@@ -135,11 +135,14 @@ def write_catalog(output, base, entries, *, setup_version=None, resolution=None,
         cards = [add_catalog_card(stage, base, *entry) for entry in entries]
         from homebrew.pair_identity import HOME, HELPER
         if clean:
-            from homebrew.pair_identity import CLEAN_HOME as HOME, CLEAN_HELPER as HELPER
+            from homebrew.pair_identity import CLEAN_HOME as HOME, CLEAN_HELPER as HELPER, CLEAN_WEBOS
             if not pair_setup:
                 raise ValueError('Clean Setup requires standalone pair')
         if pair_setup and (not setup_version or [c['id'] for c in cards] != [HOME, HELPER]):
             raise ValueError('Pair Setup needs exactly Home followed by Home Helper')
+        if clean:
+            for card in cards:
+                card['requirements'] = {'webosRelease': CLEAN_WEBOS}
         if setup_version is not None:
             components = stage / 'components'
             components.mkdir()
@@ -148,7 +151,7 @@ def write_catalog(output, base, entries, *, setup_version=None, resolution=None,
             cards = [add_catalog_card(stage, base, *entry)]
         for card in cards:
             if clean:
-                card['requirements'] = {'webosRelease': '>=9.0'}
+                card['requirements'] = {'webosRelease': CLEAN_WEBOS}
             elif card['id'] in CARD_RELEASES:
                 card['requirements'] = {'webosRelease': '>=9.0' if pair_setup else CARD_RELEASES[card['id']]}
         (stage / 'apps.json').write_bytes(encode({'packages': cards}))

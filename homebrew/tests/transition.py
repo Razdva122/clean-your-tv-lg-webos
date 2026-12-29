@@ -16,6 +16,7 @@ def audit(base, work):
         cards = json.loads((base / path).read_bytes())['packages']
         assert [c['id'] for c in cards] == ids
         for card in cards:
+            assert card['requirements'] == {'webosRelease': '>=4.0'}
             app = card['id']
             folder = base / card['manifestUrl'].split('/')[-2]
             meta = json.loads((folder / 'manifest.json').read_bytes())

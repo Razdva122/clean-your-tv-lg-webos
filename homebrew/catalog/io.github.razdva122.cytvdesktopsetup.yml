@@ -5,7 +5,7 @@ manifestUrl: https://cytv.click/get/no-root.json
 category: utility
 pool: main
 requirements:
-  webosRelease: '>=9.0'
+  webosRelease: '>=4.0'
 shortDescription: For TVs without root. Install Home and Helper through Homebrew Channel.
 description: |
   Keep LG Developer Mode active. Start here if your TV has no root access.
