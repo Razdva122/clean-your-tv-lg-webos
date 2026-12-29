@@ -1,9 +1,11 @@
-// Run with the Sharp version installed by npm ci --prefix website.
+// See homebrew/catalog/SUBMISSION.md for the pinned Sharp dependency.
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
 const sharp = require(
-  require.resolve('sharp', { paths: [path.join(root, 'website')] })
+  require.resolve('sharp', {
+    paths: [path.join(root, 'build', 'homebrew-icons')]
+  })
 );
 const master = fs.readFileSync(
   path.join(root, 'assets/icons/installer.svg'),

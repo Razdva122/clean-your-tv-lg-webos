@@ -1,0 +1,62 @@
+name: Legacy Pages redirects
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: legacy-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Razdva122/cytv-site
+          ref: 61daa4bdc6fc8cd7e6420b2bdd4deea65dc5b1a3
+          path: build/public-site
+          persist-credentials: false
+      - run: python3 scripts/legacy-pages.py build/public-site build/legacy-pages
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: build/legacy-pages
+          retention-days: 1
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy only the current main commit
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          current=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          if [ "$current" = "$GITHUB_SHA" ]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Skipping an outdated main build.'
+          fi
+      - uses: actions/configure-pages@v5
+        if: steps.latest.outputs.deploy == 'true'
+      - uses: actions/deploy-pages@v4
+        if: steps.latest.outputs.deploy == 'true'
+        id: deployment

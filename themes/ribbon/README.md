@@ -4,7 +4,7 @@ Black Hole video by **Xecutioner**, native 3840×2160 with subtle original motio
 
 ![Ribbon with Black Hole](previews/no-root-home.png)
 
-[Try Ribbon in the browser demo](https://razdva122.github.io/clean-your-tv-lg-webos/demo/). Choose Ribbon in the theme selector. Demo functions use simulated services and reference app icons; these images are browser renders, not TV screenshots. Public demo deployment follows publication from main.
+[Try Ribbon in the browser demo](https://cytv.click/demo/). Choose Ribbon in the theme selector. Demo functions use simulated services and reference app icons; these images are browser renders, not TV screenshots. Public demo deployment follows publication from main.
 
 The source embeds native UHD/FHD silent video and an UHD JPEG fallback. The trusted runtime uses a continuous bounded stream for the pinned Black Hole UHD media, avoiding a seek at every repeat; unsupported engines keep ordinary video/image fallbacks. Black Hole can also be selected in Wallpapers over another theme. Accepting a different theme restores its own background; Black Hole and personal uploads remain available for reselection.
 

@@ -458,6 +458,23 @@ def prepare_homebrew(build, prior_build, current_download, prior_download):
     return {gate['MANIFEST_NAME']:metadata,name:raw}
 
 
+def verify_catalog_assets(meta, build, folder):
+    from homebrew.transition.release import RECORD, verify_public
+    tag = meta['tag_name']
+    commit = build['source_commit']
+    if build['tag'] != tag or not re.fullmatch('[a-f0-9]{40}', commit):
+        raise ValueError('Invalid catalog source')
+    committed = None
+    if version(tag[1:]) >= (1, 38, 3):
+        if json.loads(gh('api', 'repos/' + REPO + '/commits/' + meta['target_commitish']))['sha'] != commit:
+            raise ValueError('Catalog release commit mismatch')
+        blob = json.loads(gh('api', 'repos/' + REPO + '/contents/' + RECORD + '?ref=' + commit))
+        committed = json.loads(base64.b64decode(blob['content']))
+    names = [asset['name'] for asset in meta['assets']]
+    verify_public(build, committed, names, lambda name: download(meta, name, folder),
+                  download(meta, 'SHA256SUMS', folder).decode())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('tag')
@@ -479,6 +496,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='cytv-release-') as tmp:
         tmp = Path(tmp)
         build, packages = bundles(meta, tmp / 'current')
+        verify_catalog_assets(meta, build, tmp / 'current')
         graphics={'1920x1080':{'launcher':'launcher.ipk','root':'root'},'1280x720':{'launcher':'launcher-720p.ipk','root':'root-720p'}}
         if build.get('graphics')!=graphics or not {'home-720p','root-720p'}<=packages.keys():raise ValueError('Both graphics release bundles and metadata required')
         prior_build, prior_packages = bundles(prior_meta, tmp / 'previous')

@@ -107,7 +107,7 @@ this scheduling change do not themselves repartition later setup tests.
 
 ### Shared Linux test image
 
-The browser, Linux HEIC, optional ARM Python, website preview and theme
+The browser, Linux HEIC, optional ARM Python and theme
 submission jobs use the same Linux/amd64 image from GHCR. They stay separate and run in parallel. Each clean runner may
 download the same layers independently. APT and the Playwright browser downloads
 run when building the image, so ordinary jobs do not depend on the Ubuntu mirrors.

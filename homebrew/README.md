@@ -131,10 +131,11 @@ requires an existing trusted root execution path; it is not an Installer `exec`
 permission solution. No Homebrew/shared ACL, appinfo permission experiment,
 root-check relaxation or automatic service restart is added here.
 
-The candidate package ID is `io.github.razdva122.cytvinstaller`. The original
-[access report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/116)
-covered the draft ID `com.cleanyourtv.installer`. Homebrew treats
-the new ID as a separate application, with its own installation and removal.
+The short catalogs use `click.cytv.installer` for Root Setup and
+`click.cytv.setup` for No-root Setup. Standalone Home and Helper use
+`click.cytv.home` and `click.cytv.helper`. Older `io.github.razdva122`
+installations have separate storage. Restore LG Home and remove the old
+edition using its own controls before switching. Settings do not transfer.
 Homebrew updates the tile and its setup client. Product updates use the signed
 release for the installed edition.
 

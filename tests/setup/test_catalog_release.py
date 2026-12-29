@@ -1,0 +1,71 @@
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from homebrew.transition import release
+
+
+class CatalogTests(unittest.TestCase):
+    def setUp(self):
+        record = json.loads((Path(__file__).resolve().parents[2] / release.RECORD).read_bytes())
+        self.record = record
+        self.build = dict(tag=record['release'], homebrew_catalogs=copy.deepcopy(record))
+        self.files = {name: name.encode() for name in record['sha256']}
+        for item in (record, self.build['homebrew_catalogs']):
+            item['sha256'] = {name: release.digest(data) for name, data in self.files.items()}
+        self.names = list(release.packages(record))
+        self.sums = ''.join(f'{sha}  {name}\n' for name, sha in release.packages(record).items())
+
+    def check_assets(self):
+        release.verify_public(self.build, self.record, self.names,
+                              lambda n: self.files['packages/' + n], self.sums)
+
+    def test_exact_inventory(self):
+        self.check_assets()
+        self.names.append('click.cytv.extra_1.0.0_all.ipk')
+        with self.assertRaises(ValueError):
+            self.check_assets()
+        self.names = self.names[:-2]
+        with self.assertRaises(ValueError):
+            self.check_assets()
+
+    def test_mismatch(self):
+        self.files['packages/' + self.names[0]] = b'changed'
+        with self.assertRaises(ValueError):
+            self.check_assets()
+
+    def test_approval(self):
+        self.build['homebrew_catalogs']['human_review'] = 'edited'
+        with self.assertRaises(ValueError):
+            self.check_assets()
+        self.record['human_review'] = ''
+        with self.assertRaises(ValueError):
+            release.selected(self.record, self.build['tag'])
+
+    def test_sums(self):
+        self.sums += self.sums
+        with self.assertRaises(ValueError):
+            self.check_assets()
+
+    def test_other_release(self):
+        release.verify_public(dict(tag='v0.0.0'), self.record, [], None, '')
+        with self.assertRaises(ValueError):
+            release.verify_public(dict(tag='v0.0.0'), self.record, self.names, None, '')
+
+    def test_source_and_site(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.files['build.json'] = json.dumps(dict(source='a'*40, release=self.build['tag'][1:])).encode()
+            for name, data in self.files.items():
+                (root / name).parent.mkdir(exist_ok=True)
+                (root / name).write_bytes(data)
+            (root / 'SHA256SUMS').write_text(''.join(
+                f'{release.digest(self.files[n])}  {n}\n' for n in sorted(self.files)))
+            release.verify_bundle(root, self.record, 'a'*40)
+            with self.assertRaises(ValueError):
+                release.verify_bundle(root, self.record, 'b'*40)
+            (root / 'get/apps.json').write_bytes(b'changed')
+            with self.assertRaises(ValueError):
+                release.verify_bundle(root, self.record, 'a'*40)

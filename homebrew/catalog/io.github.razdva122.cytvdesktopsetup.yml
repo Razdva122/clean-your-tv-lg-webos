@@ -1,12 +1,12 @@
 # Review draft. See SUBMISSION.md before submission.
 title: CYTV No-root Setup
-iconUri: https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/installers/no-root.png
-manifestUrl: https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/installers/no-root.json
+iconUri: https://cytv.click/get/no-root.png
+manifestUrl: https://cytv.click/get/no-root.json
 category: utility
 pool: main
 requirements:
   webosRelease: '>=9.0'
-shortDescription: Set up Clean Your TV with Developer Mode. No root required.
+shortDescription: For TVs without root. Install Home and Helper through Homebrew Channel.
 description: |
   Keep LG Developer Mode active. Start here if your TV has no root access.
   Do not install alongside an active managed Clean Your TV installation.

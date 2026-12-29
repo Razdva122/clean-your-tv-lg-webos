@@ -25,10 +25,12 @@ def entry(raw, app, version, architecture, title, description):
     return raw, dict(info, title=title), icon, sum(map(len, files.values())), architecture, description
 
 
-def build(resolution):
+def build(resolution, *, clean=False):
+    from homebrew.pair_identity import CLEAN_HOME, CLEAN_HELPER
+    home_id, helper_id = (CLEAN_HOME, CLEAN_HELPER) if clean else (HOME, HELPER)
     api = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
     app, service = api['helper_sources']()
-    helper_version = versions.HELPER
+    helper_version = '0.11.28' if clean else versions.HELPER
     app['startup-input.js'] = (ROOT / 'homebrew/startup-input.js').read_bytes()
     for files, key in ((app, 'appinfo.json'), (service, 'package.json')):
         meta = json.loads(files[key])
@@ -48,13 +50,45 @@ def build(resolution):
         b"  require('./open-pair-screen')(root, params.nativeHomeLanguage);",
         b"  require('./legacy-guard').run(function () { require('./open-pair-screen')(root, params.nativeHomeLanguage); });")
     app['legacy-guard.js'] = (ROOT / 'homebrew/legacy-guard.js').read_bytes()
+    if clean:
+        app['external-stop.js'] = (ROOT / 'homebrew/transition/external-stop.js').read_bytes()
+        app['disable-boot.js'] = (ROOT / 'homebrew/transition/disable-boot.js').read_bytes()
+        app['native.js'] = api['replace_home_source'](app['native.js'], b"""  try {
+    service.call(
+      'luna://com.local.nativehome.service/disable',
+      {},
+      function (m) {
+        log({
+          event: 'boot-start-disabled',
+          result: !!(m && m.payload && m.payload.returnValue)
+        });
+        settle();
+      }
+    );
+  } catch (e) {
+    settle();
+  }""",
+            b"  require('./disable-boot')(service, log, settle);")
+        service['service.js'] = api['replace_home_source'](service['service.js'], b"""    call(
+      'luna://com.palm.activitymanager/cancel',
+      { activityName: name },
+      function (r) {
+        m.respond({ returnValue: true, cancel: r });
+      }
+    );""",
+            b"    m.respond({ returnValue: true });")
+        # Run before afterBootOff drains callbacks and releases the singleton.
+        anchor = b'  if (decision.block && generationCurrent()) block(!terminalUI);'
+        app['native.js'] = api['replace_home_source'](app['native.js'], anchor,
+            anchor + b"\n  if (!bootOff) require('./external-stop')(storage, data, startGeneration, startupInput, disableBoot);")
+        app['legacy-guard.js'] += b'\n' + (ROOT / 'homebrew/transition/peer-guard.js').read_bytes()
     work = ROOT / 'build'
     work.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work) as scratch:
-        helper = api['compile_no_root_helper'](app, service, work, Path(scratch), source_root=native_tree(Path(scratch)))
-    helper = standalone(helper, HELPER, helper_version)
+        helper = api['compile_no_root_helper'](app, service, work, Path(scratch), source_root=native_tree(Path(scratch), clean))
+    helper = standalone(helper, helper_id, helper_version)
     launcher, renewal = api['no_root_home_sources']()
-    home_version = versions.HOME
+    home_version = '1.29.3' if clean else versions.HOME
     app, _ = api['no_root_web_apps'](launcher, resolution, version=home_version)
     info = json.loads(app['appinfo.json'])
     info['requiredACG'].append('application.query')
@@ -65,10 +99,10 @@ def build(resolution):
         b'<script src="no-root-window.js"></script>')
     renewal['package.json'] = json.dumps(dict(json.loads(renewal['package.json']), version=home_version)).encode()
     app['helper-control.js'] = app['helper-control.js'].replace(b'2. Home Helper', b'2. CYTV Helper')
-    home = standalone(api['pack_app'](app, renewal), HOME, home_version)
+    home = standalone(api['pack_app'](app, renewal), home_id, home_version)
     return [
-        entry(home, HOME, home_version, 'all', '1. CYTV Home', 'Install Home, then install and open 2. CYTV Helper.'),
-        entry(helper, HELPER, helper_version, 'arm', '2. CYTV Helper', 'First install: open Helper and approve LG pairing. Updating Helper: fully restart the TV to load the new version.'),
+        entry(home, home_id, home_version, 'all', '1. CYTV Home', 'Install Home, then install and open 2. CYTV Helper.'),
+        entry(helper, helper_id, helper_version, 'arm', '2. CYTV Helper', 'First install: open Helper and approve LG pairing. Updating Helper: fully restart the TV to load the new version.'),
     ]
 
 

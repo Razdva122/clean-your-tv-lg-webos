@@ -1,0 +1,86 @@
+'use strict';
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch({
+    channel: process.env.BROWSER_CHANNEL || 'chrome'
+  });
+  try {
+    const page = await browser.newPage({ locale: 'en-US' });
+    page.setDefaultTimeout(5000);
+    const installed = new Set();
+    const launches = [];
+    let acknowledge;
+    const waitForLaunch = () =>
+      new Promise((resolve, reject) => {
+        const deadline = setTimeout(
+          () => reject(Error('No launch request')),
+          5000
+        );
+        acknowledge = () => {
+          clearTimeout(deadline);
+          resolve();
+        };
+      });
+    await page.exposeFunction('rpc', (uri, args) => {
+      if (uri.endsWith('/getAppLoadStatus'))
+        return { returnValue: true, exist: installed.has(args.appId) };
+      assert.equal(uri, 'luna://com.webos.applicationManager/launch');
+      launches.push(args);
+      acknowledge();
+      return { returnValue: true };
+    });
+    await page.addInitScript(() => {
+      window.PalmServiceBridge = class {
+        cancel() {}
+        call(uri, raw) {
+          window
+            .rpc(uri, JSON.parse(raw))
+            .then((result) => this.onservicecallback(JSON.stringify(result)));
+        }
+      };
+    });
+    const url = 'https://setup.test/index.html';
+    await page.route('https://setup.test/**', (r) =>
+      r.fulfill({
+        path: path.join(
+          process.argv[2],
+          'applications/click.cytv.setup',
+          new URL(r.request().url()).pathname
+        )
+      })
+    );
+    for (const id of [
+      'com.cleanyourtv.root.preview',
+      'io.github.razdva122.cytvhelper',
+      'io.github.razdva122.cytvhome'
+    ]) {
+      installed.add(id);
+      await page.goto(url);
+      await page.getByText(/Another CYTV/).waitFor();
+      assert(await page.locator('#pair').isHidden());
+      installed.clear();
+    }
+    await page.goto(url);
+    await page.locator('#catalog').waitFor();
+    const feed = await page.evaluate(() => window.desktopFeed);
+    await Promise.all([waitForLaunch(), page.locator('#catalog').click()]);
+    installed.add('click.cytv.home');
+    installed.add('click.cytv.helper');
+    await page.reload();
+    await Promise.all([waitForLaunch(), page.locator('#pair').click()]);
+    assert.deepEqual(launches, [
+      {
+        id: 'org.webosbrew.hbchannel',
+        params: { launchMode: 'addRepository', url: feed }
+      },
+      { id: 'click.cytv.helper', params: {} }
+    ]);
+  } finally {
+    await browser.close();
+  }
+})().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

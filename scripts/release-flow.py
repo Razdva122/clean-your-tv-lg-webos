@@ -17,6 +17,7 @@ BRANCH = 'release/next'
 PLAN = 'release-plan.json'
 INPUTS = runpy.run_path(str(Path(__file__).with_name('release-inputs.py')))
 BUILD_JOBS = {
+    'homebrew-catalogs',
     'android',
     'validation / tests (ubuntu-latest)',
     'validation / tests (macos-latest)',

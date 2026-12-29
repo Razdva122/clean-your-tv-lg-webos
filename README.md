@@ -21,8 +21,8 @@ LG screens or obtain root access.
 
 <a id="browser-preview"></a>
 
-[Project website](https://razdva122.github.io/clean-your-tv-lg-webos/) ·
-[Try the browser demo](https://razdva122.github.io/clean-your-tv-lg-webos/demo/) ·
+[Project website](https://cytv.click/) ·
+[Try the browser demo](https://cytv.click/demo/) ·
 [Installation guide](docs/INSTALL.md) · [Homebrew Channel](#install-with-homebrew-channel) · [Help and recovery](docs/RECOVERY.md)
 
 ![Classic menu with reference app icons](docs/launcher-classic.jpg)
@@ -42,7 +42,7 @@ Ribbon wallpaper video: **Xecutioner** · non-commercial use with attribution.
 
 Select and confirm **Ribbon** in **Settings → Themes**. On supported TVs, press Home in a compatible app or on a compatible HDMI input to show the strip over the current picture. Press Back to return to that screen. Opening Home normally shows the cards over your saved wallpaper. Root with compositor routing opens Home full-screen. See [Ribbon over applications](docs/THEMES.md#ribbon-over-applications) and [compatibility](docs/COMPATIBILITY.md).
 
-**[Try the themes in the main browser preview →](https://razdva122.github.io/clean-your-tv-lg-webos/demo/)**
+**[Try the themes in the main browser preview →](https://cytv.click/demo/)**
 
 Use the theme cards above the simulated TV to switch themes and compare layouts,
 then choose Root or No-root to preview either edition. No TV connection or
@@ -55,7 +55,7 @@ and creating your own theme.
 ## Download and install
 
 <!-- release:downloads -->
-Current stable release: **[v1.38.1](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.38.1)** — [release notes](docs/RELEASE-1.38.1.md).
+Current stable release: **[v1.38.3](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.38.3)** — [release notes](docs/RELEASE-1.38.3.md).
 <!-- /release:downloads -->
 
 [![Download Windows x64 graphical installer — GUI ZIP](assets/brand/downloads/windows.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-windows-x64-desktop.zip)
@@ -82,7 +82,7 @@ The two catalogs activate after the release downloads pass verification. If the 
 
 1. Open **Homebrew Channel → Settings → Add repository** on your LG TV. Enter the installer catalog URL and confirm. If you already see the Setup cards, skip this step.
 
-   `https://tinyurl.com/getcytv` · [Direct URL](https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/installers/apps.json)
+   <https://cytv.click/get/apps.json>
 
 2. Install **one** Setup app and open it.
 
@@ -95,7 +95,7 @@ The two catalogs activate after the release downloads pass verification. If the 
 
 **Missing Home or Helper?** Press Back from the Setup card to see the list. If the cards are missing, select **Add catalog again** in No-root Setup or add the following URL in Homebrew Channel. This second catalog contains only Home and Helper.
 
-`https://tinyurl.com/cytvapps` · [Direct URL](https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/components/apps.json)
+<https://cytv.click/ipk/apps.json>
 
 [Requirements, updates and removal](homebrew/README.md)
 
@@ -169,9 +169,9 @@ For contributors: [build and technical references](docs/development/README.md),
 | Component | Stable version |
 | --- | --- |
 | cytv installer | 0.32.0 |
-| Home | 1.29.0 |
+| Home | 1.29.1 |
 | Home Helper | 0.11.23 |
-| Root edition | 0.34.0 |
+| Root edition | 0.34.1 |
 | Both edition Updaters | 0.6.20 |
 | Android installer / versionCode | 0.29.0 / 68 |
 <!-- /release:components -->

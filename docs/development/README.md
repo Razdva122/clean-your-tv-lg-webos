@@ -92,9 +92,19 @@ Browser simulations do not establish physical-TV compatibility.
 
 ## Product website
 
-[Multilingual GitHub Pages development](../../website/README.md) covers Astro,
-shared Markdown installation guides, translations, SEO checks and the embedded
-launcher demo.
+[cytv.click](https://cytv.click/) is published from a [separate repository](https://github.com/Razdva122/cytv-site).
+This repository keeps the installation guides, translations and compatibility
+data. Run `node scripts/update-readme-compatibility.mjs` after catalog edits.
+
+The legacy Pages workflow deploys only on main. It reads a pinned public site
+snapshot, replaces HTML with redirects and keeps Homebrew and demo resources
+available to clients that cannot follow JavaScript redirects. Update the pinned
+commit in [legacy-pages.yml](../../.github/workflows/legacy-pages.yml) when
+publishing catalog updates or adding routes. Preserve old paths and check the
+two catalogs before deployment. For a local check, run
+`python3 scripts/legacy-pages.py path/to/cytv-site build/legacy-pages`.
+GitHub Pages serves static files. Unknown paths use the custom 404 redirect,
+and preserving query strings and fragments requires JavaScript.
 
 - [Ribbon presentation](RIBBON-PRESENTATION.md): the single full-screen Home lifecycle, own wallpaper and acceptance scope.
 

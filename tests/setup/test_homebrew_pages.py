@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from cytv import package
-from homebrew import pages, two_package, versions
+from homebrew import build, pages, two_package, versions
 
 
 class HomebrewPages(unittest.TestCase):
@@ -48,6 +48,14 @@ class HomebrewPages(unittest.TestCase):
                 feed = Path(work) / version
                 entries = [component(pages.HOME, '1.0.0'), component(pages.HELPER, version)]
                 two_package.write_setup(feed, pages.BASE, entries, '1920x1080')
+                setup, = json.loads((feed / 'apps.json').read_bytes())['packages']
+                folder = feed / setup['manifestUrl'].split('/')[-2]
+                meta = json.loads((folder / 'manifest.json').read_bytes())
+                raw = next(folder.glob('*.ipk')).read_bytes()
+                size = sum(map(len, package.data_files(raw).values()))
+                self.assertEqual(meta['installedSize'], size)
+                self.assertEqual([line for line in build.ipk_control_lines(raw)
+                                  if line.startswith('Installed-Size:')], [f'Installed-Size: {size}'])
                 pair = pages.read_pair(feed)
                 self.assertEqual(pair[pages.HELPER][0]['version'], version)
                 feeds.append(feed)
@@ -65,13 +73,15 @@ class HomebrewPages(unittest.TestCase):
         self.assertEqual([app for row in pages.ROUTES.values() for app, *_ in row],
                          [pages.APP_ID, pages.SETUP, pages.HOME, pages.HELPER])
         for route, row in pages.ROUTES.items():
-            self.assertIn(pages.BASE + '/' + route + '/apps.json', readme)
+            short = 'get' if route == 'installers' else 'ipk'
+            self.assertIn(f'https://cytv.click/{short}/apps.json', readme)
             for app, slug, title in row:
                 if route == 'installers':
                     entry = (pages.CATALOG / (app + '.yml')).read_text()
                     self.assertIn('title: ' + title + '\n', entry)
+                    self.assertIn('shortDescription: ' + pages.SUMMARIES[app] + '\n', entry)
                     if app == pages.SETUP:
-                        self.assertIn(pages.BASE + '/installers/no-root.json', entry)
+                        self.assertIn('https://cytv.click/get/no-root.json', entry)
         self.assertTrue(all(len(item) <= 80 for item in pages.SUMMARIES.values()))
 
     def test_staging_is_opt_in_atomic_and_limited_to_public_files(self):
@@ -82,9 +92,9 @@ class HomebrewPages(unittest.TestCase):
             self.assertFalse(site.exists())
             files = {}
             for route, apps in pages.ROUTES.items():
-                files[route + '/apps.json'] = b'{}'
-                for _, slug, _ in apps:
-                    files[f'{route}/{slug}.json'] = b'{}'
+                files[route + '/apps.json'] = pages.encode({'packages': [{'id': app} for app, _, _ in apps]})
+                for app, slug, _ in apps:
+                    files[f'{route}/{slug}.json'] = pages.encode({'id': app, 'ipkUrl': 'unchanged'})
                     files[f'{route}/{slug}.png'] = b'icon'
             source = folder / 'published'
             pages.write(source, files)
@@ -101,11 +111,28 @@ class HomebrewPages(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Unreviewed'):
                 pages.stage(site, folder)
             self.assertFalse(site.exists())
-            path.write_bytes(b'{}')
+            path.write_bytes(files['components/home.json'])
+            # A conflicting site route must not leave the other catalogs staged.
+            (site / 'ipk').mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, 'already exists'):
+                pages.stage(site, folder)
+            self.assertEqual(list(site.iterdir()), [site / 'ipk'])
+            (site / 'ipk').rmdir()
             pages.stage(site, folder)
-            actual = {p.relative_to(site / 'homebrew').as_posix(): p.read_bytes()
+            actual = {p.relative_to(site).as_posix(): p.read_bytes()
                       for p in site.rglob('*') if p.is_file()}
-            self.assertEqual(actual, files)
+            self.assertEqual(len(actual), 20)
+            for route, short in [('installers', 'get'), ('components', 'ipk')]:
+                cards = json.loads(actual[short + '/apps.json'])['packages']
+                for card, (app, slug, _) in zip(cards, pages.ROUTES[route], strict=True):
+                    url = f'https://cytv.click/{short}/{slug}'
+                    self.assertEqual(card, {'id': app, 'iconUri': url + '.png', 'manifestUrl': url + '.json'})
+                    self.assertEqual(json.loads(actual[f'{short}/{slug}.json']),
+                                     {'id': app, 'ipkUrl': 'unchanged', 'iconUri': url + '.png'})
+                    self.assertEqual(actual[f'{short}/{slug}.png'], b'icon')
+                for name, raw in actual.items():
+                    if name.startswith(short + '/'):
+                        self.assertEqual(actual[name.replace(short + '/', 'homebrew/' + route + '/', 1)], raw)
 
     def test_rejects_local_feed_and_modified_download(self):
         with tempfile.TemporaryDirectory() as work:
