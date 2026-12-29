@@ -307,6 +307,12 @@ PACKAGE_INFO='usr/palm/packages/'+APP_ID+'/packageinfo.json'
 
 def installer_ipk(version, files, *, app_id=APP_ID):
     """Build Homebrew control metadata from the same file bytes as the manifest."""
+    from homebrew.pair_identity import CLEAN_SETUP
+    from homebrew.transition.root import INSTALLER
+    if app_id in (INSTALLER, CLEAN_SETUP):
+        from homebrew.ares import setup_ipk
+        return setup_ipk(app_id, version, files)
+    # Keep desktop tiles and historical installer archives unchanged.
     installed_size = sum(len(contents) for contents in files.values())
     control = (f'Package: {app_id}\nVersion: {version}\nArchitecture: all\n'
                f'Installed-Size: {installed_size}\n'

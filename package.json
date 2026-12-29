@@ -15,7 +15,8 @@
     "prepare": "husky",
     "format:staged": "lint-staged --config .lintstagedrc.json",
     "test:weather": "node tests/weather/transport.cjs && node tests/weather/service.cjs && node tests/weather/service-runtime.cjs && node tests/weather/contract.cjs && node tests/weather/data.cjs && node tests/weather/providers.cjs && node tests/weather/layout.cjs",
-    "test:weather:browser": "node tests/weather/ui.cjs && node tests/weather/matrix.cjs"
+    "test:weather:browser": "node tests/weather/ui.cjs && node tests/weather/matrix.cjs",
+    "audit:build": "npm audit && pnpm --dir homebrew/ares-cli audit"
   },
   "browserslist": [
     "Chrome 38"
@@ -29,8 +30,9 @@
     "husky": "9.1.7",
     "jsqr": "1.4.0",
     "lint-staged": "16.4.0",
-    "parse5": "7.3.0",
+    "parse5": "8.1.1",
     "playwright": "1.64.1",
+    "pnpm": "10.34.10",
     "postcss": "8.5.31",
     "postcss-preset-env": "11.6.1",
     "postcss-value-parser": "4.2.0",

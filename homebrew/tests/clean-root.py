@@ -26,6 +26,9 @@ def check(output):
         files = builder['installer_files'](raw)
         assert files[builder["APP_PREFIX"] + "icon.png"] == (ROOT / "assets/icons/setup-root.png").read_bytes()
         prefix = builder['APP_PREFIX']
+        # On stock HBC 0.8.0 the launcher-only list denied the Setup bridge.
+        # Keep SDK defaults until an explicit list passes real device acceptance.
+        assert 'requiredACG' not in json.loads(files[prefix + 'appinfo.json'])
         payload = prefix + 'payload/'
         assert b'window.CYTVFreshRecovery=true;' in files[prefix + 'candidate.js']
         for name in ('bootstrap.js', 'bridge.js', 'payload/runtime.js', 'payload/root/installation.py',
