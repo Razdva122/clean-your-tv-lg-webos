@@ -21,8 +21,8 @@ SETUP = 'io.github.razdva122.cytvdesktopsetup'
 RELEASES = SOURCE + '/releases/download/'
 CATALOG = ROOT / 'homebrew/catalog'
 SUMMARIES = {
-    APP_ID: 'For TVs with root access. Check compatibility and set up Home.',
-    SETUP: 'For TVs without root. Install Home and Helper with Developer Mode.',
+    APP_ID: 'For rooted TVs. Install Clean Your TV and configure the Home button.',
+    SETUP: 'For TVs without root. Install Home and Helper through Homebrew Channel.',
     HOME: 'Install CYTV Home first, then return to CYTV No-root Setup.',
     HELPER: 'Install after CYTV Home. Open Helper to approve LG pairing.',
 }

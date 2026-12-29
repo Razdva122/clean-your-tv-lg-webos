@@ -70,6 +70,7 @@ class HomebrewPages(unittest.TestCase):
                 if route == 'installers':
                     entry = (pages.CATALOG / (app + '.yml')).read_text()
                     self.assertIn('title: ' + title + '\n', entry)
+                    self.assertIn('shortDescription: ' + pages.SUMMARIES[app] + '\n', entry)
                     if app == pages.SETUP:
                         self.assertIn(pages.BASE + '/installers/no-root.json', entry)
         self.assertTrue(all(len(item) <= 80 for item in pages.SUMMARIES.values()))
