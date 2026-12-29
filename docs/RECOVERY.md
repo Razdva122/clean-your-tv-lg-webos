@@ -204,6 +204,16 @@ unfinished installation record. Keep the saved connection and recovery data.
 Use `cytv status --read-only` on that connection to check the record.
 Do not delete it or retry installation in either edition.
 
+**Next installer build.** Returning to LG Home does not clear a package
+request. If you want to remove the project entirely, back up your preferences
+and use **Maintenance → Uninstall Clean Your TV** with the original Root
+connection. This also removes any No-root installation. For a first Root Beta
+setup stopped at `install-submitting` on embedded Home, removal can check the
+original upload even without a saved operation on the computer. Follow any
+restart and continuation prompts. Start No-root separately only after verified
+removal. If the check stops, keep the recovery data and save the diagnostic
+report.
+
 ### Continue interrupted Root setup on LG C3
 
 If setup stopped after installing Home Root and before turning on Home control,

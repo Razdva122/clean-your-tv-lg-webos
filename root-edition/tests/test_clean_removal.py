@@ -2015,7 +2015,11 @@ def luna(uri, payload):
     def test_interrupted_embedded_removal_retries_leftovers_without_resubmitting(self):
         self.interrupted_embedded_install('terminal-residue')
 
-    def interrupted_embedded_install(self, scenario):
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('cc'), 'POSIX compiler required')
+    def test_direct_beta_submission_without_product_request_requires_original_upload(self):
+        self.interrupted_embedded_install('registered', direct=True)
+
+    def interrupted_embedded_install(self, scenario, *, direct=False):
         import hashlib, json, deploy, install_device, observed_install
         from runtime import c1_gate, c1_keyfilter as backend, embedded_home as embedded
         from test_embedded_keyfilter_guard import BOOT, EmbeddedKeyfilterGuardTests
@@ -2052,20 +2056,53 @@ def luna(uri, payload):
                     for stream in procs:
                         stream.send(event)
             return p
+        package = '/private/preview.ipk'
+        if direct:
+            private = root.parent/'private'
+            private.mkdir(mode=0o700)
+            stage = private/('cytv-c1-root-'+'d'*32)
+            stage.mkdir(mode=0o700)
+            staging = patch.object(install_device, 'PRIVATE_TEMP', private)
+            staging.start()
+            self.addCleanup(staging.stop)
+            public = root.parent/'public-installer'
+            observer_paths = patch.multiple(observed_install, STAGING_ROOT=public, TRUST_ANCHOR=root.parent)
+            observer_paths.start()
+            self.addCleanup(observer_paths.stop)
+            ipk = stage/(deploy.APP+'_0.30.0_all.ipk')
+            package = str(ipk)
+            ipk.write_bytes(b'original package')
+            release = json.dumps(dict(application_id=deploy.APP, version='0.30.0',
+                runtime_variant='node012-beta', home_backend=selected['backend'],
+                experimental=True, routing=selected['routing'], native_sha256=selected['native_sha256'])).encode()
+            manifest = dict(package=ipk.name, files={ipk.name:install_device.sha(ipk.read_bytes()),
+                'release.json':install_device.sha(release),'runtime/c1-keyfilter-guard':selected['native_sha256']})
+            for folder in (stage, root):
+                (folder/'release.json').write_bytes(release)
+                (folder/'bundle.json').write_text(json.dumps(manifest))
         def deploy_preview(_):
             def observe(app, package, **kw):
                 kw['timeout'] = .05
+                if direct:
+                    return observed_install.install(app, package, **kw)
                 return observed_install._install(app, package, **kw)
-            return deploy.observe_root_package('/private/preview.ipk', observe, True)
+            return deploy.observe_root_package(package, observe, True)
         device.preflight=lambda *args,**kw: None
         device.native_deploy=deploy_preview
         device.log=lambda error: None
         with patch.object(deploy,'STATE',root),patch('subprocess.Popen',popen):
-            original=driver.native_install(identifier,payload)
-            self.assertEqual(original['stage'],'root-deploy',original)
-            self.assertEqual(original['state'],'recovery_required')
-            self.assertFalse(original['home_changed'])
-            self.assertEqual(driver.native_install(identifier,payload),original)
+            if direct:
+                from installation import device_operation
+                with self.assertRaises(observed_install.OutcomeUnknown), device_operation(
+                        'deploy', ownership=driver.ownership, read=driver.read):
+                    deploy_preview(None)
+                self.assertFalse((Path(driver.store.root)/('request-'+identifier+'.json')).exists())
+            else:
+                original=driver.native_install(identifier,payload)
+                self.assertEqual(original['stage'],'root-deploy',original)
+                self.assertEqual(original['state'],'recovery_required')
+                self.assertFalse(original['home_changed'])
+                self.assertEqual(driver.native_install(identifier,payload),original)
             self.assertEqual(len(procs),2)
             self.assertEqual(json.loads((root/'deploy.json').read_text())['stage'],'install-submitting')
             self.assertFalse((root/'install-terminal.json').exists())
@@ -2107,6 +2144,16 @@ def luna(uri, payload):
              patch.object(backend,'stop_controller'),patch.object(backend,'change_chain'), \
              patch.object(embedded,'current',return_value=(42,embedded.STOCK_QML)),patch.object(embedded,'matches',return_value=True), \
              patch.object(deploy,'command',side_effect=command),patch.object(device,'compositor_stock',return_value=proof):
+            if direct:
+                target = driver.removal_target(identifier)
+                original = ipk.read_bytes()
+                submitted = list(public.glob('cytv-root-install-*/package.ipk'))
+                self.assertEqual([p.read_bytes() for p in submitted], [original])
+                ipk.write_bytes(b'changed')
+                held = driver.clean_remove(identifier, expected_lease=target['target_lease'])
+                self.assertEqual(held['stage'], 'original-writers-fenced')
+                self.assertFalse(held['packages'])
+                ipk.write_bytes(original)
             for _ in range(2):
                 wait=driver.clean_remove(identifier)
                 self.assertEqual(wait['stage'],'restart-required',wait)
@@ -2114,6 +2161,25 @@ def luna(uri, payload):
                 self.assertTrue(descriptor.exists())
             device.current_boot='22222222-2222-2222-2222-222222222222'
             retry=Coordinator(device,Ownership(driver.store),driver.read)
+            if direct:
+                self.assertIsNone(wait['original']['request'])
+                self.assertEqual(wait['original']['lease']['owner'], 'deploy')
+                lease = wait['original']['lease']
+                for change in (dict(owner='product'), dict(terminal=True), dict(stage='complete'),
+                               dict(id='0'*32), dict(journal='other.json')):
+                    with self.subTest(change=change):
+                        altered = dict(wait, original=dict(wait['original'], lease=dict(lease, **change)))
+                        self.assertFalse(device.interrupted_preview(altered))
+                with patch.dict(wait['original'], submission={'action':'install'}):
+                    self.assertFalse(device.interrupted_preview(wait))
+                with patch.dict(wait['fenced_components']['deploy'], stage='install-accepted'), \
+                     patch.dict(wait['original']['components']['deploy'], stage='install-accepted'):
+                    self.assertFalse(device.interrupted_preview(wait))
+                ipk.write_bytes(b'changed after restart')
+                held = retry.clean_remove(identifier)
+                self.assertEqual(held['state'], 'recovery_required')
+                self.assertFalse(held['packages'])
+                ipk.write_bytes(original)
             present.symmetric_difference_update({deploy.APP})
             changed=retry.clean_remove(identifier)
             self.assertFalse(changed['packages'])
@@ -2167,6 +2233,9 @@ def luna(uri, payload):
                 self.assertEqual(calls.count('sweep-preview'),int(scenario!='registered'))
             self.assertEqual(result['stage'],'verified-clean',result)
             self.assertEqual(result['routes'],dict(proof,embedded_qml=True))
+            if direct:
+                self.assertFalse(submitted[0].exists())
+                self.assertEqual(result['original']['components']['deploy']['stage'], 'install-submitting')
             self.assertTrue(retry.inspect(for_install=True)['can_install'])
             self.assertFalse(descriptor.exists())
 
