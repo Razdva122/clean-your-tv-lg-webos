@@ -281,6 +281,18 @@ test('duplicate Preview while the popup is starting leaves the original launch i
   assert.equal(f.render(f.launches()[0]).close, false);
 });
 
+test('an asynchronous SAM rejection frees Preview for the next OK', async (t) => {
+  const f = popupFixture(t);
+  f.setLaunchOK((reply) =>
+    setImmediate(() => reply({ payload: { returnValue: false } }))
+  );
+  assert.equal((await f.request('screensaverPreview')).started, false);
+  f.setLaunchOK(true);
+  assert.equal((await f.request('screensaverPreview')).started, true);
+  assert.equal(f.launches().length, 2);
+  assert.equal(f.render(f.launches()[1]).close, false);
+});
+
 test('a late SAM rejection of a retired popup cannot stop its successor', async (t) => {
   const f = popupFixture(t);
   let firstReply;

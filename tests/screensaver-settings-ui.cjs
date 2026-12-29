@@ -483,6 +483,8 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
             delayStatus = false;
             pendingStatus.splice(0).forEach((send) => send());
           });
+          assert.match(await hint.innerText(), /Opening preview/);
+          await preview.click();
           const relevantCalls = () =>
             page.evaluate(() =>
               calls
@@ -499,6 +501,15 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
             pendingPreview();
             pendingPreview = null;
           });
+          if (!launches) {
+            assert.match(await status.innerText(), /unavailable right now/);
+            assert.match(await hint.innerText(), /Press Back/);
+            await preview.click();
+            assert.deepEqual(await relevantCalls(), [
+              'screensaverPreview',
+              'screensaverPreview'
+            ]);
+          }
           if (launches) {
             await page.clock.runFor(1000);
             assert.deepEqual(
@@ -512,6 +523,7 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
               document.activeElement.blur();
               window.dispatchEvent(new Event('focus'));
             });
+            assert.match(await hint.innerText(), /Press Back/);
             assert.equal(
               await page.evaluate(() => document.activeElement.id),
               'screensaverPreview',
@@ -531,6 +543,7 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
           await page.clock.runFor(1000);
           assert.deepEqual(await relevantCalls(), [
             'screensaverPreview',
+            ...(launches ? [] : ['screensaverPreview']),
             'screensaverConfigure'
           ]);
           assert.deepEqual(await page.evaluate(() => backend.clock), {
