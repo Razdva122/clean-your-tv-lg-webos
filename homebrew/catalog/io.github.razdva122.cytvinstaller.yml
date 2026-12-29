@@ -6,7 +6,7 @@ category: utility
 pool: main
 requirements:
   webosRelease: '>=5.0'
-shortDescription: Install and maintain Clean Your TV on a compatible rooted LG TV.
+shortDescription: For rooted TVs. Install Clean Your TV and configure the Home button.
 description: |
   Root Setup uses Home Chooser whenever it is installed. If another launcher
   is active, choose **Open Home Chooser**, select LG Home and return to Setup.
