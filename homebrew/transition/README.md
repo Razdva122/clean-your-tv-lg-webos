@@ -24,7 +24,30 @@ The old cross-app prototype failed on the C3 with access denied on
 transitionRead. The clean packages have no broker, transfer actions or
 cross-app profile calls. Existing published artifacts stay unchanged.
 
-Root Setup has a separate lifecycle. Its tile owns recovery and the
-generation 2 updater checks its exact ID. Keep the approved Root Setup
-until the complete replacement and matching updater are verified together.
-A shortcut to the old tile is not a standalone Root installer.
+## Private Root Setup
+
+Build the complete offline installer from the repository root with the
+[Homebrew prerequisites](../DEVELOPMENT.md#reproducible-candidate-preparation).
+Use a new output directory. This variant binds the installer, recovery caller,
+bootstrap paths and removal checks in an isolated source tree. It regenerates
+the local rollback baseline with the matching single-tile supervisor. The
+desktop and previously published builds retain their original identities.
+
+```sh
+.venv-cytv/bin/python -m homebrew.transition.root --output build/clean-root
+PYTHONPATH=. .venv-cytv/bin/python homebrew/tests/clean-root.py build/clean-root
+```
+
+For clean testing, return Home to LG and complete removal through the current
+installer before removing its tile. Verify the old product and standalone
+Helper are absent before installing click.cytv.installer. Verify recovery
+status from the new tile and Home routing separately. The local baseline
+does not establish OTA compatibility or approve public distribution.
+
+## External Stop
+
+An external Stop can publish a new Stop generation before the controller
+reads the command. The standalone Helper disables boot and withdraws its
+own startup input before exit. A pause for installation does not select
+that operation. Confirm the blocked latch, disabled boot service, absence
+of workers and absence of the input before removing a test pair.

@@ -16,7 +16,7 @@ def main():
     opts = parser.parse_args()
     catalog = runpy.run_path(str(HERE.parents[1] / 'single-home/build.py'))
     catalog['write_catalog'](opts.output, opts.base_url, build(opts.resolution, clean=True),
-                             setup_version='1.0.4', resolution=opts.resolution, pair_setup=True, clean=True)
+                             setup_version='1.0.5', resolution=opts.resolution, pair_setup=True, clean=True)
 
 
 if __name__ == '__main__':

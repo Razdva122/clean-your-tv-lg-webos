@@ -1,0 +1,95 @@
+"""Build the private single-tile Root variant from an isolated source tree."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+ORIGINAL = 'io.github.razdva122.cytvinstaller'
+INSTALLER = 'click.cytv.installer'
+VERSION = '1.0.3'
+# Each variant has exactly one recovery caller. Never add an alternate caller
+# to the desktop supervisor or the already published offline package.
+BINDINGS = {
+    'cytv/no_root_cleanup.py': 1,
+    'cytv/package.py': 1,
+    'homebrew/app/appinfo.json': 1,
+    'homebrew/app/bridge.js': 1,
+    'homebrew/bootstrap.js': 1,
+    'homebrew/build.py': 1,
+    'homebrew/runtime.js': 1,
+    'launcher/app-library.js': 1,
+    'root-edition/cleanup_tail.js': 1,
+    'root-edition/installation.py': 1,
+    'root-edition/ui/root-post-install.js': 2,
+    'root-edition/ui/root-settings.js': 1,
+    'system-updater/service.js': 3,
+    'system-updater/setup.py': 1,
+    'system-updater/supervisor_io.py': 1,
+}
+
+
+def bind(source, destination):
+    for name, count in BINDINGS.items():
+        raw = (source / name).read_bytes()
+        if raw.count(ORIGINAL.encode()) != count or INSTALLER.encode() in raw:
+            raise ValueError('Unexpected installer binding in ' + name)
+        (destination / name).write_bytes(raw.replace(ORIGINAL.encode(), INSTALLER.encode()))
+
+
+def build(output):
+    from cytv.python_runtime import prime_cache
+    output = output.resolve()
+    if output.exists():
+        raise ValueError('Choose an unused output directory')
+    work = ROOT / 'build'
+    work.mkdir(exist_ok=True)
+    runtime = prime_cache(work / 'homebrew-python', print)
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
+        tree = Path(tmp)
+        tracked = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT)
+        for name in tracked.decode().split('\0'):
+            if not name:
+                continue
+            src = ROOT / name
+            if src.is_symlink() or not src.is_file():
+                raise ValueError('Expected regular build input ' + name)
+            dest = tree / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(src, dest)
+        bind(ROOT, tree)
+        # Shared builders use git ls-files to exclude local state.
+        subprocess.run(['git', 'init', '-q'], cwd=tree, check=True)
+        subprocess.run(['git', 'update-index', '--add', '-z', '--stdin'],
+                       input=tracked, cwd=tree, check=True)
+        (tree / 'node_modules').symlink_to(ROOT / 'node_modules', target_is_directory=True)
+        (tree / 'build').mkdir()
+        versions = json.loads((tree / 'release-versions.json').read_bytes())
+
+        def run(*args):
+            subprocess.run([sys.executable, *args], cwd=tree, check=True,
+                           env=dict(os.environ, PYTHONPATH=str(tree)))
+
+        run('root-edition/build.py', '--single-tile', '--output', 'build/root', '--version', versions['root'])
+        run('root-edition/build_updater.py', '--output', 'build/updater')
+        run('system-updater/build.py', '--single-tile', '--output', 'build/supervisor')
+        run('-c', """from homebrew.build import build_payload, build_installer, APP_ID
+import sys
+from pathlib import Path
+if APP_ID != sys.argv[2]:
+    raise ValueError('Wrong tile identity')
+build_payload('build/root', 'build/updater', 'build/supervisor', Path(sys.argv[1]), 'build/payload')
+build_installer('build/payload', 'build/installer', sys.argv[3])
+""", str(runtime), INSTALLER, VERSION)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(tree / 'build/installer', output)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, required=True)
+    build(parser.parse_args().output)
