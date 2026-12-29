@@ -12,6 +12,23 @@ class AdmissionTests(unittest.TestCase):
   self.versions={'release':'1.5.0','cytv':'0.6.0','home':'1.6.0','helper':'0.6.20','root':'0.6.0','updater':'0.3.3','android':'0.5.0','android_version_code':15}
  def check(self,run=None,jobs=None,tag='v1.5.0',published=()):return m.validate_run(self.run if run is None else run,self.jobs if jobs is None else jobs,tag,self.versions,published)
  def test_complete_origin_build_is_admitted(self):self.assertEqual(self.check()['source'],'a'*40)
+ def test_desktop_root_route_rejects_ribbon_before_signing(self):
+  for wire in (1,2):
+   m.check_desktop_root_route({'supervisor':wire},self.check())
+  with self.assertRaisesRegex(ValueError,'system_candidate_qa=true.*publish=false'):
+   m.check_desktop_root_route({'supervisor':3},self.check())
+  with self.assertRaisesRegex(ValueError,'direct TV workflow'):
+   m.check_desktop_root_route({'supervisor':3},self.preliminary())
+ def test_system_bundle_requires_matching_generation_and_engine(self):
+  legacy={'engine_version':'1.2.30'}
+  tile={'engine_version':'2.0.2','product_schema':2}
+  m.check_system_bundle(legacy,1,'1.2.30')
+  m.check_system_bundle(tile,2,'2.0.2')
+  for bundle,generation in ((legacy,2),(tile,1),(dict(legacy,product_schema=True),1)):
+   with self.subTest(bundle=bundle),self.assertRaisesRegex(ValueError,'product generation'):
+    m.check_system_bundle(bundle,generation,bundle['engine_version'])
+  with self.assertRaisesRegex(ValueError,'engine version'):
+   m.check_system_bundle(legacy,1,'1.2.31')
  def test_system_qa_checks_the_current_pin_and_rejects_preliminary(self):
   from unittest.mock import patch
   metadata=self.check()

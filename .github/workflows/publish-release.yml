@@ -19,7 +19,7 @@ on:
         type: boolean
         default: true
       candidate_build_run:
-        description: 'Root QA only: successful release/next cytv build run; requires publish=false'
+        description: 'Private QA build run ID. For full Ribbon candidates select system_candidate_qa. Requires publish=false'
         type: string
         default: ''
       system_candidate_qa:
