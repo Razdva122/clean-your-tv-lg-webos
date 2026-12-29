@@ -610,3 +610,41 @@ def identity(owner,*,purpose='current',states=None,installed=INSTALLED,uid=0,ful
                 if touched:raise TransitionUnknown('Installed transition DATA requires original worker verification') from error
         raise
     return _metadata(owner,raw[app],raw[pkg])
+
+
+HOMEBREW_TILE = 'click.cytv.installer'
+
+
+def setup_missing(*, states=None, installed=INSTALLED, uid=0):
+    """The visible tile is a liveness condition only, never executable authority."""
+    states = STATES if states is None else states
+    if ROOT not in states or not os.path.lexists(Path(states[ROOT]) / SINGLE_TILE_ORIGINAL):
+        return False
+    info = Path(installed) / 'usr/palm/applications' / HOMEBREW_TILE / 'appinfo.json'
+    try:
+        if stat.S_ISREG(info.lstat().st_mode):
+            return False
+    except FileNotFoundError:
+        pass
+    # OTA support may be shared with desktop builds. Select the original
+    # recovery client from the private registration, never from the SDK.
+    system = Path(states[SYSTEM])
+    baseline = _record(system, 'baseline', uid)
+    if baseline is not None and not isinstance(baseline, dict):
+        raise ValueError('Invalid supervisor baseline')
+    if not baseline or baseline.get('schema') != 2 or baseline.get('edition') != 'root':
+        return False
+    registration = _record(system, 'registration', uid)
+    if registration is None:
+        return False  # Initial provisioning has not published the client yet.
+    service = SYSTEM + '.service'
+    path = '/var/luna-service2-dev/client-permissions.d/' + service + '.service.json'
+    clients = json.loads(registration['files'][path]['installed'])
+    if not isinstance(clients, dict):
+        raise ValueError('Invalid supervisor clients')
+    keys = (HOMEBREW_TILE, HOMEBREW_TILE + '-*')
+    if not any(key in clients for key in keys):
+        return False
+    if not all(clients.get(key) == [service + '.recovery'] for key in keys):
+        raise ValueError('Incomplete Homebrew client binding')
+    return True
