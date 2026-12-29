@@ -84,6 +84,47 @@ const bootstrapArgs = [
   'service'
 ];
 const serviceProcess = { getuid: () => 0, argv: bootstrapArgs };
+let primary,
+  nextId = 0;
+const active = new Set(),
+  vendorAdopts = [];
+const vendorManager = {
+  create(method, callback) {
+    assert.equal(method, 'boot');
+    const local = { activityId: 'local-' + ++nextId };
+    active.add(local);
+    callback(local);
+  },
+  complete(activity, callback) {
+    assert.ok(
+      active.delete(activity),
+      'only release the request-local hold once'
+    );
+    callback(activity);
+  },
+  adopt(activity) {
+    vendorAdopts.push(activity);
+  }
+};
+function dispatch(handle, raw) {
+  const manager = this.activityManager;
+  const payload = JSON.parse(raw.payload());
+  const activity = payload.$activity;
+  const deliver = () =>
+    this.methods[raw.method()]({
+      payload,
+      respond(result) {
+        raw.respond(JSON.stringify(result));
+        manager.complete(activity, () => {});
+      }
+    });
+  if (activity.type && activity.type.continuous)
+    manager.create(raw.method(), deliver);
+  else
+    manager.adopt(activity, (reply) => {
+      if (reply.payload.returnValue) deliver();
+    });
+}
 vm.runInNewContext(fs.readFileSync(__dirname + '/service.js', 'utf8'), {
   require(name) {
     if (name === 'webos-service')
@@ -92,12 +133,18 @@ vm.runInNewContext(fs.readFileSync(__dirname + '/service.js', 'utf8'), {
           ...bootstrapArgs,
           '--disable-activity-creation'
         ]);
-        this.register = function () {};
+        primary = this;
+        this.methods = {};
+        this.register = (method, fn) => {
+          this.methods[method] = fn;
+        };
+        this._dispatch = dispatch;
+        this.activityManager = vendorManager;
       };
     if (name === './handlers') {
       const handlers = (fn) => {
         invoke = fn;
-        return {};
+        return require('./handlers')(fn);
       };
       handlers.audio = require('./handlers').audio;
       return handlers;
@@ -198,6 +245,92 @@ assert.strictEqual(serviceProcess.argv, bootstrapArgs);
     30000,
     'descriptor does not extend other operations'
   );
+  // W17M: the Palm-created recovery activity is adopted locally; the vendor
+  // adoption (and its bus-side complete) stays for every other registration.
+  const receiptPath = state + '/activity-registration.json',
+    palmReceipt = JSON.stringify({
+      creator: 'com.palm.lunasend',
+      activity: require('./activity.json')
+    });
+  const activity = { activityId: 42 };
+  const payload = { reason: 'activity', $activity: activity };
+  const replies = [];
+  function send(overrides = {}, body = payload) {
+    primary._dispatch(
+      {},
+      {
+        method: () => 'boot',
+        category: () => '/',
+        isSubscription: () => false,
+        senderServiceName: () => 'com.palm.activitymanager',
+        payload: () => JSON.stringify(body),
+        respond: (value) => replies.push(JSON.parse(value)),
+        ...overrides
+      }
+    );
+  }
+  function delegated(overrides, body) {
+    const before = vendorAdopts.length;
+    send(overrides, body);
+    assert.equal(vendorAdopts.length, before + 1);
+    assert.equal(active.size, 0);
+  }
+  delegated();
+  for (const invalid of [
+    palmReceipt.replace(
+      'com.palm.lunasend',
+      'com.webos.lunasend-cytvrootrecovery'
+    ),
+    palmReceipt.replace('/boot', '/status'),
+    palmReceipt.replace('.recovery', '.other'),
+    'not json'
+  ]) {
+    files[receiptPath] = invalid;
+    delegated();
+  }
+  files[receiptPath] = palmReceipt;
+  for (const id of [0, -1, 1.5, '44', null, Number.MAX_SAFE_INTEGER + 1])
+    delegated({}, { ...payload, $activity: { activityId: id } });
+  delegated({}, { ...payload, $activity: { activityId: 43, name: 'other' } });
+  delegated({ method: () => 'restore' });
+  delegated({ category: () => '/other' });
+  delegated({ senderServiceName: () => 'com.palm.lunasend' });
+  delegated({ isSubscription: () => true });
+  delegated({}, { ...payload, reason: 'other' });
+  delegated({}, { ...payload, extra: true });
+  serviceProcess.getuid = () => 1000;
+  delegated();
+  serviceProcess.getuid = () => 0;
+
+  const before = vendorAdopts.length;
+  assert.equal(nextId, 0);
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  for (const extra of [{}, {}, { type: { continuous: true } }]) {
+    const previous = spawns;
+    send({}, { ...payload, $activity: { ...activity, ...extra } });
+    assert.equal(active.size, 1);
+    await settle();
+    assert.equal(spawns, previous + 1);
+    assert.equal(lastOptions.timeout, 120000);
+    assert.deepEqual(replies.shift(), {
+      root: true,
+      returnValue: true,
+      result: { returnValue: true }
+    });
+    assert.equal(active.size, 0);
+  }
+  send();
+  send();
+  assert.equal(active.size, 2);
+  await settle();
+  assert.equal(
+    replies.filter((r) => r.errorText === 'Recovery busy').length,
+    1
+  );
+  assert.equal(replies.filter((r) => r.returnValue).length, 1);
+  assert.equal(active.size, 0);
+  assert.equal(vendorAdopts.length, before);
+  assert.strictEqual(primary.activityManager, vendorManager);
   console.log(
     'Root service and boot reject invalid Python bindings before execution'
   );
