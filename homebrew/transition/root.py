@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 ORIGINAL = 'io.github.razdva122.cytvinstaller'
 INSTALLER = 'click.cytv.installer'
-VERSION = '1.0.5'
+VERSION = '1.0.6'
 # Each variant has exactly one recovery caller. Never add an alternate caller
 # to the desktop supervisor or the already published offline package.
 BINDINGS = {

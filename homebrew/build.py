@@ -311,6 +311,12 @@ def installer_ipk(version, files, *, app_id=APP_ID):
     control = (f'Package: {app_id}\nVersion: {version}\nArchitecture: all\n'
                f'Installed-Size: {installed_size}\n'
                'Maintainer: Clean Your TV\nDescription: Clean Your TV\n')
+    # Keep historical and desktop tile control archives byte-for-byte stable.
+    if app_id.startswith('click.cytv.'):
+        control += ('Section: misc\nPriority: optional\n'
+                    'webOS-Package-Format-Version: 2\n'
+                    'webOS-Packager-Version: 1.0.0\n'
+                    'X-CYTV-Packager: homebrew.build\n')
     return package.ar({
         'debian-binary': b'2.0\n',
         'control.tar.gz': package.tgz({'control': control.encode('utf-8')}),

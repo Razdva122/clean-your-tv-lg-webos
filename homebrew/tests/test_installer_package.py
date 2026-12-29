@@ -16,6 +16,20 @@ from homebrew.component_catalog import desktop_entries, write_catalog
 class InstallerPackageTests(unittest.TestCase):
     def raw(self,files):return build.installer_ipk('0.0.0',files)
 
+    def test_setup_packager_control(self):
+        for app in ('click.cytv.installer', 'click.cytv.setup'):
+            with self.subTest(app=app):
+                files = {f'usr/palm/applications/{app}/index.html': b'Hello'}
+                raw = build.installer_ipk('1.2.3', files, app_id=app)
+                self.assertEqual(raw, build.installer_ipk('1.2.3', files, app_id=app))
+                self.assertEqual(package.data_files(raw), files)
+                lines = build.ipk_control_lines(raw)
+                for field in ('Installed-Size: 5', 'webOS-Package-Format-Version: 2',
+                              'webOS-Packager-Version: 1.0.0', 'X-CYTV-Packager: homebrew.build'):
+                    self.assertEqual(lines.count(field), 1, field)
+        legacy = self.raw({'index.html': b'Hello'})
+        self.assertFalse(any(line.startswith('webOS-') for line in build.ipk_control_lines(legacy)))
+
     def test_forced_c3_setup_must_be_visibly_distinct(self):
         with tempfile.TemporaryDirectory() as work, patch('scripts.tv_web_build.compile_web', side_effect=lambda f: f):
             root = Path(work).resolve()

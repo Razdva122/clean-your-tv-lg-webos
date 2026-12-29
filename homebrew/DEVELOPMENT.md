@@ -18,6 +18,16 @@ licenses are bundled with that archive, and Noto fonts carry OFL files. Project
 source is [MIT licensed](../LICENSE); see [third-party notices](../THIRD_PARTY_NOTICES.md)
 and the pinned [runtime source contract](../cytv/python_runtime.py).
 
+The two standalone `click.cytv` Setup IPKs use webOS package format 2.
+Their control records identify the reproducible CYTV writer as
+`X-CYTV-Packager: homebrew.build`. Its first versioned implementation is
+`webOS-Packager-Version: 1.0.0`. This version belongs to the archive writer
+and is independent of Setup, the project release and LG CLI versions.
+The writer computes `Installed-Size` from the exact uncompressed file bytes.
+Keep the original desktop tiles and historical package controls unchanged.
+For a new release, check both final Setup IPKs with `webosbrew-ipk-verify`
+and record fresh approval for their hashes before publication.
+
 For fresh setup the bootstrap runs the shared Root capability classifier in a
 private snapshot. The supported local Root backend is system-profile. A
 supported desktop-only Root backend leads to a desktop handoff. A typed
