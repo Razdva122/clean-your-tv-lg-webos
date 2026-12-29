@@ -173,6 +173,8 @@ def root_diagnostics_summary(value):
                 observed['scope']=choice(compositor.get('scope'), ('retained','since-enable'))
             if stop is not None:
                 observed['original_stop']=stop
+                if stop == 'explicit_off' and compositor.get('restore_origin') == 'boot':
+                    observed['restore_origin']='boot'
                 if stop == 'home_failed':
                     detail = choice(compositor.get('home_failure_reason'), HOME_FAILURE_REASONS, None)
                     if detail is not None:

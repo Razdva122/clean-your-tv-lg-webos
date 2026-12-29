@@ -186,6 +186,26 @@ class ActivationSnapshotTests(unittest.TestCase):
         write('intent.json', json.dumps(dict(schema=1, enabled=False, phase='disabled', token=token, boot=boot)))
         return boot, token, directory, write
 
+    def test_boot_restore_origin_requires_matching_stop_and_private_event(self):
+        from cytv.diagnostic_context import root_diagnostics_summary
+        _, token, directory, write = self.compositor_fixture()
+        event = {'event':'boot-restore-off', 'token':token}
+        for stop, record, accepted in (
+                ('explicit_off', event, True), ('escape', event, False),
+                ('explicit_off', dict(event, token='b'*32), False),
+                ('explicit_off', dict(event, extra='PRIVATE'), False)):
+            write('stopped', f'{token} {stop}\n')
+            write('native.log', json.dumps(record) + '\n')
+            observed = self.snapshot()['compositor']
+            expected = dict(status='read', scope='retained', original_stop=stop)
+            if accepted:
+                expected['restore_origin'] = 'boot'
+            self.assertEqual(observed, expected)
+            self.assertEqual(root_diagnostics_summary({'compositor':observed})['compositor'], expected)
+        write('native.log', json.dumps(event) + '\n')
+        (directory/'native.log').chmod(0o644)
+        self.assertNotIn('restore_origin', self.snapshot()['compositor'])
+
     def test_home_failure_survives_activation_history_and_doctor_export(self):
         from cytv import diagnostics, state
         from cytv.errors import TVCommandError
