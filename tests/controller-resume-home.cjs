@@ -3900,3 +3900,51 @@ test('#1084: retain a late renderer outcome before a retry replaces it', () => {
     assert.ok(!JSON.stringify(results).includes(trace));
   }
 });
+
+test('#1182: a G6 two-card baseline authorizes only a subsequent matching AirPlay card', () => {
+  for (const mode of [
+    'ordinary',
+    'physical',
+    'missing',
+    'other',
+    'display',
+    'stale',
+    'repeat'
+  ]) {
+    let pauses = 0;
+    const c = controller({
+      apps: [LIVE_TV],
+      pausePlayback() {
+        pauses++;
+      }
+    });
+    const ordinary = mode === 'ordinary';
+    const grant = ordinary
+      ? c.ribbonControl('handoffSession')
+      : physicalPopup(c, LIVE_TV);
+    const generation = ordinary ? undefined : grant.generation;
+    const pair = {
+      tunerPair: true,
+      generation: mode === 'missing' ? undefined : generation,
+      observedAt: c.clock.Date.now()
+    };
+    c.popupObserver()(pair);
+    c.advance(mode === 'physical' ? 65000 : 500);
+    assert.equal(pauses, 0);
+    c.popupObserver()(
+      mode === 'repeat'
+        ? pair
+        : {
+            appId: mode === 'other' ? 'netflix' : 'airplay',
+            displayId: mode === 'display' ? 1 : undefined,
+            generation: mode === 'stale' ? generation + 1 : generation,
+            observedAt: c.clock.Date.now()
+          }
+    );
+    assert.equal(
+      c.files.has(handoffPath),
+      ordinary || mode === 'physical',
+      mode
+    );
+  }
+});
