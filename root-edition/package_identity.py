@@ -618,7 +618,7 @@ HOMEBREW_TILE = 'click.cytv.installer'
 def setup_missing(*, states=None, installed=INSTALLED, uid=0):
     """The visible tile is a liveness condition only, never executable authority."""
     states = STATES if states is None else states
-    if not os.path.lexists(Path(states[ROOT]) / SINGLE_TILE_ORIGINAL):
+    if ROOT not in states or not os.path.lexists(Path(states[ROOT]) / SINGLE_TILE_ORIGINAL):
         return False
     info = Path(installed) / 'usr/palm/applications' / HOMEBREW_TILE / 'appinfo.json'
     try:
