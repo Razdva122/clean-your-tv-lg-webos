@@ -11,6 +11,11 @@
       "pr": 1301,
       "issues": [],
       "summary": "Build both click.cytv Homebrew catalogs in every full release candidate"
+    },
+    {
+      "pr": 1303,
+      "issues": [],
+      "summary": "Verify four reviewed Homebrew packages and both catalogs against the approved hashes before publication"
     }
   ],
   "excluded": [],
