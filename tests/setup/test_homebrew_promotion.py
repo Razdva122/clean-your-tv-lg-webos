@@ -8,6 +8,12 @@ from homebrew import pages, promote
 
 
 class FirstCatalog(unittest.TestCase):
+    def test_first_feed_keeps_its_reviewed_setup_version(self):
+        pending = json.loads((pages.CATALOG / 'pending.json').read_bytes())
+        setup = pending['packages'][pages.SETUP]
+        self.assertEqual(setup['version'], promote.FIRST_NO_ROOT_SETUP)
+        self.assertIn('/homebrew-no-root-' + promote.FIRST_NO_ROOT_SETUP + '/', setup['ipkUrl'])
+
     def test_bad_release_does_not_activate_either_catalog(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

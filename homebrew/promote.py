@@ -8,6 +8,10 @@ from cytv import package
 from homebrew import pages
 
 
+# The first reviewed Pages snapshot must stay reproducible across candidate bumps.
+FIRST_NO_ROOT_SETUP = '1.0.1'
+
+
 def download(meta, folder, tag):
     name = meta['ipkUrl'].rsplit('/', 1)[-1]
     package.safe_name(name)
@@ -43,12 +47,12 @@ def promote(catalog=pages.CATALOG):
             data = pending['packages'][app]
             key = data['ipkHash']['sha256']
             pages.require(re.fullmatch('[a-f0-9]{64}', key), 'Invalid component digest')
-            download(data, feed / key, 'homebrew-no-root-' + pages.versions.NO_ROOT_SETUP)
+            download(data, feed / key, 'homebrew-no-root-' + FIRST_NO_ROOT_SETUP)
             (feed / key / 'manifest.json').write_bytes(pages.encode(data))
             cards.append({'id': app, 'manifestUrl': pages.BASE + '/' + key + '/manifest.json'})
         (feed / 'apps.json').write_bytes(pages.encode({'packages': cards[:1]}))
         (feed / 'components/apps.json').write_bytes(pages.encode({'packages': cards[1:]}))
-        files = pages.generate(root, feed, accepted=True)
+        files = pages.generate(root, feed, accepted=True, setup_version=FIRST_NO_ROOT_SETUP)
         pages.approved(files, approval)
         pages.write(target, files)
         record.write_bytes(pages.encode(approval))
