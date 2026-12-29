@@ -603,13 +603,18 @@ def filter_present(root, uid=0, *, timeout=5):
 
 
 def controller_filter_present(root, uid, token):
-    # Each read and its child cleanup have separate deadlines in the Luna
-    # transport. Two attempts leave time for the other lease checks.
+    # Keep the original one-second share of the two-second controller lease.
+    # A fast first cleanup leaves more time for a contended configd retry.
+    deadline = time.monotonic() + 1
     try:
         return filter_present(root, uid, timeout=.15)
     except TimeoutError:
         try:
-            return filter_present(root, uid, timeout=.35)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+            # Luna can spend the read timeout again reaping the child.
+            return filter_present(root, uid, timeout=remaining / 2)
         except TimeoutError:
             try:
                 print(json.dumps({'event':'controller-configd-timeout', 'token':token}), flush=True)

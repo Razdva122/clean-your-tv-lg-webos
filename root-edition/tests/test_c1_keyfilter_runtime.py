@@ -2714,15 +2714,55 @@ class RuntimeTests(unittest.TestCase):
                 self.assertFalse(self.k.return_ready(self.root,self.uid,'1'*32,lambda:next(changes)))
 
     def test_controller_configd_timeout_retries_once_before_renewal(self):
-        self.prepare()
+        self.prepare_schema3()
         token = '1' * 32
-        key = self.k.KEY
-        reply = {'returnValue': True, 'configs': {key: [self.k.filter_entry(self.root)]}}
-        with patch.object(self.k, 'embedded_adapter', return_value=None), \
-                patch.object(self.k, 'luna', side_effect=[TimeoutError(), reply]) as luna:
-            self.assertTrue(self.k.controller_filter_present(self.root, self.uid, token))
-        self.assertEqual([call.kwargs['timeout'] for call in luna.call_args_list], [.15, .35])
+        reply = {'returnValue': True, 'configs': {self.k.KEY: [self.k.filter_entry(self.root)]}}
+        # Model a 400 ms getConfigs call on both attempts. The transport
+        # can spend up to another read timeout reaping each child.
+        for cleanup, expected in ((.01, True), (.15, False)):
+            with self.subTest(cleanup=cleanup):
+                elapsed = 0
+                def delayed(uri, payload, timeout):
+                    nonlocal elapsed
+                    self.assertEqual(uri, 'luna://com.webos.service.config/getConfigs')
+                    elapsed += min(.4, timeout) + min(cleanup, timeout)
+                    if timeout < .4:
+                        raise TimeoutError(uri)
+                    return reply
 
+                with patch.object(self.k.time, 'monotonic', side_effect=lambda: elapsed), \
+                        patch.object(self.k, 'luna', side_effect=delayed) as luna, \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    if expected:
+                        self.assertTrue(self.k.controller_filter_present(self.root, self.uid, token))
+                    else:
+                        with self.assertRaises(TimeoutError):
+                            self.k.controller_filter_present(self.root, self.uid, token)
+                first, retry = (call.kwargs['timeout'] for call in luna.call_args_list)
+                self.assertEqual(first, .15)
+                self.assertAlmostEqual(first + cleanup + 2 * retry, 1)
+                self.assertLessEqual(elapsed, 1)
+
+    def test_controller_configd_exhausted_budget_skips_retry(self):
+        with patch.object(self.k.time, 'monotonic', side_effect=[0, 1]), \
+                patch.object(self.k, 'filter_present', side_effect=TimeoutError) as read, \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            with self.assertRaises(TimeoutError):
+                self.k.controller_filter_present(self.root, self.uid, '1' * 32)
+        read.assert_called_once_with(self.root, self.uid, timeout=.15)
+        self.assertEqual(json.loads(output.getvalue())['event'], 'controller-configd-timeout')
+
+    def test_controller_configd_missing_filter_is_definitive_even_after_timeout(self):
+        self.prepare_schema3()
+        missing = {'returnValue': True, 'configs': {self.k.KEY: []}}
+        for replies in ([missing], [TimeoutError(), missing]):
+            with patch.object(self.k, 'luna', side_effect=replies) as luna:
+                self.assertFalse(self.k.controller_filter_present(self.root, self.uid, '1' * 32))
+            self.assertEqual(luna.call_count, len(replies))
+
+    def test_controller_configd_reports_persistent_timeout(self):
+        self.prepare_schema3()
+        token = '1' * 32
         output = io.StringIO()
         with patch.object(self.k, 'embedded_adapter', return_value=None), \
                 patch.object(self.k, 'luna', side_effect=TimeoutError('private')) as luna, \
