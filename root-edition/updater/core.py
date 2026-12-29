@@ -305,6 +305,11 @@ class Manager:
                 durable = self._load()
                 if (durable['phase'] in {'awaiting-launch', 'verifying'}
                         and self._success(durable['installEvidence']) and not durable['rollbackAttempted']):
+                    # A later rollback error replaces 'error'. Retain the candidate
+                    # status rejection separately, without LS2 text or identifiers.
+                    reason = getattr(error, 'registration_rejection', None)
+                    if reason in ('busy', 'negative-reply', 'permission-denied', 'service-missing', 'method-missing'):
+                        durable['candidateStatusFailure'] = {'phase': durable['phase'], 'reason': reason}
                     return self._save(durable, 'rolling-back', error)
                 if (durable['phase'] in {'preparing', 'downloading', 'backed-up', 'restoring-route'}
                         and durable['installEvidence']['submitted'] is None):

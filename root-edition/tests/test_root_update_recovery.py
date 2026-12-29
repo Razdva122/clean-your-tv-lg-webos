@@ -168,7 +168,11 @@ class RootUpdateRecoveryTests(unittest.TestCase):
         tx['installEvidence']['terminal'] = {'success': True}
         self.manager._save(tx, 'awaiting-launch')
         def reject_status(manifest):
-            raise ValueError('Recovery RPC failed: negative-reply')
+            import provision
+            rejection = provision.RecoveryRPCError('negative-reply')
+            rejection.details['luna_reason'] = 'permission-denied'
+            with patch.object(provision, '_luna_reply', side_effect=rejection):
+                provision.rpc('status', retry_busy=True)
         self.device.verify_installed = reject_status
         self.assertEqual('rolling-back', self.manager.run()['phase'])
         with self.assertRaises(KeyboardInterrupt):
@@ -176,6 +180,9 @@ class RootUpdateRecoveryTests(unittest.TestCase):
         pending = self.manager.reconcile()
         self.assertEqual('recovery-required', pending['phase'])
         self.assertNotIn('installRecovery', pending)
+        self.assertEqual({'phase': 'awaiting-launch', 'reason': 'permission-denied'},
+                         pending['candidateStatusFailure'])
+        self.assertIn('installer outcome unknown', pending['error'])
         with self.assertRaisesRegex(ValueError, 'outcome unknown') as error:
             self.recover()
         self.assertEqual('root-update-rollback-outcome-unknown', error.exception.reason)
