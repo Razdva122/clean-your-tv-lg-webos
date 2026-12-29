@@ -23,6 +23,20 @@ Run `npm ci` with Node 22 before building either standalone Setup. The
 `@webos-tools/cli` and run its `ares-package --no-minify` command. The TV
 scripts have already passed compilation. A missing or failed CLI stops the build.
 
+Run `npm run audit:build` to check both dependency graphs. npm installs the
+pinned pnpm tool. For each Setup build it materializes LG CLI 3.2.6 from
+`homebrew/ares-cli/pnpm-lock.yaml` in a temporary directory with lifecycle
+scripts disabled. The first run needs registry access or a populated pnpm
+store. npm alone restores LG's nested shrinkwrap even with overrides. Keep
+the separate lock and audit it whenever changing build dependencies.
+
+Root Setup intentionally leaves `requiredACG` unset. The warning from LG's
+packager remains visible. On the C3 with Homebrew Channel 0.8.0, declaring
+only `application.launcher` denied the Setup bridge call. SDK defaults
+allowed the installation. Do not substitute an empty list. A future explicit
+list needs documented Homebrew service support and device checks for access,
+installation and Home Chooser launch. No-root retains its explicit list.
+
 LG's CLI excludes nested IPKs and interprets nested `services.json` files
 as services of the enclosing application. The Root build stages those offline
 assets with a temporary `.bin` suffix. After packaging, `homebrew/ares.py`

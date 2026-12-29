@@ -3,13 +3,25 @@ import io
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tarfile
 import tempfile
 
 from cytv import package
 
-CLI = Path(__file__).resolve().parents[1] / 'node_modules/@webos-tools/cli/bin/ares-package.js'
+PNPM = Path(__file__).resolve().parents[1] / 'node_modules/pnpm/bin/pnpm.cjs'
+
+
+def _install_cli(work):
+    # npm ci restores the CLI's upstream shrinkwrap even with npm overrides.
+    # Materialize only the audited runtime graph in this build's private directory.
+    work.mkdir()
+    for name in ('package.json', 'pnpm-lock.yaml'):
+        shutil.copyfile(Path(__file__).with_name('ares-cli') / name, work / name)
+    subprocess.run(['node', str(PNPM), 'install', '--frozen-lockfile', '--ignore-scripts',
+                    '--prod=false', '--reporter=append-only'], cwd=work, check=True)
+    return work / 'node_modules/@webos-tools/cli/bin/ares-package.js'
 
 
 def _payload(data, staged, files, metadata):
@@ -75,7 +87,8 @@ def setup_ipk(app, version, files):
             path = source / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)
-        subprocess.run(['node', str(CLI), '--no-minify', '-o', tmp, str(source)], check=True)
+        cli = _install_cli(Path(tmp) / 'tool')
+        subprocess.run(['node', str(cli), '--no-minify', '-o', tmp, str(source)], check=True)
         raw = (Path(tmp) / f'{app}_{version}_all.ipk').read_bytes()
 
     lines = ipk_control_lines(raw)
