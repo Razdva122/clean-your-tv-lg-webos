@@ -1003,9 +1003,14 @@ its reply/failure. A validated same-file bounded overlap permits `since-enable`;
 rotation, truncation, changed/lost overlap or missing cursor falls back to
 `historical-tail`. Only complete lines are classified. `health_refusal` is
 `generic` for the old fixed ValueError or one of the seven existing reason codes;
-`supervisor_error` is a boolean. When its latest recovery event is followed by
-a matching `bound-exit-decision` for the same private routing transaction, the
-report includes `health_log.bound_exit_decision`. The summary contains the
+`supervisor_error` indicates a supervisor error anywhere in the window.
+For system-profile Home, the latest `emergency-recovery` must be followed by a
+`bound-exit-decision` with the same private transaction and reason. The report
+then includes `health_log.bound_exit_decision.reason` (`escape`, `observer_exit`,
+`device_removed`, `input_lost`, `heartbeat_timeout`, `channel_error`,
+`bad_protocol` or `supervisor_error`). Earlier reports only captured supervisor
+decisions and omitted the reason field. An absent pair cannot distinguish
+deliberate Off from failsafe recovery. The summary also contains the
 prior `phase`, `enabled`, `shutdown`, `home_present`, `failsafe_present` and
 `same_session`. The last two flags can be null when the check was unavailable.
 Both records must be in the same log window. Conflicting decisions are omitted.

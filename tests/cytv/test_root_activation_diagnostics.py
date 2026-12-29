@@ -55,7 +55,7 @@ class ActivationSnapshotTests(unittest.TestCase):
         decision = dict(incident, event='bound-exit-decision', **expected, extra='PRIVATE')
         base = dict(status='read', scope='historical-tail', supervisor_error=True)
         for records, match in (
-                ([incident, decision], expected),
+                ([incident, decision], dict(expected, reason='supervisor_error')),
                 ([decision, incident], None),
                 ([incident, dict(decision, transaction='other')], None),
                 ([incident, dict(decision, reason='device_removed')], None),
@@ -86,7 +86,7 @@ class ActivationSnapshotTests(unittest.TestCase):
             log.write(json.dumps(incident) + '\n')
             log.write(json.dumps(dict(decision, **nullable)) + '\n')
         observed = self.snapshot(cursor)['health_log']
-        self.assertEqual(observed, dict(base, scope='since-enable', bound_exit_decision=nullable))
+        self.assertEqual(observed, dict(base, scope='since-enable', bound_exit_decision=dict(nullable, reason="supervisor_error")))
         self.assertEqual(root_diagnostics_summary({'health_log':observed})['health_log'], observed)
 
         self.log.write_text(json.dumps(incident) + '\n'
@@ -98,6 +98,41 @@ class ActivationSnapshotTests(unittest.TestCase):
             self.assertNotIn('bound_exit_decision', root_diagnostics_summary(unsafe)['health_log'])
         sanitized = {'health_log':dict(base, bound_exit_decision=dict(expected, token='PRIVATE'))}
         self.assertEqual(root_diagnostics_summary(sanitized)['health_log']['bound_exit_decision'], expected)
+
+    def test_profile_exit_reason_requires_latest_matching_recovery(self):
+        from cytv.diagnostic_context import root_diagnostics_summary
+        incident = dict(event='emergency-recovery', reason='escape', transaction='PRIVATE')
+        fields = dict(phase='active', enabled=True, shutdown=False, home_present=True,
+                      failsafe_present=False, same_session=True)
+        decision = dict(incident, event='bound-exit-decision', **fields)
+
+        def observe(*rows):
+            self.log.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+            snapshot = self.snapshot()
+            self.assertNotIn('PRIVATE', json.dumps(snapshot))
+            exported = root_diagnostics_summary(snapshot)['health_log']
+            self.assertEqual(exported, snapshot['health_log'])
+            return exported.get('bound_exit_decision')
+
+        for reason in ('escape', 'observer_exit', 'device_removed', 'input_lost',
+                       'heartbeat_timeout', 'channel_error', 'bad_protocol'):
+            with self.subTest(reason=reason):
+                self.assertEqual(observe(dict(incident, reason=reason), dict(decision, reason=reason)),
+                                 dict(fields, reason=reason))
+        self.assertEqual(observe(dict(incident, reason='supervisor_error'),
+                                 dict(decision, reason='supervisor_error'), incident, decision),
+                         dict(fields, reason='escape'))
+        for rows in ((decision,), (incident, dict(decision, reason='observer_exit')),
+                     (incident, dict(decision, transaction='other')),
+                     (incident, decision, dict(incident, transaction='new')),
+                     (incident, decision, dict(decision, shutdown=True)),
+                     (incident, decision, dict(decision, reason='input_lost')),
+                     (dict(incident, reason='PRIVATE'), dict(decision, reason='PRIVATE'))):
+            self.assertIsNone(observe(*rows))
+        for reason in ('PRIVATE', [], None):
+            log = dict(status='read', scope='historical-tail', supervisor_error=True,
+                       bound_exit_decision=dict(fields, reason=reason))
+            self.assertNotIn('bound_exit_decision', root_diagnostics_summary({'health_log':log})['health_log'])
 
     def test_rotation_and_truncation_never_attribute_history_to_new_attempt(self):
         before=self.snapshot()
