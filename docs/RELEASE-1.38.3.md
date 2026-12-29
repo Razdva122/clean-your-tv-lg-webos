@@ -9,3 +9,6 @@
 These packages are separate review builds. This candidate does not change
 the public Homebrew catalogs, move settings, or replace installed apps.
 Existing desktop and Android installations keep their current identities.
+
+Full candidate builds include both Homebrew catalogs and all four packages
+in the homebrew-catalogs artifact for review before publication.

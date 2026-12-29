@@ -24,6 +24,7 @@ def check(output):
         builder = runpy.run_path(str(tree / 'homebrew/build.py'))
         assert builder['installer_metadata'](raw)['id'] == INSTALLER
         files = builder['installer_files'](raw)
+        assert files[builder["APP_PREFIX"] + "icon.png"] == (ROOT / "assets/icons/setup-root.png").read_bytes()
         prefix = builder['APP_PREFIX']
         payload = prefix + 'payload/'
         assert b'window.CYTVFreshRecovery=true;' in files[prefix + 'candidate.js']
