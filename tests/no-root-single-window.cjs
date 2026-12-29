@@ -1562,3 +1562,51 @@ test('#1277: only fresh context after a timed-out, busy channel can reveal Home'
     );
   }
 });
+
+test('#1121: a late webOS 6 popup must not close ahead of the next Home launch', () => {
+  for (const action of [
+    'relaunch',
+    'expiry',
+    'back',
+    'blur',
+    'stale',
+    'invalid',
+    'denied'
+  ]) {
+    const h = coldHome('Web0S Chrome/79.0 WebAppManager');
+    assert.match(h.calls[0].uri, /\/ribbonPresentationContext$/);
+    // Profile restoration can finish after Helper has advanced to the next
+    // press but before WAM delivers the corresponding relaunch.
+    h.advance(125);
+    const grant = h.context(8);
+    if (action === 'stale') grant.observedAgeMs = 1900;
+    if (action === 'invalid') grant.session = '';
+    if (action === 'denied') grant.returnValue = false;
+    h.calls[0].reply(grant);
+    if (['stale', 'invalid', 'denied'].includes(action)) {
+      assert.deepEqual(h.events, ['close'], action);
+      continue;
+    }
+    assert.deepEqual(h.events, [], action);
+    assert.equal(h.mode(), 'closed');
+    if (action === 'relaunch') {
+      h.advance(100);
+      h.send('webOSRelaunch', h.physical(8));
+      assert.deepEqual(h.events, []);
+      h.calls[1].reply(h.context(8));
+    } else if (action === 'back') h.controller.dismiss();
+    else if (action === 'blur') h.win.dispatchEvent(new Event('blur'));
+    else {
+      h.advance(3674);
+      assert.deepEqual(h.events, []);
+      h.advance(1);
+      assert.deepEqual(h.events, ['close']);
+    }
+    h.advance(3800);
+    assert.deepEqual(
+      h.events,
+      action === 'relaunch' ? ['show'] : action === 'blur' ? [] : ['close'],
+      action
+    );
+  }
+});

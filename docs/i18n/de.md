@@ -12,7 +12,7 @@ Klicken Sie auf das Bild für Ihr Gerät. Die Schaltflächen laden die neueste v
 [![Herunterladen — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Herunterladen — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-CYTV No-root Setup erfordert webOS TV 24 (9.0) oder neuer. Verwenden Sie bei älteren Versionen das Installationsprogramm auf dem Computer.
+CYTV No-root Setup erfordert webOS 4.0 oder neuer. Verwenden Sie bei älteren Versionen das Installationsprogramm auf dem Computer.
 
 Wenn [Homebrew Channel](../../README.md#install-with-homebrew-channel) beide Installer anzeigt, wählen Sie **CYTV Root Setup** nur auf einem Fernseher mit Root-Zugriff. Öffnen Sie im Developer Mode ohne Root **CYTV No-root Setup**. Bestätigen Sie den Katalog und installieren Sie zuerst CYTV Home und dann CYTV Helper. Öffnen Sie Setup nach jeder Installation erneut. Öffnen Sie bei 2/2 Helper und bestätigen Sie die LG-Kopplung.
 

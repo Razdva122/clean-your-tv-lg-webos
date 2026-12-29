@@ -853,10 +853,13 @@ class HomeReconnecting(ValueError):
         self.guardian_pid = guardian_pid
 
 
-def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False):
+def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False, boot_restore=False):
     helper = binary(root, uid, capabilities=True) if args == ['--capabilities'] else binary(root, uid)
+    env={'PATH':'/usr/bin:/bin','LANG':'C'}
+    if boot_restore:
+        env['CYTV_BOOT_RESTORE']='1'
     reply=subprocess.run([str(helper),*args],stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,stderr=subprocess.PIPE,env={'PATH':'/usr/bin:/bin','LANG':'C'},timeout=timeout,check=False)
+        stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,timeout=timeout,check=False)
     if len(reply.stdout)>16384:
         raise ValueError('Native compositor recovery failed; retain evidence')
     if reply.returncode:
@@ -1271,7 +1274,7 @@ def can_restore_routing_only(root, uid):
         return False
 
 
-def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routing_only=False, missing_preview=None):
+def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routing_only=False, missing_preview=None, boot_restore=False):
     adapter = embedded_adapter(root, uid)
     selected = selection(root, uid)
     embedded_ribbon = selected is not None and selected['schema'] == 5
@@ -1280,15 +1283,16 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
         and reboot_resume_supported(selection(root, uid), root, uid))
     ui_failure = None
     surface_read = False
+    origin = {'boot_restore':True} if boot_restore else {}
     try:
         if verify_destination:
-            native(['--restore-routing'],root,uid)
+            native(['--restore-routing'],root,uid,**origin)
         elif for_removal or explicit_restore or adapter or embedded_ribbon:
-            restored = native(['--restore'], root, uid, allow_ui_failure=True)
+            restored = native(['--restore'], root, uid, allow_ui_failure=True,**origin)
             if restored['returnValue'] is False:
                 ui_failure = restored
         else:
-            native(['--restore'],root,uid)
+            native(['--restore'],root,uid,**origin)
     except Exception as error:
         if not for_removal and not getattr(error, 'restore_check', None):
             error.restore_check = 'native-restore-unverified'
@@ -1364,13 +1368,18 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             check = 'stock-foreground-unavailable'
             ribbon_launch_chain = None
             foreground_uri = 'luna://com.webos.applicationManager/getForegroundAppInfo'
+            webos5_removal = for_removal and generic and selected['admission']['webos'].startswith('5.')
             try:
                 foreground = luna(foreground_uri, {})
                 if not isinstance(foreground, dict) or foreground.get('returnValue') is not True:
                     raise ValueError('LG application manager foreground unavailable; retain evidence')
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
-                if not (for_removal and generic and selected['admission']['webos'].startswith('5.')):
+                if not webos5_removal:
                     raise
+                foreground = None
+            # A successful SAM read can still lack a foreground ID. Retry only
+            # the initial observation, never a conflicting app or the final proof.
+            if webos5_removal and (foreground is None or foreground.get('appId', '') == ''):
                 # The verified factory handler passes homeKey to present the
                 # ribbon. A bare launch from the native release can miss it.
                 ribbon_launch_chain = read_chain()
@@ -1391,8 +1400,7 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             check = 'stock-foreground-unverified'
             app = foreground.get('appId')
             # On webOS 5 SAM can report the Live TV card under the stock Home ribbon.
-            ribbon = (for_removal and generic and app == LIVE_TV
-                      and selected['admission']['webos'].startswith('5.'))
+            ribbon = webos5_removal and app == LIVE_TV
             # webOS 6 keeps the content card in SAM while stock Home is an
             # independent HOME surface above it (#440).
             overlay = (for_removal and generic and selected['admission']['webos'].startswith('6.')
@@ -1780,10 +1788,11 @@ def execute(mode,transaction=None,root=STATE,uid=0):
             if mode == 'boot':
                 # C1 boot recovery returns the Home key to LG without taking over the current input.
                 if selected and selected['schema'] == 2:
-                    return restore_locked(root, uid, routing_only=True)
+                    return restore_locked(root, uid, routing_only=True, boot_restore=True)
                 if resumable and (previous is not None or can_restore_routing_only(root, uid)):
-                    return restore_locked(root, uid, routing_only=True)
-            return restore_locked(root,uid,explicit_restore=mode=='restore')
+                    return restore_locked(root, uid, routing_only=True, boot_restore=True)
+                return restore_locked(root, uid, boot_restore=True)
+            return restore_locked(root, uid, explicit_restore=True)
         if mode in ('enable','trial','intent-trial','emergency-trial'):
             if mode == 'enable' and resumable:
                 return enable_locked(root, uid, 0, session=boot_session())

@@ -997,6 +997,67 @@ class LocalDevice:
         state=disabled.get('state',{})
         return disabled.get('returnValue') is True and state.get('enabled') is False and not state.get('error')
 
+    def direct_beta_preview(self, record, deployment, descriptor):
+        # A first native install runs under device_operation('deploy'), without
+        # a product request. Only the original private upload can identify it.
+        original = record['original']
+        operation = record['operation']
+        lease = original.get('lease')
+        store = self.ownership.store
+        current = self.ownership.status()
+        if (not current or current['owner'] != 'clean-removal' or current['terminal']
+                or current['journal'] != 'product-'+operation+'.json' or current['id'] != record['lease']
+                or original.get('operation') != operation
+                or any(key not in original or original[key] is not None for key in ('request','submission','removal'))
+                or original['components'] != record['fenced_components']
+                or any(value is not None for key, value in original['components'].items() if key != 'deploy')
+                or 'original-writers-fenced' not in record['done']
+                or os.path.lexists(ROOT/'install-terminal.json')
+                or os.path.lexists(ROOT/'ls2-provision-snapshot.json')
+                or _optional_record(store, 'owner-backup-'+operation) is not None
+                or lease != dict(schema=1, id=record['lease'], owner='deploy', journal='deploy.json',
+                                 stage='reserved', terminal=False)
+                or type(lease['schema']) is not int or lease['terminal'] is not False
+                or type(descriptor.get('schema')) is not int
+                or set(deployment) != {'version','app','stage','package'}
+                or deployment['stage'] != 'install-submitting' or not isinstance(deployment['package'], str)
+                or _optional_record(store, 'submission-'+operation) is not None
+                or store.read('request-'+operation) != dict(operation=operation, action='install', lease=record['lease'],
+                    stage='clean-removal-requested', state='recovery_required', code='clean_removal_requested')):
+            return False
+        package = Path(deployment['package'])
+        stage = package.parent
+        if (stage.parent != PRIVATE_TEMP or not support_stage_path(stage, 'c1-root')
+                or str(package) != deployment['package']
+                or not re.fullmatch(re.escape(APP)+r'_\d{1,4}\.\d{1,4}\.\d{1,4}_all\.ipk', package.name)):
+            return False
+        uid = store.uid
+        for directory in (PRIVATE_TEMP, stage):
+            fd = checked_store(directory, uid)._directory()
+            try:
+                if stat.S_IMODE(os.fstat(fd).st_mode) != 0o700:
+                    return False
+            finally:
+                os.close(fd)
+        def retained(name):
+            raw = safe_bytes(ROOT/name, uid=uid, require_complete=True)
+            if raw != safe_bytes(stage/name, uid=uid, require_complete=True):
+                raise ValueError('preview_fence_unverified')
+            return raw
+        bundle = json.loads(retained('bundle.json'))
+        raw = retained('release.json')
+        release = json.loads(raw)
+        files = bundle.get('files') if isinstance(bundle, dict) else None
+        return (isinstance(files, dict) and isinstance(release, dict)
+                and bundle.get('package') == package.name and files.get('release.json') == sha(raw)
+                and release.get('application_id') == APP and release.get('runtime_variant') == 'node012-beta'
+                and release.get('experimental') is True and release.get('home_backend') == 'c1-native-gate'
+                and release.get('routing') == 'compositor-keyfilter-v1'
+                and package.name == APP+'_'+str(release.get('version'))+'_all.ipk'
+                and re.fullmatch('[a-f0-9]{64}', str(descriptor.get('native_sha256'))) is not None
+                and descriptor['native_sha256'] == release.get('native_sha256') == files.get('runtime/c1-keyfilter-guard')
+                and files.get(package.name) == sha(safe_bytes(package, uid=uid, require_complete=True)))
+
     def interrupted_preview(self, record):
         # The synchronous native Beta path prepares its guardian *before*
         # submitting the IPK. Never infer absence from the journal alone.
@@ -1007,19 +1068,23 @@ class LocalDevice:
                 or type(deployment.get('version')) is not int or deployment['version'] != 1
                 or deployment.get('stage') not in ('install-submitting', 'install-accepted')
                 or original['components'].get('deploy') != deployment
-                or request.get('action') != 'install' or request.get('stage') != 'root-deploy'
-                or request.get('state') != 'recovery_required' or request.get('home_changed') is not False
-                or request.get('operation') != record['operation'] or request.get('lease') != record['lease']
                 or original.get('submission') is not None
                 or record.get('packages') and 'controls-restored' not in record['done']):
             return False
         store = self.ownership.store
         backup = store.read('routing-backup-'+record['operation'])
         raw = backup.get('home-backend.json')
-        return (isinstance(raw, str) and json.loads(raw).get('schema') == 4
-                and store.read('request-'+record['operation']) == request
-                and safe_bytes(ROOT/'home-backend.json', uid=store.uid) == raw.encode()
-                and read_journal(ROOT/'deploy.json') == dict(version=1, app=APP, stage='cancellation-admitted'))
+        descriptor = json.loads(raw) if isinstance(raw, str) else None
+        if (not isinstance(descriptor, dict) or descriptor.get('schema') != 4
+                or safe_bytes(ROOT/'home-backend.json', uid=store.uid) != raw.encode()
+                or read_journal(ROOT/'deploy.json') != dict(version=1, app=APP, stage='cancellation-admitted')):
+            return False
+        if original.get('request') is None:
+            return self.direct_beta_preview(record, deployment, descriptor)
+        return (request.get('action') == 'install' and request.get('stage') == 'root-deploy'
+                and request.get('state') == 'recovery_required' and request.get('home_changed') is False
+                and request.get('operation') == record['operation'] and request.get('lease') == record['lease']
+                and store.read('request-'+record['operation']) == request)
 
     def completed_preview(self, record):
         """A never-launched installed app can also yield 'app is not running'.
@@ -1300,6 +1365,9 @@ class LocalDevice:
                             restored={'returnValue':True,'result':'absent'}
                         else:
                             restored=self.cleanup_child(program)
+                        if (missing_preview == 'checkpoint' and record['original'].get('request') is None
+                                and restored.get('result') not in ('preview-restart-required', 'preview-no-instance')):
+                            raise ValueError('preview_restart_unverified')
                         if missing_preview == 'checkpoint' and restored.get('result') in (
                                 'preview-restart-required', 'preview-no-instance'):
                             state = self.preview_state()
@@ -1453,6 +1521,8 @@ class LocalDevice:
                     with cleanup_step('provision-rollback'):
                         snapshot = self.beta_removal_snapshot(record)
                         if snapshot is None and self.interrupted_preview(record):
+                            if record['original'].get('request') is None and not preview_boot:
+                                raise ValueError('preview_restart_unverified')
                             # The direct embedded install stopped before LS2
                             # provisioning. Require the exact live alias probe.
                             provision.verify_embedded_activation_retired(

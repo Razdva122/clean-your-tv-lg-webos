@@ -2,7 +2,9 @@
 
 - Launcher: derived from OmkarK97/webos-vibehack, MIT. Original Gathin and OmkarK97
   notices are retained in LICENSE. The font license is retained at launcher/fonts/OFL.txt.
-- Outfit: SIL Open Font License 1.1, retained alongside the font.
+- Outfit (`launcher/fonts/outfit.ttf`). Copyright 2021 The Outfit Project Authors
+  (https://github.com/Outfitio/Outfit-Fonts). Licensed under the
+  [SIL Open Font License 1.1](launcher/fonts/OFL.txt).
 - ws: bundled Node WebSocket dependency; license in native/app/vendor/ws/LICENSE.
 - Legacy Helper uses ws 6.2.4, the UTF-8 validator from ws 7.5.11 and
   async-limiter 1.0.1 (MIT); sources, local changes and licenses are retained in

@@ -707,6 +707,42 @@ int main(void) {
         self.assertEqual(self.run_guard('--restore-routing')[1], 0)
         self.assertEqual(latch.read_bytes(), saved)
 
+    def test_boot_restore_records_only_the_first_off_without_granting_resume(self):
+        log = self.root/'state/native.log'
+        log.touch(mode=0o600)
+        for previous in ('explicit_off', 'escape', 'input_lost', 'normal_shutdown', None):
+            with self.subTest(previous=previous):
+                latch = self.root/'state/stopped'
+                latch.unlink(missing_ok=True)
+                if previous:
+                    latch.write_text(f'{TOKEN} {previous}\n')
+                    latch.chmod(0o600)
+                log.write_text('')
+                with mock.patch.dict(os.environ, CYTV_BOOT_RESTORE='1'):
+                    for mode in ('--restore-routing', '--restore'):
+                        self.assertEqual(self.run_guard(mode)[1], 0)
+                fresh = previous in (None, 'normal_shutdown')
+                expected = 'explicit_off' if fresh else previous
+                self.assertEqual(self.run_guard('--status')[0]['reason'], expected)
+                self.assertEqual(self.run_guard('--retire-boot', TOKEN)[1], 1)
+                self.assertEqual([json.loads(line) for line in log.read_text().splitlines()],
+                                 [{'event':'boot-restore-off', 'token':TOKEN}] if fresh else [])
+
+    def test_manual_off_and_unavailable_log_never_gain_a_boot_origin(self):
+        log = self.root/'state/native.log'
+        log.touch(mode=0o600)
+        self.assertEqual(self.run_guard('--restore')[1], 0)
+        with mock.patch.dict(os.environ, CYTV_BOOT_RESTORE='1'):
+            self.assertEqual(self.run_guard('--restore-routing')[1], 0)
+            self.assertEqual(log.read_bytes(), b'')
+            target = self.root/'original'
+            log.rename(target)
+            log.symlink_to(target)
+            (self.root/'state/stopped').unlink()
+            self.assertEqual(self.run_guard('--restore-routing')[1], 0)
+            self.assertEqual(self.run_guard('--status')[0]['reason'], 'explicit_off')
+            self.assertEqual(target.read_bytes(), b'')
+
     def test_verified_system_shutdown_allows_retirement_but_explicit_off_revokes_it(self):
         systemctl = self.root/'systemctl'
         systemctl.write_text('#!/bin/sh\n[ "$*" = is-system-running ] || exit 4\nprintf "stopping\\n"\nexit 1\n')

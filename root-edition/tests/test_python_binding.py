@@ -81,6 +81,33 @@ class BindingTests(unittest.TestCase):
         (executable.parents[1]/'lib/stdlib.py').write_bytes(b'corrupt')
         with self.assertRaises(ValueError): self.b.verify_binding(self.state)
 
+    @unittest.skipUnless(os.name == 'posix', 'shell launcher required')
+    def test_launcher_prevents_bytecode_and_direct_import_invalidates_inventory(self):
+        import shlex
+        import subprocess
+        host = sys.executable
+        executable = self.managed()
+        slot = executable.parents[1]
+        executable.write_text('#!/bin/sh\nexec '+shlex.quote(host)+' "$@"\n')
+        module = slot/'lib/stdlib.py'
+        module.write_text('value = 1\n')
+        inventory = slot/'.cytv-runtime.json'
+        data = json.loads(inventory.read_bytes())
+        for path in (executable, module):
+            data['files'][str(path.relative_to(slot))] = hashlib.sha256(path.read_bytes()).hexdigest()
+        inventory.write_text(json.dumps(data))
+        self.b.install_launcher(self.state, self.write)
+        args = ['-S', '-c', 'import stdlib; assert stdlib.value == 1']
+        env = {k:v for k,v in os.environ.items() if not k.startswith('PYTHON')}
+        subprocess.run([self.b.command(self.state), *args], cwd=module.parent, env=env, check=True)
+        self.b.verify_binding(self.state)
+        subprocess.run([str(executable), *args], cwd=module.parent, env=env, check=True)
+        cache = list((module.parent/'__pycache__').glob('stdlib.*.pyc'))
+        self.assertEqual(len(cache), 1)
+        with self.assertRaisesRegex(ValueError, 'Unexpected Python runtime inventory'):
+            self.b.verify_binding(self.state)
+        self.assertTrue(cache[0].is_file())
+
     def test_foreign_launcher_is_never_adopted(self):
         self.managed(); (self.state/'python-launcher').write_bytes(b'foreign')
         with self.assertRaises(ValueError): self.b.install_launcher(self.state,self.write)

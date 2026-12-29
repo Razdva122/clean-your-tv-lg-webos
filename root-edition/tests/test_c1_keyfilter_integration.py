@@ -26,6 +26,13 @@ class KeyfilterIntegrationTests(unittest.TestCase):
         group, = json.loads(configured['client'])[sender]
         self.assertEqual(json.loads(configured['api'])[group],
                          [p.NAME+'/status', p.NAME+'/restore', p.NAME+'/boot', p.LEASE_NAME+'/c1AdapterStatus'])
+        # The factory ActivityManager keeps a legacy role: only 'private'
+        # methods are deliverable callbacks there (#410).
+        lease = [p.LEASE_NAME+'/c1Lease', p.LEASE_NAME+'/c1Home']
+        self.assertEqual(json.loads(prior['api'])['private'], lease)
+        self.assertEqual(json.loads(configured['api'])['private'], lease + [p.NAME+'/boot'])
+        self.assertEqual(json.loads(configured['api'])['all'], lease)
+        self.assertEqual(json.loads(configured['api'])['activities.callbacks'], [p.NAME+'/boot'])
         for role in json.loads(configured['role'])['permissions']:
             self.assertIn(sender, role['inbound'])
         with patch.object(p,'LEGACY_NODE_BETA',True), patch.object(p,'secure') as read:

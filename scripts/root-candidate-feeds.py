@@ -257,6 +257,15 @@ def system_notes(metadata):
             '; artifact '+metadata['artifact']['sha256']+'.')
 
 
+def check_desktop_root_route(manifest, metadata):
+    """Explain unsupported offers before the protected signing step."""
+    if manifest['supervisor'] == 3:
+        if metadata.get('preliminary'):
+            raise ValueError('Ribbon protocol 3 requires the direct TV workflow for preliminary Root QA')
+        raise ValueError('Ribbon protocol 3 requires a pinned full build and system_candidate_qa=true '
+                         'with publish=false. Check the TV product generation before device admission.')
+
+
 def prepare(metadata,source,output,*,system_qa=False,single_tile=False):
     if single_tile and not system_qa:raise ValueError('Single-tile candidate requires full System QA provenance')
     source=Path(source).resolve(strict=True);output=Path(output).absolute()
@@ -290,9 +299,19 @@ def prepare(metadata,source,output,*,system_qa=False,single_tile=False):
         metadata=dict(metadata,files={path.name:digest(path.read_bytes()) for path in sorted(output.iterdir())})
     else:
         manifest=json.loads((output/'manifest.json').read_text())
+        check_desktop_root_route(manifest, metadata)
         metadata=dict(metadata,files={c['url'].rsplit('/',1)[1]:c['sha256'] for c in manifest['components']})
     (output/'PROVENANCE.json').write_text(json.dumps(metadata,indent=2)+'\n')
     recheck({k:v for k,v in metadata.items() if k!='files'})
+
+def check_system_bundle(bundle_manifest, generation, expected_engine):
+    actual_generation=bundle_manifest.get('product_schema',1)
+    if type(actual_generation) is not int or actual_generation!=generation:
+        raise ValueError(f'Candidate product generation {actual_generation!r} does not match System QA '
+                         f'generation {generation}. Use a matching build, never relabel the payload.')
+    if bundle_manifest.get('engine_version')!=expected_engine:
+        raise ValueError('Candidate engine version differs from signing tools')
+
 
 def prepare_system_inputs(metadata,payload,output,*,single_tile=False):
     # Use only the signing workflow's source and parse the candidate as data.
@@ -308,8 +327,7 @@ def prepare_system_inputs(metadata,payload,output,*,single_tile=False):
     bundle_manifest=json.loads((bundle/'bundle.json').read_text())
     generation=2 if single_tile else 1
     expected_engine=build['SINGLE_TILE_ENGINE_VERSION' if single_tile else 'ENGINE_VERSION']
-    if bundle_manifest.get('product_schema',1)!=generation or bundle_manifest.get('engine_version')!=expected_engine:
-        raise ValueError('Candidate engine version or generation differs from signing tools')
+    check_system_bundle(bundle_manifest, generation, expected_engine)
     output.mkdir(parents=True,exist_ok=False)
     manifests=build['prepare_release'](payload,output,metadata['release'],system_notes(metadata),single_tile=single_tile)
     if set(manifests)!={'root','root-720p','no-root','no-root-720p'}:

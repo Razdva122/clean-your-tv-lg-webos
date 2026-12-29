@@ -235,6 +235,17 @@ interrupted readback. The installed runtime must independently report stock
 routing before normal activation. No package is resubmitted. The report field
 `tv.root_c3_setup` identifies the check without file names or attempt IDs.
 
+The [December 27 reinstall](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-8117371490)
+reached a completed product operation with stock routing still unverified.
+Polling during delivery cannot resolve an existing host receipt at setup.
+Across desktop builds, **Continue Root reinstallation** can enter the same
+recovery review for a saved native setup after cleanup. The original host key,
+operation and package hashes remain pinned. A missing terminal observation
+or changed receipt stops review. This path cannot continue removal, install a
+replacement payload or reconcile a pending Root Updater submission.
+The offline replay models the terminal response. The live package and Home
+checks for this interrupted installation remain outstanding.
+
 ### webOS 6 without a defaultApps setting
 
 On schema 3, some webOS 6 systems have no System Profile service and
@@ -360,6 +371,18 @@ first, then reads the stop record again. It updates only the compositor summary
 for the matching attempt. A stop recorded by Restore itself (`explicit_off`),
 a different attempt or an unavailable read leaves the earlier snapshot intact.
 The original launch error and recovery result are preserved.
+
+An `explicit_off` latch identifies a Restore operation. On the compositor
+backend, the ordinary boot callback can also request Restore when it cannot
+verify continued routing. If that callback first sets the latch (including
+replacement of `normal_shutdown`), the guard appends a token-bound
+`boot-restore-off` event to the existing private `native.log`. A matching
+diagnostic reports `restore_origin=boot` alongside `original_stop=explicit_off`.
+The event identifies the caller only. It cannot establish an AC interruption,
+a failed prerequisite or the owner's intent. A repeated callback preserves a
+prior Off, fault or emergency stop. Older guards, an unavailable or rotated
+log, and mismatched boot evidence can leave the origin unknown. Never infer
+permission to resume from this observation or its absence.
 
 | Reason                  | Observation                                                                            |
 | ----------------------- | -------------------------------------------------------------------------------------- |

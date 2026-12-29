@@ -29,6 +29,7 @@ def check(bundle):
         expected.add(path)
         cards = json.loads((bundle / path).read_bytes())['packages']
         for card, (slug, app) in zip(cards, entries, strict=True):
+            assert card['requirements'] == {'webosRelease': '>=5.0' if slug == 'root' else '>=4.0'}
             base = f'{route}/{slug}'
             expected.update([base + '.json', base + '.png'])
             url = 'https://cytv.click/' + base

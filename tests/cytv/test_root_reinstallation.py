@@ -2,7 +2,7 @@
 import unittest
 import tempfile
 from pathlib import Path
-from unittest.mock import Mock, MagicMock, patch
+from unittest.mock import ANY, Mock, MagicMock, patch
 
 from cytv import operations
 from cytv.errors import ExistingRoot, UserError
@@ -283,6 +283,72 @@ class RootReinstallationFlowTests(unittest.TestCase):
                                                      answer=lambda q: 'y' if 'Reinstall Root?' in q else '')
         self.assertEqual(code, 0, str(output))
         self.assertEqual(inst.root_reinstall_home, 'home-chooser')
+
+    def test_native_reinstall_after_build_change_reviews_original_setup_only(self):
+        from cytv.desktop import DesktopConsole
+
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = state.target('192.0.2.10', 'root')
+            store = state.Store(tmp)
+            store.save(profile)
+            pin = store.device_dir(profile) / 'known_hosts'
+            pin.write_bytes(b'original pin')
+            store.request_clean_removal(profile, root_reinstall_payload='a' * 64)
+            store.checkpoint(profile, stage='verified-clean', result={'removed': True, 'verified_clean': True})
+            store.finish_clean_removal(profile)
+            store.begin(profile, 'install', stage='setup', home_backend='c1-native-gate',
+                        migrate=False, requires_updater=False, release_sha='b'*64, bundle_sha='c'*64,
+                        product_operation='d'*32, product_payload='/tmp/cytv-product-'+'e'*32,
+                        **store.root_reinstall_lineage(profile, 'a'*64))
+            original = store.pending(profile)
+            connect = Mock(return_value=MagicMock())
+            output = []
+
+            def resume():
+                return cli.main(['install', '--host', profile['host'], '--edition', 'root',
+                                 '--data-dir', tmp, '--language', 'en', '--resume-root-reinstall'],
+                                ask=lambda question: 'y', connect=connect, payload_root=Path(tmp),
+                                write=DesktopConsole(lambda kind, value=None: output.append(value)))
+
+            with (
+                patch('cytv.cli.package.verify_payload', return_value={'files': {}}),
+                patch('cytv.root_passive.collect', return_value={'schema': 1, 'status': 'native-complete'}) as read,
+                patch('cytv.root_gate.check_c3_setup', return_value='f'*32) as check,
+                patch('cytv.prompts.confirm', side_effect=[True, True, False]) as confirm,
+                patch.object(operations.Installer, 'continue_clean_removal') as remove,
+                patch.object(operations.Installer, 'install') as install,
+                patch.object(operations.Installer, 'activate_root') as activate,
+            ):
+                pin.write_bytes(b'changed pin')
+                self.assertNotEqual(resume(), 0)
+                connect.assert_not_called()
+                pin.write_bytes(b'original pin')
+                self.assertEqual(resume(), 0, output)
+                read.assert_called_once_with(connect.return_value, original['product_operation'], original)
+                check.assert_called_once_with(ANY, original)
+                self.assertEqual(confirm.call_args.args[0], 'Finish Root setup and turn on Home control?')
+                self.assertEqual(store.pending(profile), original)
+                confirm.side_effect = [True, True]
+                read.return_value = {'schema': 1, 'status': 'unavailable'}
+                self.assertNotEqual(resume(), 0)
+                self.assertEqual(store.pending(profile), original)
+
+                def changed(*args):
+                    store.checkpoint(profile, product_operation='9'*32)
+                    return {'schema': 1, 'status': 'native-complete'}
+
+                read.side_effect = changed
+                self.assertNotEqual(resume(), 0)
+                self.assertEqual(store.pending(profile)['product_operation'], '9'*32)
+                check.assert_called_once_with(ANY, original)
+                connect.reset_mock()
+                store.checkpoint(profile, stage='coordinator-submitted', requires_updater=True,
+                                 recovery_protocol='root-final-readback-v1')
+                self.assertNotEqual(resume(), 0)
+                connect.assert_not_called()
+                remove.assert_not_called()
+                install.assert_not_called()
+                activate.assert_not_called()
 
     def test_beta_reinstall_after_build_change_requires_consent_and_verified_cleanup(self):
         from cytv.desktop import DesktopConsole

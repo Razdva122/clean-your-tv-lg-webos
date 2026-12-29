@@ -67,9 +67,18 @@ After the registration scan, Root Updater verifies the recovery service with
 an empty `status` request. A concurrent request can produce `Recovery busy`
 before the handler runs. Only this read may retry a negative reply from the
 Root service with that exact message and either no code (older service) or
-`concurrent-status-read`. The three delays are 250, 500 and 1000 ms within
-the original 45-second budget. A positive reply must still confirm Root.
+`concurrent-status-read`. The handler allows a status child to run for 30
+seconds. After waits of 250 ms, 500 ms, 1 s and 2 s, poll at most seven more
+times at 4 s intervals. All 12 probes share the original 45-second budget.
+A positive reply must still confirm Root.
 Existing pinned updater code needs an updater deployment to gain this behavior.
+
+When a status rejection triggers automatic rollback, the transaction keeps
+`candidateStatusFailure` with the candidate phase and a bounded reason
+(`busy`, `permission-denied`, `service-missing`, `method-missing` or
+`negative-reply`). It is diagnostic only. A later rollback error can replace
+`error` without erasing that observation. Older journals lack this field.
+A later desktop recovery report cannot reconstruct the original reply.
 
 Desktop `recover-root-update` distinguishes a missing rollback result even
 when a normal OTA has no desktop recovery archive. Once the recovery submission

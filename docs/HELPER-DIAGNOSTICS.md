@@ -281,8 +281,10 @@ If the latest observation is empty, Helper rechecks before launching.
 
 The development Helper keeps one pending press for up to 2.5 seconds
 while the application manager replies. A new press can proceed if the
-old activation was superseded before the press or an automatic launch
-was explicitly rejected. A repeat on the same live activation keeps
+old activation was superseded before the press and the manager either
+accepted or explicitly refused it. A refusal of the current physical
+launch still releases the relay. A refused automatic launch can yield
+to a fresh press on the same screen. A repeat on the same live activation keeps
 the current request and its file watch. Back, a window change, loss of
 input, Stop and an unknown launch outcome discard the pending press.
 See the [webOS 5.6.2 replay](history/2026-12-26-issue1179-home.md).

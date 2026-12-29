@@ -51,6 +51,17 @@ def build(resolution, *, clean=False):
         b"  require('./legacy-guard').run(function () { require('./open-pair-screen')(root, params.nativeHomeLanguage); });")
     app['legacy-guard.js'] = (ROOT / 'homebrew/legacy-guard.js').read_bytes()
     if clean:
+        # Only the standalone click.cytv Helper may select the local store.
+        app['file-pair.js'] = (ROOT / 'homebrew/transition/file-pair.js').read_bytes()
+        app['state-permissions.js'] += b'\n' + (ROOT / 'homebrew/transition/file-state.js').read_bytes()
+        app['tv-enrollment.js'] = api['replace_home_source'](app['tv-enrollment.js'],
+            b"require('./pair-store')(bus, true)", b"require('./file-pair')(bus, root)")
+        app['pair-store.js'] = api['replace_home_source'](app['pair-store.js'],
+            b'reason.platformCode = number;', b'''reason.platformCode = number;
+            reason.missingKeymanager = base === KM && method === 'generateKey' &&
+              result && result.returnValue === false && number === -1 &&
+              (result.errorText === 'Service does not exist: com.webos.service.keymanager3' ||
+               result.errorText === 'Service does not exist: com.webos.service.keymanager3.');''')
         app['external-stop.js'] = (ROOT / 'homebrew/transition/external-stop.js').read_bytes()
         app['disable-boot.js'] = (ROOT / 'homebrew/transition/disable-boot.js').read_bytes()
         app['native.js'] = api['replace_home_source'](app['native.js'], b"""  try {
