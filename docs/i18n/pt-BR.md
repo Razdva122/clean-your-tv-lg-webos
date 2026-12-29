@@ -106,6 +106,8 @@ Após a instalação, o Root Home abre **Configurar a TV**. Escolha um tema inte
 
 Se o instalador informar um problema, siga a instrução da tela. Salve o relatório de diagnóstico para guardar uma cópia na TV. Abra o relatório salvo no instalador ou na recuperação do bloco para lê-lo ou escanear o QR code com o celular. A lista mostra as verificações concluídas, a etapa atual e as falhas. Escaneie o código QR para baixar o relatório JSON ou abrir o rascunho preenchido no GitHub. Descreva o problema antes de enviar.
 
+Mantenha o ícone do CYTV Root Setup até concluir a desinstalação. Se remover apenas o ícone, alguns componentes permanecerão na TV.
+
 Para desinstalar na TV, abra **Configurações → Avançado → Recuperação do Clean Your TV** no Root Home e confirme a remoção completa. Se for solicitado um reinício completo, reinicie a TV, abra o Clean Your TV novamente e continue a remoção. Depois da verificação, também é possível remover o bloco do instalador na tela de resultado.
 
 ### Home Chooser (opcional, Root)

@@ -248,3 +248,22 @@ def install(secure,write):
 def remove(secure):
     remove_link(secure,STATE,HOOK,'com.cleanyourtv.root.preview',
                 (CONTENT,managed_content(),previous_managed_content()))
+
+
+def retire_setup_links(states, secure):
+    """Validate both v4 receipts before unlinking. Keep the supervisor last for retries."""
+    links = ((HOOK, 'com.cleanyourtv.root.preview'),
+             (HOOK.with_name('52-clean-your-tv-system-updater'), 'com.cleanyourtv.system.updater'))
+    trusted_directory(HOOK.parent)
+    for hook, owner in links:
+        state = states[owner]
+        saved = json.loads(regular(state / 'startup-hook.json', secure))
+        if saved != guarded_receipt(state, hook, owner):
+            raise ValueError('Expected private startup link')
+        if os.path.lexists(hook):
+            verify_link(hook, saved)
+        target = Path(saved['target'])
+        if os.path.lexists(target):
+            check_guard(secure, target, owner)
+    for hook, owner in links:
+        remove_link(secure, states[owner], hook, owner)

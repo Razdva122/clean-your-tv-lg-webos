@@ -157,7 +157,11 @@ recovery** in Root Home, choose **Remove complete product**, and confirm. If a
 full restart is requested, restart the TV, reopen Clean Your TV and choose
 **Continue after restarting**. After the installer verifies removal and restores
 LG Home, **Remove Installer** also removes the tile. Removing only the tile
-through Homebrew leaves installed product components. External component removal,
+through Homebrew leaves installed product components. Keep the tile until
+complete removal finishes. If you already deleted it, select LG Home in
+Home Chooser if installed and use the computer installer for full removal.
+
+External component removal,
 emergency release, standby and separate cold boot still require physical acceptance.
 
 ## Development and publication gates
