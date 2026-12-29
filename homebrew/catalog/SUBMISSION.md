@@ -1,11 +1,11 @@
 # Prepare the two Homebrew repositories
 
-The installer repository contains **CYTV Root Setup** and **CYTV No-root Setup**. Only the No-root wizard requests the second repository with **1. CYTV Home** and **2. CYTV Helper**. Both repositories use the existing website deployment. Never replace the website with a standalone Pages deployment.
+The installer repository contains **CYTV Root Setup** and **CYTV No-root Setup**. Only the No-root wizard requests the second repository with **1. CYTV Home** and **2. CYTV Helper**. Publish the reviewed catalogs on the dedicated site.
 
-- `https://tinyurl.com/getcytv` → `https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/installers/apps.json`
-- `https://tinyurl.com/cytvapps` → `https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/components/apps.json`
+- Installers — <https://cytv.click/get/apps.json>
+- Components — <https://cytv.click/ipk/apps.json>
 
-Use the direct GitHub Pages URLs in Setup and all generated metadata. The short links are for remote-control entry. After deployment, check that each short link redirects directly to its listed URL and that Homebrew Channel loads the matching cards. Keep both direct URLs available if a redirect fails.
+Check both direct URLs without redirects. Older Setup packages embed the original Pages address. Keep the approved base URL when reproducing those packages.
 
 ## Prepare offline
 
@@ -27,13 +27,13 @@ previously approved website remains independent of the next candidate.
 Use the [normal Root candidate](../DEVELOPMENT.md#reproducible-candidate-preparation) with its exact IPK and serialized manifest in `build/root-candidate`. Never use the forced C3 fallback. Build the No-root packages with the permanent base below. Use new output directories.
 
 ```sh
-.venv-cytv/bin/python -m homebrew.two_package --base-url https://razdva122.github.io/clean-your-tv-lg-webos/homebrew --output build/no-root
+.venv-cytv/bin/python -m homebrew.two_package --base-url "$(.venv-cytv/bin/python -c 'from homebrew.pages import BASE; print(BASE)')" --output build/no-root
 .venv-cytv/bin/python -m homebrew.tests.setup_feed build/no-root
 .venv-cytv/bin/python -m homebrew.tests.two_package build/no-root
 .venv-cytv/bin/python -m homebrew.pages prepare --root build/root-candidate --feed build/no-root --output build/pages/homebrew > build/pages-approval.draft.json
 ```
 
-Only the generated `build/pages/homebrew` tree describes the two public repositories. Never deploy the intermediate feed, private TV data, draft evidence, or a development manifest. The draft uses the Root URL from the supplied manifest. Use an actual approved release URL at freeze and regenerate if it changes. The card badges come from `node scripts/render-homebrew-icons.cjs` after installing the website dependencies.
+Only the generated `build/pages/homebrew` tree describes the two public repositories. Never deploy the intermediate feed, private TV data, draft evidence, or a development manifest. The draft uses the Root URL from the supplied manifest. Use an actual approved release URL at freeze and regenerate if it changes. The card badges come from `node scripts/render-homebrew-icons.cjs` after running `npm install --prefix build/homebrew-icons --ignore-scripts sharp@0.35.5`.
 
 Setup embeds the component repository URL and both card names, IDs and versions.
 Preparation checks that list against the actual Home and Helper manifests.
@@ -94,7 +94,7 @@ the scope of upstream testing claims limited to observed results.
 .venv-cytv/bin/python -m homebrew.pages verify --root build/root-candidate --feed build/no-root --output build/verified/homebrew
 ```
 
-4. Review the diff and commit the verified tree as `homebrew/catalog/published/` with the approval record in the same PR. The website build stages only the ten approved files into its generated public directory. Without both inputs the initial website build omits the catalogs. Partial or changed records fail the build. After publication check both Pages URLs, all four icons and manifests, IPK downloads and the actual Homebrew UI. Restore the previous reviewed tree and matching approval together for a catalog rollback.
+4. Review the diff and commit the verified tree as `homebrew/catalog/published/` with the approval record in the same PR. Run `python -m homebrew.pages stage build/site` in a fresh directory. Review the resulting `get`, `ipk` and `homebrew` trees, then publish them together in [cytv-site](https://github.com/Razdva122/cytv-site). Update the [legacy Pages snapshot](../../.github/workflows/legacy-pages.yml) to the same reviewed revision. After publication check both Pages URLs, all four icons and manifests, IPK downloads and the actual Homebrew UI. Restore the previous reviewed tree and matching approval together for a catalog rollback.
 5. For upstream review submit only the two installer YAML files, with real screenshots, license review and AI disclosure. Keep Home and Helper in the components repository. The Root and No-root webOS minimums must be confirmed on the selected builds.
 
 ## Listing and package identity
@@ -245,15 +245,8 @@ as ES5. [Upstream web app analyzer](https://github.com/webosbrew/dev-toolbox-cli
    checks above, and add the representative TV images. Submit the two installer
    entries for catalog maintainer review when authorized.
 
-### First release on a release-only main branch
+### First release evidence
 
-The reviewed first-launch inputs live in `pending.json`. This file cannot
-activate staging by itself. After the release merge, the existing website
-workflow on main waits for the Root manifest, downloads the four public
-packages and runs the same accepted generator and checks as Pages verify.
-Only an exact match writes the approval and ten published files into the
-clean website workspace. A failure leaves the previous deployment intact.
-If publication takes longer than the wait, dispatch the website workflow
-again on main after the assets verify. For a permanent snapshot, commit
-the verified tree and record in the next integration PR, removing the pending
-file in the same commit. Never overwrite an existing approved catalog in place.
+`pending.json` records the first approved inputs. Run `python -m homebrew.promote`
+in a clean workspace to reproduce that catalog from public assets. This step
+does not publish files. Keep the original inputs and package hashes unchanged.

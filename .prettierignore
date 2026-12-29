@@ -8,11 +8,6 @@
 /distributions/
 /native/published/
 
-# The website owns its Astro configuration and generated public resources.
-/website/public/
-/website/dist/
-/website/.astro/
-
 # Local outputs and private/reference checkouts.
 /node_modules/
 **/node_modules/

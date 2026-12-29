@@ -148,7 +148,7 @@ Moderated records retain local review evidence but skip live remote checks. Do n
 
 ## Browser preview and local catalogue review
 
-The public site uses the [primary browser preview](https://razdva122.github.io/clean-your-tv-lg-webos/)
+The public site uses the [primary browser preview](https://cytv.click/demo/)
 with inline theme cards. It does not publish a separate `/themes/` catalogue or
 theme detail pages. `scripts/preview.py --build OUTPUT` exports the main preview,
 both editions, theme data and the existing launcher/preview paths into fresh staging.

@@ -1662,11 +1662,8 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     );
     assert.ok(decoded, 'the production QR is decodable');
     const reportUrl = new URL(decoded.data);
-    assert.equal(reportUrl.origin, 'https://razdva122.github.io');
-    assert.equal(
-      reportUrl.pathname,
-      '/clean-your-tv-lg-webos/support/homebrew/'
-    );
+    assert.equal(reportUrl.origin, 'https://cytv.click');
+    assert.equal(reportUrl.pathname, '/support/homebrew/');
     assert.equal(reportUrl.search, '');
     assert.deepEqual(
       require('../app/report-format.js').decode(reportUrl.hash),

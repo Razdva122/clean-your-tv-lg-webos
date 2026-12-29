@@ -55,7 +55,7 @@ def components(paths):
         if path == 'README.md':
             selected.update(('setup', 'preview'))
             continue
-        if (path.startswith(('website/', 'docs/i18n/'))
+        if (path.startswith('docs/i18n/')
                 or path in ('docs/launcher-classic.jpg', 'docs/launcher-alpine.jpg',
                             'docs/launcher-ribbon.jpg', 'docs/launcher-liquid-glass.jpg',
                             'docs/COMPATIBILITY.md', 'docs/compatibility-reports.json',
@@ -107,7 +107,7 @@ def components(paths):
                 selected.add('browser-core')
         elif path.startswith('tests/cytv/'):
             selected.add('installer')
-        elif path.startswith('tests/setup/') or path == 'scripts/support_review.py':
+        elif path.startswith('tests/setup/') or path in ('scripts/support_review.py', 'scripts/legacy-pages.py'):
             selected.add('setup')
         elif path.startswith(('showcase/', 'tests/showcase/')) or path == 'scripts/check-theme-submissions.cjs':
             selected.add('preview')
