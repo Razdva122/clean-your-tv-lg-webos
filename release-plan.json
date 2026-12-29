@@ -16,6 +16,11 @@
       "pr": 1295,
       "issues": [],
       "summary": "Move website out of the product repository and redirect legacy Pages to cytv.click"
+    },
+    {
+      "pr": 1299,
+      "issues": [],
+      "summary": "Scope manual TV checks to affected behavior and missing evidence"
     }
   ],
   "excluded": [],

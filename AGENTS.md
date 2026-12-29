@@ -163,12 +163,6 @@ Run all safe automated work yourself on the authorized test TV, including SSH
 readback, the ordinary installer, network Home and verified software restart.
 Follow the [TV test selection and owner actions](docs/development/TV-DEVELOPMENT.md#select-device-checks-and-owner-actions).
 
-Treat general control lists in acceptance procedures as case libraries.
-Before requesting a manual check, record the changed behavior or observed
-failure, the risk and the specific evidence missing after automated checks.
-An installation or rollback alone does not select a full remote or audio check.
-Keep required safety gates and previously selected cases in force.
-
 Ask the owner for an action only when an affected case needs physical input,
 an AC power cycle, local audio/visual confirmation or on-screen pairing and
 the agent cannot verify that part. State the affected behavior, the starting TV
