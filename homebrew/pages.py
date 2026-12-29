@@ -16,13 +16,14 @@ from homebrew.component_catalog import SOURCE, encode, setup_script
 from homebrew.pair_identity import HOME, HELPER
 
 ROOT = Path(__file__).resolve().parents[1]
+# Reproduce the exact published Setup bytes. stage() rewrites public links only.
 BASE = 'https://razdva122.github.io/clean-your-tv-lg-webos/homebrew'
 SETUP = 'io.github.razdva122.cytvdesktopsetup'
 RELEASES = SOURCE + '/releases/download/'
 CATALOG = ROOT / 'homebrew/catalog'
 SUMMARIES = {
-    APP_ID: 'For TVs with root access. Check compatibility and set up Home.',
-    SETUP: 'For TVs without root. Install Home and Helper with Developer Mode.',
+    APP_ID: 'For rooted TVs. Install Clean Your TV and configure the Home button.',
+    SETUP: 'For TVs without root. Install Home and Helper through Homebrew Channel.',
     HOME: 'Install CYTV Home first, then return to CYTV No-root Setup.',
     HELPER: 'Install after CYTV Home. Open Helper to approve LG pairing.',
 }
@@ -182,7 +183,32 @@ def stage(site, catalog=CATALOG):
             path = route + '/' + name
             files[path] = (source / path).read_bytes()
     approved(files, json.loads(record.read_bytes()))
-    write(site / 'homebrew', files)
+    # Keep the original release and signed downloads immutable. Only the
+    # dedicated site copies of the catalog URLs use the shorter paths.
+    routes = {'homebrew': {}}
+    for route, short in (('installers', 'get'), ('components', 'ipk')):
+        contents = {}
+        index = json.loads(files[route + '/apps.json'])
+        by_id = {card['id']: card for card in index['packages']}
+        require(list(by_id) == [app for app, _, _ in ROUTES[route]]
+                and len(by_id) == len(index['packages']), 'Unexpected catalog entries')
+        for app, slug, _ in ROUTES[route]:
+            card = by_id[app]
+            manifest = json.loads(files[f'{route}/{slug}.json'])
+            require(manifest['id'] == app, 'Wrong manifest ID')
+            url = f'https://cytv.click/{short}/{slug}'
+            card['iconUri'] = manifest['iconUri'] = url + '.png'
+            card['manifestUrl'] = url + '.json'
+            contents[slug + '.png'] = files[f'{route}/{slug}.png']
+            contents[slug + '.json'] = encode(manifest)
+        contents['apps.json'] = encode(index)
+        routes[short] = contents
+        routes['homebrew'].update({route + '/' + name: raw for name, raw in contents.items()})
+    for route in routes:
+        target = site / route
+        require(not target.exists() and not target.is_symlink(), f'Site route already exists: {route}')
+    for route, contents in routes.items():
+        write(site / route, contents)
 
 
 def main():

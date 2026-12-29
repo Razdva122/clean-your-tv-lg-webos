@@ -39,6 +39,14 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
                 [index].classList.contains('focused'),
             index
           );
+        const waitForHeaderOpacity = (opacity) =>
+          page.waitForFunction(
+            (expected) =>
+              getComputedStyle(document.querySelector('header')).opacity ===
+              expected,
+            opacity,
+            { timeout: 5000 }
+          );
         const offset = () =>
           page.locator('#stage').evaluate((el) => el.style.transform);
         const wheel = (deltaY) =>
@@ -97,7 +105,14 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
         await focusIndex(5);
         await page.waitForTimeout(280);
         await page.evaluate(() => (window.wheelTestNow += 280));
-        await hover(2, 800, 520);
+        // After one row the title still clears the clock. After two, only
+        // the title reaches the header while the dock itself stays below it.
+        await waitForHeaderOpacity('1');
+        await wheel(120);
+        await focusIndex(10);
+        await page.waitForTimeout(280);
+        await page.evaluate(() => (window.wheelTestNow += 280));
+        await hover(2, 800, 380);
         await focusIndex(2);
         await page.waitForFunction(() => {
           const title = document.querySelector('#hero');
@@ -109,6 +124,7 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
               document.querySelector('#dockBand').getBoundingClientRect().top
           );
         });
+        await waitForHeaderOpacity('0');
         assert.notEqual(await offset(), 'translateY(0px)');
         await wheel(-120);
         await page.evaluate(() => new Promise(requestAnimationFrame));
@@ -118,6 +134,7 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
           'translateY(0px)',
           'upward wheel at the dock restores the top of the grid'
         );
+        await waitForHeaderOpacity('1');
         await wheel(120);
         await focusIndex(7);
         await page.waitForFunction(
