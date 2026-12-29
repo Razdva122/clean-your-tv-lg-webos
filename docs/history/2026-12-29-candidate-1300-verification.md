@@ -25,3 +25,20 @@ integration before PR CI completed. Source before metadata was 290d24db.
 
 No physical tests are requested for unchanged managed packages. Review
 changed bytes before deciding whether additional device evidence is needed.
+
+## RC2 full Homebrew packaging
+
+RC1 run [52510454794](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52510454794)
+started at 11:25:41 UTC and cannot supply the requested catalogs. The
+maintainer added both catalogs to the full build. #1301 changes the workflow,
+packaging and required job list. A replacement full run is necessary.
+Reuse RC1-01 through RC1-04 on RC2. The signed managed Engine and Helper
+inputs remain unchanged. No publication or installation approval is implied.
+
+RC1-03 now requires the homebrew-catalogs artifact from the full run.
+Verify get/apps.json and ipk/apps.json, their icons and manifests, four IPKs,
+the source and SHA256SUMS. Local readback passed. Local Home and Helper
+matched the C3 hashes. Root Setup 1.0.5 embeds the new release baseline.
+No-root Setup 1.0.7 opens the short component URL. The Chrome launch request
+and offline authorization tests passed. Previous device evidence does not
+cover the two changed installer packages. Public downloads remain unchanged.

@@ -6,6 +6,11 @@
       "pr": 1296,
       "issues": [],
       "summary": "Build clean click.cytv Root and No-root packages and release the owned input on Stop"
+    },
+    {
+      "pr": 1301,
+      "issues": [],
+      "summary": "Build both click.cytv Homebrew catalogs in every full release candidate"
     }
   ],
   "excluded": [],
