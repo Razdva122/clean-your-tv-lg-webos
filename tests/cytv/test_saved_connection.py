@@ -273,7 +273,7 @@ class SavedConnectionTests(unittest.TestCase):
                                      '--port', '2222', '--data-dir', tmp, '--language', 'en'],
                                     ask=io, connect=io, search=io, inspect=io, write=lambda _: None)
                     self.assertEqual(code, 2)
-                    self.assertEqual(reads, ['profile.json'] * 3)
+                    self.assertEqual(reads, ['profile.json'] * 5)
             io.assert_not_called()
             self.assertEqual({path: path.read_bytes() for path in directory.iterdir()}, files)
             reports = list((Path(tmp) / 'reports').glob('*.json'))
@@ -403,11 +403,21 @@ class SavedConnectionTests(unittest.TestCase):
                         self.assertEqual(store.profiles(), [profile])
                         self.assertEqual(read.call_count, 2)
                         sleep.assert_called_once_with(0.05)
-            with patch.object(state, 'platform', 'win32'), patch.object(state, 'sleep'), \
+            with patch.object(state, 'platform', 'win32'), patch.object(state, 'sleep') as sleep, \
                     patch.object(Path, 'read_text', side_effect=PermissionError('denied')) as read:
                 with self.assertRaisesRegex(RuntimeError, 'saved TV connections'):
                     store.profiles()
-                self.assertEqual(read.call_count, 3)
+                self.assertEqual(read.call_count, 5)
+                self.assertEqual([call.args[0] for call in sleep.call_args_list], [0.05, 0.1, 0.2, 0.4])
+
+            denied = PermissionError('access denied')
+            denied.winerror = 5
+            with patch.object(state, 'platform', 'win32'), patch.object(state, 'sleep') as sleep, \
+                    patch.object(Path, 'read_text', side_effect=denied) as read:
+                with self.assertRaisesRegex(RuntimeError, 'saved TV connections'):
+                    store.profiles()
+                read.assert_called_once()
+                sleep.assert_not_called()
 
     def test_cli_recovery_uses_original_profile_without_metadata_or_persistence(self):
         from cytv import cli
