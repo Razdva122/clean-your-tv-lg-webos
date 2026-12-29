@@ -355,9 +355,13 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                 next_scan = time.monotonic() + .5
                 try:
                     fd.discover_missing()
-                except (OSError, ValueError):
-                    lost('active', 'new_channel_unverified')
-                    return
+                except (OSError, ValueError) as exc:
+                    # An optional node can vanish during capability/key queries.
+                    # Drain the owned streams below before any heartbeat. Their
+                    # own ENODEV still requires the normal replacement protocol.
+                    if not isinstance(exc, OSError) or exc.errno != errno.ENODEV:
+                        lost('active', 'new_channel_unverified')
+                        return
             reopened = False
             select.select(input_fds(fd), [], [], .1)
             for _ in range(64):
