@@ -956,23 +956,27 @@ function launchHome(reason, done) {
               invalidatePresentation(!terminalUI);
             }
             function complete(ok, known, delivered) {
-              if (done) done(ok, known, delivered);
-              // A different card may have retired this launch before the next
-              // press. Never overlap SAM calls or replay an uncertain outcome.
+              // Decide before the physical refusal handler releases the relay
+              // and clears the newer press. An unknown SAM outcome never replays.
               var press = pendingHomePress;
-              pendingHomePress = null;
-              if (
+              var replay = !!(
                 press &&
                 known &&
-                (ok ? generation !== press.generation : reason !== 'home') &&
+                (generation !== press.generation ||
+                  (!ok && reason !== 'home')) &&
+                press.worker === child &&
                 press.generation === presentation.generation() &&
-                monotonic() < press.until
-              )
-                openHome(press.worker);
+                monotonic() < press.until &&
+                !readStop()
+              );
+              if (done) done(ok, known, delivered, replay);
+              if (press !== pendingHomePress) return;
+              pendingHomePress = null;
+              if (replay) openHome(press.worker);
             }
             // A late refusal can follow a generation-bound WAM request.
-            // Keep the actual launch result. Only the matching live window
-            // can prevent that refusal from disconnecting the input relay.
+            // Keep delivery evidence separate from a newer queued press.
+            // Only a matching live window can confirm the original delivery.
             if (!done) return complete(ok, known);
             var grant = pendingHandoff;
             if (
@@ -2856,7 +2860,7 @@ function openHome(worker) {
     irHomeGuard.homeSeen = false;
   }
   launching = true;
-  launchHome('home', function (ok, known, delivered) {
+  launchHome('home', function (ok, known, delivered, replay) {
     launching = false;
     if (!ok && known && delivered) {
       log({ event: 'home-refused-after-delivery' });
@@ -2864,7 +2868,11 @@ function openHome(worker) {
     }
     if (!ok) {
       log({ event: 'home-launch-failed' });
-      if ((known || homeCloseState === 'unknown') && child === worker) {
+      if (
+        !replay &&
+        (known || homeCloseState === 'unknown') &&
+        child === worker
+      ) {
         cancelIrHome();
         worker.stdin.end();
       }
