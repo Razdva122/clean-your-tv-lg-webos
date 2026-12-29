@@ -27,9 +27,7 @@ FAILSAFE = Path('/var/luna/preferences/webosbrew_failsafe')
 def home_present(*,purpose='current'):
     """Ordinary authority and established live health use distinct selectors."""
     try:
-        from package_identity import identity, setup_missing
-        if setup_missing(installed=APPLICATIONS.parents[2], uid=EXPECTED_UID):
-            return False
+        from package_identity import identity
         info=identity(CANDIDATE,purpose=purpose,installed=APPLICATIONS.parents[2],uid=EXPECTED_UID)
         return isinstance(info,dict) and info.get('id')==CANDIDATE and info.get('type')=='web'
     except (OSError,ValueError,TypeError,KeyError):return False

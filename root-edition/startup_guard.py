@@ -37,23 +37,32 @@ def registered_apps():
     return {app['id'] for app in apps}
 
 
-def tile_directories_gone():
-    for folder in ('applications', 'packages'):
+def single_tile_root():
+    if packages.ROOT not in OWNERS or not os.path.lexists(
+            OWNERS[packages.ROOT] / packages.SINGLE_TILE_ORIGINAL):
+        return False
+    baseline = packages.store(OWNERS[packages.SYSTEM], os.geteuid()).read('baseline')
+    return isinstance(baseline, dict) and baseline.get('schema') == 2 and baseline.get('edition') == 'root'
+
+
+def home_directories_gone():
+    for folder, name in (('applications', packages.ROOT), ('packages', packages.ROOT),
+                         ('services', packages.ROOT + '.service')):
         parent = INSTALLED / 'usr/palm' / folder
         if not stat.S_ISDIR(parent.lstat().st_mode):
             return False
         try:
-            (parent / packages.HOMEBREW_TILE).lstat()
+            (parent / name).lstat()
             return False
         except FileNotFoundError:
             pass
     return True
 
 
-def setup_worker_needed():
+def root_worker_needed():
     """Only the supervisor has the bounded bus reader. Keep pending recovery available."""
     from installation import Busy, Ownership, pending_journals
-    from startup_hook import retire_setup_links
+    from startup_hook import retire_root_links
     ownership = Ownership(packages.store(INSTALLATION, os.geteuid()))
     try:
         with ownership._lock(create=False):
@@ -67,19 +76,18 @@ def setup_worker_needed():
             except Busy:
                 # A writer may have recorded its last phase before resuming Home.
                 return True
-        if not tile_directories_gone():
+        if not home_directories_gone():
             return False
         apps = registered_apps()
-        if packages.HOMEBREW_TILE in apps or not {packages.ROOT, packages.SYSTEM}.issubset(apps):
+        if packages.ROOT in apps or packages.SYSTEM not in apps:
             return False
         # Never hold the installer mutex across a bus request.
         with ownership._lock(create=False):
             if ownership.status() != lease:
                 return False
             pending_journals(None)
-            if tile_directories_gone() and packages.setup_missing(
-                    states=OWNERS, installed=INSTALLED, uid=os.geteuid()):
-                retire_setup_links(OWNERS, lambda path: packages.safe_bytes(
+            if home_directories_gone() and single_tile_root():
+                retire_root_links(OWNERS, lambda path: packages.safe_bytes(
                     path, limit=65536, uid=os.geteuid()))
     except (OSError, RuntimeError, ValueError, TypeError, KeyError, ImportError):
         pass  # No positive removal evidence. Retry next boot without starting an idle worker.
@@ -100,12 +108,14 @@ def start(owner):
             try:
                 if not system_recovery_allowed(OWNERS[owner]):return False
             except (OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError):return False
-    if owner in (packages.ROOT, packages.SYSTEM):
+    elif owner == packages.SYSTEM:
+        # Only a normally admitted supervisor may retire orphaned hooks.
+        # The visible Setup client is optional and has no startup authority.
         try:
-            missing = packages.setup_missing(states=OWNERS, installed=INSTALLED, uid=os.geteuid())
+            home = INSTALLED / 'usr/palm/applications' / packages.ROOT / 'appinfo.json'
+            if not home.is_file() and single_tile_root() and not root_worker_needed():
+                return False
         except (OSError, ValueError, TypeError, KeyError):
-            return False
-        if missing and (owner == packages.ROOT or not setup_worker_needed()):
             return False
     state=OWNERS[owner]
     if owner=='com.cleanyourtv.root.preview':

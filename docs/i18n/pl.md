@@ -106,7 +106,7 @@ Po instalacji Root Home otwiera ekran **Skonfiguruj telewizor**. Wybierz wbudowa
 
 Jeśli instalator zgłosi problem, postępuj zgodnie z instrukcją na ekranie. Zapisz raport diagnostyczny, aby zachować kopię na telewizorze. Otwórz zapisany raport w instalatorze lub w sekcji odzyskiwania kafelka, aby go przeczytać lub zeskanować kod QR telefonem. Lista pokazuje ukończone kontrole, bieżący etap i błędy. Zeskanuj kod QR, aby pobrać raport JSON lub otworzyć uzupełniony szkic zgłoszenia GitHub. Przed wysłaniem krótko opisz problem.
 
-Zachowaj kafelek CYTV Root Setup do końca odinstalowywania. Po usunięciu samego kafelka na telewizorze pozostaną składniki CYTV.
+Po usunięciu samego CYTV Root Setup aplikacja Root Home nadal działa. Zachowaj instalator, aby korzystać z odzyskiwania i pełnej dezinstalacji na telewizorze.
 
 Aby odinstalować na telewizorze, w Root Home otwórz **Ustawienia → Zaawansowane → Odzyskiwanie Clean Your TV** i potwierdź pełne usunięcie. Jeśli potrzebny jest pełny restart, uruchom ponownie telewizor, otwórz Clean Your TV i wznów usuwanie. Po jego potwierdzeniu możesz usunąć też kafelek instalatora z ekranu wyniku.
 

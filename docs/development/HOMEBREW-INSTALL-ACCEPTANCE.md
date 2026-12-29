@@ -277,29 +277,27 @@ the authenticated archive privately before extraction/verification. Never chmod
 shared platform directories; new package archives explicitly secure only their
 own app/service/package leaves.
 
-### External removal of the Homebrew Root Setup tile
+### Removal of Setup and Root Home
 
-The single-tile Homebrew installation has a visible Setup app and separate
-hidden Root Home and supervisor packages. A private supervisor registration
-binds the recovery client to `click.cytv.installer`. Losing its appinfo
-makes the runtime use the existing package-loss recovery path and inhibits
-the normal boot marker. The tile never supplies privileged code.
+The visible Root Setup tile opens Home and provides maintenance controls.
+Deleting or updating Setup alone leaves Home routing, both boot entries and
+the System Updater intact. The launcher's private guard still checks the
+installed Root Home package. Existing package-loss recovery handles routing.
 
-The supervisor guard checks the application and package directories and
-asks SAM for the installed apps. Both hidden owners must still be listed
-and the tile must be absent. Under the installation lock it checks for
-pending work, rechecks absence and validates both private v4 links before
-retiring 50 and 52 in that order. An ambiguous response leaves the links
-for another boot. Recovery for interrupted updates remains available.
-No uninstall scripts or background polling are required.
+On a single-tile Root installation the normally admitted supervisor can
+retire boot links 50 and 52 after external deletion of Root Home. It requires
+absence of the application, service and package directories, a SAM inventory
+that includes the supervisor and excludes Root Home, an unchanged terminal
+installation lease, no pending journals and two verified v4 receipts. An
+ambiguous response leaves the links for another boot. Recovery for interrupted
+updates remains available. No SDK script executes as root.
 
-This does not erase user data, uninstall other packages or change the
-selection in Home Chooser. Use complete removal for those product files.
-On hardware, check normal boot and a tile update first. Then test external
-tile deletion with active routing, LG Home recovery, a cold boot, absence
-of both hooks and idle workers, and subsequent complete removal. Also check
-ordinary complete removal with Setup still installed. Record the selected
-Home Chooser destination independently.
+External deletion does not erase personal data or uninstall other packages.
+Use complete removal for that. On hardware, check Setup deletion and a cold
+boot with Home still working, then restore Setup and check full removal.
+Separately check external loss of Root Home, LG Home recovery, retirement
+of the idle hooks and subsequent complete removal. Record the Home Chooser
+selection independently.
 
 ### Cold-boot DATA authority correction
 

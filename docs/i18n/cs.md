@@ -93,7 +93,7 @@ Po instalaci se v Root Home otevře **Nastavit televizor**. V nabídce **Motivy*
 
 Pokud instalátor ohlásí problém, postupujte podle pokynu na obrazovce. Volba pro uložení diagnostické zprávy uloží kopii v televizoru. Uloženou zprávu pak můžete otevřít v instalátoru nebo v nabídce obnovení dlaždice a přečíst si ji či naskenovat její QR kód telefonem. Seznam ukazuje hotové kontroly, aktuální krok a případnou chybu. Po naskenování QR kódu stáhněte zprávu JSON nebo otevřete předvyplněný návrh na GitHubu. Před odesláním stručně popište problém.
 
-Ponechte dlaždici CYTV Root Setup až do dokončení odinstalace. Po odebrání samotné dlaždice zůstanou v televizoru součásti CYTV.
+Po odstranění samotného CYTV Root Setup bude Root Home dál fungovat. Pro obnovení a úplné odebrání přímo na televizoru si instalátor ponechte.
 
 Pro odinstalaci na televizoru otevřete v Root Home **Nastavení → Pokročilé → Obnovení Clean Your TV** a potvrďte úplné odebrání. Pokud je vyžadován úplný restart, restartujte televizor, znovu otevřete Clean Your TV a pokračujte v odebrání. Po ověření můžete na obrazovce výsledku odstranit i dlaždici instalátoru.
 
