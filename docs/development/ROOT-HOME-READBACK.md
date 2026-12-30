@@ -31,9 +31,10 @@ do not establish this firmware's routing or recovery contract:
 Our explicit setup finalization therefore materializes a stock override rather
 than assuming one. After verifying the private pending runtime manifest, it:
 
-1. Reads Settings Service. Existing valid `home` values are never rewritten;
-   explicit null, empty or malformed values are refused.
-2. For an absent key, refuses existing recovery readiness, routing overrides,
+1. Reads Settings Service. Existing valid `home` values are never rewritten.
+   Malformed values are refused. Explicit null and the empty string require the Home
+   Chooser proof below.
+2. For an absent key or verified cleared Chooser override, refuses existing recovery readiness, routing overrides,
    staging files, trial journals, persistent intent or transaction bindings.
 3. Requires System Profile to report stock Home for both routes and
    `idleApp.support` to be exactly true.
@@ -44,6 +45,19 @@ than assuming one. After verifying the private pending runtime manifest, it:
    unchanged other `defaultApps` entries, and unchanged complete profile data.
    Only then is the initialization receipt marked verified. The existing service
    status, root callback, activity and recovery-manifest checks still follow.
+
+Home Chooser can clear the override to explicit null when LG Home is selected.
+A fresh Chooser-managed setup must be bound to the pending Chooser request.
+The desktop installer additionally supports a direct transition from a verified
+`chooser-stock` or `chooser-profiles` removal. Both Settings selectors must agree,
+Home Chooser must be installed and inactive, and both stock profiles must pass.
+The device checks the active product request against the previous removal and
+the component archive plan linking both leases during Root deployment. Only
+then can setup use the same one-shot initialization. Cleanup still verifies
+a cleared override before handoff. After No-root System Updater bootstrap,
+the completed lease, both journal snapshots and the three updater-only backup
+entries must agree. Active Chooser, a different idle route or Root evidence
+blocks this path. Runtime and compositor checks stay strict.
 
 No new Luna URI, permission or service method is exposed: the provisioning process
 uses the existing settings/profile reads and SAM write, with fixed payloads,

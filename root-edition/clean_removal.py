@@ -444,7 +444,7 @@ def routes(device, record=None, *, retire_orphan=False):
     stock_proof = {'mode': 'stock-profiles'}
     # Home Chooser explicitly clears the SAM override when restoring LG Home.
     # A missing key, a malformed value or a different manager cannot use this proof.
-    chooser = 'home' in default_apps and home is None
+    chooser = 'home' in default_apps and home in (None, '')
     if chooser or previous in ({'mode': 'chooser-stock'}, {'mode': 'chooser-profiles'}):
         if not chooser or (record or {}).get('profileless_cleanup_eligible') is not True:
             raise home_readback_error('home-settings', 'destination-unverified')
@@ -778,6 +778,10 @@ def compact_audit(record, store):
         # A malformed journal must remain distinguishable from an absent one.
         if (isinstance(value, dict) and type(value.get('version')) is int
                 and value == {'version': 1, 'app': APPS[0], 'stage': 'cancellation-admitted'}):
+            return dict(value)
+        # Final Chooser validation needs the exact No-root bootstrap identity.
+        if (value == {'phase': 'complete', 'edition': 'no-root', 'hardware_validated': False}
+                and value['hardware_validated'] is False):
             return dict(value)
         compact = safe(value)
         cancelled = {'phase': 'cancellation-admitted'}

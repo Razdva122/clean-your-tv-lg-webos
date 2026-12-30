@@ -75,6 +75,45 @@ class CleanReinstallTests(unittest.TestCase):
         inst.root_installation.return_value=dict(CLEAN,clean_removal_verified=False)
         with self.assertRaises(ExistingRoot):inst.preflight(install=True,home_interfaces=True)
 
+    def test_chooser_null_requires_matching_settings_stock_profiles_and_clean_handoff(self):
+        from cytv import home_chooser
+        from cytv.root_capabilities import RootCapabilityError
+        inst, remote = self.fixture()
+        stock = 'com.webos.app.home'
+        profiles = {'defaultApps': {'categories': {'home': stock}}, 'idleApp': {'support': True, 'appId': stock}}
+        settings = {'home': None, 'other': 'untouched'}
+        single = settings.copy()
+        def luna(uri, payload, **kw):
+            if uri.endswith('/getProfiles'):
+                return dict(returnValue=True, profiles=profiles)
+            self.assertTrue(uri.endswith('/getSystemSettings'))
+            return dict(returnValue=True, settings={'defaultApps': single if 'key' in payload else settings})
+
+        remote.luna = luna
+        proof = inst.root_installation.return_value
+        proof['chooser_stock_verified'] = True
+        chooser = dict(installed=True, launcher_active=False)
+        with patch.object(home_chooser, 'observe', return_value=chooser):
+            for target, change in (
+                (chooser, dict(installed=False)), (chooser, dict(launcher_active=True)),
+                (profiles['idleApp'], dict(appId='other')), (profiles['idleApp'], dict(support=False)),
+                (profiles['defaultApps']['categories'], dict(home='other')),
+                (single, dict(home=stock)), (settings, dict(home='')),
+                (proof, dict(clean_removal_verified=False)), (proof, dict(chooser_stock_verified=False)),
+            ):
+                with self.subTest(change=change), patch.dict(target, change), self.assertRaises(RootCapabilityError):
+                    inst.preflight(install=True, home_interfaces=True)
+            with patch.dict(settings, home=''), patch.dict(single, home=''):
+                inst.preflight(install=True, home_interfaces=True)
+            for backend in (None, {'admission_schema': 3}):
+                inst.manifest['root_backends'] = {'c1-native-gate': backend}
+                inst.preflight(install=True, home_interfaces=True)
+                self.assertEqual(inst.tv_info['home_backend'], 'system-profile')
+                self.assertNotIn('untouched', str(inst.tv_info))
+            with self.assertRaises(RootCapabilityError):
+                inst.preflight(home_interfaces=True)
+        self.assertIsNone(self.store.pending(inst.profile))
+
     def native_fixture(self):
         from cytv.root_capabilities import NATIVE_HEADERS
         inst, remote = self.fixture()
