@@ -6,7 +6,7 @@ import shutil
 import tempfile
 
 from cytv import package_identity as ids
-from homebrew.transition.components import bind_sources, replace_once, verify_ipk
+from homebrew.transition.components import bind_sources, verify_ipk
 from homebrew.transition.identity import bind_current
 from homebrew.transition.root import ROOT, isolated, run_tree
 
@@ -24,12 +24,6 @@ def prepare(tree):
     for name in ('gate.c', 'keyfilter.c'):
         path = tree / 'root-edition/gate' / name
         path.write_bytes(bind_current(path.read_bytes()))
-    # Desktop gen 1 has a visible Root updater. Never authorize the retired
-    # Home-only companion or import a previous system's supervisor.
-    path = tree / 'system-updater/setup.py'
-    path.write_text(replace_once(path.read_text(),
-        "homes + ('com.cleanyourtv.updater','click.cytv.root.updater')",
-        "homes + ('click.cytv.root.updater',)"))
 
 
 def assemble(tree, *, freeze):

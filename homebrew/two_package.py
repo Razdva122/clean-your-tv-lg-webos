@@ -109,16 +109,17 @@ def _build_home(api, resolution, clean):
     home_version = unified.HOME_VERSION if clean else versions.HOME
     app, _ = api['no_root_web_apps'](launcher, resolution, version=home_version)
     if clean:
-        # Never restore, acknowledge or prefetch a transaction from the
-        # managed Home-only or System Updater. Use the existing local path.
+        # The shared pair never shipped a separate Ribbon application.
+        for marker in ('no-root-entry.js', 'ribbon-card.js'):
+            if app.pop(marker) != b'void 0;\n':
+                raise ValueError('Unexpected active Ribbon entry')
+        # Only the shared System Updater may restore a browser transaction.
         app['no-root-profile-request.js'] = b'window.CYTVStandalonePair = true;\n'
         for before, after in (
             (b'if (window.CYTVProductGeneration === 2 && !systemRestore) return;',
-             b'if (window.CYTVStandalonePair || (window.CYTVProductGeneration === 2 && !systemRestore)) return;'),
+             b'if ((window.CYTVStandalonePair || window.CYTVProductGeneration === 2) && !systemRestore) return;'),
             (b'if (window.CYTVProductGeneration === 2) {',
              b'if (window.CYTVStandalonePair || window.CYTVProductGeneration === 2) {'),
-            (b'      window.SystemUpdates &&\n      !(',
-             b'      !window.CYTVStandalonePair && window.SystemUpdates &&\n      !('),
         ):
             app['profile-bootstrap.js'] = api['replace_home_source'](app['profile-bootstrap.js'], before, after)
     info = json.loads(app['appinfo.json'])

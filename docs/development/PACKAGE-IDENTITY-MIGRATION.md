@@ -101,12 +101,43 @@ cannot overwrite managed packages in place. Their pairing store, bootstrap, acti
 creator and native paths differ. The previous cross-app transitionRead failed
 on C3. Do not retry it by granting broader permissions.
 
-The old Home-only updater remains a historical ID. Generation 1 No-root
-requires three components. Generation 2 requires hidden managed components
-with the matching protocol marker. The standalone pair satisfies neither
-contract. Desktop refuses System Updater setup for the standalone pair before
-upload. Old signed feeds and keys are unchanged. New signed OTA, a round trip
-through removal and rollback, and real TV routing still require acceptance.
+## Shared No-root System Updates
+
+Both fresh delivery channels use the same visible Home and Helper IPKs.
+The private Desktop build selects a separate schema 2 supervisor bundle for
+this pair. Provision it once with `enable-system-updates` over Root SSH.
+Developer Mode alone cannot provision it. Homebrew installation alone does
+not install the supervisor. Home falls back to local startup and Homebrew
+instructions if the service is absent.
+
+Both app manifests must declare `cytvTwoPackage: true` and `cytvPairOTA: 1`.
+An older standalone installation with the same IDs needs a compatible pair
+first. Keep the existing installation until its upgrade path is verified.
+Historical managed IDs, hidden packages and incomplete pairs are excluded.
+The Home-only updater remains historical. Root retains its own channel rules.
+
+Build private artifacts in unused directories with the Homebrew prerequisites.
+
+```sh
+.venv-cytv/bin/python -m homebrew.transition.desktop --payload-only --output build/desktop-pair
+.venv-cytv/bin/python -m homebrew.transition.components --with-ota --output build/ota-pair
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. .venv-cytv/bin/python homebrew/tests/pair-ota.py build/desktop-pair/payload build/ota-pair
+```
+
+The catalog includes both graphics variants for each edition. The rehearsal
+executes locally built code and compares supervisor files and No-root IPKs.
+It uses a synthetic prior version and simulated installer, routing and health
+events. Browser settings go through the transaction profile. The Helper's
+local pairing fallback, when present, stays in the protected mutable backup
+on the device. Never put it in a release payload or a diagnostic. Platform
+pairing storage stays under the same app identity.
+
+The catalog is unsigned. Keep it off the TV. Live acceptance requires a
+compatible baseline, a newer authenticated offer and a supported channel
+for the [signed candidate](SYSTEM-SELF-UPDATE.md#sign-a-pinned-candidate-catalog).
+After update and rollback independently check versions, layout, language,
+Helper preferences, Home and Back, and successful LG control without a new
+pairing prompt. Preserve the installation if any result is uncertain.
 
 ## Offline profile conversion
 

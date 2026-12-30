@@ -85,45 +85,113 @@ for (const cancel of [true, false, undefined]) {
   assert.equal(events[1].result, true);
 }
 
-// Even stale preferences must never select a managed update transaction.
-const vm = require('node:vm');
-const fs = require('node:fs');
-for (const saved of [
-  null,
-  { inventory: { apps: [] }, config: { columns: 4 } }
-]) {
-  const calls = [];
-  const context = {
-    CYTVNoRootConnection: 'root-ssh',
-    localStorage: {},
-    HomeData: { load: () => saved },
-    SystemUpdates: {
-      restoreStartupProfile: () => calls.push('restore'),
-      rpc: () => calls.push('rpc')
-    },
-    PalmServiceBridge: function () {
-      calls.push('bridge');
-    },
-    document: {
-      createElement: () => ({}),
-      body: {
-        appendChild(el) {
-          calls.push(el.src);
-          el.onload();
+// Only System Updates may restore a transaction. An absent service boots locally.
+async function checkPairStartup() {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  for (const saved of [
+    null,
+    { inventory: { apps: [] }, config: { columns: 4 } }
+  ]) {
+    const calls = [];
+    const context = {
+      CYTVNoRootConnection: 'root-ssh',
+      localStorage: {},
+      HomeData: { load: () => saved },
+      SystemUpdates: {
+        restoreStartupProfile: (edition) => {
+          assert.equal(edition, 'no-root');
+          calls.push('restore');
+          return Promise.reject({ unavailable: true });
+        },
+        rpc: () => calls.push('rpc')
+      },
+      PalmServiceBridge: function () {
+        calls.push('bridge');
+      },
+      document: {
+        createElement: () => ({}),
+        body: {
+          appendChild(el) {
+            calls.push(el.src);
+            el.onload();
+          }
         }
       }
+    };
+    context.window = context;
+    vm.createContext(context);
+    for (const script of [
+      'no-root-profile-request.js',
+      'profile-bootstrap.js'
+    ]) {
+      const file = path.join(
+        process.argv[2],
+        'applications/click.cytv.home',
+        script
+      );
+      vm.runInContext(fs.readFileSync(file, 'utf8'), context);
     }
-  };
-  context.window = context;
-  vm.createContext(context);
-  for (const script of ['no-root-profile-request.js', 'profile-bootstrap.js']) {
-    const file = path.join(
-      process.argv[2],
-      'applications/click.cytv.home',
-      script
-    );
-    vm.runInContext(fs.readFileSync(file, 'utf8'), context);
+    await new Promise(setImmediate);
+    assert.deepEqual(calls, ['restore', 'app.js']);
+    if (saved) assert.equal(context.CONFIG, saved.config);
   }
-  assert.deepEqual(calls, ['app.js']);
-  if (saved) assert.equal(context.CONFIG, saved.config);
+  const app = path.join(process.argv[2], 'applications/click.cytv.home');
+  const info = fs.readFileSync(path.join(app, 'appinfo.json'), 'utf8');
+  const version = JSON.parse(info).version;
+  const transaction = 'a'.repeat(32);
+  for (const phase of ['verifying', 'verifying-rollback']) {
+    const calls = [];
+    const profile = { inventory: { apps: [] }, config: { columns: 4 } };
+    const context = {
+      localStorage: {},
+      HomeData: { load: () => profile, validate: (v) => v, save() {} },
+      HomeBrowserProfile: {
+        async resume(value, id) {
+          calls.push(id);
+          return value.profile;
+        }
+      },
+      SystemUpdates: {
+        async restoreStartupProfile() {
+          return { transaction, phase, version, profile };
+        },
+        async rpc(method, args) {
+          calls.push([method, args.edition, args.transaction, args.version]);
+        }
+      },
+      XMLHttpRequest: function () {
+        this.open = () => {};
+        this.send = () => {
+          this.status = 200;
+          this.responseText = info;
+          this.onload();
+        };
+      },
+      AppLibrary: { create: () => ({ visible: () => [] }) },
+      document: {
+        createElement: () => ({}),
+        querySelectorAll: () => [],
+        body: {
+          appendChild(el) {
+            context.RootLauncherRendered = true;
+            el.onload();
+          }
+        }
+      }
+    };
+    context.window = context;
+    vm.createContext(context);
+    for (const script of ['no-root-profile-request.js', 'profile-bootstrap.js'])
+      vm.runInContext(fs.readFileSync(path.join(app, script), 'utf8'), context);
+    await new Promise(setImmediate);
+    const leg = phase === 'verifying' ? 'install' : 'rollback';
+    assert.deepEqual(calls, [
+      ['browser1', 'system', transaction, version, leg].join(':'),
+      ['healthy', 'no-root', transaction, version]
+    ]);
+  }
 }
+checkPairStartup().catch((error) => {
+  throw error;
+});

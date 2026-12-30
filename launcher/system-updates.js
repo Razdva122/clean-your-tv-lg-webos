@@ -149,7 +149,11 @@
       return options.standalone === true && options.singleTile === true;
     }
     function singleTile() {
-      return window.CYTVProductGeneration === 2 || options.singleTile === true;
+      return (
+        window.CYTVProductGeneration === 2 ||
+        window.CYTVStandalonePair ||
+        options.singleTile === true
+      );
     }
     function readStatus() {
       return rpc('status', tileRecovery() ? { edition: options.edition } : {});
@@ -628,7 +632,7 @@
                     else resolve(profile);
                   });
                 });
-          if (!repair && window.CYTVProductGeneration === 2) {
+          if (!repair && singleTile()) {
             capture = capture.then(function (profile) {
               if (!profile)
                 throw Error(

@@ -409,23 +409,29 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         """Provision the independent supervisor without replacing the active edition."""
         if self.profile.get('root_variant') == LEGACY_VARIANT:
             raise UserError('Signed Root updates are unavailable on this TV. Keep the saved connection for recovery.')
+        pair_ota = (self.profile['edition'] == 'no-root' and self.manifest.get('canonical_root') is True
+                    and self.manifest.get('unified_no_root') is True)
         rooted_tile = (self.profile['edition']=='no-root' and self.profile.get('connection')=='root-ssh'
-                       and bool(self.manifest.get('single_tile') or getattr(self, 'homebrew_entry', False)))
+                       and bool(pair_ota or self.manifest.get('single_tile') or getattr(self, 'homebrew_entry', False)))
         pending = self.store.pending(self.profile)
         resume = bool(rooted_tile and pending and pending.get('action')=='enable-system-updates'
                       and pending.get('stage')=='setup' and pending.get('bootstrap_digest'))
-        resume_upload = bool(rooted_tile and getattr(self, 'homebrew_entry', False) and pending
+        resume_upload = bool(rooted_tile and (pair_ota or getattr(self, 'homebrew_entry', False)) and pending
                             and pending.get('action') == 'enable-system-updates' and pending.get('stage') == 'upload'
                             and pending.get('bootstrap_digest'))
         if pending and not (resume or resume_upload):
             raise UserError('Previous operation is unresolved. Run cytv status; retain recovery state before retrying.')
         if (not pending and self.profile['edition'] == 'no-root'
                 and self.manifest.get('unified_no_root') is True):
-            from .unified_no_root import require_managed_updates
-            require_managed_updates(self)
+            from .unified_no_root import require_managed_updates, require_pair_updates
+            if pair_ota:
+                require_pair_updates(self)
+            else:
+                require_managed_updates(self)
         # Canonicalize the packaged root (macOS /var and PyInstaller app aliases),
         # while keeping links inside the bundle subject to the integrity check.
-        bundle = getattr(self, '_system_bundle', self.payload / 'system-updater').resolve()
+        folder = 'pair-system-updater' if pair_ota else 'system-updater'
+        bundle = getattr(self, '_system_bundle', self.payload / folder).resolve()
         try:
             metadata = json.loads((bundle / 'bundle.json').read_text())
             files = metadata['files']

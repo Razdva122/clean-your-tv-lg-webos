@@ -61,6 +61,31 @@ class CurrentIdentities(unittest.TestCase):
         with self.assertRaises(ValueError):
             scope['homebrew_migration']('wrong')
 
+    @patch('cytv.single_tile_setup.app_metadata')
+    def test_pair_update_boundary(self, metadata):
+        installer = Mock(profile={'edition':'no-root', 'connection':'root-ssh'})
+        apps = [{'id':app} for app in (ids.HOME, ids.HELPER)]
+        markers = {app:dict(id=app, cytvTwoPackage=True, cytvPairOTA=1)
+                   for app in (ids.HOME, ids.HELPER)}
+        metadata.side_effect = lambda _, app: markers[app]
+        for extra in ([], [{'id':ids.NO_ROOT_SETUP}]):
+            installer.installed_apps.return_value = apps + extra
+            unified_no_root.require_pair_updates(installer)
+        for extra in (*ids.CURRENT_COMPONENTS, *ids.ROOT_CONFLICTS):
+            installer.installed_apps.return_value = apps + [{'id':extra}]
+            with self.assertRaises(UserError):
+                unified_no_root.require_pair_updates(installer)
+        installer.installed_apps.return_value = apps
+        for app in markers:
+            for changes in (dict(cytvPairOTA=None), dict(cytvPairOTA=True), dict(visible=False),
+                            dict(cytvProductGeneration=2), dict(cytvTwoPackage=False)):
+                with patch.dict(markers[app], changes), self.assertRaises(UserError):
+                    unified_no_root.require_pair_updates(installer)
+        installer.profile['connection'] = 'developer-mode'
+        with self.assertRaises(UserError):
+            unified_no_root.require_pair_updates(installer)
+        installer.remote.run.assert_not_called()
+
     def test_managed_update_boundary(self):
         installer = Mock(profile={'edition':'no-root'}, manifest={'unified_no_root':True}, payload=Path('/'))
         installer.store.pending.return_value = None

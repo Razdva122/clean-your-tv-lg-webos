@@ -99,7 +99,11 @@ def build(output, legacy_node_prototype=False, legacy_node_beta=False, *, single
 def component(name,raw,local=True,release=None,graphics="1920x1080",*,single_tile=False):
     result={'name':name,'kind':'ipk','application':APPS[name],'sha256':digest(raw),'size':len(raw)}
     info=json.loads(package.data_files(raw)['usr/palm/applications/'+APPS[name]+'/appinfo.json'])
-    if name in ('home','root','helper'):
+    if name in ('home', 'helper') and APPS['home'] == 'click.cytv.home':
+        runpy.run_path(str(ROOT/'system-updater/setup.py'))['require_generation'](info, 2 if single_tile else 1)
+        if name == 'home' and info.get('systemUpdateProtocol') != 1:
+            raise ValueError('Missing Home restore protocol')
+    elif name in ('home','root','helper'):
         schema = info.get('cytvProductGeneration', 1)
         if type(schema) is not int or schema != (2 if single_tile else 1):
             raise ValueError('Package product generation differs from release channel')

@@ -65,6 +65,11 @@ def bind_text(path, text):
     if path == 'root-edition/runtime/compositor_home.py':
         text = replace_once(text, "not app.startswith('com.cleanyourtv.')",
                             "not app.startswith(('com.cleanyourtv.', 'click.cytv.'))")
+    if path == 'system-updater/setup.py':
+        # No clean build authorizes the retired Home-only updater.
+        text = replace_once(text,
+            "homes + ('com.cleanyourtv.updater','click.cytv.root.updater')",
+            "homes + ('click.cytv.root.updater',)")
     if path == 'system-updater/service.js':
         text = replace_once(text, "  'com.cleanyourtv.updater',\n", '')
     if path == 'root-edition/deploy.py':
@@ -150,13 +155,39 @@ build_tile(out / 'tile-root.ipk', json.loads(Path('release-versions.json').read_
     return output
 
 
-def build(output, *, with_installer=False):
+def stage_ota(tree, source):
+    """Prepare unsigned release inputs from the exact two shared IPKs and gen2 Root."""
+    for name in (*ids.GRAPHICS.values(), 'helper.ipk'):
+        shutil.copyfile(tree / 'build/unified-no-root' / name, source / name)
+    run_tree(tree, '-c', """import json, runpy
+from pathlib import Path
+out = Path('build/components')
+release = 'v' + json.loads(Path('release-versions.json').read_bytes())['release']
+runpy.run_path('system-updater/build.py')['prepare_release'](
+    out.resolve(), (out / 'ota').resolve(), release, 'Private OTA rehearsal.', single_tile=True)
+""")
+    import subprocess
+    subprocess.run(['node', '-e', """
+const base = './build/components/';
+const catalog = require(base + 'ota/system-bootstrap-manifest.json');
+const engine = require(base + 'system-updater/system_updater/engine-policy.js');
+engine.validate(catalog);
+"""], cwd=tree, check=True)
+
+
+def build(output, *, with_installer=False, with_ota=False):
     output = output.resolve()
     if output.exists():
         raise ValueError('Choose an unused directory')
     output.parent.mkdir(parents=True, exist_ok=True)
     with isolated() as tree, tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        if with_ota:
+            import runpy
+            from homebrew.transition.root import ROOT
+            runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))['stage_unified_no_root_packages'](tree / 'build')
         source = build_components(tree)
+        if with_ota:
+            stage_ota(tree, source)
         if with_installer:
             from cytv.python_runtime import prime_cache
             from homebrew.transition.root import ROOT, package_installer
@@ -175,5 +206,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--with-installer', action='store_true')
+    parser.add_argument('--with-ota', action='store_true')
     args = parser.parse_args()
-    build(args.output, with_installer=args.with_installer)
+    build(args.output, with_installer=args.with_installer, with_ota=args.with_ota)

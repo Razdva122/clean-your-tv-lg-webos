@@ -293,7 +293,7 @@
     }
     window.HomeUpdates = {
       open: function (options) {
-        if (window.CYTVTwoPackage) {
+        function pairFallback() {
           window.alert(
             /^ru/i.test(document.documentElement.lang)
               ? 'Обновляйте Home и Home Helper вместе в Homebrew Channel.'
@@ -302,7 +302,10 @@
           if (options && options.onClose) options.onClose();
           return;
         }
+        if (window.CYTVTwoPackage && !window.CYTVStandalonePair)
+          return pairFallback();
         function fallback() {
+          if (window.CYTVStandalonePair) return pairFallback();
           if (window.CYTVProductGeneration !== 2) return legacyOpen(options);
           if (window.SystemUpdates && window.SystemUpdates.openExternal)
             return window.SystemUpdates.openExternal({

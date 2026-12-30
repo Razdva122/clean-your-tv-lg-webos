@@ -50,6 +50,11 @@ def standalone(raw, app, version):
             raise ValueError('Unbound pair member: ' + name)
         files[target] = data
     info = json.loads(files[prefix + 'appinfo.json'])
+    if target_pair and not helper:
+        # Keep embedded host assets but never publish a third package recipe.
+        del files[prefix + 'screensaver-companion/manifest.json']
+    if target_pair:
+        info['cytvPairOTA'] = 1
     info.update(title='CYTV Helper' if helper else 'CYTV Home', vendor='Clean Your TV')
     files[prefix + 'appinfo.json'] = json.dumps(info).encode()
     executables = {prefix + n for n in ('detach','relay','resume','pair-screen')} if helper else set()

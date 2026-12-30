@@ -70,6 +70,21 @@ def require_fresh_desktop_root(installer):
     require_fresh_root(installer)
 
 
+def require_pair_updates(installer):
+    from .single_tile_setup import app_metadata
+    if installer.profile.get('connection') != 'root-ssh':
+        raise UserError('On-TV system updates require root SSH access and Node.js 8+. Unrooted TVs use the computer installer.')
+    installed = {app['id'] for app in installer.installed_apps()}
+    if not installed.issuperset(PAIR) or installed.intersection((*HISTORICAL, *ids.ROOT_CONFLICTS)):
+        raise UserError(CONFLICT, reason_code='existing-installation')
+    for app in PAIR:
+        info = app_metadata(installer, app)
+        if (info.get('id') != app or info.get('cytvTwoPackage') is not True
+                or type(info.get('cytvPairOTA')) is not int or info['cytvPairOTA'] != 1
+                or 'cytvProductGeneration' in info or info.get('visible', True) is not True):
+            raise UserError('Use the installer for the installed Clean Your TV version.')
+
+
 def require_managed_updates(installer):
     # A unified installer can still service an older, managed installation.
     # Gate on actual installed IDs before uploading or provisioning anything.

@@ -499,6 +499,7 @@ def stage_unified_no_root_packages(payload):
                 raise ValueError('Personalized Home in shared package')
             if (info.get('id') != app or info.get('version') != version
                     or info.get('cytvTwoPackage') is not True
+                    or type(info.get('cytvPairOTA')) is not int or info['cytvPairOTA'] != 1
                     or resolution and info.get('resolution') != resolution
                     or metadata != dict(id=app, app=app, services=[service], version=version)
                     or manifest.get('id') != service
@@ -571,6 +572,9 @@ def _prepare_payload(payload, work, versions, *, single_tile=False, fresh_pair=N
         stage_updater(payload)
     subprocess.run([sys.executable,'system-updater/build.py','--output',str(payload/'system-updater'),
                     *(['--single-tile'] if single_tile else [])],cwd=ROOT,check=True)
+    if fresh_pair is not None:
+        subprocess.run([sys.executable, 'system-updater/build.py', '--output',
+                        str(payload / 'pair-system-updater'), '--single-tile'], cwd=ROOT, check=True)
     if fresh_pair is None:
         stage_legacy_root_beta(payload, versions['root'], keyfilter_guard)
     if single_tile:

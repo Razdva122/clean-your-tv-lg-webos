@@ -514,7 +514,8 @@
             (['verifying-rollback', 'rolled-back'].indexOf(restored.phase) >= 0
               ? 'rollback'
               : 'install');
-          var singleTile = window.CYTVProductGeneration === 2;
+          var singleTile =
+            window.CYTVProductGeneration === 2 || window.CYTVStandalonePair;
           var localIdentity = singleTile ? 'browser1:' + identity : identity;
           var saved = savedProfile();
           function present(profile, apply) {
