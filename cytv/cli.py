@@ -1025,6 +1025,20 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 home_pending = False
                 resume = False
                 pending = store.pending(profile)
+                if profile['edition'] == 'no-root' and manifest.get('unified_no_root') and not pending:
+                    from . import unified_no_root
+                    from .outcomes import START_HELPER, summary
+                    if args.home_window or args.migrate_home or args.tv_name or manifest.get('single_tile'):
+                        raise UserError('Use the installer for the installed Clean Your TV version.')
+                    phase = 'install-packages'
+                    if not unified_no_root.install(installer, ask, write, args.yes):
+                        return 130
+                    write(START_HELPER)
+                    if isinstance(write, ResultConsole):
+                        write.status_result({'setup_outcome': summary(tv_info.get('setup_outcome'))})
+                        write.command_outcome('owner-input-required', 'start-helper')
+                    diagnostics.save_result(write, store, args.command, profile, 'install-complete', tv_info, checks=checks)
+                    return 0
                 if manifest.get('single_tile') and (reinstall_step or profile.get('root_variant')):
                     raise UserError('Use the installer for the installed Clean Your TV version.',
                                     reason_code='pending-operation')
