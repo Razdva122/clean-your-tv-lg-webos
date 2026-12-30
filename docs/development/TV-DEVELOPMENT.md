@@ -277,6 +277,14 @@ state in the verification ledger. Reuse a prior result when the relevant
 inputs, TV state and artifact match. A new branch or release number alone
 does not select a physical case.
 
+Run `scripts/test.sh remote` for focused offline input replay. The controller,
+filter and relay tests cover synthetic press/release, repeats, triple Home,
+watchdog recovery and IR interaction. This exercises the production logic
+with simulated device reads and requires no TV. It is also part of
+`tv-runtime`. Reuse matching results. Verify routing on the project TV via
+network Home when needed. Reserve a physical press for a missing hardware
+observation identified below, such as delivery from a specific Magic Remote.
+
 Treat general control lists in acceptance procedures as case libraries.
 Before requesting a manual check, record the changed behavior or observed
 failure, the risk and the specific evidence missing after automated checks.

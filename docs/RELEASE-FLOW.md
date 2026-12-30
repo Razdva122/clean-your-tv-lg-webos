@@ -291,6 +291,13 @@ gaps. Do not reopen completed cases or expand release scope merely to keep testi
 
 ### Mandatory pre-dispatch check for the release coordinator
 
+When changing clean QA identity binding or signing workspace paths, run
+`bash scripts/check-pair-workspace.sh` from the committed candidate with the
+project virtualenv active. The script creates temporary sibling checkouts,
+binds the exact HEAD and checks the signing entry point without signing.
+Full candidate scope repeats this layout check before platform jobs.
+Actual signed QA and artifact verification remain separate gates.
+
 Before starting a full candidate, complete and commit every input consumed by
 assembly, signing and publication. A green application test run alone is not this
 check. The coordinator must verify all of the following against actual packages:

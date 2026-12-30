@@ -51,7 +51,15 @@ class EvidenceTests(unittest.TestCase):
             self.assertIn("if: runner.os == 'macOS'", native)
             self.assertIn('python -m scripts.test_macos', native)
             self.assertNotIn('continue-on-error', native)
-        self.assertIn("runner.os != 'macOS'", step('cytv.yml', 'Test desktop installer host behavior'))
+        linux = step('cytv.yml', 'Test desktop installer host behavior')
+        windows = step('cytv.yml', 'Test Windows desktop installer host behavior')
+        self.assertIn("runner.os == 'Linux'", linux)
+        self.assertIn('bash scripts/test-parallel.sh desktop', linux)
+        self.assertIn("runner.os == 'Windows'", windows)
+        self.assertIn('python scripts/test-shard.py -s tests/cytv', windows)
+        for host in (linux, windows):
+            self.assertIn("steps.evidence.outputs.fresh == 'true'", host)
+            self.assertNotIn('continue-on-error', host)
         for name in ('Exercise long SSH commands through a local POSIX shell',
                      'Exercise wallpaper preparation, transfer, Qt and binary staging',
                      'Check desktop actions and maintenance layout'):

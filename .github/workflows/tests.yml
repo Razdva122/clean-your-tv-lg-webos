@@ -170,7 +170,7 @@ jobs:
         run: |
           read -r -a components <<< "$MISSING"
           if [ "${#components[@]}" -gt 0 ]; then
-            scripts/test.sh --shard "$SHARD" "${components[@]}"
+            bash scripts/test-parallel.sh runtime "$SHARD" "${components[@]}"
           fi
       - name: Retain installer test timings and skip reasons
         if: always() && steps.evidence.outputs.fresh == 'true'

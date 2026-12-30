@@ -146,6 +146,28 @@ The shared action validates cached bytes, downloads missing or damaged archives,
 and checks each archive before extracting it into the job's temporary directory.
 GitHub's usual branch and pull request cache scopes apply.
 
+### Parallel installer checks
+
+For a mixed Linux runtime selection, each shard runs its installer group in a
+detached checkout of the same HEAD while the other selected groups run in the
+original checkout. A single group stays in place. The Linux desktop job splits
+fresh host discovery into two partitions with separate timing files. Both
+workers must finish successfully before recording evidence or packaging.
+Windows retains single-process discovery. Native Mac tests stay separate.
+
+Reproduce from a clean committed checkout with the workflow dependencies and
+an active virtualenv. The second worker sees committed files only. Use the
+ordinary test profiles for uncommitted changes.
+
+```sh
+bash scripts/test-parallel.sh runtime 2/4 installer setup tv-runtime
+QT_QPA_PLATFORM=offscreen bash scripts/test-parallel.sh desktop build/test-timings
+```
+
+Compare the slower worker and total job time with previous fresh executions.
+Shared runner CPU, memory and fixture setup can limit speedup. Preserve both
+desktop timing files when investigating failures.
+
 ### Installer test timings and skips
 
 Fresh Linux runtime installer shards and Linux and Windows desktop host tests retain
