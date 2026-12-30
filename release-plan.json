@@ -179,6 +179,11 @@
       "summary": "Complete generation-one No-root rollback prerequisites during explicit update setup"
     },
     {
+      "pr": 1334,
+      "issues": [],
+      "summary": "Build clean click.cytv packages for Desktop and Homebrew with separate Root modes"
+    },
+    {
       "pr": 1336,
       "issues": [],
       "summary": "Keep No-root Home closed after early Back on automatic return"

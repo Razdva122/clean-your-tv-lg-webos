@@ -85,7 +85,7 @@ the previous package identities and signed baselines intact for recovery.
 ## One No-root pair
 
 Use the existing standalone Home and Helper IDs for both managed and standalone
-installations. Both channels must eventually distribute the **same pair** with
+installations. Both channels distribute the **same pair** with
 the same update authority and version sequence. Select behavior by an explicit
 installation mode. The channel that happens to deliver a newer IPK cannot change
 the mode. Never infer the mode from the existence of a key or from an app ID.
@@ -94,7 +94,7 @@ the mode. Never infer the mode from the existence of a key or from an app ID.
 | --- | --- | --- |
 | com.gathin.tvhome + com.local.nativehome | click.cytv.home + click.cytv.helper | Managed. Keep Developer Mode and Root SSH setup distinct. |
 | io.github.razdva122.cytvhome + io.github.razdva122.cytvhelper | click.cytv.home + click.cytv.helper | Previous standalone pair. Require fresh LG approval. |
-| click.cytv.home + click.cytv.helper | Same IDs | Already occupied. An authenticated in-place upgrade needs its own path. Reject another source on this TV. |
+| click.cytv.home + click.cytv.helper | Same IDs | Already occupied. Use signed System Updates for an eligible pair. Reject another source on this TV. |
 | io.github.razdva122.cytvdesktopsetup | click.cytv.setup | Standalone setup only. |
 | io.github.razdva122.cytvinstaller | click.cytv.installer | Keep setup and recovery caller bound to the reviewed edition. |
 | com.cleanyourtv.root.preview | click.cytv.root.home | A separate leaf avoids the old opkg prefix deletion hazard. |
@@ -146,6 +146,43 @@ for the [signed candidate](SYSTEM-SELF-UPDATE.md#sign-a-pinned-candidate-catalog
 After update and rollback independently check versions, layout, language,
 Helper preferences, Home and Back, and successful LG control without a new
 pairing prompt. Preserve the installation if any result is uncertain.
+
+### Verify an unpublished pair on the project TV
+
+Use the full candidate pinned in the clean release/next checkout. Keep the
+original same-ID pair installed. Provision its supervisor with the selected
+Desktop build. Capture the starting versions, layout and control settings
+without exporting pairing material. With RUN set to the pinned run ID and
+TAG to the release tag, request the private catalog through the existing
+signing workflow.
+
+```sh
+gh workflow run publish-release.yml --ref release/next -f publish=false -f system_candidate_qa=true -f clean_pair_qa=true -f tag="$TAG" -f candidate_build_run="$RUN"
+```
+
+Download the signed-system-candidate artifact for that run and attempt to
+an empty directory outside Git. Set ARTIFACT to that directory. Use the
+existing No-root Root SSH profile's host and port for HOST and PORT.
+
+```sh
+python -B scripts/pair-candidate-qa.py "$ARTIFACT" --dry-run
+python -B scripts/pair-candidate-qa.py "$ARTIFACT" --stage --host "$HOST" --port "$PORT"
+```
+
+Keep the returned stage path private. Open System Updates in Home within
+five minutes and check the offered version. Apply the update through Home.
+Complete the checks above and any remaining cases that need the updated
+pair before using the supported rollback. Verify the restored pair separately.
+Only after a terminal result or before abandoning an unused offer, pass the
+exact path as STAGE to retire that offer.
+
+```sh
+python -B scripts/pair-candidate-qa.py "$ARTIFACT" --cancel "$STAGE" --host "$HOST" --port "$PORT"
+```
+
+Preserve an uncertain transaction for recovery. Record results against the
+[exact selected build](../RELEASE-FLOW.md#mandatory-pre-dispatch-check-for-the-release-coordinator).
+Keep both clean Setup checks and maintainer approval separate from pair OTA.
 
 ## Offline profile conversion
 

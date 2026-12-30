@@ -4,7 +4,8 @@
 - No-root handles a fresh Home press after a delayed refusal and keeps a late popup available on webOS 6. The AirPlay handoff now distinguishes LG Home plus a tuner from a real playback origin. Tuner audio still needs a listening check.
 - Root gives slow Home and settings replies more time, tolerates an optional remote reader disappearing, and releases the screensaver preview button after a failed launch. It retries busy recovery checks and retains the reason for an update rejection.
 - The installer distinguishes a deliberate Off from startup recovery, reports more detail about held buttons and migration, and lets you review interrupted C3 setup across builds. Windows retries brief profile read errors. No-root Restore keeps uncertain Home input removal visible. Older Root installations have additional recovery safeguards.
-- Standalone Homebrew test packages use LG packaging. Removing only Root Setup leaves Home and updates installed. Use the installer for full removal. Standalone No-root targets webOS 4 and later for field testing. Without Keymanager3 it can store a pairing credential unencrypted in an owner-only file. Catalog publication and hardware coverage are separate decisions.
+- Desktop and Homebrew No-root use the same Home and Helper packages. System Updater updates and rolls back both packages together. Desktop Root and Homebrew Root have different recovery baselines. Use the installer that created your installation.
+- Homebrew Setup packages use LG packaging. Removing only Root Setup leaves Home and updates installed. Use the installer for full removal. Standalone No-root targets webOS 4 and later for field testing. Without Keymanager3 it can store a pairing credential unencrypted in an owner-only file. Catalog publication and hardware coverage are separate decisions.
 
 See [installation and recovery](INSTALL.md). Model-specific changes need confirmation on the affected firmware.
 
@@ -14,6 +15,9 @@ See [installation and recovery](INSTALL.md). Model-specific changes need confirm
 | Home FHD/HD | 1.29.1 | 1.29.6 |
 | Helper | 0.11.23 | 0.11.31 |
 | Root | 0.34.1 | 0.34.2 |
-| Edition Updaters | 0.6.20 | 0.6.21 |
-| System Engine | 1.2.30 | 1.2.31 |
+| Edition Updater | 0.6.20 | 0.6.21 |
+| Desktop Root System Engine | 1.2.30 | 1.2.31 |
+| Shared No-root and Homebrew Root System Engine | — | 2.0.2 |
+| Homebrew Root Installer (click.cytv.installer) | — | 1.0.6 |
+| Homebrew No-root Setup (click.cytv.setup) | — | 1.0.8 |
 | Android | 0.29.0 (68) | 0.30.0 (69) |
