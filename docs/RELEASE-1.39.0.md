@@ -8,6 +8,10 @@
 - Desktop and Homebrew No-root use the same Home and Helper packages. System Updater updates and rolls back both packages together. Desktop Root and Homebrew Root have different recovery baselines. Use the installer that created your installation.
 - Homebrew Setup packages use LG packaging. Removing only Root Setup leaves Home and updates installed. Use the installer for full removal. Standalone No-root targets webOS 4 and later for field testing. Without Keymanager3 it can store a pairing credential unencrypted in an owner-only file. Catalog publication and hardware coverage are separate decisions.
 
+## Known limitation on Root
+
+On the LG C3, pressing Back immediately after wake or a cold start can leave the Clean Your TV Home loading screen visible. Press Home once to reopen Clean Your TV. The fix is planned for the next release. [Verification scope and remaining device checks](history/2026-12-29-candidate-1304-verification.md#rc5-release-decision).
+
 See [installation and recovery](INSTALL.md). Model-specific changes need confirmation on the affected firmware.
 
 | Component | v1.38.3 | v1.39.0 |
