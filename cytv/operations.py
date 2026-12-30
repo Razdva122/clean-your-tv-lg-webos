@@ -1838,11 +1838,12 @@ else:
                         time.sleep(1)
                 raise UserError('Home Helper stop could not be verified. Keep recovery state and run cytv status.')
         from .helper_stop import PROGRAM
+        # Keep Node refusals (1) distinct from a PID timeout (124) in SSH diagnostics.
         self.remote.run(
             'if [ -f ' + HELPER_STATE + '/controller.pid ]; then '
             '/usr/bin/node || exit 1; '
             'n=0; while [ -e ' + HELPER_STATE + '/controller.pid ]; do '
-            'n=$((n+1)); [ "$n" -le 15 ] || exit 1; sleep 1; done; '
+            'n=$((n+1)); [ "$n" -le 15 ] || exit 124; sleep 1; done; '
             'else cat >/dev/null; fi',
             data=PROGRAM.encode(), timeout=25)
 

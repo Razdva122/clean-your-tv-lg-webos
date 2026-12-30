@@ -25,6 +25,8 @@ class HelperStopTests(unittest.TestCase):
         self.error = TVRejected('denied', {'returnValue': False, 'errorCode': -1},
                                 'com.local.nativehome.service/disable')
         self.stuck = False
+        self.node_prefix = ''
+        self.shell_prefix = ''
         outer = self
 
         class Remote:
@@ -41,7 +43,8 @@ class HelperStopTests(unittest.TestCase):
                 if command.startswith('if [ -f '):
                     command = command.replace(HELPER_STATE, str(outer.directory)).replace('/usr/bin/node', shutil.which('node'))
                     code = data.decode().replace(HELPER_STATE, str(outer.directory))
-                    return subprocess.run(['/bin/sh', '-c', command], input=code, text=True, capture_output=True, check=True).stdout
+                    return subprocess.run(['/bin/sh', '-c', outer.shell_prefix + command], input=outer.node_prefix + code,
+                                          text=True, capture_output=True, check=True, timeout=timeout).stdout
                 if command == '/usr/bin/node':
                     code = data.decode().replace(HELPER_STATE, str(outer.directory))
                     code = code.replace(HELPER_STATE.rsplit('/', 1)[0], str(outer.root))
@@ -120,14 +123,70 @@ class HelperStopTests(unittest.TestCase):
             self.installer.stop_helper()
         self.assertEqual(list(real.iterdir()), [])
 
+    def test_controller_finishes_publishing_stop_during_request(self):
+        self.error = None
+        pid = self.directory / 'controller.pid'
+        pid.write_text('123')
+        # After the generation changes, the controller retains Stop by link/unlink.
+        # Hold its temporary second link until the real adapter takes its snapshot.
+        self.node_prefix = """
+var fs = require('fs'), rename = fs.renameSync, stat = fs.lstatSync, raced = false;
+fs.renameSync = function(from, to) {
+    rename(from, to);
+    if (!raced && to === 'stop-generation') {
+        raced = true;
+        fs.writeFileSync('staged-stop', 'stopped', {mode: 436});
+        fs.linkSync('staged-stop', 'blocked');
+        fs.unlinkSync('controller.pid');
+    }
+};
+fs.lstatSync = function(name) {
+    var info = stat(name);
+    if (name === 'blocked' && info.nlink === 2) {
+        fs.lstatSync = stat;
+        var staging = require('path').resolve('staged-stop');
+        setTimeout(function() { fs.unlinkSync(staging); }, 5);
+    }
+    return info;
+};
+"""
+        self.installer.stop_helper()
+        self.assertFalse(pid.exists())
+        self.assertFalse((self.directory / 'staged-stop').exists())
+        self.assertEqual((self.directory / 'blocked').read_text(), 'stopped')
+        self.assertEqual(json.loads((self.directory / 'control.json').read_text()), {'cmd': 'stop'})
+
+    def test_persistent_second_link_is_not_a_completed_stop(self):
+        self.error = None
+        (self.directory / 'controller.pid').write_text('123')
+        original = self.directory / 'original'
+        original.write_text('unchanged')
+        os.link(original, self.directory / 'blocked')
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            self.installer.stop_helper()
+        self.assertEqual(failure.exception.returncode, 1)
+        self.assertIn('single-regular-file', failure.exception.stdout)
+        self.assertEqual(original.read_text(), 'unchanged')
+        self.assertFalse((self.directory / 'control.json').exists())
+
+    def test_pid_timeout_has_distinct_status_after_successful_request(self):
+        self.error = None
+        (self.directory / 'controller.pid').write_text('123')
+        self.shell_prefix = 'sleep() { :; }; '
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            self.installer.stop_helper()
+        self.assertEqual(failure.exception.returncode, 124)
+        self.assertEqual(failure.exception.stdout, 'CYTV_HELPER_STOP_REQUESTED')
+
     def test_normal_disable_uses_checked_writer_before_retaining_the_pid_wait(self):
         self.error = None
         (self.directory/'controller.pid').write_text('123')
         target = self.directory/'retained'
         target.write_text('untouched')
         (self.directory/'control.json').symlink_to(target)
-        with self.assertRaises(subprocess.CalledProcessError):
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
             self.installer.stop_helper()
+        self.assertEqual(failure.exception.returncode, 1)
         self.assertEqual(target.read_text(), 'untouched')
         self.assertTrue((self.directory/'controller.pid').exists())
         self.assertFalse((self.directory/'blocked').exists())
