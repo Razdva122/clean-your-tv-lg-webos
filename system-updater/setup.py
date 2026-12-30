@@ -702,15 +702,12 @@ def bootstrap_operation(edition, resume, check, ownership=None, read=None, *, ha
 
     def handoff(lease):
         nonlocal checked
+        standalone = pair_setup and lease['owner'] == 'clean-removal'
+        if not standalone and lease['owner'] != 'no-root':
+            return False
         if (edition() if callable(edition) else edition) != 'no-root':
             return False
-        standalone = pair_setup and lease['owner'] == 'clean-removal'
-        if standalone:
-            record = standalone_removal(ownership.store, lease)
-        elif lease['owner'] == 'no-root':
-            record = completed_no_root_fence(ownership.store, lease)
-        else:
-            return False
+        record = (standalone_removal if standalone else completed_no_root_fence)(ownership.store, lease)
         roots=tuple(JOURNALS[name][0].parent for name in ('deploy','root-bootstrap','system-bootstrap'))
         require_normal_root()
         require_absence((APPS['root'],APPS['root-updater'],APP))
