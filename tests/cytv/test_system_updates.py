@@ -356,6 +356,11 @@ class SystemBootstrapTests(unittest.TestCase):
         installer.installed_apps = lambda: [{'id': 'com.cleanyourtv.updater'}]
         self.assertTrue(installer.enable_system_updates()['installed'])
 
+    def test_tv_removal_program_compiles_on_the_installer_host(self):
+        from cytv.system_updater_remove import SCRIPT
+        compile(SCRIPT, 'system-updater-remove.py', 'exec')
+
+    @unittest.skipUnless(os.name == 'posix', 'TV ownership fence requires flock and POSIX file descriptors')
     def test_cancelled_fence_needs_completed_no_root_owner_and_no_supervisor(self):
         from cytv.system_updater_remove import SCRIPT
         ns = {'__name__': 'test'}
