@@ -21,6 +21,7 @@ class ProcessRemote(Remote):
         self.root_path=root
         self.cut=False
         self.cut_slot=0
+        self.observer_timeout_ms=3000
         self.omit=set()
         self.boot = "11111111-1111-1111-1111-111111111111"
         self.cut_after_cleanup=None
@@ -110,7 +111,7 @@ sys.stdin.read()
             if is_observer or observer.STORAGE_SELECT in code:
                 request=json.loads(argument)
                 request['sender']=str(self.sender)
-                request['timeout']=3000
+                request['timeout']=self.observer_timeout_ms
                 argument=json.dumps(request)
                 self.calls.append(('observer',request['command'],request.get('slot')))
             result=subprocess.run([shutil.which('node'),'-e',code]+words[words.index('-e')+2:-1]+[argument],input=data,capture_output=True,timeout=timeout)
@@ -1211,9 +1212,13 @@ apps=json.loads"""))
         from cytv import cli
         from cytv.desktop import DesktopConsole
 
+        # This test synchronizes two windows on a durable terminal. A slow
+        # fixture process must not turn it into the lost-terminal scenario.
+        self.remote.observer_timeout_ms = 15000
         self.remote.cut = True
         with self.store.lock(self.profile), self.assertRaises(RuntimeError):
             self.installer.install(self.inventory, 'original-secret')
+        self.assertFalse(self.remote.cut, 'fixture never observed the original successful terminal')
         self.store.save(self.profile)
         directory = self.store.device_path(self.profile)
         (directory / 'known_hosts').write_text('trusted-by-fixture\n')
@@ -1238,7 +1243,10 @@ apps=json.loads"""))
         with ThreadPoolExecutor(max_workers=1) as pool:
             first = pool.submit(open_window, 'recover', writer, lambda *_: self.remote)
             try:
-                self.assertTrue(watching.wait(15), writer)
+                first.add_done_callback(lambda _: watching.set())
+                self.assertTrue(watching.wait(30), writer)
+                if first.done():
+                    self.fail(f'Recovery exited before the second window: {first.result()} {writer}')
                 original = (directory / 'operation.json').read_bytes()
 
                 def rejected_connect(*_):

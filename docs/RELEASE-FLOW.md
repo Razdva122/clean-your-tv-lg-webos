@@ -289,6 +289,61 @@ Before starting a test, build, signing run, installation or rollback:
 When reporting progress, name the completed scope and the concrete remaining
 gaps. Do not reopen completed cases or expand release scope merely to keep testing.
 
+### Reopen reachable cases before a full RC
+
+For releases using this gate, keep the single verification ledger in
+`docs/history/qa-<version>.md` using the version in `release-plan.json`.
+Record the original plan before the first case pass. Keep the dated evidence
+in that file. Include one fenced `cytv-qa` block for the current preliminary
+inventory. The following abbreviated example illustrates a blocked case and
+cannot serve as release evidence.
+
+```cytv-qa
+{
+  "source": "<full reviewed source SHA>",
+  "plan": {
+    "R02": ["Install Desktop Root on a vacant slot", ["@slot"]],
+    "R03": ["Wake, first Home and Back", ["R02"]],
+    "R05": ["First Back after mains cycle", ["R02", "@ac"]],
+    "H03": ["Standalone Setup admission", []]
+  },
+  "results": {
+    "@slot": ["available", "See verified removal in the ledger"],
+    "@ac": ["unavailable", "No access to mains control this session"],
+    "R02": ["passed", "See preliminary Desktop install readback"],
+    "R03": ["blocked", "Earlier Desktop install failed"],
+    "R05": ["blocked", "Requires mains control"],
+    "H03": ["untested", "Independent Setup case"]
+  }
+}
+```
+
+Use stable IDs and list only actual prerequisites. Include device-specific
+cases. The first committed definition of each case remains binding. Add a
+new ID for new scope. An external prerequisite starts with `@` and needs an
+explicit `available` or `unavailable` observation. Update those observations
+when access changes. Use a package-specific prerequisite for a final-only
+case where no preliminary build can supply the observation. Keep preliminary
+coverage separate from final artifact acceptance.
+
+Run `python scripts/check-rc-qa.py` from the committed checkout after changing
+the inventory, before integrating a fix batch, and before dispatch. The
+`source` is the full commit reviewed for this inventory. The later ledger commit
+may differ only by allowed metadata. Reconcile changed product inputs before
+updating that reference. The check reads committed history and never operates
+the TV. It also exercises the packaged Root Back action against simulated
+launch and relaunch frames using the production presentation service.
+
+The report lists unresolved IDs in `required`. In the example R03 reopens
+automatically and H03 remains due. R05 stays blocked until AC is available.
+A missing result, independent `untested`, `failed` or obsolete `blocked` result
+stops the matrix. Enter `passed` or `reused` with a reference to the observation
+and matching inputs. For `blocked`, give the failed prerequisite and why it
+prevents this check. Use `deferred` only with a reason and a third field citing
+the explicit maintainer decision. The coordinator must verify evidence and
+approval references. The gate cannot establish that an external dependency has
+changed without updated observations, authenticate decisions or certify release QA.
+
 ### Mandatory pre-dispatch check for the release coordinator
 
 Before **every full RC dispatch**, run `bash scripts/check-pair-workspace.sh`
@@ -369,7 +424,7 @@ Finish all such changes together before starting the replacement candidate.
 Then explicitly start the full candidate:
 
 ```sh
-gh workflow run cytv.yml --ref release/next -f full_candidate=true
+python scripts/check-rc-qa.py && gh workflow run cytv.yml --ref release/next -f full_candidate=true
 ```
 
 This runs the complete shared suite on Linux, native macOS checks on both desktop builders, the browser matrix, ARM Python checks,
