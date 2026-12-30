@@ -223,3 +223,9 @@ Same OLED55C3RLA, 43.21.71, SDK 11.2.0, macOS arm64, remote model unknown. Addit
 ### RC2 selection
 
 Keep A01, R01–R06, N01–N07, H01–H03 and D01–D04 from the [original plan](#original-final-artifact-plan). For N01 and N06 the maintainer chose the compatible same-ID baseline above. Exercise signed forward update and rollback of both components. Compare layout, preferences, pairing and routing on each leg. Complete independent cases on each installed state before changing it. Keep the Root channels separate. Check H01–H03 on clean slots after pair QA, then request explicit review of the exact Setup files. No cross-ID data transfer.
+
+### RC2 build and artifact audit, 2026-12-30 UTC
+
+- 10:36:30–10:58:36. [Full candidate 52732247740, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52732247740), source 506e7d39a1454f54b10c9554102341cf604c5dc4. Success on first attempt, 24 jobs passed and three conditional skips. Includes both native Macs, Linux, Windows, Android, browser and Homebrew. End time is the observation time.
+- 10:42–10:58. Resumed the interrupted catalog download and verified its full GitHub digest. Exact source, sums and all fourteen pinned files matched. Mac ARM64 CLI 473 embedded files, Windows CLI 475. Verified both Engine versions and the Helper compatibility record against the extracted candidate and original baseline. The independent Mac reference matched the installer and shared pair. Remaining archive checks in progress. No TV acceptance inferred.
+- 10:58:51. Verified pin through release-flow. Require private schema 2 signing of this build to test N01 and N06. No previous signed offer matches the selected source or both IDs. No public delivery requested.
