@@ -1,0 +1,95 @@
+# Rehearse a move to click.cytv package IDs
+
+This work is for the next development cycle. Only the offline profile conversion
+is implemented. No installer, signed feed, TV service or removal path uses it.
+Keep current packages and their recovery data installed.
+
+## One No-root pair
+
+Use the existing standalone Home and Helper IDs for both managed and standalone
+installations. Both channels must eventually distribute the **same pair** with
+the same update authority and version sequence. Select behavior by an explicit
+installation mode. The channel that happens to deliver a newer IPK cannot change
+the mode. Never infer the mode from the existence of a key or from an app ID.
+
+| Source | Destination | Conditions |
+| --- | --- | --- |
+| com.gathin.tvhome + com.local.nativehome | click.cytv.home + click.cytv.helper | Managed. Keep Developer Mode and Root SSH setup distinct. |
+| io.github.razdva122.cytvhome + io.github.razdva122.cytvhelper | click.cytv.home + click.cytv.helper | Previous standalone pair. Require fresh LG approval. |
+| click.cytv.home + click.cytv.helper | Same IDs | Already occupied. An authenticated in-place upgrade needs its own path. Reject another source on this TV. |
+| io.github.razdva122.cytvdesktopsetup | click.cytv.setup | Standalone setup only. |
+| io.github.razdva122.cytvinstaller | click.cytv.installer | Keep setup and recovery caller bound to the reviewed edition. |
+| com.cleanyourtv.root.preview | click.cytv.root | Proposed Root ID. Requires new routing and recovery evidence. |
+| com.gathin.tvhome.ribbon, com.cleanyourtv.screensaver | click.cytv.home.ribbon, click.cytv.screensaver | Proposed companion IDs. Preserve only observed components. |
+
+A shared namespace does not merge Root privileges with the No-root controller.
+The existing [standalone packages](../../homebrew/transition/README.md)
+cannot replace desktop packages. Their pairing store, bootstrap, activity
+creator and native paths differ. The previous cross-app transitionRead failed
+on C3. Do not retry it by granting broader permissions.
+
+The separate Home Updater, Root Updater and System Updater remain blocked.
+They own old package manifests, rollback bytes, service callers and recovery
+journals. An identity change requires a signed transition and a recovery
+reader that still understands the old identities. Retiring a companion
+requires a new component contract. Never satisfy a required component by
+renaming another one or editing an old reference bundle.
+
+## Offline profile conversion
+
+Run from the checkout root with the project environment.
+
+```sh
+.venv-cytv/bin/python -m unittest discover -s tests/system_updates -p test_identity_migration.py
+```
+
+[The rehearsal](../../system-updater/identity_migration.py) takes an explicit
+source family, a complete package ID list and a previously authenticated
+System Updater profile in memory. It calls the existing profile validator on
+both sides. It refuses partial pairs, conflicting or unknown CYTV packages,
+duplicate keys in stored layouts and references to an unconfirmed component.
+The package list is only an exclusion check. It cannot prove who owns a package.
+
+Only typed app references in the inventory, inputs, dock, hidden list, layout,
+order and usage counts change. The new origin must select its own connection.
+The original retains its connection hint. The converter does not read pairing
+files, TV databases, application code or service journals. Use synthetic data
+only. A profile can include private media, account preferences and inventory.
+Never put the returned objects in a log or diagnostic.
+
+The preview and rollback are separate copies. Rollback returns the original
+validated profile including original serialized layout strings only while
+the observed target still equals the converted profile. Any user edit requires
+preserving both snapshots. This check provides neither durable storage nor
+authority to restore an IPK.
+
+## Required work before a device migration
+
+1. Build one pair with a reviewed mode selector, fail closed for absent or
+   conflicting mode receipts, and keep the emergency Stop latch across setup.
+   Derive the Home renewal service, Helper service, LS2 roles, boot activity,
+   EIM input, IPC paths and callbacks from the same package manifest. Verify
+   the final IPKs and native binaries for both resolutions and all channels.
+2. Under the existing installation lock, authenticate the complete old
+   package set, mode, owner, service registrations, update generation and
+   recovery state. Block active transactions and occupied destinations.
+   Capture from the running old origin through a supported export. If the
+   origin cannot export its current settings and media, stop before changes.
+3. Save a private durable transaction bound to this TV, both manifests,
+   original signed archives, original profile, intended routing and Stop state.
+   Check available storage, read the backup back and verify the original
+   rollback path before stopping anything. No pairing secrets in the profile.
+4. Stop the old controller and verify LG Home, no workers, no boot activities
+   and no stale input. Recheck the source immediately before each mutation.
+   Install the target with startup disabled and a single owner. Re-pair through
+   the supported mode. Require explicit selection for changing modes. Keep the
+   old owner inactive and recoverable until final acceptance.
+5. Check the target-origin profile readback, grid, hidden tiles, media,
+   settings, one controller, Home, Back, emergency release and startup after
+   software restart, standby and mains separately. Test both a fresh install
+   and an in-place update from the existing standalone pair.
+6. Inject interruption at each checkpoint offline. On uncertainty, retain
+   both records and reconcile by observation before another submission.
+   Exercise supported rollback to the original packages, original profile
+   and original routing. Never restart a previously stopped Helper. Retire
+   original packages only after confirmed target health and recovery.
