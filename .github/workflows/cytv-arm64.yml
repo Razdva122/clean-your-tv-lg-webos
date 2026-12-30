@@ -1,0 +1,41 @@
+name: Candidate Apple Silicon worker
+run-name: ARM64 ${{ inputs.parent }} at ${{ inputs.source }}
+on:
+  workflow_dispatch:
+    inputs:
+      parent:
+        description: Candidate run and attempt
+        required: true
+        type: string
+      source:
+        description: Frozen commit
+        required: true
+        type: string
+      homebrew:
+        description: Include the single-tile reference
+        required: true
+        type: boolean
+permissions:
+  contents: read
+jobs:
+  native:
+    name: Native ARM64 (macos-15)
+    if: github.ref == 'refs/heads/release/next' && github.sha == inputs.source && github.run_attempt == 1
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/arm64-build
+        with:
+          image: macos-15
+          homebrew: ${{ inputs.homebrew }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arm64-${{ inputs.parent }}
+          path: build/arm64/
+          include-hidden-files: true
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 90

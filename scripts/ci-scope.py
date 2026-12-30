@@ -175,12 +175,12 @@ def draft_components():
         return set(COMPONENTS)  # Unknown base must broaden coverage.
 
 
-def runner_matrices(full_build, full_suite, arm_feedback):
+def runner_matrices(full_build, full_suite, arm_feedback, arm64_queue):
     desktop = [
         dict(os='windows-latest', asset='cytv-windows-x64', binary='dist/cytv.exe'),
         dict(os='ubuntu-22.04', asset='cytv-linux-x64', binary='dist/cytv'),
     ]
-    if full_build or arm_feedback:
+    if not arm64_queue and (full_build or arm_feedback):
         desktop.append(dict(os='macos-15', asset='cytv-macos-arm64', binary='dist/cytv'))
     if full_build:
         desktop.append(dict(os='macos-15-intel', asset='cytv-macos-x64', binary='dist/cytv'))
@@ -242,12 +242,17 @@ def main():
                    runtime=bool(selected - {'setup', 'browser-core'}), candidate=candidate, installers=installers,
                    browser_core=bool(selected & {'browser-core', 'tv', 'ui'}),
                    full=installers and full_candidate(event, kind, ref))
+    # A new dispatch target must first ship on the default branch. Keep
+    # the original mandatory native job for that first release and drafts.
+    worker = '.github/workflows/cytv-arm64.yml'
+    outputs['arm64_queue'] = (outputs['full'] and
+                              git('ls-tree', '--name-only', 'origin/main', '--', worker).strip() == worker.encode())
     lines = ''.join(f'{name}={str(value).lower()}\n' for name, value in outputs.items())
     # The caller admits the build. Its reusable validation gets CI_FULL_SUITE
     # separately, including when validating an exact feedback source.
     arm_feedback = (installers and draft_branch_build(event, kind, ref)
                     and event['inputs'].get('draft_arm64') in (True, 'true'))
-    matrices = runner_matrices(outputs['full'], full_suite, arm_feedback)
+    matrices = runner_matrices(outputs['full'], full_suite, arm_feedback, outputs['arm64_queue'])
     lines += ''.join(f'{name}={json.dumps(rows)}\n' for name, rows in matrices.items())
     print(lines, end='')
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:

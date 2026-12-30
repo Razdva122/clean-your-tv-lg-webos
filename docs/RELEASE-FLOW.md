@@ -373,6 +373,12 @@ does not certify native Mac behavior. A draft builds Linux, Windows and Android
 and cannot satisfy the full-release validation marker. The full RC requires
 both native desktop jobs and the macOS WebKit/HEIC check.
 
+After the worker workflow reaches `main`, [ARM64 queue failover](development/CI-CHECKS.md#arm64-queue-failover)
+moves an unassigned seven-minute `macos-15` wait to `macos-26` without
+restarting other platforms. Keep the full `cytv.yml` run as the sole
+candidate for pinning, signing and acceptance. Record the selected image,
+child run and queue delay from the receipt and Actions timestamps.
+
 For preliminary device feedback before integration, the same explicit dispatch
 can build a named branch in this repository other than `main`. Select that branch
 and enable `test_build`; pushes to feature branches, tags, PR refs and dispatches

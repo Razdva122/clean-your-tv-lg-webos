@@ -34,6 +34,7 @@ jobs:
       candidate: ${{ steps.scope.outputs.candidate }}
       full: ${{ steps.scope.outputs.full }}
       installers: ${{ steps.scope.outputs.installers }}
+      arm64_queue: ${{ steps.scope.outputs.arm64_queue }}
       desktop_matrix: ${{ steps.scope.outputs.desktop_matrix }}
       homebrew_required: ${{ steps.scope.outputs.homebrew_required }}
     steps:
@@ -394,6 +395,92 @@ jobs:
           name: cytv-catalog-reference
           path: build/catalog-desktop/
           include-hidden-files: true
+          overwrite: true
+          retention-days: 90
+          if-no-files-found: error
+
+  arm64-queue:
+    name: Route frozen ARM64
+    needs: scope
+    if: needs.scope.outputs.arm64_queue == 'true' && needs.scope.outputs.full == 'true' && github.ref == 'refs/heads/release/next'
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      image: ${{ steps.route.outputs.image }}
+      child: ${{ steps.route.outputs.child }}
+      owner: ${{ steps.route.outputs.owner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: route
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOMEBREW_REQUIRED: ${{ needs.scope.outputs.homebrew_required }}
+        run: python3 scripts/arm64_queue.py route
+
+  arm64-delivery:
+    name: Verified ARM64 (${{ needs.arm64-queue.outputs.image }})
+    needs: [scope, arm64-queue]
+    if: needs.arm64-queue.result == 'success' && needs.scope.outputs.arm64_queue == 'true'
+    # Only the reserve compiles here. Linux verifies an exact primary transfer.
+    runs-on: ${{ needs.arm64-queue.outputs.image == 'macos-26' && 'macos-26' || 'ubuntu-latest' }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: needs.arm64-queue.outputs.image == 'macos-26'
+        uses: ./.github/actions/arm64-build
+        with:
+          image: macos-26
+          homebrew: ${{ needs.scope.outputs.homebrew_required }}
+      - name: Verify native delivery before exposing any candidate artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOMEBREW_REQUIRED: ${{ needs.scope.outputs.homebrew_required }}
+          ARM_IMAGE: ${{ needs.arm64-queue.outputs.image }}
+          ARM_CHILD: ${{ needs.arm64-queue.outputs.child }}
+          ARM_OWNER: ${{ needs.arm64-queue.outputs.owner }}
+        run: python3 scripts/arm64_queue.py deliver
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cytv-macos-arm64
+          path: build/arm64/cli/cytv
+          overwrite: true
+          retention-days: 90
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cytv-macos-arm64-desktop
+          path: build/arm64/desktop/cytv-macos-arm64.zip
+          overwrite: true
+          retention-days: 90
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cytv-catalog-reference
+          path: build/arm64/catalog/
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 90
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: needs.scope.outputs.homebrew_required == 'true'
+        with:
+          name: cytv-homebrew-desktop-reference
+          path: build/arm64/homebrew/
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 90
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arm64-delivery-receipt
+          path: build/arm64-receipt.json
           overwrite: true
           retention-days: 90
           if-no-files-found: error

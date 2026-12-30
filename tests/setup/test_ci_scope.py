@@ -175,6 +175,21 @@ class CIScope(unittest.TestCase):
             self.assertEqual(quick['full'], 'false')
             self.assertEqual(platforms(quick), ordinary)
             self.assertEqual([row['engines'] for row in json.loads(quick['heic_matrix'])], ['chromium,firefox'])
+            self.assertEqual(frozen['arm64_queue'], 'false')
+            worker = root / '.github/workflows/cytv-arm64.yml'
+            worker.parent.mkdir(parents=True)
+            worker.write_text('name: first deployment')
+            git('update-ref', 'refs/remotes/origin/main', commit('install dispatch workflow on main'))
+            # Keep the published version behind the prepared candidate in the fixture.
+            (root / 'release-versions.json').write_text('{"release":"1.2.0"}')
+            plan['version'] = '1.2.0'
+            (root / 'release-plan.json').write_text(json.dumps(plan))
+            (root / 'docs/RELEASE-1.2.0.md').write_text('next candidate')
+            routed = route(frozen_event, GITHUB_EVENT_NAME='workflow_dispatch', GITHUB_REPOSITORY='owner/repo')
+            self.assertEqual(routed['arm64_queue'], 'true')
+            self.assertEqual(platforms(routed), ordinary + ['macos-15-intel'])
+            self.assertEqual(platforms(route(draft_event, **draft_env)), ordinary)
+            git('update-ref', 'refs/remotes/origin/main', base)
             (root / 'product.js').write_text('new input')
             changed = commit('new code')
             self.assertEqual(route({'before': pinned, 'after': changed})['installers'], 'false')
