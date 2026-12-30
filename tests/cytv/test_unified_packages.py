@@ -11,7 +11,7 @@ from unittest.mock import patch
 from cytv import package, package_identity as ids
 
 
-def member(resolution=None, *, state=False, customized=False, service_version=None):
+def member(resolution=None, *, state=False, customized=False, service_version=None, ota=1):
     if resolution:
         app, service, version, arch = ids.HOME, ids.HOME_SERVICE, ids.HOME_VERSION, 'all'
     else:
@@ -23,6 +23,8 @@ def member(resolution=None, *, state=False, customized=False, service_version=No
             app=app, id=app, version=version, services=[service]),
         f'usr/palm/services/{service}/services.json': dict(id=service),
         f'usr/palm/services/{service}/package.json': dict(name=service, version=service_version or version)}
+    if ota is not None:
+        files[f'usr/palm/applications/{app}/appinfo.json']['cytvPairOTA'] = ota
     raw = {name: json.dumps(value).encode() for name, value in files.items()}
     if resolution:
         raw[f'usr/palm/applications/{app}/apps.js'] = (
@@ -79,6 +81,18 @@ class UnifiedPackages(unittest.TestCase):
                 (prefix/'helper.ipk').write_bytes(b'changed')
                 with self.assertRaisesRegex(ValueError, 'integrity'):
                     package.verify_payload(root)
+
+    def test_each_package_requires_exact_ota_protocol_before_staging(self):
+        for index, (name, resolution) in enumerate([('helper.ipk', None), ('launcher.ipk', '1920x1080'),
+                                                    ('launcher-720p.ipk', '1280x720')]):
+            for ota in (None, True, '1', 2):
+                with self.subTest(name=name, ota=ota):
+                    entries = self.pair.copy()
+                    entries[index] = (name, member(resolution, ota=ota))
+                    with patch('homebrew.two_package.unified_packages', return_value=entries), \
+                            self.assertRaisesRegex(ValueError, 'Unexpected unified package contents'):
+                        self.stage(self.root)
+                    self.assertFalse((self.root/'unified-no-root').exists())
 
     def test_bad_inventory_is_not_published(self):
         for entries in (self.pair[:-1], self.pair + self.pair[:1],
