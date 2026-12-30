@@ -85,7 +85,7 @@ def catalog_reader():
         bind(ROOT, tree)
         for name in ('homebrew/build.py', 'system-updater/service.js'):
             path = tree / name
-            path.write_text(bind_text(name, path.read_text()))
+            path.write_bytes(bind_text(name, path.read_bytes().decode('utf-8')).encode('utf-8'))
         original_path = sys.path[:]
         try:
             yield tree, runpy.run_path(str(tree / 'homebrew/build.py'))
@@ -132,7 +132,7 @@ gate = runpy.run_path('scripts/homebrew-manifest.py')
 tag = 'v' + json.loads(Path('release-versions.json').read_bytes())['release']
 meta = gate['manifest'](ipk.read_bytes(), gate['ASSETS'] + tag + '/' + ipk.name,
                         'https://cytv.click/get/root.png', gate['REPOSITORY'])
-(ipk.parent / gate['MANIFEST_NAME']).write_text(json.dumps(meta, sort_keys=True, indent=2))
+(ipk.parent / gate['MANIFEST_NAME']).write_bytes(json.dumps(meta, sort_keys=True, indent=2).encode('utf-8'))
 """, str(runtime), INSTALLER, VERSION)
 
 

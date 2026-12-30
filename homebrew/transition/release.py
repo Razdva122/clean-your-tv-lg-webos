@@ -88,6 +88,26 @@ def _compare_clean_reference(reference, ipk, stable):
 
     for name in (*ids.GRAPHICS.values(), 'helper.ipk'):
         match_desktop('unified-no-root/' + name, read_file(reference / name))
+    if desktop.get('pair_catalog') is True:
+        expected = set()
+        for folder, resolution in [('root', '1920x1080'), ('root-720p', '1280x720')]:
+            source = reference / folder
+            bundle = checked_bundle(source)
+            for name in bundle:
+                member = 'pair-catalog/' + folder + '/' + name
+                expected.add(member)
+                match_desktop(member, read_file(source / name))
+            filename = package.safe_name(json.loads(read_file(source / 'bundle.json'))['package'])
+            if filename not in bundle:
+                raise ValueError('Missing catalog Root IPK')
+            raw = read_file(source / filename)
+            version = verify_ipk(raw, ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution)
+            info = json.loads(package.data_files(raw)['usr/palm/applications/' + ids.ROOT_HOME + '/appinfo.json'])
+            if version != versions['root'] or info.get('cytvProductGeneration') != 2 or info.get('visible') is not False:
+                raise ValueError('Wrong Homebrew Root generation: ' + folder)
+        for entries in (desktop['files'], stable):
+            if {n for n in entries if n.startswith('pair-catalog/')} != expected:
+                raise ValueError('Unexpected Desktop catalog Root inventory')
     with catalog_reader() as (_, builder):
         raw = read_file(ipk)
         if builder['installer_metadata'](raw)['version'] != VERSION:

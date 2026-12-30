@@ -104,6 +104,50 @@ class UnifiedPackages(unittest.TestCase):
                 self.stage(self.root)
             self.assertFalse((self.root/'unified-no-root').exists())
 
+    def test_clean_catalog_is_built_and_hashed_separately_from_desktop_root(self):
+        from unittest.mock import Mock
+        pair = self.root / 'pair'
+        pair.mkdir()
+        payload = self.root / 'payload'
+        payload.mkdir()
+        versions = dict(root='0.7.8', helper=ids.HELPER_VERSION)
+        launcher = {'brand-v2-icon.png': b'icon', 'appinfo.json': b'{"version":"1.0.0"}'}
+        builds = {}
+
+        def compile_bundle(command, *, cwd, check):
+            if command[1] != 'root-edition/build.py':
+                return
+            self.assertEqual(command[0], sys.executable)
+            self.assertTrue(check)
+            folder = Path(command[command.index('--output') + 1])
+            folder.mkdir()  # The Root compiler requires an existing parent.
+            name = folder.relative_to(payload).as_posix()
+            self.assertEqual(command[command.index('--version') + 1], versions['root'])
+            graphics = command[command.index('--resolution') + 1]
+            builds[name] = (graphics, '--single-tile' in command)
+            (folder / 'release.json').write_bytes(json.dumps(builds[name]).encode())
+
+        stubs = {name: Mock() for name in ('stage_installer_support', 'stage_theme_previews',
+                                           'stage_brand_assets', 'stage_installer_docs', 'stage_c1_root')}
+        with patch.dict(self.api, **stubs, no_root_home_sources=lambda: (launcher, {})), \
+                patch.object(package, 'ROOT_APP', ids.ROOT_HOME), \
+                patch('scripts.chinese_fonts.with_fonts', side_effect=lambda app: app), \
+                patch('importlib.metadata.distribution', return_value=Mock(files=[])), \
+                patch('subprocess.run', side_effect=compile_bundle):
+            self.api['_prepare_payload'](payload, self.root, versions, fresh_pair=pair)
+        manifest = package.verify_payload(payload)
+        self.assertIs(manifest['pair_catalog'], True)
+        self.assertNotIn('single_tile', manifest)
+        self.assertEqual(len(builds), 4)
+        for graphics, name in [('1920x1080', 'root'), ('1280x720', 'root-720p')]:
+            self.assertEqual(manifest['graphics'][graphics]['root'], name)
+            self.assertEqual(builds[name], (graphics, False))
+            self.assertEqual(builds['pair-catalog/' + name], (graphics, True))
+            self.assertIn('pair-catalog/' + name + '/release.json', manifest['files'])
+        (payload / 'pair-catalog/root-720p/release.json').write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError, 'integrity mismatch'):
+            package.verify_payload(payload)
+
     def test_incompatible_unified_build_flags(self):
         import contextlib
         import io

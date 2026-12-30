@@ -1,5 +1,7 @@
 """Offline checks for a locally built transition Desktop payload. Executes its code."""
+import io
 import json
+import tarfile
 import os
 from pathlib import Path
 import runpy
@@ -8,10 +10,13 @@ import sys
 import tempfile
 
 from cytv import package, package_identity as ids
+from homebrew.payload import checked_bundle, inventory
+from homebrew.transition.components import verify_ipk
 
 
 payload = Path(sys.argv[1]).resolve()
 bundle = payload / 'pair-system-updater'
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(bundle))
 setup = runpy.run_path(str(bundle / 'setup-system-updater.py'))
 assert setup['verify_bundle'](bundle)['product_schema'] == 2
@@ -21,8 +26,104 @@ from system_updater.support.store import Store
 
 catalog = Path(sys.argv[2]).resolve()
 manifests = json.loads((catalog / 'ota/system-manifests.json').read_bytes())
-for name, sha in setup['verify_bundle'](bundle)['files'].items():
-    assert setup['digest']((catalog / 'system-updater' / name).read_bytes()) == sha
+root_dir = Path(__file__).resolve().parents[2]
+versions = json.loads((root_dir / 'release-versions.json').read_bytes())
+release = 'v' + versions['release']
+notes = (root_dir / 'docs' / ('RELEASE-' + versions['release'] + '.md')).read_text(encoding='utf-8')[:3800]
+bootstrap = json.loads((catalog / 'ota/system-bootstrap-manifest.json').read_bytes())
+assert bootstrap['schema'] == 2 and bootstrap['releases'] == manifests
+assert set(manifests) == {'root', 'root-720p', 'no-root', 'no-root-720p'}
+records = inventory(catalog)
+del records['manifest.json']
+assert json.loads((catalog / 'manifest.json').read_bytes()) == {
+    'schema': 1, 'files': {name: entry['sha256'] for name, entry in records.items()}}
+ota_files = {'system-manifests.json', 'system-bootstrap-manifest.json'}
+
+
+def asset(item):
+    filename = item['url'].rsplit('/', 1)[1]
+    assert item['url'] == ('https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/'
+                           + release + '/' + filename)
+    ota_files.add(filename)
+    raw = (catalog / 'ota' / filename).read_bytes()
+    assert len(raw) == item['size'] and setup['digest'](raw) == item['sha256']
+    return raw
+
+
+def unpack(item):
+    files = {}
+    with tarfile.open(fileobj=io.BytesIO(asset(item)), mode='r:gz') as archive:
+        for member in archive:
+            assert member.isfile() and member.name not in files
+            files[member.name] = archive.extractfile(member).read()
+    return files
+
+
+def check_engine():
+    engine = bootstrap['engine']
+    meta = setup['verify_bundle'](bundle)
+    assert engine['bootstrap'] == 2 and engine['version'] == meta['engine_version']
+    assert json.loads((payload / 'system-updater/bundle.json').read_bytes()).get('product_schema', 1) == 1
+    for name in checked_bundle(catalog / 'system-updater'):
+        assert (catalog / 'system-updater' / name).read_bytes() == (bundle / name).read_bytes()
+    files = unpack(engine)
+    marker = json.loads(files.pop('engine.json'))
+    expected = {name: sha for name, sha in meta['files'].items() if name != 'setup-system-updater.py'}
+    assert marker == {'schema': 1, 'version': engine['version'], 'files': expected}
+    assert {name: setup['digest'](raw) for name, raw in files.items()} == expected
+
+
+def check_root(folder, resolution, app, infrastructure):
+    source = catalog / folder
+    checked_bundle(source)
+    meta = json.loads((source / 'bundle.json').read_bytes())
+    raw = asset(app)
+    assert raw == (source / meta['package']).read_bytes()
+    assert app['application'] == ids.ROOT_HOME and app['version'] == infrastructure['version'] == versions['root']
+    assert verify_ipk(raw, ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution) == versions['root']
+    desktop_meta = json.loads((payload / folder / 'bundle.json').read_bytes())
+    desktop = (payload / folder / desktop_meta['package']).read_bytes()
+    prefix = 'usr/palm/applications/' + ids.ROOT_HOME + '/appinfo.json'
+    files = package.data_files(raw)
+    homebrew_info = json.loads(files[prefix])
+    desktop_info = json.loads(package.data_files(desktop)[prefix])
+    assert homebrew_info['cytvProductGeneration'] == 2 and homebrew_info['visible'] is False
+    assert desktop_info.get('cytvProductGeneration', 1) == 1 and desktop_info.get('visible', True) is True
+    assert desktop_info['id'] == ids.ROOT_HOME and desktop_info['version'] == versions['root']
+    assert desktop_info['resolution'] == resolution
+    expected = {name: (source / name).read_bytes() for name in meta['files'] if name.startswith('runtime/')}
+    for name in ('python_binding.py', 'python_boot.js', 'package_data.py', 'package_identity.py',
+                 'updater/store.py', 'updater/package.py', 'startup_guard.py'):
+        expected['support/' + name] = (source / name).read_bytes()
+    assigned = runpy.run_path(str(root_dir / 'system-updater/build.py'))['assigned']
+    for name in assigned(root_dir / 'root-edition/provision.py', 'PRIVATE_FILES'):
+        expected['service/' + name] = files['usr/palm/services/' + ids.ROOT_HOME + '.service/' + name]
+    assert unpack(infrastructure) == expected
+
+
+check_engine()
+for resolution, launcher in ids.GRAPHICS.items():
+    suffix = '' if resolution == '1920x1080' else '-720p'
+    for edition, names in [('root', ['root', 'root-infrastructure']), ('no-root', ['home', 'helper'])]:
+        key = edition + suffix
+        entry = manifests[key]
+        assert entry['schema'] == 2 and entry['edition'] == edition and entry['release'] == release
+        assert notes.strip() and entry['notes'] == notes, 'Catalog must carry current release notes'
+        Device.require_graphics(entry, resolution)
+        assert [item['name'] for item in entry['components']] == names
+        if edition == 'root':
+            check_root(key, resolution, *entry['components'])
+            continue
+        for item, filename, app in zip(entry['components'], (launcher, 'helper.ipk'), (ids.HOME, ids.HELPER)):
+            raw = asset(item)
+            assert raw == (catalog / filename).read_bytes() == (payload / 'unified-no-root' / filename).read_bytes()
+            info = json.loads(package.data_files(raw)['usr/palm/applications/' + app + '/appinfo.json'])
+            assert info['cytvTwoPackage'] is True and info['id'] == item['application'] == app
+            assert info['version'] == item['version'] == versions[item['name']]
+            if app == ids.HOME:
+                assert info['resolution'] == resolution
+assert ota_files == {p.name for p in (catalog / 'ota').iterdir()}
+print('Unsigned schema 2 catalog, shared pair, Homebrew Root and engine parity OK')
 
 
 class Host:

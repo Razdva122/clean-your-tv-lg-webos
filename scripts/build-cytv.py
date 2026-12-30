@@ -544,6 +544,13 @@ def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratc
     return launcher
 
 
+def stage_root_graphics(directory, version, *, single_tile):
+    for graphics, paths in GRAPHICS.items():
+        subprocess.run([sys.executable, 'root-edition/build.py', '--output', str(directory / paths['root']),
+                        '--version', version, '--resolution', graphics,
+                        *(['--single-tile'] if single_tile else [])], cwd=ROOT, check=True)
+
+
 def _prepare_payload(payload, work, versions, *, single_tile=False, fresh_pair=None):
     # Compiler intermediates stay local to this attempt. Only Zig's own caches
     # are shared, so a child left running cannot write into a later attempt.
@@ -568,9 +575,13 @@ def _prepare_payload(payload, work, versions, *, single_tile=False, fresh_pair=N
     stage_brand_assets(payload)
     stage_installer_docs(payload)
     stage_theme_previews(payload)
-    for graphics, paths in GRAPHICS.items():
-        subprocess.run([sys.executable, 'root-edition/build.py', '--output', str(payload / paths['root']), '--version', versions['root'], '--resolution', graphics,
-                        *(['--single-tile'] if single_tile else [])], cwd=ROOT, check=True)
+    stage_root_graphics(payload, versions['root'], single_tile=single_tile)
+    if fresh_pair is not None:
+        # Keep generation 2 catalog inputs out of the visible Desktop and C1
+        # selectors. Release assembly consumes only the archived candidate.
+        catalog = payload / 'pair-catalog'
+        catalog.mkdir()
+        stage_root_graphics(catalog, versions['root'], single_tile=True)
     keyfilter_guard = stage_c1_root(payload, work, versions['root'], scratch=scratch)
     subprocess.run([sys.executable, 'root-edition/build_updater.py', '--output', str(payload / 'root-updater')], cwd=ROOT, check=True)
     if fresh_pair is None:
@@ -615,7 +626,7 @@ def _prepare_payload(payload, work, versions, *, single_tile=False, fresh_pair=N
     if fresh_pair is not None:
         for key in ('legacy_root_beta', 'ribbon', 'screensaver', 'screensaver_version', 'lightweight_media'):
             del manifest[key]
-        manifest.update(unified_no_root=True, canonical_root=True,
+        manifest.update(unified_no_root=True, canonical_root=True, pair_catalog=True,
                         home_version=ids.HOME_VERSION, helper_version=ids.HELPER_VERSION)
     if single_tile:
         manifest['single_tile'] = {**package.TILE_FILES, 'version': versions['release']}

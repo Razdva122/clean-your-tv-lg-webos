@@ -7,8 +7,8 @@ HELPER_SERVICE = HELPER + '.service'
 NO_ROOT_SETUP = 'click.cytv.setup'
 ROOT_INSTALLER = 'click.cytv.installer'
 
-HOME_VERSION = '1.29.5'
-HELPER_VERSION = '0.11.30'
+HOME_VERSION = '1.29.6'
+HELPER_VERSION = '0.11.31'
 GRAPHICS = {'1920x1080': 'launcher.ipk', '1280x720': 'launcher-720p.ipk'}
 
 ROOT_HOME = 'click.cytv.root.home'

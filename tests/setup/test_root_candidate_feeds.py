@@ -218,6 +218,29 @@ class AdmissionTests(unittest.TestCase):
    inspect.assert_called_once_with(12,'v1.5.0',preliminary=True,source_sha='a'*40,branch='codex/device-qa')
   for key,value in (('attempt',2),('source','c'*40),('artifact',{'id':35,'sha256':'c'*64,'size':50})):
    with self.subTest(key=key),patch.object(m,'inspect_build',return_value=dict(metadata,**{key:value})),self.assertRaises(ValueError):m.recheck(metadata)
+ def test_clean_catalog_projection_excludes_visible_root_and_historical_updater(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   payload = Path(tmp) / 'payload'
+   names = ('unified-no-root/launcher.ipk','unified-no-root/launcher-720p.ipk',
+            'unified-no-root/helper.ipk','pair-catalog/root/bundle.json',
+            'pair-catalog/root-720p/bundle.json','pair-system-updater/bundle.json',
+            'root/bundle.json','system-updater/bundle.json','updater.ipk')
+   manifest = {'files': {}}
+   for name in names:
+    path = payload / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(name.encode())
+    manifest['files'][name] = m.digest(name.encode())
+   stage = Path(tmp) / 'stage'
+   m.stage_pair_catalog(payload,stage,manifest)
+   for name in names[:6]:
+    target = name.removeprefix('unified-no-root/').removeprefix('pair-catalog/').removeprefix('pair-')
+    self.assertEqual((stage/target).read_bytes(),name.encode())
+   self.assertFalse((stage/'updater.ipk').exists())
+   (payload/names[3]).write_bytes(b'wrong generation')
+   with self.assertRaisesRegex(ValueError,'Unverified'):
+    m.stage_pair_catalog(payload,Path(tmp)/'bad',manifest)
+
  def test_signing_workflow_keeps_protected_tools_and_no_publication_gate(self):
   text=(ROOT/'.github/workflows/publish-release.yml').read_text()
   self.assertIn("github.ref == 'refs/heads/release/next' && inputs.publish == false",text)

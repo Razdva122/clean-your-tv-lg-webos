@@ -239,12 +239,17 @@ def prepare_manifests(tag, build, packages, prior_build, prior_packages, rollbac
     return manifests, files
 
 
-def verify_system_assets(manifests,build,files,*,single_tile=False):
+def verify_system_assets(manifests,build,files,*,single_tile=False,clean_pair=False):
     expected={'root':{'root','root-updater','root-infrastructure'},'no-root':{'home','helper','updater'}}
     schema = 2 if single_tile else 1
     if single_tile:
         expected = {'root':{'root','root-infrastructure'},'no-root':{'home','helper'}}
     apps={**APPS,'updater':'com.cleanyourtv.updater','root-updater':'com.cleanyourtv.root.updater'}
+    if clean_pair:
+        from cytv import package_identity as ids
+        if not single_tile or set(manifests) != {'root','no-root','root-720p','no-root-720p'}:
+            raise ValueError('Complete clean generation 2 catalog required')
+        apps = {'home': ids.HOME, 'helper': ids.HELPER, 'root': ids.ROOT_HOME}
     if set(manifests) not in (set(expected),set(expected)|{'root-720p','no-root-720p'}):raise ValueError('Both system release sets required')
     for key,manifest in manifests.items():
         edition=key.removesuffix('-720p');names=expected[edition]
@@ -271,7 +276,15 @@ def verify_system_assets(manifests,build,files,*,single_tile=False):
                 if item.get('application')!=app or item.get('kind')!='ipk':raise ValueError('System component identity mismatch')
                 info=json.loads(data_files(raw)['usr/palm/applications/'+app+'/appinfo.json'])
                 if info.get('id')!=app or info.get('version')!=item['version']:raise ValueError('System package version mismatch')
-                if item['name'] in ('home','root','helper'):
+                if clean_pair and item['name'] in ('home', 'helper'):
+                    if (info.get('cytvTwoPackage') is not True or 'cytvProductGeneration' in info
+                            or type(info.get('cytvPairOTA')) is not int or info['cytvPairOTA'] != 1
+                            or info.get('visible', True) is not True
+                            or item['name'] == 'home' and info.get('systemUpdateProtocol') != 1):
+                        raise ValueError('Unsupported No-root pair')
+                    if item['name'] == 'helper' and filename != app+'_'+item['version']+'_arm.ipk':
+                        raise ValueError('Unexpected Helper filename')
+                elif item['name'] in ('home','root','helper'):
                     generation=info.get('cytvProductGeneration',1)
                     if type(generation) is not int or generation!=schema or single_tile and info.get('visible') is not False:raise ValueError('System package generation mismatch')
                 if item['name'] in ('home','root'):

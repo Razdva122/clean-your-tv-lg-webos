@@ -92,7 +92,7 @@ def bind_sources(tree):
     for folder, names in SOURCES.items():
         for name in names.split():
             path = tree / folder / name
-            path.write_text(bind_text(folder + '/' + name, path.read_text()))
+            path.write_bytes(bind_text(folder + '/' + name, path.read_bytes().decode('utf-8')).encode('utf-8'))
 
 
 def verify_ipk(raw, app, service=None, resolution=None):
@@ -155,24 +155,81 @@ build_tile(out / 'tile-root.ipk', json.loads(Path('release-versions.json').read_
     return output
 
 
+def prepare_ota(tree, source):
+    """Regenerate only unsigned generation 2 data, using the release assembler's note limit."""
+    import subprocess
+    if (source / 'ota').exists():
+        raise ValueError('Choose an unused OTA directory')
+    run_tree(tree, '-c', """import json, runpy, sys
+from pathlib import Path
+out = Path(sys.argv[1])
+release = json.loads(Path('release-versions.json').read_bytes())['release']
+notes = Path('docs/RELEASE-' + release + '.md').read_text(encoding='utf-8')[:3800]
+if not notes.strip():
+    raise ValueError('Release notes are required')
+runpy.run_path('system-updater/build.py')['prepare_release'](
+    out, out / 'ota', 'v' + release, notes, single_tile=True)
+""", str(source.resolve()))
+    # Run only checkout code, never JS from an archived reference.
+    subprocess.run(['node', '-e', """
+const catalog = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'));
+require('./system-updater/engine-policy.js').validate(catalog, 2);
+""", str((source / 'ota/system-bootstrap-manifest.json').resolve())], cwd=tree, check=True)
+
+
 def stage_ota(tree, source):
     """Prepare unsigned release inputs from the exact two shared IPKs and gen2 Root."""
     for name in (*ids.GRAPHICS.values(), 'helper.ipk'):
         shutil.copyfile(tree / 'build/unified-no-root' / name, source / name)
-    run_tree(tree, '-c', """import json, runpy
-from pathlib import Path
-out = Path('build/components')
-release = 'v' + json.loads(Path('release-versions.json').read_bytes())['release']
-runpy.run_path('system-updater/build.py')['prepare_release'](
-    out.resolve(), (out / 'ota').resolve(), release, 'Private OTA rehearsal.', single_tile=True)
-""")
-    import subprocess
-    subprocess.run(['node', '-e', """
-const base = './build/components/';
-const catalog = require(base + 'ota/system-bootstrap-manifest.json');
-const engine = require(base + 'system-updater/system_updater/engine-policy.js');
-engine.validate(catalog);
-"""], cwd=tree, check=True)
+    prepare_ota(tree, source)
+
+
+def write_inventory(stage):
+    hashes = {p.relative_to(stage).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+              for p in sorted(stage.rglob('*')) if p.is_file()}
+    data = json.dumps({'schema': 1, 'files': hashes}, indent=2) + '\n'
+    (stage / 'manifest.json').write_bytes(data.encode('utf-8'))
+
+
+def refresh_ota(reference, output):
+    """Rebuild catalog metadata without recompiling or mutating verified TV packages."""
+    from homebrew.payload import inventory, read_file, checked_bundle
+    reference = Path(reference).absolute()
+    output = Path(output).absolute()
+    if output.exists() or reference in output.parents:
+        raise ValueError('Choose a separate unused directory')
+    actual = inventory(reference)
+    del actual['manifest.json']
+    expected = {name: entry['sha256'] for name, entry in actual.items()}
+    if json.loads(read_file(reference / 'manifest.json')) != {'schema': 1, 'files': expected}:
+        raise ValueError('Independent reference inventory mismatch')
+    for folder in ('root', 'root-720p', 'root-updater', 'system-updater'):
+        checked_bundle(reference / folder)
+        if folder in ('root', 'root-720p'):
+            meta = json.loads(read_file(reference / folder / 'bundle.json'))
+            if meta['package'] not in meta['files']:
+                raise ValueError('Missing Root package in bundle inventory')
+    output.parent.mkdir(exist_ok=True, parents=True)
+    with isolated() as tree, tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        bind_sources(tree)
+        stage = Path(tmp) / 'components'
+        for name, sha in expected.items():
+            if name.startswith('ota/'):
+                continue
+            raw = read_file(reference / name)
+            if hashlib.sha256(raw).hexdigest() != sha:
+                raise ValueError('Reference changed during catalog generation')
+            target = stage / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(raw)
+        prepare_ota(tree, stage)
+        metadata = {'ota/system-manifests.json', 'ota/system-bootstrap-manifest.json'}
+        for name, sha in expected.items():
+            if name.startswith('ota/') and name not in metadata and hashlib.sha256(
+                    read_file(stage / name)).hexdigest() != sha:
+                raise ValueError('OTA binary changed during metadata refresh: ' + name)
+        write_inventory(stage)
+        stage.rename(output)
 
 
 def build(output, *, with_installer=False, with_ota=False):
@@ -196,9 +253,7 @@ def build(output, *, with_installer=False, with_ota=False):
             (tree / 'build/installer').rename(source / 'installer')
         stage = Path(tmp) / 'components'
         shutil.copytree(source, stage)
-        hashes = {p.relative_to(stage).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-                  for p in sorted(stage.rglob('*')) if p.is_file()}
-        (stage / 'manifest.json').write_text(json.dumps({'schema': 1, 'files': hashes}, indent=2) + '\n')
+        write_inventory(stage)
         stage.rename(output)
 
 
@@ -207,5 +262,11 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--with-installer', action='store_true')
     parser.add_argument('--with-ota', action='store_true')
+    parser.add_argument('--refresh-ota-from', type=Path, help='Recreate unsigned OTA from an independent reference')
     args = parser.parse_args()
-    build(args.output, with_installer=args.with_installer, with_ota=args.with_ota)
+    if args.refresh_ota_from:
+        if args.with_installer or args.with_ota:
+            parser.error('Use --refresh-ota-from independently of new component builds')
+        refresh_ota(args.refresh_ota_from, args.output)
+    else:
+        build(args.output, with_installer=args.with_installer, with_ota=args.with_ota)

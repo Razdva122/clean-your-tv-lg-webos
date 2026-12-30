@@ -51,6 +51,29 @@ class CurrentIdentities(unittest.TestCase):
             for app in (*ids.CURRENT_COMPONENTS, root.ORIGINAL, 'com.cleanyourtv.updater'):
                 self.assertNotIn(app, js)
 
+    def test_rebinding_preserves_utf8_and_lf_on_windows(self):
+        # The release job builds the TV payload on Windows as well as macOS
+        # and Linux. Simulate a non-UTF-8 system locale on every CI shard.
+        original = Path.open
+
+        def windows_open(path, mode='r', buffering=-1, encoding=None, errors=None, newline=None):
+            if 'b' not in mode:
+                if encoding in (None, 'locale'):
+                    encoding = 'cp1252'
+                if 'w' in mode and newline is None:
+                    newline = '\r\n'
+            return original(path, mode, buffering, encoding, errors, newline)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            path = tree / 'launcher/helper-control.js'
+            path.parent.mkdir()
+            source = "const helper = 'com.local.nativehome'; // Сопряжение LG\n".encode()
+            path.write_bytes(source)
+            with patch.object(components, 'SOURCES', {'launcher': path.name}), patch.object(Path, 'open', windows_open):
+                components.bind_sources(tree)
+            self.assertEqual(path.read_bytes(), source.replace(b'com.local.nativehome', ids.HELPER.encode()))
+
     def test_android_and_desktop_bind_the_same_runtime(self):
         from homebrew.transition import desktop
         import shutil
@@ -63,7 +86,7 @@ class CurrentIdentities(unittest.TestCase):
             root.bind(root.ROOT, host)
             for name in components.SOURCES['cytv'].split():
                 path = host / 'cytv' / name
-                path.write_text(components.bind_text('cytv/' + name, path.read_text()))
+                path.write_bytes(components.bind_text('cytv/' + name, path.read_bytes().decode()).encode())
             desktop.bind_host(host)
             desktop.bind_android(android)
             for path in (host / 'cytv').glob('*.py'):

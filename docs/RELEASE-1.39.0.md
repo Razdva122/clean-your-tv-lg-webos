@@ -11,8 +11,8 @@ See [installation and recovery](INSTALL.md). Model-specific changes need confirm
 | Component | v1.38.3 | v1.39.0 |
 | --- | --- | --- |
 | Installer | 0.32.0 | 0.33.0 |
-| Home FHD/HD | 1.29.1 | 1.29.5 |
-| Helper | 0.11.23 | 0.11.30 |
+| Home FHD/HD | 1.29.1 | 1.29.6 |
+| Helper | 0.11.23 | 0.11.31 |
 | Root | 0.34.1 | 0.34.2 |
 | Edition Updaters | 0.6.20 | 0.6.21 |
 | System Engine | 1.2.30 | 1.2.31 |

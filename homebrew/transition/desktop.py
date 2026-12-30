@@ -23,8 +23,8 @@ def bind_host(tree):
         path.write_bytes(bind_current(path.read_bytes()))
     # Match the controller's process title in addition to the native.js path.
     path = tree / 'cytv/operations.py'
-    path.write_text(replace_once(path.read_text(), 'com[.]local[.]nativehome',
-                                 ids.HELPER.replace('.', '[.]')))
+    path.write_bytes(replace_once(path.read_bytes().decode(), 'com[.]local[.]nativehome',
+                                 ids.HELPER.replace('.', '[.]')).encode())
 
 
 def bind_android(tree):
@@ -35,12 +35,12 @@ def bind_android(tree):
     for name in SOURCES['cytv'].split():
         relative = 'cytv/' + name
         path = tree / relative
-        text = path.read_text()
+        text = path.read_bytes().decode()
         if relative in BINDINGS:
             if text.count(ORIGINAL) != BINDINGS[relative] or INSTALLER in text:
                 raise ValueError('Unexpected installer binding in ' + relative)
             text = text.replace(ORIGINAL, INSTALLER)
-        path.write_text(bind_text(relative, text))
+        path.write_bytes(bind_text(relative, text).encode())
     bind_host(tree)
 
 
@@ -115,6 +115,26 @@ def verify_embedded(read, manifest, versions):
                 or any(inventory.get(folder + name) != sha for name, sha in bundle['files'].items())):
             raise ValueError('Incorrect System Updater inventory or generation')
         verify_ipk(member(folder + 'system-updater.ipk'), ids.SYSTEM_UPDATER, ids.SYSTEM_UPDATER + '.service')
+    if manifest.get('pair_catalog') is not True:
+        raise ValueError('Missing generation 2 Root catalog packages')
+    for resolution, paths in graphics.items():
+        folder = 'pair-catalog/' + paths['root'] + '/'
+        bundle = json.loads(member(folder + 'bundle.json'))
+        name = package.safe_name(bundle['package'])
+        descriptor = json.loads(member(folder + 'release.json'))
+        if (descriptor.get('product_generation') != 2 or descriptor['application_id'] != ids.ROOT_HOME
+                or descriptor['version'] != versions['root'] or name not in bundle['files']
+                or 'release.json' not in bundle['files']
+                or any(inventory.get(folder + key) != sha for key, sha in bundle['files'].items())):
+            raise ValueError('Incorrect generation 2 Root inventory')
+        raw = member(folder + name)
+        version = verify_ipk(raw, ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution)
+        files = package.data_files(raw)
+        info = json.loads(files['usr/palm/applications/' + ids.ROOT_HOME + '/appinfo.json'])
+        if (version != versions['root'] or info.get('visible') is not False
+                or info.get('cytvProductGeneration') != 2 or info.get('systemUpdateProtocol') != 1
+                or descriptor['files'] != {k: hashlib.sha256(v).hexdigest() for k, v in files.items()}):
+            raise ValueError('Incorrect generation 2 Root identity')
     return len(inventory)
 
 
