@@ -187,6 +187,10 @@ if ((fs.statSync(dir).mode & 0o7777) !== 0o2770) {
     let req = JSON.parse(
       fs.readFileSync(path.join(dir, 'home-request.json'), 'utf8')
     );
+    assert.equal(
+      (await send('presentationDismissed', { generation: 42 })).returnValue,
+      false
+    );
     assert.equal(req.enabled, false);
     assert.equal(req.method, 'setHomeControl');
     assert.equal(
@@ -479,6 +483,23 @@ if ((fs.statSync(dir).mode & 0o7777) !== 0o2770) {
       false,
       'old context response cannot confirm dismissal'
     );
+    fs.writeFileSync(
+      path.join(dir, 'home-response.json'),
+      JSON.stringify({ id: req.id, returnValue: true, dismissed: true })
+    );
+    queue.shift()();
+    assert.equal((await pending).dismissed, true);
+    // On C3 the idle status read can still own the channel when Back arrives.
+    const status = send('screensaverStatus', {});
+    assert.equal((await send('openLGHome', {})).returnValue, false);
+    pending = send('presentationDismissed', { generation: 42 });
+    req = JSON.parse(
+      fs.readFileSync(path.join(dir, 'home-request.json'), 'utf8')
+    );
+    assert.equal(req.method, 'presentationDismissed');
+    assert.equal(req.generation, 42);
+    queue.shift()();
+    assert.equal((await status).superseded, true);
     fs.writeFileSync(
       path.join(dir, 'home-response.json'),
       JSON.stringify({ id: req.id, returnValue: true, dismissed: true })

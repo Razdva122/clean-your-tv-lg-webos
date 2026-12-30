@@ -480,7 +480,19 @@ function chooserStockEligible() {
 }
 function stockProfilesEligible() {
   var original = record.original;
-  if (!object(original) || !stockProfileOwner(original.lease)) return false;
+  if (!object(original) || !object(original.lease)) return false;
+  var lease = original.lease,
+    supervisor =
+      object(record.routes) &&
+      record.routes.mode === 'chooser-profiles' &&
+      lease.owner === 'system-bootstrap' &&
+      lease.id === record.lease &&
+      lease.schema === 1 &&
+      lease.stage === 'complete' &&
+      lease.terminal === true &&
+      lease.journal === 'bootstrap.json' &&
+      Object.keys(lease).length === 6;
+  if (!supervisor && !stockProfileOwner(lease)) return false;
   var noRoot = original.lease.owner === 'no-root',
     journals = [
       'deploy',
@@ -505,6 +517,12 @@ function stockProfilesEligible() {
       ]
     ];
   function cancelled(key, value) {
+    if (supervisor && key === 'system-bootstrap')
+      return (
+        object(value) &&
+        Object.keys(value).length === 1 &&
+        value.phase === 'cancellation-admitted'
+      );
     if (!noRoot || !object(value)) return false;
     if (key === 'deploy')
       return (
@@ -525,6 +543,18 @@ function stockProfilesEligible() {
       Object.keys(value).length ===
         journals.length + (value['system-engine'] === null ? 1 : 0) &&
       journals.every(function (key) {
+        if (supervisor) {
+          var entry = value[key];
+          if (key !== 'system-bootstrap') return entry === null;
+          return (
+            value['system-engine'] === null &&
+            object(entry) &&
+            Object.keys(entry).length === 3 &&
+            entry.phase === 'complete' &&
+            entry.edition === 'no-root' &&
+            entry.hardware_validated === false
+          );
+        }
         return value[key] === null || cancelled(key, value[key]);
       })
     );
@@ -538,11 +568,21 @@ function stockProfilesEligible() {
     inertJournals(original.components) &&
     inertJournals(record.fenced_components) &&
     object(backup) &&
-    Object.keys(backup).length === 0 &&
+    (supervisor
+      ? Object.keys(backup).length === 3 &&
+        ['legacy-lockdown', 'registration', 'startup-hook'].every(
+          function (name) {
+            return (
+              typeof backup['system-updater/' + name + '.json'] === 'string'
+            );
+          }
+        )
+      : Object.keys(backup).length === 0) &&
     fences.every(function (fence) {
       var path = '/var/lib/clean-your-tv-' + fence[1];
       if (!exists(path)) return true;
-      if (!noRoot) return false;
+      if (!noRoot && !(supervisor && fence[0] === 'system-bootstrap'))
+        return false;
       var fd = openDir(path);
       return (
         fs.readdirSync(at(fd)).every(function (name) {
@@ -1051,7 +1091,7 @@ async function absent() {
         record.routes.mode === 'never-applied';
     if (chooserStock) {
       if (
-        home !== null ||
+        (home !== null && home !== '') ||
         record.profileless_cleanup_eligible !== true ||
         Object.keys(record.routes).length !== 1 ||
         !chooserStockEligible() ||

@@ -554,6 +554,8 @@ def installation_components(screensaver=False, tile=False, maintenance=None, rib
     if maintenance == ['launcher.ipk', 'helper.ipk'] and not (screensaver or tile or ribbon):
         from .package_identity import HOME, HELPER
         return [(HOME, 'launcher.ipk'), (HELPER, 'helper.ipk')]
+    if maintenance == ['updater.ipk'] and not (tile or screensaver or ribbon):
+        return [('com.cleanyourtv.updater', 'updater.ipk')]
     components = list(zip(APPS, ('helper.ipk', 'launcher.ipk')))
     if tile:
         components.insert(0, (TILE_APP, TILE_FILES['no-root']))
@@ -626,9 +628,13 @@ def make_plan(operation, diagnostic_id, action, artifacts, versions, public_root
     from .package import TILE_FILES
     include_tile = action == 'install' and TILE_FILES['no-root'] in artifacts
     include_ribbon = action == 'install' and RIBBON_IPK in artifacts
-    if maintenance is not None and ((root_ssh and maintenance != ['launcher.ipk', 'helper.ipk']) or action != 'install' or set(maintenance) != set(artifacts)
-                                    or setup_start is not None or configuration_directory is not None):
-        refuse()
+    if maintenance is not None:
+        pair = maintenance == ['launcher.ipk', 'helper.ipk']
+        updater = maintenance == ['updater.ipk']
+        if ((root_ssh and not (pair or updater)) or (updater and not root_ssh)
+                or action != 'install' or set(maintenance) != set(artifacts)
+                or setup_start is not None or configuration_directory is not None):
+            refuse()
     components = installation_components(include_screensaver, include_tile, maintenance, include_ribbon)
     for index, (app, name) in enumerate(components):
         request = {'id': app, 'subscribe': True}

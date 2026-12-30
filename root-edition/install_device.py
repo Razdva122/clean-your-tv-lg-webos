@@ -1977,14 +1977,14 @@ class LocalDevice:
                 return {'mode': 'chooser-stock'}
             # No-root has no Root manager receipt. Require independent proof
             # that there was no Root routing to restore, including on retries.
-            if self.stock_profiles_eligible(record):
+            if self.stock_profiles_eligible(record, chooser=True):
                 return {'mode': 'chooser-profiles'}
         elif (state['external_home'] is True
               and read_journal(ROOT/'external-home.json') == {'schema': 1, 'manager': 'home-chooser'}):
             return {'mode': 'chooser-stock'}
         return None
 
-    def stock_profiles_eligible(self, record):
+    def stock_profiles_eligible(self, record, *, chooser=False):
         """Allow stock-profile proof without live Root Edition state."""
         from clean_removal import APPS
         from installation import Busy, JOURNALS, completed_no_root_fence
@@ -1996,7 +1996,22 @@ class LocalDevice:
             return False
         components = dict.fromkeys(JOURNALS)
         roots = (ROOT, UPDATER, SUPERVISOR)
-        if lease['owner'] == 'no-root' and lease['id'] == record['lease']:
+        supervisor = chooser and lease['owner'] == 'system-bootstrap'
+        if supervisor:
+            # No-root generation one owns the updater, never a Root Home route.
+            components['system-bootstrap'] = dict(phase='complete', edition='no-root', hardware_validated=False)
+            if (type(lease.get('schema')) is not int or lease.get('terminal') is not True
+                    or lease != dict(schema=1, id=record['lease'], owner='system-bootstrap',
+                                     journal='bootstrap.json', stage='complete', terminal=True)
+                    or any(os.path.lexists(root) for root in (ROOT, UPDATER))
+                    or any(snapshot != components or snapshot['system-bootstrap']['hardware_validated'] is not False
+                           for snapshot in (original['components'], record.get('fenced_components')))):
+                return False
+            if os.path.lexists(SUPERVISOR):
+                store = checked_store(SUPERVISOR, self.ownership.store.uid)
+                if store.read('bootstrap') != {'phase': 'cancellation-admitted'}:
+                    return False
+        elif lease['owner'] == 'no-root' and lease['id'] == record['lease']:
             try:
                 completed_no_root_fence(self.ownership.store, lease)
             except Busy:
@@ -2030,13 +2045,17 @@ class LocalDevice:
                     or any(value is not None and value != components[key] for key, value in snapshot.items())):
                 return False
         backup = self.ownership.store.read('routing-backup-'+record['operation'])
-        if backup != {} or any(os.path.lexists(path) for path in (
+        expected = {'system-updater/'+name+'.json' for name in (
+            'legacy-lockdown', 'registration', 'startup-hook')} if supervisor else set()
+        if not isinstance(backup, dict) or backup.keys() != expected or not all(isinstance(v, str) for v in backup.values()):
+            return False
+        if any(os.path.lexists(path) for path in (
                 '/var/webos-profile/override/clean-your-tv-root.json',
                 '/var/luna-service2/manifests.d/com.cleanyourtv.root.preview.recovery.json',
                 *(INIT/name for name in ('50-clean-your-tv-root', '51-clean-your-tv-root-updater',
                                          '52-clean-your-tv-system-updater')))):
             return False
-        root_apps = APPS[:3]
+        root_apps = APPS[:2] if supervisor else APPS[:3]
         return not (self.apps().intersection(root_apps) or
                     any(os.path.lexists(path) for app in root_apps for path in self.package_paths(app)))
 

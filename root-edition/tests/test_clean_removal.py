@@ -3413,6 +3413,46 @@ def luna(uri, payload):
         present.add(app)
         return driver, identifier, root, calls, present, binding
 
+    def test_no_root_supervisor_chooser_readback(self):
+        import clean_removal, installation, install_device
+        from unittest.mock import Mock
+        device = install_device.LocalDevice.__new__(install_device.LocalDevice)
+        device.ownership = Mock()
+        device.apps = Mock(return_value={'com.cleanyourtv.system.updater'})
+        device.home_chooser_state = Mock(return_value=dict(installed=True, launcher_active=False, external_home=False))
+        device.routing_untouched = device.compositor_stock_eligible = Mock(return_value=False)
+        components = dict.fromkeys(installation.JOURNALS)
+        components['system-bootstrap'] = dict(phase='complete', edition='no-root', hardware_validated=False)
+        lease = dict(schema=1, id='a'*32, owner='system-bootstrap', journal='bootstrap.json', stage='complete', terminal=True)
+        record = dict(operation='b'*32, lease=lease['id'], profileless_cleanup_eligible=True,
+                      fenced_components=components.copy(),
+                      original=dict(lease=lease, request=None, submission=None, removal=None, components=components))
+        backup = {'system-updater/'+name+'.json':'{}' for name in ('legacy-lockdown','registration','startup-hook')}
+        device.ownership.store.read.return_value = backup
+        stock = clean_removal.STOCK_HOME
+        profiles = dict(defaultApps=dict(categories=dict(home=stock)), idleApp=dict(appId=stock, support=True))
+        defaults = {}
+        device.rpc = lambda *args: dict(returnValue=True, settings=dict(defaultApps=defaults), profiles=profiles)
+        with patch.object(install_device.os.path, 'lexists', side_effect=lambda path: path == install_device.SUPERVISOR), \
+                patch.object(install_device, 'checked_store') as store:
+            store.return_value.read.return_value = {'phase':'cancellation-admitted'}
+            record['packages'] = {}
+            with tempfile.TemporaryDirectory() as directory:
+                device.ownership.store.root = directory
+                clean_removal.compact_audit(record, device.ownership.store)
+            components = record['original']['components']
+            for value in (None, ''):
+                defaults['home'] = value
+                self.assertEqual(clean_removal.routes(device, record), {'mode':'chooser-profiles'})
+            for target, change in ((lease, dict(terminal=False)), (lease, dict(id='c'*32)),
+                                   (components, dict(deploy={})), (backup, {'home-backend.json':'{}'}),
+                                   (profiles['idleApp'], dict(appId='other')), (defaults, dict(home=False))):
+                with patch.dict(target, change), self.assertRaises(ValueError):
+                    clean_removal.routes(device, record)
+            defaults.clear()
+            with self.assertRaises(ValueError):
+                clean_removal.routes(device, record)
+
     def test_no_root_successor_with_inactive_chooser_and_explicit_null(self):
         import clean_removal
         driver, identifier, root, calls, present, binding = self.no_root_successor_fixture()
@@ -3461,6 +3501,20 @@ def luna(uri, payload):
                 result = resume()
         self.assertEqual(result['stage'], 'verified-clean', result.get('last_failure'))
         self.assertEqual(result['routes'], {'mode': 'chooser-profiles'})
+        with patch.object(device, 'home_chooser_state', return_value=state):
+            self.assertTrue(driver.inspect()['chooser_stock_verified'])
+            # Check the real request stage and archive plan while the next
+            # desktop operation owns the lease, before the Root payload runs.
+            import provision
+            def deploy(payload, options):
+                with patch.object(provision, 'secure', lambda path: (Path(driver.store.root)/path.name).read_bytes()):
+                    self.assertTrue(provision.chooser_install_pending())
+            with patch.object(device, 'preflight'), patch.object(device, 'inspect', return_value={'state': 'fresh'}), \
+                    patch.object(device, 'deploy', side_effect=deploy) as submitted, patch.object(device, 'updater'), \
+                    patch.object(device, 'readback', return_value={'verified': True}), patch.object(device, 'log'):
+                fresh = driver.install('7'*32, device.payload)
+            self.assertEqual(fresh['state'], 'complete', fresh)
+            submitted.assert_called_once()
         self.assertEqual(result['removal'], failed['removal'])
         self.assertEqual(calls.count('remove-'+app), 1)
 

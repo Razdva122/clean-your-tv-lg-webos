@@ -71,6 +71,7 @@ module.exports = function (fs, dir, options) {
   options = options || {};
   var pending = null,
     observing = false,
+    readingScreensaverStatus = false,
     now = options.now || Date.now,
     later = options.later || setTimeout,
     monotonic =
@@ -157,7 +158,13 @@ module.exports = function (fs, dir, options) {
       });
     // Older Helpers may ignore the optional handoff query. A physical Home
     // or a newer observer may immediately replace it on the ribbon channel.
-    if (pending && !observing) {
+    // Back must reach Helper before its retry timer. Only the read-only
+    // screensaver status poll may yield to a validated dismissal.
+    if (
+      pending &&
+      !observing &&
+      !(readingScreensaverStatus && method === 'presentationDismissed')
+    ) {
       // Startup and Add app can ask for the same catalog at the same time.
       if (catalog) return pending;
       return Promise.resolve({
@@ -169,6 +176,7 @@ module.exports = function (fs, dir, options) {
     // Keep the existing wire method so an older Helper still returns context.
     if (fullscreen) method = 'presentationContext';
     observing = method === 'handoffSession';
+    readingScreensaverStatus = method === 'screensaverStatus';
     var task = new Promise(function (finish) {
       var id = nonce(),
         deadline = now() + 5000,

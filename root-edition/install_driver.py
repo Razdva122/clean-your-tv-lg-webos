@@ -252,9 +252,12 @@ class Coordinator:
                 if current!=lease:raise Busy()
                 # Native install verifies live routing with its selected bundle
                 # before taking over this fence. This read has no such bundle.
-                self._clean_record(current, for_install_inspection=for_install)
-                return dict(state='fresh',reason='verified_clean_removal',can_install=True,
-                            can_maintain=False,clean_removal_verified=True)
+                record = self._clean_record(current, for_install_inspection=for_install)
+                result = dict(state='fresh', reason='verified_clean_removal', can_install=True,
+                              can_maintain=False, clean_removal_verified=True)
+                if record.get('routes') in ({'mode': 'chooser-stock'}, {'mode': 'chooser-profiles'}):
+                    result['chooser_stock_verified'] = True
+                return result
         return self.device.inspect()
 
     def _cancel_setup_activation(self):

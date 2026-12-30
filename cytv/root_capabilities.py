@@ -246,7 +246,7 @@ def clear_home_observations(info):
     for name in ('root_capabilities', 'root_capability_codes', 'root_compositor_failure',
                  'root_compositor_observation', 'root_c1_probe', 'root_keyfilters_probe',
                  'root_ribbon_probe', 'root_native_home_probe', 'root_native_home_mode',
-                 'root_native_home_mount', 'root_c3_home', 'root_webos6_home', 'home_backend', 'home_backend_schema'):
+                 'root_native_home_mount', 'root_c3_home', 'root_webos6_home', 'chooser_null', 'home_backend', 'home_backend_schema'):
         info.pop(name, None)
 
 
@@ -529,7 +529,30 @@ def compositor_failure(remote, info=None, *, read_headers=None, diagnose=False):
     return failure
 
 
-def verify(remote, checklist, info, allow_compositor=False, *, diagnose=False, absent_profile_only=False):
+def chooser_null(remote, reply, profiles):
+    # This is only an installation prerequisite. The coordinator must still
+    # verify the original Chooser removal before handing off the product lease.
+    from .home_chooser import observe
+    stock = 'com.webos.app.home'
+    errors = ('errorCode', 'errorText', 'errorMessage')
+    try:
+        defaults = reply['settings']['defaultApps']
+        if (reply['returnValue'] is not True or not isinstance(defaults, dict) or defaults['home'] not in (None, '')
+                or any(k in reply or k in profiles for k in errors)
+                or profiles['profiles']['defaultApps']['categories']['home'] != stock
+                or profiles['profiles']['idleApp']['support'] is not True
+                or profiles['profiles']['idleApp']['appId'] != stock):
+            return False
+        single = remote.luna(CALLS['home-settings'][0], {'category': 'general', 'key': 'defaultApps'}, timeout=5)
+        return (single['returnValue'] is True and not any(k in single for k in errors)
+                and single['settings']['defaultApps'] == defaults
+                and observe(remote) == {'installed': True, 'launcher_active': False})
+    except (KeyError, TypeError, OSError, RuntimeError):
+        return False
+
+
+def verify(remote, checklist, info, allow_compositor=False, *, diagnose=False, absent_profile_only=False,
+           check_chooser=False):
     clear_home_observations(info)
     for name in CALLS:
         if name in checklist.results:
@@ -538,7 +561,8 @@ def verify(remote, checklist, info, allow_compositor=False, *, diagnose=False, a
     reasons = info['root_capabilities'] = dict.fromkeys(CALLS, 'not-checked')
     requirements = info.setdefault('root_requirements', {})
     codes = info['root_capability_codes'] = {}
-    for name in (('home-profiles','home-settings') if allow_compositor else CALLS):
+    profiles = None
+    for name in (('home-profiles','home-settings') if allow_compositor or check_chooser else CALLS):
         uri, payload = CALLS[name]
         rejection = None
         checklist.update(name, 'running')
@@ -549,6 +573,12 @@ def verify(remote, checklist, info, allow_compositor=False, *, diagnose=False, a
             if isinstance(reply, dict) and reply.get('returnValue') is False:
                 rejection = TVRejected('', reply, uri)
             reason = 'readable' if valid(name, reply) else 'invalid-reply'
+            if name == 'home-profiles' and reason == 'readable':
+                profiles = reply
+            elif (name == 'home-settings' and reason == 'invalid-reply' and check_chooser
+                  and profiles is not None and chooser_null(remote, reply, profiles)):
+                info['chooser_null'] = True
+                reason = 'readable'
         except TVRejected as error:
             rejection = error
             code = error.luna.get('error_code')
