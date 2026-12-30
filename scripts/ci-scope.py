@@ -175,6 +175,25 @@ def draft_components():
         return set(COMPONENTS)  # Unknown base must broaden coverage.
 
 
+def runner_matrices(full_build, full_suite, arm_feedback):
+    desktop = [
+        dict(os='windows-latest', asset='cytv-windows-x64', binary='dist/cytv.exe'),
+        dict(os='ubuntu-22.04', asset='cytv-linux-x64', binary='dist/cytv'),
+    ]
+    if full_build or arm_feedback:
+        desktop.append(dict(os='macos-15', asset='cytv-macos-arm64', binary='dist/cytv'))
+    if full_build:
+        desktop.append(dict(os='macos-15-intel', asset='cytv-macos-x64', binary='dist/cytv'))
+    heic = [dict(os='ubuntu-24.04', browsers='chromium firefox', engines='chromium,firefox')]
+    if full_suite:
+        heic.append(dict(os='macos-latest', browsers='webkit chromium', engines='webkit,chromium'))
+    return {
+        'runtime_matrix': [dict(os='ubuntu-latest', shard=i) for i in range(1, 5)],
+        'desktop_matrix': desktop,
+        'heic_matrix': heic,
+    }
+
+
 def main():
     event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
     kind = os.environ['GITHUB_EVENT_NAME']
@@ -222,15 +241,14 @@ def main():
     outputs.update(weather=bool(weather_paths), windows_fixtures=bool(windows_fixture_paths), any=bool(selected),
                    runtime=bool(selected - {'setup', 'browser-core'}), candidate=candidate, installers=installers,
                    browser_core=bool(selected & {'browser-core', 'tv', 'ui'}),
-                   full=installers and full_candidate(event, kind, ref),
-                   # Called workflows already run native checks inside desktop builds.
-                   macos=not (quick_suite or full_suite) and kind == 'pull_request' and (
-                       'installer' in selected or 'tests/setup/test_reviewed_feedback.py' in paths))
+                   full=installers and full_candidate(event, kind, ref))
     lines = ''.join(f'{name}={str(value).lower()}\n' for name, value in outputs.items())
-    matrix = [{'os': 'ubuntu-latest', 'shard': i} for i in range(1, 5)]
-    if outputs['macos']:
-        matrix.append({'os': 'macos-latest', 'shard': 1})
-    lines += 'runtime_matrix=' + json.dumps(matrix) + '\n'
+    # The caller admits the build. Its reusable validation gets CI_FULL_SUITE
+    # separately, including when validating an exact feedback source.
+    arm_feedback = (installers and draft_branch_build(event, kind, ref)
+                    and event['inputs'].get('draft_arm64') in (True, 'true'))
+    matrices = runner_matrices(outputs['full'], full_suite, arm_feedback)
+    lines += ''.join(f'{name}={json.dumps(rows)}\n' for name, rows in matrices.items())
     print(lines, end='')
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
         output.write(lines)

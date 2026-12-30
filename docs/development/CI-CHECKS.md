@@ -29,7 +29,7 @@ host suite.
 
 ## Parallel test shards
 
-The runtime matrix runs **four Linux shards and a native macOS job for affected PRs**, with
+The runtime matrix runs **four Linux shards**, with
 `fail-fast: false` so a failing shard does not cancel the other evidence.
 `scripts/test.sh --shard INDEX/COUNT [components...]` partitions the three large
 unittest discoveries (`root-edition/tests`, `tests/setup`, `tests/cytv`) by test
@@ -112,7 +112,7 @@ submission jobs use the same Linux/amd64 image from GHCR. They stay separate and
 download the same layers independently. APT and the Playwright browser downloads
 run when building the image, so ordinary jobs do not depend on the Ubuntu mirrors.
 Combining browser and HEIC would serialize their checks and would still leave the
-ARM Python job with separate dependencies. macOS HEIC keeps its native WebKit and
+ARM Python job with separate dependencies. The full RC keeps its native macOS WebKit and
 Chromium checks.
 
 The image contains the lockfile's exact Playwright Chromium and Firefox builds,
@@ -228,12 +228,30 @@ hits and receipts rejected by keys, without logging raw API responses.
 
 The scope job emits `runtime_matrix` as JSON for the runtime matrix. Linux remains
 present, including for documentation-only changes, so the required summaries
-still receive a successful runtime dependency. Installer PRs and changes to
-the reviewed feedback fixture select the native macOS job. Called workflows
-run those tests directly on their desktop builders, so a full candidate
-requires no separate Mac runtime runner. The Linux shards retain all shared
-components. Native WebKit/HEIC, desktop packaging and frozen executable probes
-stay independent. Both required Linux-hosted summaries keep their names.
+still receive a successful runtime dependency. Both required summary names stay on Linux.
+PR runtime probes for frozen executables use Windows. Linux checks Chromium
+and Firefox HEIC uploads when selected. The reusable validation workflow adds
+macOS WebKit and Chromium only for the full suite.
+
+| Dispatch | Desktop builds | Native Mac evidence |
+| --- | --- | --- |
+| Ordinary PR | Windows runtime probe when selected | None |
+| Draft installer | Linux and Windows | None |
+| Explicit draft installer with `draft_arm64` | Linux, Windows and Apple Silicon | ARM64 feedback only |
+| Full candidate on `release/next` | Linux, Windows, Apple Silicon and Intel | Both desktop builders and Mac HEIC required |
+
+The separate reviewed Mac feedback request still builds its requested ARM64
+artifact. An ordinary PR never depends on it. Keep the desktop job names
+consistent with `scripts/release-flow.py` and the preliminary signing checks.
+
+For a queued ARM64 build, keep the current run. GitHub treats multiple
+[`runs-on` labels](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idruns-on)
+as simultaneous requirements. [Workflow cancellation](https://docs.github.com/en/rest/actions/workflow-runs#cancel-a-workflow-run)
+affects the entire run. Retry only failed jobs after an infrastructure failure.
+The [hosted ARM64 image](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+`macos-26` is a possible alternative to `macos-15`. It has no automatic queue
+handoff here. Qualify its package compatibility and verify source, attempt,
+job identity and all artifact digests before accepting a different builder.
 
 The frozen desktop runtime workflow cancels superseded runs for the same PR.
 Manual dispatches use independent concurrency groups. Candidate builds, signed
@@ -304,10 +322,10 @@ Selecting both `tv` and `tv-runtime` executes their common body once. No-argumen
 artifact receipts. Runtime work uses existing component boundaries: `tv` expands
 to `ui` plus `tv-runtime`; on Linux UI and Android run on shard 1 and preview on
 shard 2. Setup, installer and device runtime retain all four Linux shards.
-The single Mac runs every selected unit. Its 1/1 receipt cannot reuse any
-1/4 result and includes the browser environment. The workflow invokes
-`test.sh` once with **only missing units**, and never with an empty argument list
-(which would run everything). Linux ownership verification is part of the primary
+Native Mac checks run fresh inside the Mac builds. Linux shards pass only
+missing units to the test profiles, splitting mixed installer selections
+across two checkouts. An empty selection never invokes the default suite.
+Linux ownership verification is part of the primary
 `tv-runtime` unit. Pinned legacy Node downloads are needed only for fresh units.
 
 Browser core (legacy build, geometry, settings, development UI and Android UI

@@ -367,15 +367,18 @@ Android and all four desktop builds. Browser validation runs alongside runtime
 tests. Ordinary pushes do not start installer builds or cancel this run. The
 release PR stays draft until actual acceptance is recorded. A new product input
 requires a new full candidate; evidence-only edits can retain the verified pin.
-`test_build=true` produces preliminary feedback artifacts and cannot satisfy the
-full-release validation marker.
+Ordinary PRs and `test_build=true` avoid macOS allocation. The required
+`tests (macos-latest)` summary runs on Linux. It reports selected checks and
+does not certify native Mac behavior. A draft builds Linux, Windows and Android
+and cannot satisfy the full-release validation marker. The full RC requires
+both native desktop jobs and the macOS WebKit/HEIC check.
 
 For preliminary device feedback before integration, the same explicit dispatch
 can build a named branch in this repository other than `main`. Select that branch
 and enable `test_build`; pushes to feature branches, tags, PR refs and dispatches
 without this option do not produce installers. The branch still needs prepared
-version metadata and matching release notes. All platform payload, compatibility,
-packaging and signature checks remain enabled, alongside affected validation.
+version metadata and matching release notes. Each selected platform retains its
+payload, compatibility, packaging and signature checks alongside affected validation.
 These are draft test artifacts tied to the dispatched source commit, never a
 release candidate or release acceptance. Stable signing/publication and trusted release
 policy still require their existing `release/next`/`main` provenance; branch test
@@ -394,7 +397,10 @@ workflow run/attempt, artifact digest, package inventory and pinned public key.
 QA artifacts; it cannot satisfy final build or hardware acceptance gates.
 
 Existing Root installations require signed coherent System packages rather than
-reinstallation. The older desktop-artifact path remains available: a maintainer may explicitly dispatch
+reinstallation. For the older desktop-artifact path, explicitly select both
+`test_build=true` and `draft_arm64=true` on the draft branch to produce the
+required ARM64 installer. Only use this option when that artifact is needed.
+A maintainer may then explicitly dispatch
 **Sign and publish release** from protected `release/next` with `publish=false`,
 `preliminary_root_qa=true`, the draft `candidate_build_run`, exact
 `candidate_source_sha` and `candidate_branch`. The macOS ARM64 package job and

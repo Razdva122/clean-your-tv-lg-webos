@@ -12,6 +12,10 @@ on:
         type: boolean
         required: false
         default: false
+      draft_arm64:
+        description: 'Only with test_build: also build the Mac ARM64 artifact for explicit desktop QA'
+        type: boolean
+        default: false
       homebrew_candidate:
         description: 'Build an unpublished Homebrew installer for review and TV acceptance'
         type: boolean
@@ -30,6 +34,7 @@ jobs:
       candidate: ${{ steps.scope.outputs.candidate }}
       full: ${{ steps.scope.outputs.full }}
       installers: ${{ steps.scope.outputs.installers }}
+      desktop_matrix: ${{ steps.scope.outputs.desktop_matrix }}
       homebrew_required: ${{ steps.scope.outputs.homebrew_required }}
     steps:
       - uses: actions/checkout@v4
@@ -240,24 +245,13 @@ jobs:
           path: dist/android/cytv-android-arm64*
           if-no-files-found: error
   build:
+    name: build (${{ matrix.os }}, ${{ matrix.asset }}, ${{ matrix.binary }})
     needs: scope
     if: needs.scope.outputs.installers == 'true'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            asset: cytv-windows-x64
-            binary: dist/cytv.exe
-          - os: ubuntu-22.04
-            asset: cytv-linux-x64
-            binary: dist/cytv
-          - os: macos-15
-            asset: cytv-macos-arm64
-            binary: dist/cytv
-          - os: macos-15-intel
-            asset: cytv-macos-x64
-            binary: dist/cytv
+        include: ${{ fromJSON(needs.scope.outputs.desktop_matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Enable long repository paths on Windows

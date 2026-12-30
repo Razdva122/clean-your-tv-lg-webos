@@ -124,6 +124,16 @@ class CIScope(unittest.TestCase):
             draft = route(draft_event, **draft_env)
             self.assertEqual(draft['installers'], 'true', 'explicit branch feedback builds must not wait for PR integration')
             self.assertEqual(draft['candidate'], 'false', 'draft branch builds cannot claim release acceptance')
+            def platforms(result):
+                return [row['os'] for row in json.loads(result['desktop_matrix'])]
+            ordinary = ['windows-latest', 'ubuntu-22.04']
+            self.assertEqual(platforms(draft), ordinary)
+            requested = dict(draft_event, inputs={'test_build': 'true', 'draft_arm64': 'true'})
+            feedback = route(requested, **draft_env)
+            self.assertEqual(platforms(feedback), ordinary + ['macos-15'])
+            self.assertEqual(feedback['full'], 'false')
+            self.assertEqual(route(dict(draft_event, inputs={'draft_arm64': 'true'}),
+                                   **draft_env)['installers'], 'false')
             for ref, payload, kind in (
                 ('refs/heads/codex/rc-fix', {}, 'workflow_dispatch'),
                 ('refs/heads/codex/rc-fix', {'inputs': {'test_build': 'false'}, 'repository': {'full_name': 'owner/repo'}}, 'workflow_dispatch'),
@@ -150,9 +160,21 @@ class CIScope(unittest.TestCase):
             frozen = route(frozen_event, GITHUB_EVENT_NAME='workflow_dispatch', GITHUB_REPOSITORY='owner/repo')
             self.assertEqual(frozen['installers'], 'true', 'explicit freeze must build even with an equivalent old pin')
             self.assertEqual(frozen['full'], 'true')
+            self.assertEqual(platforms(frozen), ordinary + ['macos-15', 'macos-15-intel'])
+            import runpy
+            required = runpy.run_path(str(ROOT / 'scripts/release-flow.py'))['BUILD_JOBS']
+            names = {'build ({os}, {asset}, {binary})'.format(**row)
+                     for row in json.loads(frozen['desktop_matrix'])}
+            self.assertEqual(names, {name for name in required if name.startswith('build (')})
+            validation = route(frozen_event, GITHUB_EVENT_NAME='workflow_dispatch',
+                               GITHUB_REPOSITORY='owner/repo', CI_FULL_SUITE='true')
+            self.assertEqual([row['engines'] for row in json.loads(validation['heic_matrix'])],
+                             ['chromium,firefox', 'webkit,chromium'])
             quick = route(draft_event, **draft_env, CI_QUICK_SUITE='true')
             self.assertEqual({name for name in ('ui', 'tv', 'installer', 'setup', 'android', 'preview') if quick[name] == 'true'}, {'ui', 'tv', 'installer', 'android', 'setup', 'preview'})
             self.assertEqual(quick['full'], 'false')
+            self.assertEqual(platforms(quick), ordinary)
+            self.assertEqual([row['engines'] for row in json.loads(quick['heic_matrix'])], ['chromium,firefox'])
             (root / 'product.js').write_text('new input')
             changed = commit('new code')
             self.assertEqual(route({'before': pinned, 'after': changed})['installers'], 'false')
@@ -252,9 +274,9 @@ class CIScope(unittest.TestCase):
                        GITHUB_EVENT_NAME='pull_request', CI_QUICK_SUITE='false')
             for path, full, enabled in (
                 ('native/service/app-inventory.js', 'false',
-                 {'any', 'runtime', 'macos', 'tv_runtime', 'installer', 'setup'}),
+                 {'any', 'runtime', 'tv_runtime', 'installer', 'setup'}),
                 ('release-plan.json', 'false', {'any', 'setup'}),
-                ('tests/setup/test_reviewed_feedback.py', 'false', {'any', 'setup', 'macos'}),
+                ('tests/setup/test_reviewed_feedback.py', 'false', {'any', 'setup'}),
                 ('tests/updates/sample.cjs', 'false', {'any', 'runtime', 'tv', 'setup', 'browser_core'}),
                 ('launcher/style.css', 'false', {'any', 'runtime', 'ui', 'preview', 'browser_core'}),
                 ('android/app/build.gradle', 'false', {'any', 'runtime', 'android'}),
@@ -275,7 +297,7 @@ class CIScope(unittest.TestCase):
                  {'any', 'runtime', 'android', 'browser_core'}),
                 ('tests/root-decoder-ui.cjs', 'false', {'any', 'runtime', 'preview'}),
                 ('docs/development/README.md', 'false', set()),
-                ('shared.json', 'false', {'any', 'runtime', 'macos', 'ui', 'tv',
+                ('shared.json', 'false', {'any', 'runtime', 'ui', 'tv',
                                         'tv_runtime', 'installer', 'android', 'setup', 'preview', 'browser_core'}),
                 ('native/service/app-inventory.js', 'true',
                  {'any', 'runtime', 'ui', 'tv', 'tv_runtime',
@@ -291,8 +313,9 @@ class CIScope(unittest.TestCase):
                 self.assertEqual({name for name, value in result.items() if value == 'true'}, enabled)
                 matrix = json.loads(result['runtime_matrix'])
                 expected = [{'os': 'ubuntu-latest', 'shard': i} for i in range(1, 5)]
-                if 'macos' in enabled:
-                    expected.append({'os': 'macos-latest', 'shard': 1})
+                heic = json.loads(result['heic_matrix'])
+                self.assertEqual([row['os'] for row in heic], ['ubuntu-24.04'] +
+                                 (['macos-latest'] if full == 'true' else []))
                 self.assertEqual(matrix, expected)
 
     def test_windows_fixture_pr_routing(self):
