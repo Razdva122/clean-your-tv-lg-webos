@@ -22,6 +22,8 @@ class ParallelRelease(unittest.TestCase):
         step = scope.split('      - name: Rehearse clean QA checkout', 1)[1].split('      - name:', 1)[0]
         self.assertIn("if: steps.scope.outputs.full == 'true'", step)
         self.assertIn('bash scripts/check-pair-workspace.sh', step)
+        self.assertIn('scripts/no-root-replay.py', rehearsal)
+        self.assertNotIn('--device-replay', rehearsal)
         self.assertIn('test_system_updates.SystemBootstrapTests', rehearsal)
         self.assertLess(rehearsal.index('bind_sources(Path.cwd())'),
                         rehearsal.index('tests/system_updates/release_transitions.py'))

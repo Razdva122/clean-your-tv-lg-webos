@@ -296,7 +296,9 @@ from the committed candidate on Linux or macOS with the project virtualenv,
 Node.js and OpenSSL available. Record the SHA and outcome. Stop on failure.
 The full candidate workflow repeats this gate in `scope` before platform jobs.
 
-The script checks the sibling signing workspace and host setup recovery,
+The script checks the sibling signing workspace, replays seven synthetic
+[No-root input sequences](development/TV-DEVELOPMENT.md#select-and-run-no-root-checks)
+through the relay and controller, checks host setup recovery,
 then applies the product identity bindings in a disposable checkout. A single
 offline scenario carries the installation journals through Root installation,
 interrupted removal and retry, standalone Home/Helper admission with the

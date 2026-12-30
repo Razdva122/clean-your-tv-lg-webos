@@ -109,7 +109,6 @@ fi
 
 # Focused synthetic replay uses the same relay and controller as full CI.
 if on_shard 2 && { has remote || has tv || has tv-runtime; }; then
-node --test tests/controller-resume-home.cjs tests/controller-watchdog.cjs
 node tests/controller-home.cjs
 node tests/controller-ir-home.cjs
 mkdir -p build/tests
@@ -126,6 +125,7 @@ build/tests/test-relay-watchdog > build/tests/relay-watchdog.log
 tail -1 build/tests/relay-watchdog.log
 cc -std=c99 -Wall -Wextra -Werror native/prototype/test_relay_ir.c native/prototype/filter.c -o build/tests/test-relay-ir
 build/tests/test-relay-ir
+CYTV_REPLAY_MAGIC=1 node --test tests/controller-resume-home.cjs tests/controller-watchdog.cjs
 for scenario in off-on overflow-taps overflow-press overflow-emergency; do
   build/tests/test-relay-ir "$scenario"
 done

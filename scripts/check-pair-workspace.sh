@@ -22,6 +22,7 @@ git worktree add --quiet --detach "$workspace/qa-tools" "$revision"
 )
 (
   cd "$workspace/qa-tools"
+  "${PYTHON:-python}" scripts/no-root-replay.py
   PYTHONPATH="$PWD:$PWD/tests/cytv" "${PYTHON:-python}" -B -m unittest test_system_updates.SystemBootstrapTests
   # Use the product build's identity projection only in this disposable copy.
   "${PYTHON:-python}" -c 'from pathlib import Path; from homebrew.transition.components import bind_sources; bind_sources(Path.cwd())'
