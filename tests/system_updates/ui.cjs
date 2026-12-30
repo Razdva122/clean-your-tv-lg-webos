@@ -601,6 +601,78 @@ async function settle() {
     [{ edition: 'root', transaction: 'one' }]
   );
 
+  for (const repair of [false, true]) {
+    for (const change of [
+      'failed',
+      'queued failure',
+      'recovered',
+      'release',
+      'id',
+      'phase',
+      'engine',
+      'edition',
+      'missing',
+      'returned'
+    ]) {
+      const h = harness();
+      h.state = completed;
+      h.offer.selfUpdate = h.offer.canRepair = repair;
+      await h.window.SystemUpdates.open({ edition: 'no-root' });
+      if (repair) {
+        h.ids.systemUpdateRecovery.click();
+        await settle();
+      }
+      h.ids.systemUpdateInstall.click();
+      assert(h.confirmation);
+      await h.startPoll();
+      if (['failed', 'queued failure', 'recovered'].includes(change)) {
+        if (change === 'queued failure') h.confirmation.accept();
+        await h.finishPoll('Status unavailable');
+        assert(h.ids.systemUpdateInstall.disabled);
+        if (change !== 'failed') await h.poll();
+        if (change !== 'queued failure') h.confirmation.accept();
+      } else {
+        h.state = {
+          release: { ...completed, release: 'v1.2.1' },
+          id: { ...completed, id: 'two' },
+          phase: { ...completed, phase: 'rolled-back' },
+          edition: { ...completed, edition: 'root' },
+          engine: { ...completed, engineUpdate: true },
+          missing: null,
+          returned: { ...completed, id: 'two' }
+        }[change];
+        if (change !== 'returned') h.confirmation.accept();
+        await h.finishPoll();
+        if (change === 'returned') {
+          h.state = completed;
+          await h.poll();
+          h.confirmation.accept();
+        }
+      }
+      await settle();
+      assert.equal(h.captures, 0, 'stale confirmation: ' + change);
+      assert(!h.calls.some((c) => ['install', 'repair'].includes(c.method)));
+    }
+  }
+  const retriedCheck = harness();
+  await retriedCheck.window.SystemUpdates.open({ edition: 'no-root' });
+  await retriedCheck.startPoll();
+  retriedCheck.ids.systemUpdateCheck.click();
+  retriedCheck.ids.systemUpdateCheck.click();
+  await retriedCheck.finishPoll('Status unavailable');
+  assert.deepEqual(
+    retriedCheck.calls.map((c) => c.method),
+    ['status', 'check', 'status', 'status', 'check']
+  );
+  assert(!retriedCheck.ids.systemUpdateInstall.disabled);
+
+  const staleRepair = harness();
+  staleRepair.offer.selfUpdate = staleRepair.offer.canRepair = true;
+  await staleRepair.window.SystemUpdates.open({ edition: 'no-root' });
+  staleRepair.checkFailure = 'Offline';
+  staleRepair.ids.systemUpdateRecovery.click();
+  await settle();
+  assert(staleRepair.ids.systemUpdateInstall.disabled);
   const installPoll = harness();
   await installPoll.window.SystemUpdates.open({ edition: 'no-root' });
   installPoll.ids.systemUpdateInstall.click();

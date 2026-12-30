@@ -25,6 +25,7 @@
       polling = false,
       pendingAction = null,
       statusFailed = false,
+      statusRevision = 0,
       recovery = false,
       selected = 0,
       errorText = '',
@@ -253,6 +254,19 @@
           return;
         unconfirmedRollback = null;
       }
+      // A confirmation may outlive several polls, including one that failed
+      // or briefly showed another transaction before the old state returned.
+      if (
+        !!transaction !== !!state ||
+        (transaction &&
+          state &&
+          (transaction.id !== state.id ||
+            transaction.edition !== state.edition ||
+            transaction.phase !== state.phase ||
+            transaction.release !== state.release ||
+            !!transaction.engineUpdate !== !!state.engineUpdate))
+      )
+        statusRevision++;
       transaction = state;
       errorText = '';
     }
@@ -422,6 +436,7 @@
             : 'Update all'
       );
       buttons[1].disabled =
+        statusFailed ||
         busy ||
         polling ||
         !!unconfirmedRollback ||
@@ -507,8 +522,11 @@
         .catch(function () {
           if (request !== generation) return;
           checkError = 'Update information could not be verified.';
-          if (offer) offer.canInstall = false;
+          if (offer) offer.canInstall = offer.canRepair = false;
         });
+    }
+    function checkAgain() {
+      refresh(true);
     }
     // A background status read leaves the current controls interactive.
     // Keep at most one action until the same panel has rendered fresh state.
@@ -537,6 +555,7 @@
         .catch(function (error) {
           if (request !== generation) return;
           statusFailed = true;
+          statusRevision++;
           errorText = error.message;
         })
         .then(function () {
@@ -546,7 +565,9 @@
           busy = polling = false;
           render(true);
           schedule();
-          if (action && !statusFailed && visible()) action();
+          // An explicit check starts with a fresh read even if the poll failed.
+          if (action && (!statusFailed || action === checkAgain) && visible())
+            action();
         });
     }
     function operation(method, payload) {
@@ -597,13 +618,16 @@
         });
     }
     function confirm(settings, callback) {
-      var request = generation;
+      var request = generation,
+        revision = statusRevision;
       if (window.HomeI18n && window.HomeI18n.confirm)
         window.HomeI18n.confirm(settings, function () {
           if (request !== generation || !callback) return;
           var action = callback;
           callback = null;
-          afterPoll(action);
+          afterPoll(function () {
+            if (!statusFailed && revision === statusRevision) action();
+          });
         });
     }
     function install() {
@@ -791,9 +815,6 @@
         };
         return button;
       });
-      function checkAgain() {
-        refresh(true);
-      }
       buttons[0].onclick = function () {
         stickyError = '';
         afterPoll(checkAgain);
