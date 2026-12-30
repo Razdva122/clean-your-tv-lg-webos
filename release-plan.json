@@ -197,13 +197,13 @@
       "pr": 1338,
       "issues": [],
       "summary": "Fix RC3 Root reinstall, stock Home verification, Helper startup, Stop and update confirmations"
+    },
+    {
+      "pr": 1340,
+      "issues": [],
+      "summary": "Restore No-root OTA provisioning after a standalone reinstall"
     }
   ],
   "excluded": [],
-  "acceptance": "",
-  "build": {
-    "run_id": 52761106691,
-    "attempt": 1,
-    "source": "dc853d7601512d01e82cc214ac77869fe4e11621"
-  }
+  "acceptance": ""
 }
