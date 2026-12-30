@@ -441,9 +441,10 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                     raise ValueError('Bootstrap integrity mismatch')
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise UserError('System updater bundle integrity could not be verified. Use a complete installer build.') from error
-        if (self.profile['edition'] == 'no-root' and self.profile.get('connection') == 'root-ssh'
-                and metadata.get('product_schema', 1) == 1
-                and not any(app['id'] == 'com.cleanyourtv.updater' for app in self.installed_apps())):
+        prepare_updater = (self.profile['edition'] == 'no-root' and self.profile.get('connection') == 'root-ssh'
+                           and metadata.get('product_schema', 1) == 1
+                           and not any(app['id'] == 'com.cleanyourtv.updater' for app in self.installed_apps()))
+        if prepare_updater and 'updater.ipk' not in self.manifest.get('files', {}):
             raise UserError('No-root Updater is missing. Use the computer installer for updates.')
         if self.profile['edition'] == 'root' and self.native_root_present():
             raise UserError('Signed Root updates are unavailable on this TV. Keep the saved connection for recovery.')
@@ -457,6 +458,9 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         check = self._python_command([python, '-I', '-B', '-c', SYSTEM_PROBE])
         if self.remote.run('if ' + check + ' >/dev/null 2>&1; then printf CYTV_PYTHON_READY; fi').strip() != 'CYTV_PYTHON_READY':
             self._selected_python = self._select_python(provision=True)
+        if prepare_updater:
+            from .system_bootstrap import install_snapshot_updater
+            install_snapshot_updater(self)
         stage=None
         if resume or resume_upload and 'support_upload' in pending:
             from .system_bootstrap import retained_stage
