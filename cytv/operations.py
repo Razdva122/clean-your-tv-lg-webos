@@ -409,19 +409,29 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         """Provision the independent supervisor without replacing the active edition."""
         if self.profile.get('root_variant') == LEGACY_VARIANT:
             raise UserError('Signed Root updates are unavailable on this TV. Keep the saved connection for recovery.')
+        pair_ota = (self.profile['edition'] == 'no-root' and self.manifest.get('canonical_root') is True
+                    and self.manifest.get('unified_no_root') is True)
         rooted_tile = (self.profile['edition']=='no-root' and self.profile.get('connection')=='root-ssh'
-                       and bool(self.manifest.get('single_tile') or getattr(self, 'homebrew_entry', False)))
+                       and bool(pair_ota or self.manifest.get('single_tile') or getattr(self, 'homebrew_entry', False)))
         pending = self.store.pending(self.profile)
         resume = bool(rooted_tile and pending and pending.get('action')=='enable-system-updates'
                       and pending.get('stage')=='setup' and pending.get('bootstrap_digest'))
-        resume_upload = bool(rooted_tile and getattr(self, 'homebrew_entry', False) and pending
+        resume_upload = bool(rooted_tile and (pair_ota or getattr(self, 'homebrew_entry', False)) and pending
                             and pending.get('action') == 'enable-system-updates' and pending.get('stage') == 'upload'
                             and pending.get('bootstrap_digest'))
         if pending and not (resume or resume_upload):
             raise UserError('Previous operation is unresolved. Run cytv status; retain recovery state before retrying.')
+        if (not pending and self.profile['edition'] == 'no-root'
+                and self.manifest.get('unified_no_root') is True):
+            from .unified_no_root import require_managed_updates, require_pair_updates
+            if pair_ota:
+                require_pair_updates(self)
+            else:
+                require_managed_updates(self)
         # Canonicalize the packaged root (macOS /var and PyInstaller app aliases),
         # while keeping links inside the bundle subject to the integrity check.
-        bundle = getattr(self, '_system_bundle', self.payload / 'system-updater').resolve()
+        folder = 'pair-system-updater' if pair_ota else 'system-updater'
+        bundle = getattr(self, '_system_bundle', self.payload / folder).resolve()
         try:
             metadata = json.loads((bundle / 'bundle.json').read_text())
             files = metadata['files']
@@ -441,6 +451,11 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                     raise ValueError('Bootstrap integrity mismatch')
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise UserError('System updater bundle integrity could not be verified. Use a complete installer build.') from error
+        prepare_updater = (self.profile['edition'] == 'no-root' and self.profile.get('connection') == 'root-ssh'
+                           and metadata.get('product_schema', 1) == 1
+                           and not any(app['id'] == 'com.cleanyourtv.updater' for app in self.installed_apps()))
+        if prepare_updater and 'updater.ipk' not in self.manifest.get('files', {}):
+            raise UserError('No-root Updater is missing. Use the computer installer for updates.')
         if self.profile['edition'] == 'root' and self.native_root_present():
             raise UserError('Signed Root updates are unavailable on this TV. Keep the saved connection for recovery.')
         probe = ('if test "$(id -u)" = 0 && test -x /usr/bin/luna-send && '
@@ -453,6 +468,9 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         check = self._python_command([python, '-I', '-B', '-c', SYSTEM_PROBE])
         if self.remote.run('if ' + check + ' >/dev/null 2>&1; then printf CYTV_PYTHON_READY; fi').strip() != 'CYTV_PYTHON_READY':
             self._selected_python = self._select_python(provision=True)
+        if prepare_updater:
+            from .system_bootstrap import install_snapshot_updater
+            install_snapshot_updater(self)
         stage=None
         if resume or resume_upload and 'support_upload' in pending:
             from .system_bootstrap import retained_stage
@@ -666,6 +684,11 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         if reply.get('reason')=='project-apps-remain':
             raise UserError('Clean Your TV apps are present after the previous full removal. To switch to Root, first run Uninstall Clean Your TV with the saved Root connection. This removes No-root Home and Helper too; back up preferences, wait for verified removal, then install Root.',reason_code='project-apps-remain')
         result=reply.get('installation')
+        if (self.manifest.get('canonical_root') is True and isinstance(result, dict)
+                and 'clean_removal_verified' in result
+                and (reply.get('stage') != 'inspect' or reply.get('code') != 'inspected'
+                     or reply.get('state') != 'fresh' or reply.get('active_operation') is not None)):
+            raise UserError(PREVIOUS_ROOT_RECOVERY, reason_code='clean-handoff-refused')
         if not isinstance(result,dict):
             raise UserError('Root operation was not confirmed. Run cytv status; retain recovery state.', reason_code='root-operation-unconfirmed')
         return result
@@ -834,6 +857,7 @@ with os.fdopen(f,'rb') as stream:
     def preflight(self, install=False, home_interfaces=False, stop_running_helper=False, *, fresh_only=False,
                   diagnose=False, defer_helper=False, after_verified_removal=False):
         from .root_capabilities import CALLS, clear_home_observations, verify
+        self._desktop_root_admitted = None
         self.tv_info.pop('root_mrcu_probe', None)
         self.tv_info.pop('root_input_readiness', None)
         self.tv_info.pop('root_input_sysfs', None)
@@ -932,11 +956,10 @@ with os.fdopen(f,'rb') as stream:
                         for name in CALLS:
                             checks.pop(name, None)
                             self.checks.update(name, 'unknown')
-                    elif backend is not None:
-                        verify(self.remote, self.checks, self.tv_info,
-                               allow_compositor=backend.get('admission_schema') == 3, diagnose=diagnose)
                     else:
-                        verify(self.remote, self.checks, self.tv_info)
+                        verify(self.remote, self.checks, self.tv_info,
+                               allow_compositor=backend is not None and backend.get('admission_schema') == 3,
+                               diagnose=diagnose, check_chooser=install and not diagnose and not self.profile.get('root_variant'))
                 else:
                     checks.update(dict.fromkeys(CALLS, 'unknown'))
                     observe_blocked_home = (diagnose and backend is not None and checks['root-user'] == 'pass'
@@ -978,11 +1001,16 @@ with os.fdopen(f,'rb') as stream:
                 raise UserError('Root requirements failed or could not be verified: {requirements}. Check the diagnostic report.'.format(
                     requirements=', '.join(failed)), reason_code='root-requirements')
             if install:
-                paths = [ROOT_STATE, BASE + '/applications/' + package.ROOT_APP,
-                         BASE + '/services/' + package.ROOT_APP + '.service', BASE + '/packages/' + package.ROOT_APP,
-                         '/var/lib/clean-your-tv-installation/operation.json']
-                condition = ' || '.join('[ -e ' + p + ' ] || [ -L ' + p + ' ]' for p in paths)
-                existing=self.remote.run('if ' + condition + '; then printf CYTV_EXISTING_ROOT; fi').strip()
+                canonical = self.manifest.get('canonical_root') is True
+                if canonical:
+                    from .unified_no_root import desktop_root_retained
+                    existing = desktop_root_retained(self)
+                else:
+                    paths = [ROOT_STATE, BASE + '/applications/' + package.ROOT_APP,
+                             BASE + '/services/' + package.ROOT_APP + '.service', BASE + '/packages/' + package.ROOT_APP,
+                             '/var/lib/clean-your-tv-installation/operation.json']
+                    condition = ' || '.join('[ -e ' + p + ' ] || [ -L ' + p + ' ]' for p in paths)
+                    existing=self.remote.run('if ' + condition + '; then printf CYTV_EXISTING_ROOT; fi').strip()
                 maintain=False
                 self._native_clean_install=False
                 if existing:
@@ -991,13 +1019,24 @@ with os.fdopen(f,'rb') as stream:
                         installation=self.root_installation(for_install=True) if native else self.root_installation()
                         maintain=(installation.get('clean_removal_verified') is True and
                                   installation.get('can_install') is True)
+                        if canonical and (not maintain or installation.get('state') != 'fresh'
+                                or installation.get('reason') != 'verified_clean_removal'
+                                or installation.get('can_maintain') is not False):
+                            raise UserError(PREVIOUS_ROOT_RECOVERY, reason_code='clean-handoff-refused')
                         self._native_clean_install=maintain and native
                     except UserError as error:
-                        if after_verified_removal or error.reason_code in ('restart-required', 'project-apps-remain'):
+                        if canonical or after_verified_removal or error.reason_code in ('restart-required', 'project-apps-remain'):
                             raise
                     except (OSError, ValueError, RuntimeError):
-                        if after_verified_removal:
+                        if canonical or after_verified_removal:
                             raise
+                if self.tv_info.get('chooser_null') and not (maintain and installation.get('chooser_stock_verified') is True):
+                    from .root_capabilities import RootCapabilityError
+                    checks['home-settings'] = 'fail'
+                    self.checks.update('home-settings', 'fail')
+                    raise RootCapabilityError()
+                if canonical:
+                    self._desktop_root_admitted = (maintain, self.tv_info.get('home_backend'))
                 if existing and not maintain:
                     raise ExistingRoot('Root is already installed or recovery state remains. Connect interactively to review reinstallation; existing state was left unchanged.')
         else:
@@ -1196,6 +1235,9 @@ printf '%s' "$cytv_state"
 
     def check_no_root_alternative(self, *, allow_clean_root_handoff=False):
         """Verify No-root eligibility and check final bytes again at install."""
+        if self.manifest.get('canonical_root'):
+            # Changing edition here would bypass the fresh standalone dispatcher.
+            raise UserError('Use the installer for the installed Clean Your TV version.')
         if allow_clean_root_handoff and not getattr(self, 'homebrew_entry', False):
             raise ValueError('Verified clean handoff requires the Homebrew setup route')
         self.preflight(install=True, fresh_only=not allow_clean_root_handoff)
@@ -1430,6 +1472,11 @@ printf '%s' "$cytv_state"
         return result
 
     def install_root(self, inventory, migrate, reinstall=None):
+        if self.manifest.get('canonical_root'):
+            from .unified_no_root import require_fresh_desktop_root
+            if migrate or reinstall:
+                raise UserError('Use the installer for the installed Clean Your TV version.')
+            require_fresh_desktop_root(self)
         if self.tv_info.get('home_backend') == 'c1-native-gate':
             from .root_gate import install
             return install(self, inventory, migrate, reinstall)
@@ -1791,11 +1838,12 @@ else:
                         time.sleep(1)
                 raise UserError('Home Helper stop could not be verified. Keep recovery state and run cytv status.')
         from .helper_stop import PROGRAM
+        # Keep Node refusals (1) distinct from a PID timeout (124) in SSH diagnostics.
         self.remote.run(
             'if [ -f ' + HELPER_STATE + '/controller.pid ]; then '
             '/usr/bin/node || exit 1; '
             'n=0; while [ -e ' + HELPER_STATE + '/controller.pid ]; do '
-            'n=$((n+1)); [ "$n" -le 15 ] || exit 1; sleep 1; done; '
+            'n=$((n+1)); [ "$n" -le 15 ] || exit 124; sleep 1; done; '
             'else cat >/dev/null; fi',
             data=PROGRAM.encode(), timeout=25)
 
@@ -2253,13 +2301,41 @@ else:
             return {'device':{'product':event},'pending':self.store.pending(self.profile),'reconciled':reconciled,
                     'reconciliation':reconciliation, 'can_resume_root_setup':can_resume and not restoring}
         if pending and pending.get('action') == 'enable-system-updates':
-            report = self.system_updater_cleanup('status')
+            action = 'status'
+            stage = pending.get('support_upload')
+            if (self.profile['edition'] == 'no-root' and self.profile.get('connection') == 'root-ssh'
+                    and pending.get('stage') == 'setup' and isinstance(stage, str)):
+                if 'bootstrap_digest' not in pending and re.fullmatch(r'/tmp/cytv-system-updater-[0-9a-f]{32}', stage):
+                    action = 'status-no-root'
+                elif ('bootstrap_digest' in pending and 'native_payload' not in pending
+                      and re.fullmatch(r'(?:/tmp|'+re.escape(root_staging.ROOT)+r')/cytv-system-updater-[0-9a-f]{32}', stage)
+                      and isinstance(pending.get('bootstrap_digest'), str)
+                      and re.fullmatch('[0-9a-f]{64}', pending['bootstrap_digest'])
+                      and isinstance(pending.get('diagnostic_id'), str)
+                      and re.fullmatch('[0-9a-f]{32}', pending['diagnostic_id'])):
+                    action = 'status-pair-setup'
+            report = self.system_updater_cleanup(action)
             completion = self._system_updater_completion(report) if reconcile else None
             if (completion=='system-updater-bootstrap-verified' and pending.get('bootstrap_digest')
                     and (report.get('edition')!='no-root' or report.get('product_schema')!=2
                          or report.get('ownership_verified') is not True or report.get('bootstrap_digest')!=pending['bootstrap_digest']
                          or report.get('setup_id')!=pending.get('diagnostic_id'))):
                 completion=None
+            if (completion == 'system-updater-not-started' and 'bootstrap_digest' in pending
+                    and pending.get('stage') == 'setup'):
+                # Only the original setup receipt can retire its authenticated upload.
+                # A failed read or retirement leaves the same receipt available for retry.
+                if (action != 'status-pair-setup' or report != {'present': False}
+                        or self.store.pending(self.profile) != pending):
+                    completion = None
+                elif stage.startswith(root_staging.ROOT + '/'):
+                    digests = pending.get('staging_digests')
+                    if (not isinstance(digests, dict)
+                            or not {'bundle.json', 'system-updater.ipk', 'setup-system-updater.py'} <= digests.keys()
+                            or any(not isinstance(value, str) or not re.fullmatch('[a-f0-9]{64}', value)
+                                   for value in digests.values())):
+                        raise UserError('Root staging retirement could not be verified. Recovery data was kept.', reason_code='pending-operation')
+                    root_staging.retire_completed(self, pending)
             if completion == 'system-updater-bootstrap-verified':
                 root_staging.retire_completed(self, pending)
                 if pending.get('bootstrap_digest'):
@@ -2765,7 +2841,8 @@ print('CYTV_BOOTSTRAP_IDLE')
         return reply
 
     def app_paths_absent(self, app):
-        service = HOME + '.renewal' if app == HOME else app + '.service'
+        from . import package_identity as ids
+        service = app + ('.renewal' if app in (HOME, ids.HOME, 'io.github.razdva122.cytvhome') else '.service')
         paths = [BASE + '/applications/' + app, BASE + '/services/' + service, BASE + '/packages/' + app]
         condition = ' || '.join('[ -e ' + shlex.quote(p) + ' ] || [ -L ' + shlex.quote(p) + ' ]' for p in paths)
         reply = self.remote.run('if ' + condition + '; then printf CYTV_REMAINS; else printf CYTV_ABSENT; fi')
@@ -2783,13 +2860,19 @@ print('CYTV_BOOTSTRAP_IDLE')
             return 'unknown'
         return home_input_state(reply)
 
-    def _delete_home_input(self, live_eim):
+    def _delete_home_input(self, live_eim, observed_path):
         from .no_root_cleanup import home_input_cleared
+        from .state import private_write
+        if live_eim is True:
+            private_write(observed_path, b'true')
         try:
             reply = self.remote.luna('com.webos.service.eim/deleteDevice', {'appId': HOME})
         except (OSError, RuntimeError, ValueError):
             reply = None
-        return home_input_cleared(self.read_eim(timeout=5), observed=live_eim is True,
+        remaining = self.read_eim(timeout=5)
+        if remaining is True and live_eim is not True:
+            private_write(observed_path, b'true')
+        return home_input_cleared(remaining, observed=live_eim is True,
                                   acknowledged=isinstance(reply, dict) and reply.get('returnValue') is True)
 
     def save_eim(self, value):
@@ -2874,15 +2957,22 @@ print('CYTV_ROOT_FILES_OK')
         installation = json.loads(receipt.read_text()) if receipt.exists() else {}
         pending = self.store.pending(self.profile) or {}
         eim = pending.get('eim_registered', installation.get('eim_registered', 'unknown'))
+        # A previous Restore saw this shortcut but never verified its absence.
+        # This marker can require readback, never authorize a blind delete.
+        observed_path = receipt.with_name('restore-input-observed.json')
+        observed = observed_path.exists()
         live_eim = self.read_eim(timeout=5)
-        if live_eim == 'unknown' and eim is False:
-            # Recheck once before a stale receipt can suppress the owned delete.
+        if live_eim == 'unknown' and (observed or eim is False):
             live_eim = self.read_eim(timeout=5)
         input_restored = True
-        if live_eim is True or eim is not False:
-            input_restored = live_eim is False or self._delete_home_input(live_eim)
+        if live_eim == 'unknown' and observed:
+            input_restored = False
+        elif observed or live_eim is True or eim is not False:
+            input_restored = live_eim is False or self._delete_home_input(live_eim, observed_path)
             if input_restored:
                 self.save_eim(False)
+                if observed or live_eim is True:
+                    observed_path.unlink(missing_ok=True)
         from .no_root_cleanup import restore_stock_home
         stock_evidence = restore_stock_home(self)
         if not input_restored:

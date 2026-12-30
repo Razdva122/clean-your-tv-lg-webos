@@ -1034,6 +1034,59 @@ class OperationTests(unittest.TestCase):
         self.assertEqual(json.loads(next(directory.glob('recovery-*.json')).read_text())['stage'], 'pending')
         self.assertIn(('luna', 'com.webos.applicationManager/launch', {'id': 'com.webos.app.home'}), remote.calls)
 
+    def test_restore_retry_requires_absence_after_observing_a_surviving_input(self):
+        remote = Remote()
+        installer = self.installer(remote)
+        original = remote.luna
+        present = {'returnValue': True, 'devices': [{'appId': operations.HOME}]}
+        absent = {'returnValue': True, 'devices': [{'id': 'hdmi1'}]}
+        replies = iter((None, present, None, None, absent))
+
+        def luna(uri, payload, **kwargs):
+            if uri.endswith('/getAllInputStatus'):
+                reply = next(replies)
+                if reply is None:
+                    raise TimeoutError()
+                return reply
+            return original(uri, payload, **kwargs)
+
+        remote.luna = luna
+        for attempt in range(2):
+            with self.subTest(attempt=attempt):
+                with self.assertRaisesRegex(UserError, 'input restoration removal is unconfirmed'):
+                    self.installer(remote).restore()
+        self.assertEqual(remote.calls.count(('luna', 'com.webos.applicationManager/launch',
+                                            {'id': 'com.webos.app.home'})), 2)
+        self.assertTrue(installer.restore()['restored'])
+        self.assertEqual(remote.calls.count(('luna', 'com.webos.service.eim/deleteDevice',
+                                            {'appId': operations.HOME})), 1)
+
+    def test_restore_retry_with_stale_receipt_waits_for_live_input_before_deleting_again(self):
+        remote = Remote()
+        installer = self.installer(remote)
+        directory = self.store.device_dir(installer.profile)
+        state.private_write(directory / 'installation.json', b'{"eim_registered":false}')
+        original = remote.luna
+        replies = iter((True, None, None, None, None, True, False))
+
+        def luna(uri, payload, **kwargs):
+            if uri.endswith('/getAllInputStatus'):
+                present = next(replies)
+                if present is None:
+                    raise TimeoutError()
+                return {'returnValue': True, 'devices': [{'id': operations.HOME}] if present else []}
+            return original(uri, payload, **kwargs)
+
+        remote.luna = luna
+        delete = ('luna', 'com.webos.service.eim/deleteDevice', {'appId': operations.HOME})
+        for _ in range(2):
+            with self.assertRaisesRegex(UserError, 'input restoration removal is unconfirmed'):
+                self.installer(remote).restore()
+            self.assertEqual(remote.calls.count(delete), 1)
+        self.assertTrue(installer.restore()['restored'])
+        self.assertEqual(remote.calls.count(delete), 2)
+        self.assertFalse((directory / 'restore-input-observed.json').exists())
+
     def test_restore_rechecks_a_stale_negative_receipt_after_input_timeout(self):
         remote = Remote()
         installer = self.installer(remote)
@@ -2218,7 +2271,7 @@ class OperationTests(unittest.TestCase):
         stop_command = ('if [ -f ' + operations.HELPER_STATE + '/controller.pid ]; then '
                         '/usr/bin/node || exit 1; '
                         'n=0; while [ -e ' + operations.HELPER_STATE + '/controller.pid ]; do '
-                        'n=$((n+1)); [ "$n" -le 15 ] || exit 1; sleep 1; done; '
+                        'n=$((n+1)); [ "$n" -le 15 ] || exit 124; sleep 1; done; '
                         'else cat >/dev/null; fi')
         self.assertEqual([entry for entry in remote.run_inputs if entry[0] == stop_command],
                          [(stop_command, PROGRAM.encode(), 25)])

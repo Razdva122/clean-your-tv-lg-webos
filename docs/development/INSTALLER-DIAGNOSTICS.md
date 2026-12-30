@@ -450,8 +450,11 @@ Optional `local_recovery` distinguishes host directory ownership/permissions,
 directory type/access, unavailable storage, missing/unsafe/changed/invalid capsule
 bytes, invalid operation selectors and incompatible retained observer source.
 `profile-access` identifies a saved connection file that could not be read. Windows
-sharing and lock violations are retried briefly when reading profiles and operation
-receipts. `operation-access` identifies an unreadable operation receipt and holds
+profile reads retry after 50, 100, 200 and 400 ms for sharing or lock violations
+and for permission errors without a Windows code. The latter can also indicate
+permanent denial, so `profile-access` alone does not establish a lock. Explicit
+access denied (Windows error 5) stops immediately. Operation receipt reads
+retain the shorter 50 and 100 ms delays. `operation-access` identifies an unreadable operation receipt and holds
 recovery before SSH. Once readable, the existing removal receipt is reused.
 Status and doctor can offer
 readable connections; recovery still requires verification of its saved identity.
@@ -904,7 +907,13 @@ For an ordinary Root install, the desktop installer keeps the matched request
 ID in memory until it selects the failed step for the recovery summary. The
 export omits that ID. At `root-updater`, Status can report the original request's
 exception type and a recognized check from the bound worker traceback.
-A bootstrap journal phase alone cannot identify that check. Without the local
+A bootstrap journal phase alone cannot identify that check. For a valid
+`accepted-updater` event, `updater_failure.journal_terminal` can distinguish
+a missing receipt from a completion saved before observer shutdown.
+`matches-acceptance` means both global events identify the same Updater,
+installer client and IPK path. A conflicting receipt gives `inconsistent`.
+An unsafe, unreadable or changing pair gives `unavailable`. The journal
+may belong to a different attempt. Without the local
 receipt, a matching active TV request can explain the failure while the
 `foreign-operation` restriction remains. These observations cannot prove package
 completion, authorize a retry or change Home routing.
@@ -1003,9 +1012,14 @@ its reply/failure. A validated same-file bounded overlap permits `since-enable`;
 rotation, truncation, changed/lost overlap or missing cursor falls back to
 `historical-tail`. Only complete lines are classified. `health_refusal` is
 `generic` for the old fixed ValueError or one of the seven existing reason codes;
-`supervisor_error` is a boolean. When its latest recovery event is followed by
-a matching `bound-exit-decision` for the same private routing transaction, the
-report includes `health_log.bound_exit_decision`. The summary contains the
+`supervisor_error` indicates a supervisor error anywhere in the window.
+For system-profile Home, the latest `emergency-recovery` must be followed by a
+`bound-exit-decision` with the same private transaction and reason. The report
+then includes `health_log.bound_exit_decision.reason` (`escape`, `observer_exit`,
+`device_removed`, `input_lost`, `heartbeat_timeout`, `channel_error`,
+`bad_protocol` or `supervisor_error`). Earlier reports only captured supervisor
+decisions and omitted the reason field. An absent pair cannot distinguish
+deliberate Off from failsafe recovery. The summary also contains the
 prior `phase`, `enabled`, `shutdown`, `home_present`, `failsafe_present` and
 `same_session`. The last two flags can be null when the check was unavailable.
 Both records must be in the same log window. Conflicting decisions are omitted.
@@ -1253,6 +1267,14 @@ host revalidate the fields; commands, full paths, messages, bus replies, routes,
 stdout/stderr and local variables are excluded. Invalid, oversized or unavailable
 child diagnostics leave the existing generic failure. Import/launch failures
 before the reporting wrapper may remain generic.
+
+During webOS 5 Root removal, an initial successful SAM read with an absent
+or empty string `appId` now follows the same guarded ribbon recovery as a failed
+read. Only a verified factory handler, stock destination, stable filter chain
+and stopped guardian permit one Home key launch. The alternate SAM service
+must report LG Home or Live TV, the compositor must show a stock HOME window,
+and the final SAM read must match. A conflicting initial app ID does not
+trigger this launch.
 
 After webOS 5 ribbon recovery or when webOS 6 shows LG Home over content,
 removal rechecks the foreground app. If that final application manager call

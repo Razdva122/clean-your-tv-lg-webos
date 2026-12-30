@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "release": "v1.39.0",
+  "sha256": {
+    "get/apps.json": "8756b6052a7dc1d6014c43e84387c825cfa32c54a911f17d8c06e40c170c36f6",
+    "get/no-root.json": "7b2d30f174b0e6c4df128ec3b129205972e23b73c31c033aaa20ca4bce7b02ee",
+    "get/no-root.png": "3282142c65852aafedced190f4ff97e89e1f9b08bbffb3870972e0803eb81b3e",
+    "get/root.json": "70a4f4a7d7141b042ad520140980668c9323d2b89634536852264387b6111575",
+    "get/root.png": "57fe30cd439a2b905ae43a4241fe8859a2a64aebc399add53e8c38560507bcb4",
+    "ipk/apps.json": "ff6642ddd7516a29af73d7087d687f4de9ab8f1bb3d1b3be4e8f107e11ce3262",
+    "ipk/helper.json": "1736da9120fda9e5fc38f6ba2f06a9c241b8008595588b85b6951d396212ee03",
+    "ipk/helper.png": "b72fdc63846a3579222a55c0dfbf1000620762c36d8e3ddf33eeb69692b47bdf",
+    "ipk/home.json": "1912af206c4ce3436e250a37c4e48217cce9a8efe10b9236d4770e6d9448159a",
+    "ipk/home.png": "3a27a4e07cd7924612d8d95b6afd6e5d504215b2607094f96200571aea57e342",
+    "packages/click.cytv.helper_0.11.31_arm.ipk": "548ef272ab52302669922f2a457009223d97a5b93738ae44084050830b8dbc3b",
+    "packages/click.cytv.home_1.29.6_all.ipk": "a6122104c332dc6e0093680422c4cfd305752332ed7c68a7eb755f13f0804e9a",
+    "packages/click.cytv.installer_1.0.6_all.ipk": "7edca6a3232190536bafac43f2fbd37d13749e5cf5cb0c3bc752ff3b0582fffc",
+    "packages/click.cytv.setup_1.0.8_all.ipk": "7e1d84e0651dbd746807e8a11ba3d44c5ec903089537f488f1d96a409309e15d"
+  }
+}

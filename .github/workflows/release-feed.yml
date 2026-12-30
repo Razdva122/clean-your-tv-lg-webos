@@ -29,4 +29,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
-        run: node scripts/publish-release.cjs "$RELEASE_TAG" --check-only
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "$RELEASE_TAG" --pattern BUILD-INFO.json --dir "$RUNNER_TEMP"
+          if jq -e '.product_schema == 2' "$RUNNER_TEMP/BUILD-INFO.json" >/dev/null; then
+            python3 -m homebrew.transition.qa "$RUNNER_TEMP/clean-verify" "$(git rev-parse HEAD)"
+            cd "$RUNNER_TEMP/clean-verify"
+          fi
+          node scripts/publish-release.cjs "$RELEASE_TAG" --check-only

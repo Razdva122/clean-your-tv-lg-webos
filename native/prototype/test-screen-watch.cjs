@@ -1159,3 +1159,37 @@ test('#1182: settings over one card and resident LG Home still require a matchin
   a.deepEqual(c.events, []);
   c.watcher.close();
 });
+
+test('#1182: G6 LG and tuner cards can only establish absence of AirPlay under the popup', () => {
+  const { watch, socket } = registeredWatcher();
+  const seen = [];
+  watch.watcher.setPopupObserver((x) => seen.push(x));
+  const sub = socket.sent.at(-1).id;
+  const tuner = { ...lg, appId: 'com.webos.app.livetv' };
+  for (const bad of [
+    { appId: 'other' },
+    { pip: true },
+    { displayId: 1 },
+    { hidden: true },
+    { multiview: true },
+    { viewType: 'split' }
+  ]) {
+    const before = socket.sent.length;
+    sendWindows(socket, sub, [lg, { ...tuner, ...bad }, popup]);
+    a.equal(socket.sent.length, before);
+  }
+  sendWindows(socket, sub, [lg, tuner, popup]);
+  a.equal(socket.sent.at(-1).type, 'request');
+  sendWindows(socket, socket.sent.at(-1).id, [lg, popup]);
+  a.equal(seen.length, 0);
+  sendWindows(socket, sub, [lg, tuner, popup]);
+  sendWindows(socket, socket.sent.at(-1).id, [popup, tuner, lg]);
+  a.equal(seen[0].tunerPair, true);
+  a.equal(seen[0].appId, undefined);
+  const airplay = { ...lg, appId: 'airplay' };
+  sendWindows(socket, sub, [popup, airplay]);
+  sendWindows(socket, socket.sent.at(-1).id, [airplay, popup]);
+  a.equal(seen[1].appId, 'airplay');
+  a.deepEqual(watch.events, []);
+  watch.watcher.close();
+});

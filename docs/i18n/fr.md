@@ -12,6 +12,8 @@ Cliquez sur l’image de votre appareil. Les boutons téléchargent la dernière
 [![Télécharger — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Télécharger — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
+CYTV No-root Setup nécessite webOS 4.0 ou une version ultérieure. Sur les versions antérieures, utilisez le programme d’installation sur ordinateur.
+
 Si [Homebrew Channel](../../README.md#install-with-homebrew-channel) affiche les deux programmes, choisissez **CYTV Root Setup** uniquement sur un téléviseur avec accès root. En Developer Mode sans root, ouvrez **CYTV No-root Setup**. Acceptez l’ajout du catalogue et installez CYTV Home puis CYTV Helper. Revenez dans Setup après chaque installation. À 2/2, ouvrez Helper et confirmez le jumelage LG.
 
 Si Setup ne peut pas vérifier l’état de l’ancien Helper, assurez-vous qu’il est arrêté et sélectionnez **Check again**.
@@ -103,6 +105,8 @@ Si vous choisissez Ribbon dans No-root ou dans l’édition standard de Root Hom
 Après l’installation, Root Home ouvre **Configurer le téléviseur**. Choisissez un thème intégré dans **Thèmes**. Ouvrez **Modifier les réglages LG**, cochez les options de publicité et de recommandations à modifier et choisissez **Appliquer les réglages sélectionnés**. Vérifiez le résultat de chaque option. Pour retrouver les valeurs d’origine enregistrées, cochez les options et choisissez **Rétablir les réglages sélectionnés**. Sélectionnez **Ouvrir Home** pour accéder à l’accueil. Pour rouvrir le panneau plus tard, ouvrez **Paramètres → Avancé → Configurer le téléviseur**.
 
 Si l’installateur signale un problème, suivez l’instruction affichée. Enregistrez le rapport de diagnostic pour conserver une copie sur ce téléviseur. Rouvrez le rapport dans l’installateur ou dans la rubrique de récupération de la vignette pour le lire ou scanner son code QR avec votre téléphone. La liste indique les vérifications terminées, l’étape en cours et les échecs. Scannez le code QR pour télécharger le rapport JSON ou ouvrir le brouillon GitHub prérempli. Décrivez le problème avant l’envoi.
+
+Si vous supprimez uniquement CYTV Root Setup, Root Home continue de fonctionner. Gardez le programme d’installation pour accéder à la récupération et à la désinstallation complète sur le téléviseur.
 
 Pour désinstaller depuis le téléviseur, ouvrez **Paramètres → Avancé → Récupération de Clean Your TV** dans Root Home et confirmez la suppression complète. Si un redémarrage complet est demandé, redémarrez le téléviseur, rouvrez Clean Your TV et reprenez la suppression. Une fois celle-ci vérifiée, vous pouvez aussi retirer la vignette de l’installateur depuis l’écran de résultat.
 

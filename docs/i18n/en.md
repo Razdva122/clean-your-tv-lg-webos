@@ -12,6 +12,8 @@ Click the picture for your device. The buttons download the latest published rel
 [![Download — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Download — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
+CYTV No-root Setup requires webOS 4.0 or later. On older versions, use the computer installer.
+
 If [Homebrew Channel](../../README.md#install-with-homebrew-channel) lists both installers, choose **CYTV Root Setup** only on a rooted TV. With Developer Mode and no root, open **CYTV No-root Setup**. Confirm adding the catalog, install CYTV Home and then CYTV Helper, and reopen Setup after each installation. At 2/2 open Helper and approve LG pairing.
 
 If Setup cannot check the previous Helper, make sure it is stopped and select **Check again**.
@@ -103,6 +105,8 @@ With Ribbon selected in No-root or standard Root Home, Home starts with your wal
 After installation, **Set up your TV** opens in Root Home. Choose a built-in theme under **Themes**, or open **Adjust LG settings** to select the ad and recommendation settings you want to change. Check each result after choosing **Apply selected settings**. To undo changes with a saved original value, select the settings and choose **Restore selected settings**. To continue to the launcher, choose **Open Home**. To return later, open **Settings → Advanced → Set up your TV**.
 
 If the installer reports a problem, follow the step shown on the screen. Choose **Save diagnostic report** to keep a copy on this TV. Use **Open saved report** in the installer or tile recovery to read it again or scan its QR code with a phone. The checklist shows completed checks, the active stage and any failure. After scanning the QR code, download the JSON report or open the prefilled GitHub issue. Add a short description before submitting.
+
+Deleting CYTV Root Setup alone leaves Root Home running. Keep Setup to access recovery and full removal on the TV.
 
 To uninstall from the TV, open **Settings → Advanced → Clean Your TV recovery** in Root Home, then choose **Remove complete product** and confirm. If asked for a full restart, restart the TV, reopen Clean Your TV and continue the same removal. After removal is verified, you can remove the Installer tile from the result screen.
 

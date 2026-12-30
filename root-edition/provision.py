@@ -195,6 +195,11 @@ def plan(original, capabilities=None):
             # The activity creator must itself be allowed to invoke its
             # callback. Do not grant the shared activities.callbacks group.
             apis[group] = [NAME+'/status', NAME+'/restore', NAME+'/boot', LEASE_NAME+'/c1AdapterStatus']
+            # W17M's stock ActivityManager keeps a legacy LS2 role without
+            # client groups, so the hub lets it deliver callbacks only through
+            # 'private'. A denied callback cancels the new activity before the
+            # installer's readback (#410). Export only the boot callback.
+            apis['private'] = apis['private'] + [NAME+'/boot']
             role['permissions'][0]['inbound'].append('com.palm.activitymanager')
     result = {'service': original['service'].replace(expected,'Exec='+str(RUNNER)).encode(),
             'role':encoded(role), 'client':encoded(clients), 'api':encoded(apis)}
@@ -333,7 +338,9 @@ def rpc(method, *, writer=None, retry_busy=False):
     # A concurrent service request can reject the updater's read before
     # executing it. Share the original timeout across all status probes.
     deadline = time.monotonic() + timeout
-    for delay in (0.25, 0.5, 1, None):
+    # A parallel status child can hold the handler for 30 seconds. Keep
+    # fast initial probes, then cap the polling rate and the attempt count.
+    for delay in (0.25, 0.5, 1, 2) + (4,) * 7 + (None,):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise RecoveryRPCError('timeout')
@@ -341,6 +348,9 @@ def rpc(method, *, writer=None, retry_busy=False):
             return _luna_reply('luna://'+uri, payload, timeout=remaining)
         except RecoveryRPCError as error:
             if not error.busy or delay is None or time.monotonic() + delay >= deadline:
+                if error.details['reason'] == 'negative-reply':
+                    error.registration_rejection = ('busy' if error.busy else
+                                                    error.details.get('luna_reason', 'negative-reply'))
                 raise
             time.sleep(delay)
 
@@ -433,6 +443,24 @@ def chooser_lg_selected():
     return False
 
 
+def completed_stock_cleanup(clean):
+    # A later Chooser reset can clear a previously explicit LG default. The
+    # historical receipt must still describe all three LG destinations.
+    result = clean.get('result')
+    return (clean.get('routes') == ['com.webos.app.home'] * 3
+            and type(clean.get('schema')) is int and clean['schema'] == 1
+            and clean.get('protocol') == 'clean-removal-v1'
+            and clean.get('stage') == 'verified-clean' and clean.get('state') == 'complete'
+            and clean.get('current') is True and clean.get('profileless_cleanup_eligible') is True
+            and isinstance(clean.get('done'), list) and 'private-cleanup' in clean['done']
+            and isinstance(result, dict) and result.get('verified_clean') is True
+            and result.get('private_cleanup_verified') is True
+            and isinstance(clean.get('lease'), str) and re.fullmatch('[a-f0-9]{32}', clean['lease'])
+            and clean.get('final_original_lease') == clean['lease']
+            and isinstance(clean.get('final_fence'), str) and re.fullmatch('[a-f0-9]{32}', clean['final_fence'])
+            and clean['final_fence'] != clean['lease'])
+
+
 def chooser_install_pending():
     base = STATE.parent/'clean-your-tv-installation'
     lease = json.loads(secure(base/'operation.json'))
@@ -440,9 +468,36 @@ def chooser_install_pending():
     if not match or lease.get('owner') != 'product' or lease.get('terminal') is not False:
         return False
     request = json.loads(secure(base/('request-'+match[1]+'.json')))
-    return (request.get('operation') == match[1] and request.get('lease') == lease['id']
-            and request.get('state') == 'pending' and request.get('action') == 'install'
-            and request.get('home_manager') == 'home-chooser')
+    if (request.get('operation') != match[1] or request.get('lease') != lease['id']
+            or request.get('state') != 'pending' or request.get('action') != 'install'):
+        return False
+    if 'home_manager' in request:
+        return request['home_manager'] == 'home-chooser'
+
+    # Desktop selects its manager after deployment. Only the exact successor
+    # of a verified Chooser cleanup may initialize LG during that deployment.
+    old = request.get('clean_predecessor')
+    if (not isinstance(old, str) or not re.fullmatch('[a-f0-9]{32}', old) or old == match[1]
+            or not isinstance(lease['id'], str) or not re.fullmatch('[a-f0-9]{32}', lease['id'])
+            or type(lease.get('schema')) is not int or lease['schema'] != 1
+            or lease.get('stage') != 'root-deploy' or request.get('stage') != 'root-deploy'
+            or request.get('home_changed') is not False or 'tv_activation' in request
+            or 'homebrew_settings' in request):
+        return False
+    clean = json.loads(secure(base/('clean-removal-'+old+'.json')))
+    plan = json.loads(secure(base/('component-fences-plan-'+old+'.json')))
+    return (type(clean.get('schema')) is int and clean['schema'] == 1
+            and clean.get('protocol') == 'clean-removal-v1'
+            and isinstance(clean.get('lease'), str) and re.fullmatch('[a-f0-9]{32}', clean['lease'])
+            and clean.get('operation') == plan.get('operation') == old
+            and clean.get('lease') == plan.get('lease') != lease['id']
+            and plan.get('successor') == lease['id']
+            and clean.get('stage') == 'verified-clean' and clean.get('state') == 'complete'
+            and clean.get('current') is True and clean.get('profileless_cleanup_eligible') is True
+            and (clean.get('routes') in ({'mode': 'chooser-stock'}, {'mode': 'chooser-profiles'})
+                 or (completed_stock_cleanup(clean) and clean['final_fence'] != lease['id']))
+            and clean.get('result', {}).get('verified_clean') is True
+            and clean.get('result', {}).get('private_cleanup_verified') is True)
 
 
 def require_home_interfaces():
@@ -460,7 +515,7 @@ def require_home_interfaces():
         routes = [profiles['defaultApps']['categories']['home'], profiles['idleApp']['appId']]
         if not isinstance(defaults,dict): raise ValueError('invalid-defaults')
         if 'home' in defaults:
-            if defaults['home'] is None:
+            if defaults['home'] in (None, ''):
                 if (routes != ['com.webos.app.home'] * 2 or profiles['idleApp']['support'] is not True
                         or not chooser_lg_selected()):
                     raise ValueError('invalid-chooser-route')
@@ -499,9 +554,9 @@ def prepare_stock_home():
         reply = rpc('home-read')
         try: value = reply['settings']['defaultApps']
         except (KeyError, TypeError) as error: raise ValueError('Incomplete Home settings readback') from error
-        # Chooser clears this override explicitly. Only a bound fresh
-        # Chooser install may use the existing journaled LG initialization.
-        if (isinstance(value, dict) and 'home' in value and value['home'] is None
+        # Chooser explicitly clears this override. Require a bound install
+        # before using the existing journaled LG initialization.
+        if (isinstance(value, dict) and 'home' in value and value['home'] in (None, '')
                 and reply.get('returnValue') is True and chooser_lg_selected() and chooser_install_pending()):
             return {key: item for key, item in value.items() if key != 'home'}
         if (not isinstance(value,dict) or ('home' in value and

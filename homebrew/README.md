@@ -2,6 +2,18 @@
 
 See the [Homebrew Channel walkthrough](../README.md#install-with-homebrew-channel) for the two repository addresses. For the Developer Mode route, see [No-root setup](#standalone-no-root-setup).
 
+## Standalone pairing
+
+CYTV No-root Setup, Home and Helper in the Homebrew catalogs require webOS 4.0 or later. On older TVs, start with the [computer installer](../docs/INSTALL.md).
+The wizard can show **2/2** even when Helper cannot store a pairing key.
+
+If Helper says storage is unavailable, press **Back**. If you have never paired
+this standalone installation, remove its Helper, Home and No-root Setup tiles
+before switching to the computer installer. If Helper was paired before, press **Home**
+three times within two seconds to stop it. Before removing the tiles, check
+that LG Home opens and the CYTV input disappears. If you
+cannot confirm this, [ask for help](../docs/FEEDBACK.md) before switching.
+
 ## CYTV Root Setup
 
 Use these catalogs for clean installation only. Check the [catalog status](../README.md#install-with-homebrew-channel)
@@ -143,9 +155,12 @@ To remove the product from the TV, open **Settings → Advanced → Clean Your T
 recovery** in Root Home, choose **Remove complete product**, and confirm. If a
 full restart is requested, restart the TV, reopen Clean Your TV and choose
 **Continue after restarting**. After the installer verifies removal and restores
-LG Home, **Remove Installer** also removes the tile. Removing only the tile
-through Homebrew leaves installed product components. External component removal,
-emergency release, standby and separate cold boot still require physical acceptance.
+LG Home, **Remove Installer** also removes the tile. Deleting Root Setup alone
+keeps Root Home and its updater active. Keep Setup for on-TV recovery and
+complete removal. If you already deleted it, use the computer installer
+with your saved Root connection.
+
+External component removal, emergency release, standby and separate cold boot still require physical acceptance.
 
 ## Development and publication gates
 

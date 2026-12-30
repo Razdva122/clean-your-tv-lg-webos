@@ -35,10 +35,15 @@ class EnginePreflightTests(unittest.TestCase):
                 return raw + b'\n# Changed shared Root support\n'
             return raw
 
-        meta = json.dumps({'tag_name': 'v1.28.0'})
+        # The production build runs in an isolated child. Use the same real
+        # builder in-process here so the injected shared source change reaches it.
+        def build_in_process(tree, script, option, output, *flags):
+            self.assertEqual((script, option), ('system-updater/build.py', '--output'))
+            build(Path(output), single_tile=bool(flags))
+        meta = json.dumps({'tag_name': 'v1.28.0', 'assets': [{'name': 'system-bootstrap-v1.json'}]})
         with patch.dict(check.release, gh=lambda *args: meta), patch.object(
             check, 'published_engine', return_value=prior
-        ), contextlib.redirect_stdout(io.StringIO()):
+        ), patch('homebrew.transition.desktop.run_tree', side_effect=build_in_process), contextlib.redirect_stdout(io.StringIO()):
             check.main()
             with patch.dict(build.__globals__, source=changed_source):
                 with self.assertRaisesRegex(ValueError, 'Engine changed without version bump'):
@@ -47,6 +52,16 @@ class EnginePreflightTests(unittest.TestCase):
                 with patch.dict(build.__globals__, ENGINE_VERSION=f'{major}.{minor}.{patch_version + 1}'):
                     check.main()
 
+    def test_channel_selection_is_unambiguous(self):
+        check = preflight()
+        one = {'name': 'system-bootstrap-v1.json'}
+        two = {'name': 'system-bootstrap-v2.json'}
+        self.assertEqual(check.published_generation({'assets': [one]}), 1)
+        self.assertEqual(check.published_generation({'assets': [two]}), 2)
+        for assets in ([], [one, two], [two, two], [{'name': 'system-bootstrap-v3.json'}]):
+            with self.assertRaises(ValueError):
+                check.published_generation({'assets': assets})
+
     def test_unsigned_published_catalog_fails_before_archive_download(self):
         check = preflight()
         meta = {'tag_name': 'v1.29.1', 'draft': False, 'prerelease': False}
@@ -54,6 +69,18 @@ class EnginePreflightTests(unittest.TestCase):
             check.release, download=lambda *args: b'{"payload":"","signature":""}'
         ), self.assertRaises(subprocess.CalledProcessError):
             check.published_engine(meta, Path(tmp))
+
+    def test_v2_requires_its_own_signed_bootstrap(self):
+        check = preflight()
+        meta = {'tag_name': 'v1.39.0', 'draft': False, 'prerelease': False}
+        requested = []
+        def unsigned(meta, name, folder):
+            requested.append(name)
+            return b'{"payload":"","signature":""}'
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(check.release, download=unsigned):
+            with self.assertRaises(subprocess.CalledProcessError):
+                check.published_engine(meta, Path(tmp), generation=2)
+        self.assertEqual(requested, ['system-bootstrap-v2.json'])
 
     def test_signed_descriptor_must_match_published_tag_and_archive(self):
         check = preflight()

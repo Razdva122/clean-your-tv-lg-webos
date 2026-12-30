@@ -250,6 +250,8 @@ def pin_build(run_id, root=ROOT):
     if plan.get('build') != pin:
         plan['acceptance'] = ''
         plan.pop('acceptance_build', None)
+        plan.pop('clean_pair_acceptance', None)
+        plan.pop('homebrew_acceptance', None)
     plan['build'] = pin
     path.write_text(json.dumps(plan, indent=2) + '\n')
     print('Pinned verified candidate build ' + str(run_id) + '; commit the plan with acceptance evidence')

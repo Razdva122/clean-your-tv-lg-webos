@@ -217,9 +217,15 @@ def stage_root_baseline(supervisor, output, pin):
         raise ValueError('Root rollback baseline differs from the accepted package')
 
 
-def build_payload(root_bundle, root_updater_bundle, supervisor_bundle, runtime_archive, output, desktop_payload=None, *, qa_local_c3=False, root_baseline=None):
+def build_payload(root_bundle, root_updater_bundle, supervisor_bundle, runtime_archive, output, desktop_payload=None, *, qa_local_c3=False, root_baseline=None, root_only=False):
     output=Path(output).absolute()
     if '..' in output.parts or any(p.is_symlink() for p in (output,*output.parents)): raise ValueError('Unsafe output')
+    if root_only:
+        from cytv import package_identity as ids
+        if (desktop_payload is not None or qa_local_c3 or APP_ID != ids.ROOT_INSTALLER
+                or IDENTITIES != {'root': ids.ROOT_HOME, 'root-updater': ids.ROOT_UPDATER,
+                                  'supervisor': ids.SYSTEM_UPDATER}):
+            raise ValueError('Root-only Setup requires fresh component identities')
     inputs=dict(zip(IDENTITIES,(root_bundle,root_updater_bundle,supervisor_bundle)))
     components={}; versions={}; package_names={}
     for key,root in inputs.items():
@@ -274,21 +280,27 @@ def build_payload(root_bundle, root_updater_bundle, supervisor_bundle, runtime_a
         (output/'runtime.js').write_bytes(read_file(Path(__file__).with_name('runtime.js')))
         with tempfile.TemporaryDirectory(prefix='cytv-homebrew-gate-', dir=output.parent) as work:
             build_lifecycle_gate(output/'installer-support/lifecycle-gate', work)
-            stage_no_root_payload(project, output/'no-root', Path(work), desktop_payload)
+            if not root_only:
+                stage_no_root_payload(project, output/'no-root', Path(work), desktop_payload)
         edition = output/'edition'
         (edition/'cytv').mkdir(parents=True)
-        for name in ('edition.py', 'debloat.py', 'no_root.py', 'pairing.py'):
+        entries = ('edition.py', 'debloat.py')
+        if not root_only:
+            entries += ('no_root.py', 'pairing.py')
+        for name in entries:
             raw = read_file(Path(__file__).with_name(name))
             if qa_local_c3 and name == 'edition.py':
                 if raw.count(b'QA_LOCAL_C3 = False') != 1:
                     raise ValueError('Expected a single C3 QA switch')
                 raw = raw.replace(b'QA_LOCAL_C3 = False', b'QA_LOCAL_C3 = True')
             (edition/name).write_bytes(raw)
-        for module in NO_ROOT_MODULES:
+        modules = ('__init__', 'checks', 'debloat_policy', 'errors', 'root_capabilities') if root_only else NO_ROOT_MODULES
+        for module in modules:
             name = module + '.py'
             (edition/'cytv'/name).write_bytes(read_file(project/'cytv'/name))
-        stage_sources(edition/'cytv/tv')
-        stage_websockets(edition)
+        if not root_only:
+            stage_sources(edition/'cytv/tv')
+            stage_websockets(edition)
         bootstrap={'shell':python_runtime._SHELL,'smoke':python_runtime.SMOKE,'inspect_probe':python_runtime._PROBE_BODY.split('with tempfile.TemporaryDirectory')[0]+"\nprint('CYTV_SYSTEM_PYTHON')\n",'system_probe':python_runtime.SYSTEM_PROBE,'promote':python_runtime._PROMOTE}
         (output/'runtime-bootstrap.json').write_text(json.dumps(bootstrap,sort_keys=True,separators=(',',':')))
         manifest={'schema':1,'files':inventory(output),'components':components,'versions':versions,'packages':package_names,
@@ -307,6 +319,12 @@ PACKAGE_INFO='usr/palm/packages/'+APP_ID+'/packageinfo.json'
 
 def installer_ipk(version, files, *, app_id=APP_ID):
     """Build Homebrew control metadata from the same file bytes as the manifest."""
+    from homebrew.pair_identity import CLEAN_SETUP
+    from homebrew.transition.root import INSTALLER
+    if app_id in (INSTALLER, CLEAN_SETUP):
+        from homebrew.ares import setup_ipk
+        return setup_ipk(app_id, version, files)
+    # Keep desktop tiles and historical installer archives unchanged.
     installed_size = sum(len(contents) for contents in files.values())
     control = (f'Package: {app_id}\nVersion: {version}\nArchitecture: all\n'
                f'Installed-Size: {installed_size}\n'

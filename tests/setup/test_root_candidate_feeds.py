@@ -12,6 +12,23 @@ class AdmissionTests(unittest.TestCase):
   self.versions={'release':'1.5.0','cytv':'0.6.0','home':'1.6.0','helper':'0.6.20','root':'0.6.0','updater':'0.3.3','android':'0.5.0','android_version_code':15}
  def check(self,run=None,jobs=None,tag='v1.5.0',published=()):return m.validate_run(self.run if run is None else run,self.jobs if jobs is None else jobs,tag,self.versions,published)
  def test_complete_origin_build_is_admitted(self):self.assertEqual(self.check()['source'],'a'*40)
+ def test_desktop_root_route_rejects_ribbon_before_signing(self):
+  for wire in (1,2):
+   m.check_desktop_root_route({'supervisor':wire},self.check())
+  with self.assertRaisesRegex(ValueError,'system_candidate_qa=true.*publish=false'):
+   m.check_desktop_root_route({'supervisor':3},self.check())
+  with self.assertRaisesRegex(ValueError,'direct TV workflow'):
+   m.check_desktop_root_route({'supervisor':3},self.preliminary())
+ def test_system_bundle_requires_matching_generation_and_engine(self):
+  legacy={'engine_version':'1.2.30'}
+  tile={'engine_version':'2.0.2','product_schema':2}
+  m.check_system_bundle(legacy,1,'1.2.30')
+  m.check_system_bundle(tile,2,'2.0.2')
+  for bundle,generation in ((legacy,2),(tile,1),(dict(legacy,product_schema=True),1)):
+   with self.subTest(bundle=bundle),self.assertRaisesRegex(ValueError,'product generation'):
+    m.check_system_bundle(bundle,generation,bundle['engine_version'])
+  with self.assertRaisesRegex(ValueError,'engine version'):
+   m.check_system_bundle(legacy,1,'1.2.31')
  def test_system_qa_checks_the_current_pin_and_rejects_preliminary(self):
   from unittest.mock import patch
   metadata=self.check()
@@ -201,6 +218,29 @@ class AdmissionTests(unittest.TestCase):
    inspect.assert_called_once_with(12,'v1.5.0',preliminary=True,source_sha='a'*40,branch='codex/device-qa')
   for key,value in (('attempt',2),('source','c'*40),('artifact',{'id':35,'sha256':'c'*64,'size':50})):
    with self.subTest(key=key),patch.object(m,'inspect_build',return_value=dict(metadata,**{key:value})),self.assertRaises(ValueError):m.recheck(metadata)
+ def test_clean_catalog_projection_excludes_visible_root_and_historical_updater(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   payload = Path(tmp) / 'payload'
+   names = ('unified-no-root/launcher.ipk','unified-no-root/launcher-720p.ipk',
+            'unified-no-root/helper.ipk','pair-catalog/root/bundle.json',
+            'pair-catalog/root-720p/bundle.json','pair-system-updater/bundle.json',
+            'root/bundle.json','system-updater/bundle.json','updater.ipk')
+   manifest = {'files': {}}
+   for name in names:
+    path = payload / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(name.encode())
+    manifest['files'][name] = m.digest(name.encode())
+   stage = Path(tmp) / 'stage'
+   m.stage_pair_catalog(payload,stage,manifest)
+   for name in names[:6]:
+    target = name.removeprefix('unified-no-root/').removeprefix('pair-catalog/').removeprefix('pair-')
+    self.assertEqual((stage/target).read_bytes(),name.encode())
+   self.assertFalse((stage/'updater.ipk').exists())
+   (payload/names[3]).write_bytes(b'wrong generation')
+   with self.assertRaisesRegex(ValueError,'Unverified'):
+    m.stage_pair_catalog(payload,Path(tmp)/'bad',manifest)
+
  def test_signing_workflow_keeps_protected_tools_and_no_publication_gate(self):
   text=(ROOT/'.github/workflows/publish-release.yml').read_text()
   self.assertIn("github.ref == 'refs/heads/release/next' && inputs.publish == false",text)

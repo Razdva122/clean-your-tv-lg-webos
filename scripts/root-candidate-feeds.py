@@ -257,6 +257,15 @@ def system_notes(metadata):
             '; artifact '+metadata['artifact']['sha256']+'.')
 
 
+def check_desktop_root_route(manifest, metadata):
+    """Explain unsupported offers before the protected signing step."""
+    if manifest['supervisor'] == 3:
+        if metadata.get('preliminary'):
+            raise ValueError('Ribbon protocol 3 requires the direct TV workflow for preliminary Root QA')
+        raise ValueError('Ribbon protocol 3 requires a pinned full build and system_candidate_qa=true '
+                         'with publish=false. Check the TV product generation before device admission.')
+
+
 def prepare(metadata,source,output,*,system_qa=False,single_tile=False):
     if single_tile and not system_qa:raise ValueError('Single-tile candidate requires full System QA provenance')
     source=Path(source).resolve(strict=True);output=Path(output).absolute()
@@ -290,16 +299,61 @@ def prepare(metadata,source,output,*,system_qa=False,single_tile=False):
         metadata=dict(metadata,files={path.name:digest(path.read_bytes()) for path in sorted(output.iterdir())})
     else:
         manifest=json.loads((output/'manifest.json').read_text())
+        check_desktop_root_route(manifest, metadata)
         metadata=dict(metadata,files={c['url'].rsplit('/',1)[1]:c['sha256'] for c in manifest['components']})
     (output/'PROVENANCE.json').write_text(json.dumps(metadata,indent=2)+'\n')
     recheck({k:v for k,v in metadata.items() if k!='files'})
+
+def check_system_bundle(bundle_manifest, generation, expected_engine):
+    actual_generation=bundle_manifest.get('product_schema',1)
+    if type(actual_generation) is not int or actual_generation!=generation:
+        raise ValueError(f'Candidate product generation {actual_generation!r} does not match System QA '
+                         f'generation {generation}. Use a matching build, never relabel the payload.')
+    if bundle_manifest.get('engine_version')!=expected_engine:
+        raise ValueError('Candidate engine version differs from signing tools')
+
 
 def prepare_system_inputs(metadata,payload,output,*,single_tile=False):
     # Use only the signing workflow's source and parse the candidate as data.
     sys.path.insert(0,str(ROOT))
     from cytv import package
-    package.verify_payload(payload)
+    manifest = package.verify_payload(payload)
     runpy.run_path(str(ROOT/'scripts/build-cytv.py'))['verify_release_versions'](payload,metadata['versions'])
+    if manifest.get('canonical_root') is True:
+        from cytv import package_identity as ids
+        if not single_tile or package.ROOT_APP != ids.ROOT_HOME or manifest.get('pair_catalog') is not True:
+            raise ValueError('Use clean_pair_qa with a complete clean installer')
+        with tempfile.TemporaryDirectory(dir=payload.parent) as tmp:
+            stage = Path(tmp)
+            stage_pair_catalog(payload, stage, manifest)
+            return prepare_catalog(metadata, stage, output, single_tile=True, clean_pair=True)
+    if single_tile and package.ROOT_APP == 'click.cytv.root.home':
+        raise ValueError('Clean QA cannot use historical packages')
+    prepare_catalog(metadata, payload, output, single_tile=single_tile)
+
+
+def stage_pair_catalog(payload, stage, manifest):
+    # This projection is limited to the exact CLI inventory. No independent
+    # Homebrew artifact or executable from the candidate is loaded.
+    from cytv import package, package_identity as ids
+    def copy(name, target):
+        raw = (payload / package.safe_name(name)).read_bytes()
+        if digest(raw) != manifest['files'].get(name):
+            raise ValueError('Unverified clean System QA member')
+        dest = stage / package.safe_name(target)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open('xb') as stream:
+            stream.write(raw)
+    for name in (*ids.GRAPHICS.values(), 'helper.ipk'):
+        copy('unified-no-root/' + name, name)
+    for name in manifest['files']:
+        if name.startswith(('pair-catalog/root/', 'pair-catalog/root-720p/')):
+            copy(name, name[len('pair-catalog/'):])
+        elif name.startswith('pair-system-updater/'):
+            copy(name, name[len('pair-'):])
+
+
+def prepare_catalog(metadata, payload, output, *, single_tile, clean_pair=False, notes=None):
     build=runpy.run_path(str(ROOT/'system-updater/build.py'))
     verification=runpy.run_path(str(ROOT/'scripts/prepare-release.py'))
     bundle=payload/'system-updater'
@@ -308,14 +362,13 @@ def prepare_system_inputs(metadata,payload,output,*,single_tile=False):
     bundle_manifest=json.loads((bundle/'bundle.json').read_text())
     generation=2 if single_tile else 1
     expected_engine=build['SINGLE_TILE_ENGINE_VERSION' if single_tile else 'ENGINE_VERSION']
-    if bundle_manifest.get('product_schema',1)!=generation or bundle_manifest.get('engine_version')!=expected_engine:
-        raise ValueError('Candidate engine version or generation differs from signing tools')
+    check_system_bundle(bundle_manifest, generation, expected_engine)
     output.mkdir(parents=True,exist_ok=False)
-    manifests=build['prepare_release'](payload,output,metadata['release'],system_notes(metadata),single_tile=single_tile)
+    manifests=build['prepare_release'](payload,output,metadata['release'],system_notes(metadata) if notes is None else notes,single_tile=single_tile)
     if set(manifests)!={'root','root-720p','no-root','no-root-720p'}:
         raise ValueError('All four System variants are required')
     files={item.name:item.read_bytes() for item in output.iterdir()}
-    verification['verify_system_assets'](manifests,{'tag':metadata['release'],'versions':metadata['versions']},files,single_tile=single_tile)
+    verification['verify_system_assets'](manifests,{'tag':metadata['release'],'versions':metadata['versions']},files,single_tile=single_tile,clean_pair=clean_pair)
     catalog=json.loads(files['system-bootstrap-manifest.json'])
     raw=files['system-engine_'+expected_engine+'.tar.gz']
     verification['verify_engine_transition'](catalog['engine'],raw,build['engine_archive'](bundle),None)

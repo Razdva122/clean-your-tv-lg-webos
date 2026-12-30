@@ -1,0 +1,17 @@
+{
+  "name": "cytv-ares",
+  "private": true,
+  "devDependencies": {
+    "@webos-tools/cli": "3.2.6"
+  },
+  "pnpm": {
+    "overrides": {
+      "body-parser": "2.4.0",
+      "semver": "7.8.6",
+      "tar": "8.2.3",
+      "terser": "5.51.4",
+      "rimraf@6>glob": "15.0.19"
+    }
+  },
+  "packageManager": "pnpm@10.34.10"
+}

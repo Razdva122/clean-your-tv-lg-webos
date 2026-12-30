@@ -3900,3 +3900,160 @@ test('#1084: retain a late renderer outcome before a retry replaces it', () => {
     assert.ok(!JSON.stringify(results).includes(trace));
   }
 });
+
+test('#1179: refusing a retired physical launch preserves only a fresh press on the new card', () => {
+  for (const key of ['HOME', 'IRHOME']) {
+    for (const action of [
+      'fresh',
+      'same',
+      'back',
+      'sleep',
+      'reset',
+      'expired',
+      'stop',
+      'popup',
+      'unknown'
+    ]) {
+      const c = controller({ twoPackage: true });
+      let ends = 0;
+      c.worker().stdin.end = () => ends++;
+      const press = () =>
+        c.worker().stdout.emit('data', Buffer.from(key + '\n'));
+      c.fg('com.example.video');
+      press();
+      c.advance(750);
+      const old = c.homeCalls()[1];
+      if (action !== 'same') c.fg('com.example.other');
+      press();
+      c.advance(750);
+      if (action === 'back')
+        c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+      if (action === 'sleep') c.power({ state: 'Suspend' });
+      if (action === 'reset') c.reset();
+      if (action === 'expired') c.advance(2501);
+      if (action === 'stop')
+        c.files.set(c.dir + 'control.json', '{"cmd":"stop"}');
+      if (action === 'popup')
+        c.fg('com.example.other', { appId: 'com.example.other' });
+      assert.equal(c.homeCalls().length, 2);
+      old.reply(action === 'unknown' ? null : false);
+      if (action !== 'fresh') {
+        assert.equal(c.homeCalls().length, 2, key + action);
+        if (action === 'same' || action === 'expired') assert.equal(ends, 1);
+        continue;
+      }
+      assert.equal(ends, 0, key);
+      assert.equal(c.homeCalls().length, 3);
+      const next = c.homeCalls()[2];
+      assert.notEqual(
+        next.request.params.cytvHome.generation,
+        old.request.params.cytvHome.generation
+      );
+      next.reply(false);
+      assert.equal(ends, 1, 'a current refusal still releases the relay');
+      assert.equal(c.homeCalls().length, 3);
+    }
+  }
+});
+
+test('#1179: a late wake acknowledgement waits for settlement after a confirmed takeover', () => {
+  const c = controller({ homePopup: (done) => done(false) });
+  c.resume();
+  c.fg(HOME);
+  c.advance(100);
+  c.fg(LG);
+  c.advance(2000);
+  assert.equal(c.homeCalls().length, 2);
+  c.homeCalls()[1].reply();
+  c.advance(1499);
+  assert.equal(c.homeCalls().length, 2);
+  c.advance(401);
+  assert.equal(c.homeCalls().length, 3);
+});
+
+test('#1182: a G6 two-card baseline authorizes only a subsequent matching AirPlay card', () => {
+  for (const mode of [
+    'ordinary',
+    'physical',
+    'missing',
+    'other',
+    'display',
+    'stale',
+    'repeat'
+  ]) {
+    let pauses = 0;
+    const c = controller({
+      apps: [LIVE_TV],
+      pausePlayback() {
+        pauses++;
+      }
+    });
+    const ordinary = mode === 'ordinary';
+    const grant = ordinary
+      ? c.ribbonControl('handoffSession')
+      : physicalPopup(c, LIVE_TV);
+    const generation = ordinary ? undefined : grant.generation;
+    const pair = {
+      tunerPair: true,
+      generation: mode === 'missing' ? undefined : generation,
+      observedAt: c.clock.Date.now()
+    };
+    c.popupObserver()(pair);
+    c.advance(mode === 'physical' ? 65000 : 500);
+    assert.equal(pauses, 0);
+    c.popupObserver()(
+      mode === 'repeat'
+        ? pair
+        : {
+            appId: mode === 'other' ? 'netflix' : 'airplay',
+            displayId: mode === 'display' ? 1 : undefined,
+            generation: mode === 'stale' ? generation + 1 : generation,
+            observedAt: c.clock.Date.now()
+          }
+    );
+    assert.equal(
+      c.files.has(handoffPath),
+      ordinary || mode === 'physical',
+      mode
+    );
+  }
+});
+
+test('early popup Back cancels the matching automatic retry over LG only', () => {
+  for (const reason of ['wake', 'return'])
+    for (const twoPackage of [false, true])
+      for (const stale of [false, true]) {
+        const c = controller({ twoPackage, homePopup: (done) => done(false) });
+        c.fg('com.example.video');
+        if (reason === 'wake') c.power({ state: 'Active Standby' });
+        c.fg(LG);
+        if (reason === 'wake') {
+          c.power({ state: 'Active' });
+          c.advance(1600);
+        }
+        const launch = c.homeCalls()[1];
+        const generation = launch.request.params.cytvDismissGeneration;
+        assert.equal(launch.request.params.reason, reason);
+        assert.ok(Number.isSafeInteger(generation));
+        launch.reply();
+        c.advance(1700);
+        c.files.set(
+          handoffPath.replace('presentation-handoff', 'home-request'),
+          JSON.stringify({
+            id: 'f'.repeat(32),
+            method: 'presentationDismissed',
+            generation: stale ? generation - 1 : generation,
+            expires: c.clock.Date.now() + 5000
+          })
+        );
+        c.advance(400);
+        const reply = JSON.parse(
+          c.files.get(
+            handoffPath.replace('presentation-handoff', 'home-response')
+          )
+        );
+        assert.equal(reply.dismissed, !stale);
+        c.advance(6000);
+        assert.equal(c.homeCalls().length, stale ? 3 : 2);
+      }
+});

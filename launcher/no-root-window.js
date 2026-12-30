@@ -65,6 +65,10 @@
   // webOS 4 still needs the cold readiness and superseded-grant checks.
   var webOS4 =
     closeOnDismiss && /\bChrome\/53\./.test(window.navigator.userAgent);
+  var webOS6Popup =
+    !card &&
+    closeOnDismiss &&
+    /\bChrome\/79\./.test(window.navigator.userAgent);
   var webOS5 =
     closeOnDismiss && /\bChrome\/68\./.test(window.navigator.userAgent);
   var wam =
@@ -383,6 +387,7 @@
     var mode = 'closed',
       fromWakePending = false,
       generation = null,
+      dismissGeneration = null,
       handoff,
       underlay = false,
       retry;
@@ -419,6 +424,7 @@
       finishBoot(visibleBoot);
       underlay = false;
       generation = null;
+      dismissGeneration = null;
       settingsFromOverlay = false;
       paint('closed');
     };
@@ -428,18 +434,37 @@
         (mode === 'closed' && !checking)
       )
         return false;
-      return releaseWindow(generation);
+      // A warm WAM popup can lose its launch parameters. Only a direct
+      // dismissal can use the current subscription's acknowledgement.
+      var previous = generation === null ? dismissGeneration : generation;
+      if (previous === null && expected === undefined && handoff) {
+        if (handoff.ready) previous = handoff.generation;
+        else if (!closeOnDismiss) {
+          // Hide immediately. Allow only the in-flight acknowledgement to
+          // finish, never a transition notification or a new activation.
+          var owner = handoff;
+          handoff = null;
+          owner.closing = activation + 1;
+          owner.closedAt = Date.now();
+          owner.timer = setTimeout(function () {
+            cancelOwner(owner);
+          }, 1200);
+        }
+      }
+      return releaseWindow(previous);
+    }
+    function acknowledge(previous) {
+      call(
+        service + 'presentationDismissed',
+        { generation: previous },
+        function () {},
+        1200
+      );
     }
     function releaseWindow(previous, closePopup) {
       ++activation;
       hide();
-      if (previous !== null)
-        call(
-          service + 'presentationDismissed',
-          { generation: previous },
-          function () {},
-          1200
-        );
+      if (previous !== null) acknowledge(previous);
       if (native) {
         if (card || closeOnDismiss || closePopup) {
           if (ready)
@@ -462,10 +487,14 @@
     function stopHandoff() {
       var owner = handoff;
       handoff = null;
-      if (owner)
-        try {
-          owner.bridge.cancel();
-        } catch (_) {}
+      if (owner) cancelOwner(owner);
+    }
+    function cancelOwner(owner) {
+      clearTimeout(owner.timer);
+      owner.closing = null;
+      try {
+        owner.bridge.cancel();
+      } catch (_) {}
     }
     // Dedicated remote buttons launch outside our SAM callback. A still-visible
     // popup can uncover that app only on a fresh transition for this activation.
@@ -481,7 +510,13 @@
       try {
         var bridge = (owner.bridge = new window.PalmServiceBridge());
         bridge.onservicecallback = function (raw) {
-          if (handoff !== owner || current !== revision) return;
+          var closing = owner.closing;
+          if (!closing && (handoff !== owner || current !== revision)) return;
+          if (closing) {
+            cancelOwner(owner);
+            var elapsed = Date.now() - owner.closedAt;
+            if (activation !== closing || elapsed < 0 || elapsed > 1200) return;
+          }
           var reply = params(raw);
           if (
             !reply ||
@@ -495,12 +530,17 @@
               (reply.session !== context.session ||
                 reply.generation !== context.generation))
           )
-            return stopHandoff();
+            return closing ? undefined : stopHandoff();
+          if (closing) {
+            if (reply.observedAt === undefined) acknowledge(reply.generation);
+            return;
+          }
           if (!owner.ready) {
             // Ordinary launches acquire their session asynchronously. The
             // subscription acknowledgement never describes an app switch.
             if (reply.observedAt !== undefined) return stopHandoff();
             context = reply;
+            owner.generation = reply.generation;
             owner.ready = true;
             return;
           }
@@ -586,6 +626,7 @@
       checking = false;
       clearTimeout(retry);
       generation = null;
+      dismissGeneration = null;
       if (
         request.preload ||
         request.ribbonPreload ||
@@ -597,6 +638,14 @@
       }
       if (!Object.prototype.hasOwnProperty.call(request, 'cytvHome')) {
         if (resumeTheme(request)) return;
+        // Automatic launches have no physical presentation grant. Keep only
+        // the acknowledgement for Back, separate from tile and focus tokens.
+        if (
+          (request.reason === 'return' || request.reason === 'wake') &&
+          Number.isSafeInteger(request.cytvDismissGeneration) &&
+          request.cytvDismissGeneration >= 0
+        )
+          dismissGeneration = request.cytvDismissGeneration;
         underlay = false;
         visibleWake =
           (request.reason === 'wake' || !request.reason) &&
@@ -762,7 +811,7 @@
             // Helper may see the next press before WAM delivers its relaunch.
             // Never use its grant or hide its window during that handoff.
             if (
-              cold &&
+              (cold || (webOS6Popup && current === coldRevision)) &&
               reply &&
               reply.generation > hint.generation &&
               elapsed <= limit &&

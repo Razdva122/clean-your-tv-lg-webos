@@ -22,6 +22,26 @@ class CatalogTests(unittest.TestCase):
         release.verify_public(self.build, self.record, self.names,
                               lambda n: self.files['packages/' + n], self.sums)
 
+    def test_candidate_pin_and_human_acceptance_are_separate(self):
+        pin = json.loads((Path(__file__).resolve().parents[2] / release.CANDIDATE).read_bytes())
+        build = dict(tag=pin['release'], build_source_commit='a'*40, acceptance_build='21:3')
+        plan = dict(version=pin['release'][1:], build=dict(source='a'*40, run_id=21, attempt=3),
+                    acceptance_build='21:3')
+        self.assertEqual(len(release.pinned_catalog(pin, build['tag'])['sha256']), 14)
+        with self.assertRaises(ValueError):
+            release.approved_catalog(pin, plan, build)
+        result = dict(build='21:3', approved=True, root_setup=True, no_root_setup=True,
+                      human_review='fixture review', hardware_acceptance='fixture device',
+                      sha256=pin['sha256'])
+        def approval(**changes):
+            return release.approved_catalog(pin, dict(plan, homebrew_acceptance=dict(result, **changes)), build)
+        self.assertEqual(approval()['sha256'], pin['sha256'])
+        for key in result:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                approval(**{key: False})
+        with self.assertRaises(ValueError):
+            approval(sha256={**pin['sha256'], 'ipk/apps.json': '0'*64})
+
     def test_exact_inventory(self):
         self.check_assets()
         self.names.append('click.cytv.extra_1.0.0_all.ipk')

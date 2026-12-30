@@ -19,11 +19,15 @@ on:
         type: boolean
         default: true
       candidate_build_run:
-        description: 'Root QA only: successful release/next cytv build run; requires publish=false'
+        description: 'Private QA build run ID. For full Ribbon candidates select system_candidate_qa. Requires publish=false'
         type: string
         default: ''
       system_candidate_qa:
         description: 'Sign a private System bootstrap catalog for the pinned full candidate; requires publish=false'
+        type: boolean
+        default: false
+      clean_pair_qa:
+        description: 'Use clean generation 2 packages from the pinned CLI. Requires system_candidate_qa and publish=false'
         type: boolean
         default: false
       direct_tv_qa:
@@ -49,7 +53,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main' && !inputs.candidate_build_run && !inputs.preliminary_root_qa && !inputs.candidate_source_sha && !inputs.candidate_branch && !inputs.direct_tv_qa && !inputs.system_candidate_qa
+    if: github.ref == 'refs/heads/main' && !inputs.candidate_build_run && !inputs.preliminary_root_qa && !inputs.candidate_source_sha && !inputs.candidate_branch && !inputs.direct_tv_qa && !inputs.system_candidate_qa && !inputs.clean_pair_qa
     environment: release-signing
     outputs:
       verified: ${{ steps.publication.outputs.verified }}
@@ -72,6 +76,7 @@ jobs:
       - name: Check signing and package regressions
         run: |
           node tests/system_updates/signing.cjs
+          node tests/system_updates/pair-publication.cjs
           node tests/updates/sign-release-feeds.cjs
           node tests/updates/release-feed.cjs
           python -m unittest discover -s tests/setup -p test_release_feeds.py
@@ -99,6 +104,10 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/signed-release/"* --clobber
+          if jq -e '.product_schema == 2' "$RUNNER_TEMP/signed-release/BUILD-INFO.json" >/dev/null; then
+            python -m homebrew.transition.qa "$RUNNER_TEMP/clean-verify" "$(git rev-parse HEAD)"
+            cd "$RUNNER_TEMP/clean-verify"
+          fi
           node scripts/publish-release.cjs "$RELEASE_TAG" --publish-verified
           node scripts/publish-release.cjs "$RELEASE_TAG" --check-only
           echo "verified=true" >> "$GITHUB_OUTPUT"
@@ -165,6 +174,14 @@ jobs:
           node tests/updates/root-candidate-signing.cjs
           node tests/system_updates/candidate-signing.cjs
           python -m unittest discover -s tests/setup -p test_direct_tv_candidate.py
+      - name: Bind clean package identities in a separate trusted checkout
+        if: inputs.clean_pair_qa == true
+        working-directory: qa-tools
+        env:
+          SYSTEM_QA: ${{ inputs.system_candidate_qa }}
+        run: |
+          test "$SYSTEM_QA" = true
+          python -m homebrew.transition.qa "$GITHUB_WORKSPACE/pair-tools" "$GITHUB_SHA"
       - name: Install legacy CLI archive reader only for CLI candidates
         if: inputs.direct_tv_qa == false
         run: python -m pip install pyinstaller==6.22.3
@@ -209,6 +226,10 @@ jobs:
         run: |
           args=()
           if [ "$SYSTEM_QA" = true ]; then args+=(--system-qa); fi
+          if [ "${{ inputs.clean_pair_qa }}" = true ]; then
+            cd ../pair-tools
+            args+=(--single-tile)
+          fi
           python scripts/root-candidate-feeds.py prepare --metadata "$RUNNER_TEMP/root-candidate.json" --source ../candidate-source --output "$RUNNER_TEMP/signed-root-candidate" "${args[@]}"
       - name: Sign and verify only the admitted Root manifest
         if: inputs.system_candidate_qa == false
@@ -223,7 +244,12 @@ jobs:
           UPDATE_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
           BOOTSTRAP_SIGNING_PRIVATE_KEY: ${{ secrets.BOOTSTRAP_SIGNING_PRIVATE_KEY }}
           BOOTSTRAP_SIGNING_KEY_CHAIN: ${{ vars.BOOTSTRAP_SIGNING_KEY_CHAIN }}
-        run: node scripts/sign-system-candidate.cjs "$RUNNER_TEMP/signed-root-candidate"
+        run: |
+          if [ "${{ inputs.clean_pair_qa }}" = true ]; then
+            node ../pair-tools/scripts/sign-system-candidate.cjs "$RUNNER_TEMP/signed-root-candidate" --single-tile
+          else
+            node scripts/sign-system-candidate.cjs "$RUNNER_TEMP/signed-root-candidate"
+          fi
       - name: Refuse changed build attempts or archives before artifact delivery
         working-directory: qa-tools
         env:

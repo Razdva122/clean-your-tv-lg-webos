@@ -304,6 +304,17 @@ check. The coordinator must verify all of the following against actual packages:
    `scripts/prepare-release.py` against those real packages and that approval.
    Preliminary package preparation and focused tests are sufficient to obtain
    this evidence; do not start a full installer matrix merely to discover this gate.
+   For the first independent click.cytv release, the maintainer selected
+   a separate same-ID baseline. Before dispatch, verify Home 1.29.5 with
+   Helper 0.11.31 on C3, Start, network Home, Stop and LG routing.
+   Use `homebrew.transition.compatibility.verify_baseline` against both
+   original IPKs and the candidate Helper. Pin the observed hashes and
+   evidence in `native/clean-pair-compatibility.json`. Never use the
+   historical approval for this pair. Before final acceptance require
+   signed update and rollback of the entire pair on the selected build.
+   Record the run and attempt, package hashes, layout, preferences, routing
+   and pairing for both legs in `release-plan.json` under
+   `clean_pair_acceptance`. The legacy path retains its existing check.
 3. Build the actual System Updater Engine archive from the candidate installer
    payload. Compare its version and digest with the last published engine using
    `verify_engine_transition` from `scripts/prepare-release.py`. Shared support
@@ -818,7 +829,19 @@ physical-device follow-up and the mandatory final signed-artifact upgrade checks
 
 ## Homebrew Installer candidate and promotion gate
 
-For clean installations, [catalog approval](../homebrew/catalog-release.json)
+For the first shared-pair release, the maintainer chose to pin all fourteen
+[catalog hashes](../homebrew/catalog-candidate.json) before dispatch. The
+full Homebrew job checks the exact files. After signed update and rollback,
+test both Setup packages on a clean C3. Record explicit human review and
+hardware results in `release-plan.json` under `homebrew_acceptance`, with
+`build` set to the pinned run and attempt, `sha256` equal to the full pinned
+inventory, `approved`, `root_setup` and `no_root_setup` true only after
+confirmation, and nonempty `human_review` and `hardware_acceptance` records.
+A changed digest requires a new build. Changing the selected run or attempt
+clears both clean acceptance records. Assembly and publication refuse
+missing or mismatched approval. Preserve the previous catalog until delivery.
+
+For earlier clean installations, [catalog approval](../homebrew/catalog-release.json)
 pins both short catalogs and four IPKs to the reviewed release. Require a
 human review, TV evidence, the full homebrew-catalogs job and independent
 Mac desktop parity with the matching installer identity. Assembly checks
@@ -846,9 +869,22 @@ create a release, move a channel, upload release assets or approve a Helper
 transition. Normal stable signing/publication still runs only from `main` with
 its complete release/No-root compatibility gates.
 
-After a complete successful `cytv.yml` build from this repository's `release/next`,
-run the signing workflow on `release/next` with `publish=false`, the exact tag and
-its build run ID:
+For **Ribbon protocol 3**, pin the full build and follow
+[Sign a pinned candidate catalog](development/SYSTEM-SELF-UPDATE.md#sign-a-pinned-candidate-catalog)
+with `system_candidate_qa=true` and `publish=false`. The Root-only command
+below cannot sign that desktop payload. Only the preliminary direct TV route
+supports Root-only Ribbon feedback. Its results cannot certify a full build.
+
+Before any device update, compare the authenticated catalog schema and
+component set with the installed baseline. The standard desktop build targets
+generation 1 (Root, Root Updater and infrastructure). A single-tile generation
+2 installation has Root and infrastructure only. Signing the desktop catalog
+does not make it compatible with generation 2. Stop on mismatch. Never
+change the generation marker or substitute a Homebrew reference artifact.
+
+For **protocols 1 and 2**, after a complete successful `cytv.yml` build from
+this repository's `release/next`, run the Root-only signing workflow on
+`release/next` with `publish=false`, the exact tag and its build run ID:
 
 ```sh
 gh workflow run publish-release.yml --ref release/next \

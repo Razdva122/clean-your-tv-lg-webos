@@ -12,6 +12,8 @@ Clean Your TV는 LG webOS TV를 위한 나만의 홈 화면입니다. 이 메뉴
 [![다운로드 — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![다운로드 — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
+CYTV No-root Setup을 사용하려면 webOS 4.0 이상이 필요합니다. 이전 버전에서는 컴퓨터용 설치 프로그램을 사용하세요.
+
 [Homebrew Channel](../../README.md#install-with-homebrew-channel)에 두 설치 앱이 표시되면 루팅된 TV에서만 **CYTV Root Setup**을 선택하세요. 루팅 없이 Developer Mode를 사용하는 경우 **CYTV No-root Setup**을 여세요. 저장소 추가를 승인하고 CYTV Home과 CYTV Helper를 차례로 설치하세요. 앱을 하나 설치할 때마다 Setup으로 돌아가세요. 2/2가 표시되면 Helper를 열고 LG 페어링을 승인하세요.
 
 Setup에서 이전 Helper의 상태를 확인할 수 없으면 이전 Helper가 중지되었는지 확인한 후 **Check again**을 선택하세요.
@@ -103,6 +105,8 @@ No-root 또는 표준 Root Home에서 Ribbon 테마를 선택하면 시작할 �
 설치가 끝나면 Root Home에서 **TV 설정하기**가 열립니다. **테마**에서 기본 제공 테마를 고르세요. 광고와 추천을 바꾸려면 **LG 설정 변경**에서 항목을 선택하고 **선택한 설정 적용**을 누른 다음 각 항목의 결과를 확인하세요. 저장된 기존 값으로 되돌리려면 항목을 선택하고 **선택한 설정 복원**을 누르세요. 홈 화면으로 가려면 **Home 열기**를 선택하세요. 나중에 다시 열려면 **설정 → 고급 → TV 설정하기**로 이동하세요.
 
 설치 프로그램에 문제가 표시되면 화면에 나온 안내를 따르세요. 진단 보고서를 저장하면 TV에 사본이 남습니다. 저장한 보고서는 설치 프로그램이나 타일 복구 화면에서 다시 읽거나 휴대폰으로 QR 코드를 스캔할 수 있습니다. 목록에서 완료된 검사, 현재 단계, 실패한 단계를 볼 수 있습니다. QR 코드를 스캔해 JSON 보고서를 다운로드하거나 내용이 채워진 GitHub 초안을 여세요. 제출하기 전에 문제를 간단히 설명하세요.
+
+CYTV Root Setup만 삭제해도 Root Home은 계속 작동합니다. TV에서 복구하거나 완전히 제거하려면 설치 프로그램을 유지하세요.
 
 TV에서 제거하려면 Root Home의 **설정 → 고급 → Clean Your TV 복구**에서 전체 제거를 확인하세요. 완전히 다시 시작하라는 메시지가 나오면 TV를 재시작하고 Clean Your TV를 다시 열어 제거를 계속하세요. 제거가 확인되면 결과 화면에서 설치 프로그램 타일도 제거할 수 있습니다.
 

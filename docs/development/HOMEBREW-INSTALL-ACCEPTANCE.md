@@ -277,6 +277,28 @@ the authenticated archive privately before extraction/verification. Never chmod
 shared platform directories; new package archives explicitly secure only their
 own app/service/package leaves.
 
+### Removal of Setup and Root Home
+
+The visible Root Setup tile opens Home and provides maintenance controls.
+Deleting or updating Setup alone leaves Home routing, both boot entries and
+the System Updater intact. The launcher's private guard still checks the
+installed Root Home package. Existing package-loss recovery handles routing.
+
+On a single-tile Root installation the normally admitted supervisor can
+retire boot links 50 and 52 after external deletion of Root Home. It requires
+absence of the application, service and package directories, a SAM inventory
+that includes the supervisor and excludes Root Home, an unchanged terminal
+installation lease, no pending journals and two verified v4 receipts. An
+ambiguous response leaves the links for another boot. Recovery for interrupted
+updates remains available. No SDK script executes as root.
+
+External deletion does not erase personal data or uninstall other packages.
+Use complete removal for that. On hardware, check Setup deletion and a cold
+boot with Home still working, then restore Setup and check full removal.
+Separately check external loss of Root Home, LG Home recovery, retirement
+of the idle hooks and subsequent complete removal. Record the Home Chooser
+selection independently.
+
 ### Cold-boot DATA authority correction
 
 Observed cold-boot SDK mode changes are a measured layout, not a firmware-wide

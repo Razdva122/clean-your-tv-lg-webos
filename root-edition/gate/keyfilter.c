@@ -356,6 +356,24 @@ static int latch_read(char *reason) {
   strcpy(reason, why);
   return 1;
 }
+/* Diagnostic only. Never change the durable latch or retry a failed log write. */
+static void record_boot_restore(void) {
+  const char *boot=getenv("CYTV_BOOT_RESTORE");
+  if (!boot || strcmp(boot,"1")) return;
+  int fd=open(STATE "/native.log",O_WRONLY|O_APPEND|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+  if (fd<0) return;
+  struct stat s;
+  if (!fstat(fd,&s) && S_ISREG(s.st_mode) && s.st_uid==TRUST_UID &&
+      s.st_nlink==1 && !(s.st_mode&077)) {
+    char line[128];
+    int n=snprintf(line,sizeof(line),"{\"event\":\"boot-restore-off\",\"token\":\"%s\"}\n",cfg.token);
+    if (n>0 && (size_t)n<sizeof(line)) {
+      ssize_t written=write(fd,line,(size_t)n);
+      (void)written;
+    }
+  }
+  close(fd);
+}
 static int stop(const char *reason) {
   if (!same_config())
     return 0;
@@ -368,7 +386,10 @@ static int stop(const char *reason) {
   if (latched > 0 && strcmp(old,"normal_shutdown"))
     reason = old;
   snprintf(b, sizeof(b), "%s %s\n", cfg.token, reason);
-  return save("stopped", b) && save("outcome", b);
+  if (!save("stopped", b) || !save("outcome", b)) return 0;
+  if (!strcmp(reason,"explicit_off") && (!latched || !strcmp(old,"normal_shutdown")))
+    record_boot_restore();
+  return 1;
 }
 /* Persistent identity is written once. Heartbeats stay in private volatile files. */
 static struct {

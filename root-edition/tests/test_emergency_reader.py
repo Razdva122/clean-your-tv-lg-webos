@@ -313,7 +313,9 @@ class ReconnectTests(unittest.TestCase):
                 self.assertEqual(messages[-2:], [b'PING\n', b'ESCAPE\n'])
                 records = [json.loads(line) for line in log.getvalue().splitlines()]
                 self.assertEqual(records, [] if attempts == 2 else [
-                    {'event': 'input-observer-wait', 'phase': 'rescan', 'reason': 'input_unavailable'}])
+                    {'event': 'input-observer-wait', 'phase': 'rescan', 'reason': 'input_unavailable'},
+                    {'event': 'input-observer-progress', 'phase': 'rescan', 'reason': 'check_sent'},
+                    {'event': 'input-observer-progress', 'phase': 'rescan', 'reason': 'ping_sent'}])
 
     def test_held_state_at_boot_reports_no_keys_and_still_allows_escape(self):
         import io, json
@@ -333,6 +335,50 @@ class ReconnectTests(unittest.TestCase):
         self.assertTrue(all(frame.startswith(b'WAIT ') for frame in messages[:-1]))
         self.assertEqual([json.loads(line) for line in log.getvalue().splitlines()], [
             {'event': 'input-observer-wait', 'phase': 'rescan', 'reason': 'keys_held'}])
+
+    def test_profile_wait_records_channel_and_first_check_outcome_without_key_data(self):
+        import emergency_reader as reader
+        import io, json
+        for channel, held in (('magic', (42,)), ('ir', (43,)), ('both', (42, 43))):
+            with self.subTest(channel=channel):
+                remote = reader.InputChannels(dict(zip(reader.NAMES, (42, 43))))
+                now = [100.]
+                log = io.StringIO()
+                def query(fd, nr, size):
+                    bits = bytearray(size)
+                    if nr == 0x21:
+                        codes = (773, 412)
+                    else:
+                        if fd == 42:
+                            now[0] += .5
+                        codes = [1198] if fd == 42 else []
+                        if fd in held and now[0] <= 106:
+                            codes.append(116)
+                    for code in codes:
+                        bits[code // 8] |= 1 << (code % 8)
+                    return bits
+
+                # After CHECK either lose the device before PING or keep it
+                # through multiple PINGs. A second CHECK must not flood the log.
+                reads = [BlockingIOError()] * (12 * 2)
+                if channel == 'both':
+                    reads.append(b'')
+                reads.extend([BlockingIOError()] * 6 + [self.taps(3)])
+                replacement = reader.InputChannels(dict(zip(reader.NAMES, (44, 45))))
+                frames, _, _, _ = self.replay(
+                    reads, initial=None, candidates=[remote, replacement], profile=True,
+                    clock=lambda: now[0], query=query, log=log)
+                kinds = [frame.split()[0] for frame in frames]
+                check = kinds.index(b'CHECK')
+                self.assertEqual(kinds[check + 1], b'WAIT' if channel == 'both' else b'PING')
+                self.assertEqual(kinds[-1], b'ESCAPE')
+                records = [json.loads(line) for line in log.getvalue().splitlines()]
+                self.assertEqual(records[0], dict(event='input-observer-wait', phase='rescan',
+                                                  reason='keys_held', channel=channel))
+                progress = [r for r in records if r['event'] == 'input-observer-progress']
+                expected = ['check_sent', 'wait_sent' if channel == 'both' else 'ping_sent']
+                self.assertEqual(progress, [dict(event='input-observer-progress', phase='rescan',
+                                                 reason=reason) for reason in expected])
 
     def test_resumed_compositor_boot_waits_for_native_ack_before_heartbeat(self):
         from unittest.mock import patch

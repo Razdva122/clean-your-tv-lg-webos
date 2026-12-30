@@ -997,6 +997,67 @@ class LocalDevice:
         state=disabled.get('state',{})
         return disabled.get('returnValue') is True and state.get('enabled') is False and not state.get('error')
 
+    def direct_beta_preview(self, record, deployment, descriptor):
+        # A first native install runs under device_operation('deploy'), without
+        # a product request. Only the original private upload can identify it.
+        original = record['original']
+        operation = record['operation']
+        lease = original.get('lease')
+        store = self.ownership.store
+        current = self.ownership.status()
+        if (not current or current['owner'] != 'clean-removal' or current['terminal']
+                or current['journal'] != 'product-'+operation+'.json' or current['id'] != record['lease']
+                or original.get('operation') != operation
+                or any(key not in original or original[key] is not None for key in ('request','submission','removal'))
+                or original['components'] != record['fenced_components']
+                or any(value is not None for key, value in original['components'].items() if key != 'deploy')
+                or 'original-writers-fenced' not in record['done']
+                or os.path.lexists(ROOT/'install-terminal.json')
+                or os.path.lexists(ROOT/'ls2-provision-snapshot.json')
+                or _optional_record(store, 'owner-backup-'+operation) is not None
+                or lease != dict(schema=1, id=record['lease'], owner='deploy', journal='deploy.json',
+                                 stage='reserved', terminal=False)
+                or type(lease['schema']) is not int or lease['terminal'] is not False
+                or type(descriptor.get('schema')) is not int
+                or set(deployment) != {'version','app','stage','package'}
+                or deployment['stage'] != 'install-submitting' or not isinstance(deployment['package'], str)
+                or _optional_record(store, 'submission-'+operation) is not None
+                or store.read('request-'+operation) != dict(operation=operation, action='install', lease=record['lease'],
+                    stage='clean-removal-requested', state='recovery_required', code='clean_removal_requested')):
+            return False
+        package = Path(deployment['package'])
+        stage = package.parent
+        if (stage.parent != PRIVATE_TEMP or not support_stage_path(stage, 'c1-root')
+                or str(package) != deployment['package']
+                or not re.fullmatch(re.escape(APP)+r'_\d{1,4}\.\d{1,4}\.\d{1,4}_all\.ipk', package.name)):
+            return False
+        uid = store.uid
+        for directory in (PRIVATE_TEMP, stage):
+            fd = checked_store(directory, uid)._directory()
+            try:
+                if stat.S_IMODE(os.fstat(fd).st_mode) != 0o700:
+                    return False
+            finally:
+                os.close(fd)
+        def retained(name):
+            raw = safe_bytes(ROOT/name, uid=uid, require_complete=True)
+            if raw != safe_bytes(stage/name, uid=uid, require_complete=True):
+                raise ValueError('preview_fence_unverified')
+            return raw
+        bundle = json.loads(retained('bundle.json'))
+        raw = retained('release.json')
+        release = json.loads(raw)
+        files = bundle.get('files') if isinstance(bundle, dict) else None
+        return (isinstance(files, dict) and isinstance(release, dict)
+                and bundle.get('package') == package.name and files.get('release.json') == sha(raw)
+                and release.get('application_id') == APP and release.get('runtime_variant') == 'node012-beta'
+                and release.get('experimental') is True and release.get('home_backend') == 'c1-native-gate'
+                and release.get('routing') == 'compositor-keyfilter-v1'
+                and package.name == APP+'_'+str(release.get('version'))+'_all.ipk'
+                and re.fullmatch('[a-f0-9]{64}', str(descriptor.get('native_sha256'))) is not None
+                and descriptor['native_sha256'] == release.get('native_sha256') == files.get('runtime/c1-keyfilter-guard')
+                and files.get(package.name) == sha(safe_bytes(package, uid=uid, require_complete=True)))
+
     def interrupted_preview(self, record):
         # The synchronous native Beta path prepares its guardian *before*
         # submitting the IPK. Never infer absence from the journal alone.
@@ -1007,19 +1068,23 @@ class LocalDevice:
                 or type(deployment.get('version')) is not int or deployment['version'] != 1
                 or deployment.get('stage') not in ('install-submitting', 'install-accepted')
                 or original['components'].get('deploy') != deployment
-                or request.get('action') != 'install' or request.get('stage') != 'root-deploy'
-                or request.get('state') != 'recovery_required' or request.get('home_changed') is not False
-                or request.get('operation') != record['operation'] or request.get('lease') != record['lease']
                 or original.get('submission') is not None
                 or record.get('packages') and 'controls-restored' not in record['done']):
             return False
         store = self.ownership.store
         backup = store.read('routing-backup-'+record['operation'])
         raw = backup.get('home-backend.json')
-        return (isinstance(raw, str) and json.loads(raw).get('schema') == 4
-                and store.read('request-'+record['operation']) == request
-                and safe_bytes(ROOT/'home-backend.json', uid=store.uid) == raw.encode()
-                and read_journal(ROOT/'deploy.json') == dict(version=1, app=APP, stage='cancellation-admitted'))
+        descriptor = json.loads(raw) if isinstance(raw, str) else None
+        if (not isinstance(descriptor, dict) or descriptor.get('schema') != 4
+                or safe_bytes(ROOT/'home-backend.json', uid=store.uid) != raw.encode()
+                or read_journal(ROOT/'deploy.json') != dict(version=1, app=APP, stage='cancellation-admitted')):
+            return False
+        if original.get('request') is None:
+            return self.direct_beta_preview(record, deployment, descriptor)
+        return (request.get('action') == 'install' and request.get('stage') == 'root-deploy'
+                and request.get('state') == 'recovery_required' and request.get('home_changed') is False
+                and request.get('operation') == record['operation'] and request.get('lease') == record['lease']
+                and store.read('request-'+record['operation']) == request)
 
     def completed_preview(self, record):
         """A never-launched installed app can also yield 'app is not running'.
@@ -1300,6 +1365,9 @@ class LocalDevice:
                             restored={'returnValue':True,'result':'absent'}
                         else:
                             restored=self.cleanup_child(program)
+                        if (missing_preview == 'checkpoint' and record['original'].get('request') is None
+                                and restored.get('result') not in ('preview-restart-required', 'preview-no-instance')):
+                            raise ValueError('preview_restart_unverified')
                         if missing_preview == 'checkpoint' and restored.get('result') in (
                                 'preview-restart-required', 'preview-no-instance'):
                             state = self.preview_state()
@@ -1453,6 +1521,8 @@ class LocalDevice:
                     with cleanup_step('provision-rollback'):
                         snapshot = self.beta_removal_snapshot(record)
                         if snapshot is None and self.interrupted_preview(record):
+                            if record['original'].get('request') is None and not preview_boot:
+                                raise ValueError('preview_restart_unverified')
                             # The direct embedded install stopped before LS2
                             # provisioning. Require the exact live alias probe.
                             provision.verify_embedded_activation_retired(
@@ -1907,14 +1977,14 @@ class LocalDevice:
                 return {'mode': 'chooser-stock'}
             # No-root has no Root manager receipt. Require independent proof
             # that there was no Root routing to restore, including on retries.
-            if self.stock_profiles_eligible(record):
+            if self.stock_profiles_eligible(record, chooser=True):
                 return {'mode': 'chooser-profiles'}
         elif (state['external_home'] is True
               and read_journal(ROOT/'external-home.json') == {'schema': 1, 'manager': 'home-chooser'}):
             return {'mode': 'chooser-stock'}
         return None
 
-    def stock_profiles_eligible(self, record):
+    def stock_profiles_eligible(self, record, *, chooser=False):
         """Allow stock-profile proof without live Root Edition state."""
         from clean_removal import APPS
         from installation import Busy, JOURNALS, completed_no_root_fence
@@ -1926,7 +1996,39 @@ class LocalDevice:
             return False
         components = dict.fromkeys(JOURNALS)
         roots = (ROOT, UPDATER, SUPERVISOR)
-        if lease['owner'] == 'no-root' and lease['id'] == record['lease']:
+        updated = chooser and lease['owner'] == 'system-update'
+        supervisor = updated or (chooser and lease['owner'] == 'system-bootstrap')
+        if supervisor:
+            # No-root may have completed a signed update or rollback since bootstrap.
+            components['system-bootstrap'] = dict(phase='complete', edition='no-root', hardware_validated=False)
+            stage, journal = 'complete', 'bootstrap.json'
+            if updated:
+                stage, journal = lease.get('stage'), 'transaction.json'
+                if stage not in ('complete', 'rolled-back'):
+                    return False
+                components['system-update'] = dict(phase=stage, homeResumePhase=stage, edition='no-root')
+                components['system-engine'] = dict(phase='complete', edition='no-root')
+                snapshots = original['components'], record.get('fenced_components')
+                if any(not isinstance(item, dict) for item in snapshots) or snapshots[0] != snapshots[1]:
+                    return False
+                for name in ('system-update', 'system-engine'):
+                    tx = snapshots[0].get(name)
+                    if not isinstance(tx, dict) or any(tx.get(k) != v for k, v in components[name].items()):
+                        return False
+                    if record.get('audit_compacted') is not True:
+                        components[name] = tx
+            if (type(lease.get('schema')) is not int or lease.get('terminal') is not True
+                    or lease != dict(schema=1, id=record['lease'], owner=lease['owner'],
+                                     journal=journal, stage=stage, terminal=True)
+                    or any(os.path.lexists(root) for root in (ROOT, UPDATER))
+                    or any(snapshot != components or snapshot['system-bootstrap']['hardware_validated'] is not False
+                           for snapshot in (original['components'], record.get('fenced_components')))):
+                return False
+            if os.path.lexists(SUPERVISOR):
+                store = checked_store(SUPERVISOR, self.ownership.store.uid)
+                if store.read('bootstrap') != {'phase': 'cancellation-admitted'}:
+                    return False
+        elif lease['owner'] == 'no-root' and lease['id'] == record['lease']:
             try:
                 completed_no_root_fence(self.ownership.store, lease)
             except Busy:
@@ -1960,13 +2062,17 @@ class LocalDevice:
                     or any(value is not None and value != components[key] for key, value in snapshot.items())):
                 return False
         backup = self.ownership.store.read('routing-backup-'+record['operation'])
-        if backup != {} or any(os.path.lexists(path) for path in (
+        expected = {'system-updater/'+name+'.json' for name in (
+            'legacy-lockdown', 'registration', 'startup-hook')} if supervisor else set()
+        if not isinstance(backup, dict) or backup.keys() != expected or not all(isinstance(v, str) for v in backup.values()):
+            return False
+        if any(os.path.lexists(path) for path in (
                 '/var/webos-profile/override/clean-your-tv-root.json',
                 '/var/luna-service2/manifests.d/com.cleanyourtv.root.preview.recovery.json',
                 *(INIT/name for name in ('50-clean-your-tv-root', '51-clean-your-tv-root-updater',
                                          '52-clean-your-tv-system-updater')))):
             return False
-        root_apps = APPS[:3]
+        root_apps = APPS[:2] if supervisor else APPS[:3]
         return not (self.apps().intersection(root_apps) or
                     any(os.path.lexists(path) for app in root_apps for path in self.package_paths(app)))
 
@@ -2194,6 +2300,37 @@ class LocalDevice:
             return False
         except (OSError,ValueError,KeyError,TypeError):return False
 
+    def _completed_stock_routes(self):
+        from clean_removal import STOCK_HOME
+        settings = self.rpc('com.webos.settingsservice/getSystemSettings',
+                            {'category': 'general', 'keys': ['defaultApps']})
+        values = settings.get('settings')
+        defaults = values.get('defaultApps') if isinstance(values, dict) else None
+        if (settings.get('returnValue') is not True or not isinstance(defaults, dict)
+                or 'home' not in defaults or defaults['home'] not in (STOCK_HOME, None, '')):
+            raise ValueError('restored_routes_changed')
+        reply = self.rpc('com.webos.service.systemprofile/getProfiles',
+                         {'names': ['defaultApps', 'idleApp'], 'subscribe': False})
+        try:
+            profiles = reply['profiles']
+            if (reply.get('returnValue') is not True or profiles['defaultApps']['categories']['home'] != STOCK_HOME
+                    or profiles['idleApp']['appId'] != STOCK_HOME):
+                raise ValueError('restored_routes_changed')
+        except (KeyError, TypeError) as error:
+            raise ValueError('restored_routes_changed') from error
+        if defaults['home'] == STOCK_HOME:
+            return [STOCK_HOME] * 3
+        state = self.home_chooser_state()
+        if (profiles['idleApp'].get('support') is not True or state.get('installed') is not True
+                or state.get('launcher_active') is not False or state.get('external_home') is not False):
+            raise ValueError('restored_routes_changed')
+        if os.path.lexists(ROOT):
+            marker = checked_store(ROOT, self.ownership.store.uid).read('deploy')
+            if (marker != {'version': 1, 'app': APP, 'stage': 'cancellation-admitted'}
+                    or type(marker['version']) is not int):
+                raise ValueError('restored_routes_changed')
+        return {'mode': 'chooser-stock'}
+
     def verify_clean(self, record, *, check_routes=True):
         from clean_removal import verified_restart
         if record.get('cleanup_without_restart') is not True and not verified_restart(record):
@@ -2204,11 +2341,26 @@ class LocalDevice:
         if self.apps().intersection(APPS):raise ValueError('project_apps_remain')
         for app in APPS:self.absent(app)
         if check_routes:
-            current_routes=routes(self,record)
-            if current_routes!=record.get('routes'):
-                if current_routes!={'mode':'never-applied'}:raise ValueError('restored_routes_changed')
-                # Upgrade older pre-activation readbacks only with fresh no-effect proof.
-                record['routes']=current_routes
+            from provision import completed_stock_cleanup
+            previous = record
+            if record.get('routes') == {'mode': 'chooser-stock'} and record.get('stage') == 'verified-clean':
+                # prepare_clean_install rechecks the inspected copy under the component locks.
+                # Never downgrade a triple's live checks to the ordinary Chooser path.
+                saved = self.ownership.store.read('clean-removal-' + record['operation'])
+                if saved != record:
+                    if (not isinstance(saved, dict) or not completed_stock_cleanup(saved)
+                            or dict(saved, routes=record['routes']) != record):
+                        raise ValueError('restored_routes_changed')
+                    previous = saved
+            if (completed_stock_cleanup(previous) and not self.routing_untouched(previous)
+                    and not self.compositor_stock_eligible(previous)):
+                current_routes = self._completed_stock_routes()
+                if previous is not record and current_routes != record['routes']:
+                    raise ValueError('restored_routes_changed')
+            else:
+                current_routes = routes(self, record)
+                if current_routes != record.get('routes') and current_routes != {'mode':'never-applied'}:
+                    raise ValueError('restored_routes_changed')
         for name in ('50-clean-your-tv-root','51-clean-your-tv-root-updater','52-clean-your-tv-system-updater'):
             if os.path.lexists(INIT/name):raise ValueError('startup_remains')
         for name in ('/var/luna-service2/manifests.d/com.cleanyourtv.root.preview.recovery.json',
@@ -2237,6 +2389,9 @@ class LocalDevice:
         if not isinstance(devices,list) or any(d.get('id')=='com.gathin.tvhome' or d.get('appId')=='com.gathin.tvhome' for d in devices):
             raise ValueError('owned_input_registration_remains')
         self.clean_quiescent(record,all_processes=True,same_boot=record.get('cleanup_without_restart') is True)
+        if check_routes:
+            # Inspection uses the current readback. Keep the durable predecessor unchanged.
+            record['routes'] = current_routes
         return True
 
     def archive_proof(self,path):

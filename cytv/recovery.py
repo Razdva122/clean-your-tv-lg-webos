@@ -393,7 +393,8 @@ def removal_plan(write, store, profile, state='blocked', connecting=False, failu
     return True
 
 
-def recover(installer, ask, write, non_interactive=False, initial_observation=None, *, review_confirmed=False):
+def recover(installer, ask, write, non_interactive=False, initial_observation=None, *, review_confirmed=False,
+            expected_native=None):
     """Review first; never implicitly reinstall, erase receipts or retry a mutation."""
     plan(write, 'review', REVIEW)
     if non_interactive:
@@ -406,6 +407,8 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
     try:
         from .root_activation import retained_retry_receipt
         pending = installer.store.pending(installer.profile)
+        if expected_native is not None and pending != expected_native:
+            raise UserError(BLOCKED, reason_code='pending-operation')
         activation_restore = pending and pending.get('activation_restore_pending') is True
         if retained_retry_receipt(pending, pending_restore=True):
             if not prompts.confirm('Restore LG Home?', ask, write):
@@ -468,7 +471,10 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
             write.recovery_evidence(evidence_summary(installer.profile, pending, result, installer.tv_info,
                                                       assessment, removal=result.get('removal')))
         from . import root_gate
-        if root_gate.completed_native_setup(installer.profile, pending, result):
+        completed_native = root_gate.completed_native_setup(installer.profile, pending, result)
+        if expected_native is not None and (pending != expected_native or not completed_native):
+            raise UserError(BLOCKED, reason_code='pending-operation')
+        if completed_native:
             if not prompts.confirm('Check the original Root operation using verified support code?', ask, write):
                 write(KEPT)
                 return

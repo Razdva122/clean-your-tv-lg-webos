@@ -53,6 +53,9 @@ const { chromium } = require('playwright');
     );
     for (const id of [
       'com.cleanyourtv.root.preview',
+      'click.cytv.root.home',
+      'click.cytv.system.updater',
+      'click.cytv.root.ribbon.popup',
       'io.github.razdva122.cytvhelper',
       'io.github.razdva122.cytvhome'
     ]) {

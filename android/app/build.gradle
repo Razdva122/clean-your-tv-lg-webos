@@ -16,8 +16,8 @@ android {
         applicationId 'com.cleanyourtv.android'
         minSdk 24
         targetSdk 35
-        versionCode 68
-        versionName '0.29.0'
+        versionCode 69
+        versionName '0.30.0'
         testInstrumentationRunner 'com.cleanyourtv.android.OperationChecks'
         ndk { abiFilters 'arm64-v8a' }
     }
@@ -80,6 +80,7 @@ tasks.register('stageCytv', Exec) {
         (spec.pythonSources + spec.nativeSources + spec.payloadFiles).collect { new File(checkout, it) }
     })
     inputs.file rootProject.file('stage.py')
+    inputs.files(fileTree(rootProject.file('../homebrew/transition')) { include '*.py' })
     inputs.file rootProject.file('../release-versions.json')
     inputs.property('sourceCommit', providers.exec {
         workingDir checkout

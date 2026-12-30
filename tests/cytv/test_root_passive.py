@@ -704,16 +704,77 @@ if(activity)process.on('exit',finish);else finish();
         self.write(self.worker+'/worker.log',b'x'*9000+b'RuntimeError: PRIVATE PASSWORD\n')
         self.assertEqual(self.collect()['worker'],'unclassified')
 
-    def test_check_tv_status_reports_original_updater_failure_without_replaying(self):
-        from unittest.mock import Mock
-        from cytv import diagnostics, operations, state
-
+    def failed_updater(self):
         lease = {'schema': 1, 'id': 'b' * 32, 'owner': 'product', 'journal': 'product-' + self.identifier + '.json',
                  'stage': 'root-updater', 'terminal': False}
         self.request.update(stage='root-updater', lease=lease['id'], home_changed=False,
                             failure={'exception_type': 'ValueError'})
         self.records()
         self.write(self.base + '/operation.json', json.dumps(lease).encode())
+        return lease
+
+    def test_migrated_updater_failure_checks_original_manifest(self):
+        self.failed_updater()
+        package = 'com.cleanyourtv.root.preview_0.28.2_all.ipk'
+        files = {name: 'b'*64 for name in (package, 'release.json', 'SHA256SUMS', 'deploy.py')}
+        original = json.dumps(dict(package=package, files=files), indent=2).encode()
+        retained = self.write('/var/lib/clean-your-tv-root/bundle.json', original)
+        self.manifests['root'] = hashlib.sha256(original).hexdigest()
+        candidate = hashlib.sha256(json.dumps(self.manifests, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        self.request.update(candidate_sha256=candidate)
+        self.submission.update(candidate_sha256=candidate, options=dict(migrate=True, prepare_supervisor=False),
+                               staging={'root/bundle.json': self.manifests['root']})
+        self.records()
+        files.update({name: 'c'*64 for name in (package, 'release.json', 'SHA256SUMS')})
+        def snapshot():
+            self.write(self.worker+'/root/bundle.json', json.dumps(dict(package=package, files=files)).encode())
+            return self.collect()
+        self.assertEqual(snapshot().get('failure'), {'exception_type': 'ValueError'})
+        self.submission['options']['migrate'] = False
+        self.records()
+        self.assertEqual(snapshot()['status'], 'inconsistent')
+        self.submission['options']['migrate'] = True
+        self.records()
+        files['deploy.py'] = 'c'*64
+        self.assertEqual(snapshot()['status'], 'inconsistent')
+        files['deploy.py'] = 'b'*64
+        retained.write_bytes(original+b' ')
+        self.assertEqual(snapshot()['status'], 'inconsistent')
+
+    def test_updater_acceptance_and_terminal_are_separate(self):
+        self.failed_updater()
+        base = '/var/lib/clean-your-tv-root-updater/'
+        app = 'com.cleanyourtv.root.updater'
+        details = dict(client='com.webos.lunasend-42', packageId=app,
+                       ipkFile='/var/lib/clean-your-tv-installer/cytv-root-install-a1234567/package.ipk')
+        first = dict(id=app, statusValue=37, details=details)
+        self.write(base+'bootstrap.json', json.dumps(dict(phase='accepted-updater', evidence=first)).encode())
+        def receipt():
+            return self.collect()['updater_failure'].get('journal_terminal')
+        self.assertEqual(receipt(), 'missing')
+        event = dict(first, statusValue=30)
+        for changes in ({'client':'com.webos.lunasend-43'}, {'ipkFile':details['ipkFile'].replace('a123','b123')},
+                        {'errorCode':1}, {}):
+            proof = dict(completed=True, event=dict(event, details=dict(details, **changes)))
+            path = self.write(base+'installed-terminal.json', json.dumps(proof).encode())
+            self.assertEqual(receipt(), 'inconsistent' if changes else 'matches-acceptance')
+        from unittest.mock import Mock
+        from cytv.diagnostic_context import product_summary
+        reader = Mock()
+        reader.run.return_value = json.dumps(self.collect())
+        product = product_summary(root_passive.collect(reader, self.identifier))
+        self.assertEqual(product['updater_failure'], dict(journal='accepted-updater',
+                                                          journal_terminal='matches-acceptance'))
+        self.assertNotIn(details['client'], json.dumps(product))
+        self.assertNotIn(details['ipkFile'], json.dumps(product))
+        path.chmod(0o644)
+        self.assertEqual(receipt(), 'unavailable')
+
+    def test_check_tv_status_reports_original_updater_failure_without_replaying(self):
+        from unittest.mock import Mock
+        from cytv import diagnostics, operations, state
+
+        lease = self.failed_updater()
         log = (f'Traceback (most recent call last):\n'
                f'  File "{self.worker}/root-updater/updater/bootstrap.py", line 121, in preflight\n'
                '    PRIVATE source line\n'

@@ -1,9 +1,9 @@
 {
-  "from_helper": "0.11.22",
-  "to_helper": "0.11.23",
-  "rollback_home": "1.28.0",
-  "rollback_sha256": "bc098f07c58d39f703bc04e4db6938b5ac032fe8906b9f6bd7aab47e09570647",
-  "prior_helper_sha256": "63a153de59a27766772767e107dcd9e1825f9ad81028fb1a6a4f8a1a5b6abde3",
-  "candidate_archive_sha256": "ae99ab0088a01a3a54065d277962fd99900d4cdd7da5523f0af4911e3e8ac887",
-  "acceptance": "2026-12-28 #1267 P00-A/B/C. Project OLED55C3RLA, 43.21.71, SDK 11.2.0. macOS ARM64, No-root via Root SSH and observed installer. Published v1.37.0 FHD Home and Helper authenticated against signed catalog and ZIP. Home with Helper 0.11.23 (IPK SHA-256 560e380cadb9da077457c9b671920550423227d50a996d0ce142bb4ffcd4bf96) matched all 286 static files. Local observation disconnected. After closing the residual Root popup, configuring saved No-root pairing and explicitly starting Helper after installer pause, one network HOME from Media Player showed the Home popup over LG Home at 3.845, 4.762 and 5.700 s. After Stop, one network HOME reached stable LG Home without that popup. Physical keys, HD, OTA, standby and cold boot untested."
+  "from_helper": "0.11.23",
+  "to_helper": "0.11.24",
+  "rollback_home": "1.29.1",
+  "rollback_sha256": "0479e45e1919263d880faaf945638a3f5f1bf269ccf1343bf09aa8cff5d8b51b",
+  "prior_helper_sha256": "560e380cadb9da077457c9b671920550423227d50a996d0ce142bb4ffcd4bf96",
+  "candidate_archive_sha256": "3943a685fc6cb31ccf0b0d2fe18ea7a82cd01351c809bd1af5ae02154ffb1d0a",
+  "acceptance": "2026-12-29 #1304 P01-P04. Project OLED55C3RLA 43.21.71 SDK 11.2.0, macOS ARM64, No-root via Root SSH. Published v1.38.3 FHD Home 1.29.1 and Helper 0.11.23 matched signed catalog and ZIP. Observed installer installed published Home with Helper 0.11.24 (IPK SHA-256 914e8d9dd9b60426ce93ac229589e0698d1a2757822e789fcabf25f98444e9ca). 288 static files matched. Paired network HOME from Media Player without a prior popup showed the CYTV popup over LG at 3.668 and 4.854 s. After Stop, one network HOME reached LG at 0.335 s with no popup through 4.562 s. Physical input, HD, OTA, standby and cold boot outside this probe."
 }

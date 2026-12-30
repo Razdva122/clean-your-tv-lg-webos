@@ -18,6 +18,44 @@ licenses are bundled with that archive, and Noto fonts carry OFL files. Project
 source is [MIT licensed](../LICENSE); see [third-party notices](../THIRD_PARTY_NOTICES.md)
 and the pinned [runtime source contract](../cytv/python_runtime.py).
 
+Run `npm ci` with Node 22 before building either standalone Setup. The
+`click.cytv.installer` and `click.cytv.setup` targets require the locked
+`@webos-tools/cli` and run its `ares-package --no-minify` command. The TV
+scripts have already passed compilation. A missing or failed CLI stops the build.
+
+Run `npm run audit:build` to check both dependency graphs. npm installs the
+pinned pnpm tool. For each Setup build it materializes LG CLI 3.2.6 from
+`homebrew/ares-cli/pnpm-lock.yaml` in a temporary directory with lifecycle
+scripts disabled. The first run needs registry access or a populated pnpm
+store. npm alone restores LG's nested shrinkwrap even with overrides. Keep
+the separate lock and audit it whenever changing build dependencies.
+
+Root Setup intentionally leaves `requiredACG` unset. The warning from LG's
+packager remains visible. On the C3 with Homebrew Channel 0.8.0, declaring
+only `application.launcher` denied the Setup bridge call. SDK defaults
+allowed the installation. Do not substitute an empty list. A future explicit
+list needs documented Homebrew service support and device checks for access,
+installation and Home Chooser launch. No-root retains its explicit list.
+
+LG's CLI excludes nested IPKs and interprets nested `services.json` files
+as services of the enclosing application. The Root build stages those offline
+assets with a temporary `.bin` suffix. After packaging, `homebrew/ares.py`
+reads the CLI archive, restores only the mapped names and compares every file
+against the input. It checks generated package metadata before restoring
+canonical JSON and the empty Root service list. Missing, changed, duplicate
+or unexpected files fail the build.
+
+The raw CLI archive varies by host and time. Before calculating hashes, the
+build normalizes tar order, timestamps, owners, modes and compression, and
+sets `Installed-Size` to the sum of file bytes without filesystem directory
+overhead. Other control fields come from LG, including the literal `x.y.x`
+packager marker emitted by CLI 3.2.6. Use the lockfile for the CLI version.
+Compare the final IPKs from two separate output directories by SHA-256.
+
+Keep the original desktop tiles and historical package controls unchanged.
+For a new release, check both final Setup IPKs with `webosbrew-ipk-verify`
+and record fresh approval for their hashes before publication.
+
 For fresh setup the bootstrap runs the shared Root capability classifier in a
 private snapshot. The supported local Root backend is system-profile. A
 supported desktop-only Root backend leads to a desktop handoff. A typed

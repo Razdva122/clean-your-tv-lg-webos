@@ -116,7 +116,10 @@ The [W17M replay](../history/2026-12-17-issue410-root-cycle.md) exercises a
 separate fresh-install receipt for the embedded QML backend. It requires a
 root-only IPK path, a verified idle reader, matching live subscriptions and
 full payload verification. It cannot validate an old interrupted submission.
-Keep the W17P refusal for paths without this contract.
+Keep the W17P refusal for paths without this contract. The
+[W17M callback report](../history/2026-12-28-issue410-activity-callback.md)
+records why the legacy-role Activity Manager cancelled the registered
+activity and which permission and adoption changes address it.
 
 For an interrupted direct native installation, use `cytv status --read-only`
 with the same saved connection. This allows hidden SSH credential entry without

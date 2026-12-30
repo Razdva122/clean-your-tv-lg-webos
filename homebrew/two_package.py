@@ -1,11 +1,11 @@
-"""Build standalone Homebrew packages and their intermediate feed."""
+"""Build the shared No-root pair and reproduce the previous standalone feed."""
 import argparse
 import json
 from pathlib import Path
 import runpy
 import tempfile
 
-from cytv import package
+from cytv import package, package_identity as unified
 from homebrew import versions
 from homebrew.component_catalog import NO_ROOT_GRAPHICS, verify_no_root_control
 
@@ -25,12 +25,10 @@ def entry(raw, app, version, architecture, title, description):
     return raw, dict(info, title=title), icon, sum(map(len, files.values())), architecture, description
 
 
-def build(resolution, *, clean=False):
-    from homebrew.pair_identity import CLEAN_HOME, CLEAN_HELPER
-    home_id, helper_id = (CLEAN_HOME, CLEAN_HELPER) if clean else (HOME, HELPER)
-    api = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
+def _build_helper(api, clean):
+    helper_id = unified.HELPER if clean else HELPER
     app, service = api['helper_sources']()
-    helper_version = '0.11.28' if clean else versions.HELPER
+    helper_version = unified.HELPER_VERSION if clean else versions.HELPER
     app['startup-input.js'] = (ROOT / 'homebrew/startup-input.js').read_bytes()
     for files, key in ((app, 'appinfo.json'), (service, 'package.json')):
         meta = json.loads(files[key])
@@ -51,6 +49,17 @@ def build(resolution, *, clean=False):
         b"  require('./legacy-guard').run(function () { require('./open-pair-screen')(root, params.nativeHomeLanguage); });")
     app['legacy-guard.js'] = (ROOT / 'homebrew/legacy-guard.js').read_bytes()
     if clean:
+        # Only the standalone click.cytv Helper may select the local store.
+        app['file-pair.js'] = (ROOT / 'homebrew/transition/file-pair.js').read_bytes()
+        app['state-permissions.js'] += b'\n' + (ROOT / 'homebrew/transition/file-state.js').read_bytes()
+        app['tv-enrollment.js'] = api['replace_home_source'](app['tv-enrollment.js'],
+            b"require('./pair-store')(bus, true)", b"require('./file-pair')(bus, root)")
+        app['pair-store.js'] = api['replace_home_source'](app['pair-store.js'],
+            b'reason.platformCode = number;', b'''reason.platformCode = number;
+            reason.missingKeymanager = base === KM && method === 'generateKey' &&
+              result && result.returnValue === false && number === -1 &&
+              (result.errorText === 'Service does not exist: com.webos.service.keymanager3' ||
+               result.errorText === 'Service does not exist: com.webos.service.keymanager3.');''')
         app['external-stop.js'] = (ROOT / 'homebrew/transition/external-stop.js').read_bytes()
         app['disable-boot.js'] = (ROOT / 'homebrew/transition/disable-boot.js').read_bytes()
         app['native.js'] = api['replace_home_source'](app['native.js'], b"""  try {
@@ -86,10 +95,33 @@ def build(resolution, *, clean=False):
     work.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work) as scratch:
         helper = api['compile_no_root_helper'](app, service, work, Path(scratch), source_root=native_tree(Path(scratch), clean))
-    helper = standalone(helper, helper_id, helper_version)
+    return standalone(helper, helper_id, helper_version)
+
+
+def _build_home(api, resolution, clean):
+    home_id = unified.HOME if clean else HOME
     launcher, renewal = api['no_root_home_sources']()
-    home_version = '1.29.3' if clean else versions.HOME
+    if clean:
+        # Standalone Home has no Home-only updater. Do not authorize the
+        # retired service to pause the new renewal controller.
+        renewal['service.js'] = api['replace_home_source'](renewal['service.js'],
+            b"raw.senderServiceName() === 'com.cleanyourtv.updater.service'", b"false")
+    home_version = unified.HOME_VERSION if clean else versions.HOME
     app, _ = api['no_root_web_apps'](launcher, resolution, version=home_version)
+    if clean:
+        # The shared pair never shipped a separate Ribbon application.
+        for marker in ('no-root-entry.js', 'ribbon-card.js'):
+            if app.pop(marker) != b'void 0;\n':
+                raise ValueError('Unexpected active Ribbon entry')
+        # Only the shared System Updater may restore a browser transaction.
+        app['no-root-profile-request.js'] = b'window.CYTVStandalonePair = true;\n'
+        for before, after in (
+            (b'if (window.CYTVProductGeneration === 2 && !systemRestore) return;',
+             b'if ((window.CYTVStandalonePair || window.CYTVProductGeneration === 2) && !systemRestore) return;'),
+            (b'if (window.CYTVProductGeneration === 2) {',
+             b'if (window.CYTVStandalonePair || window.CYTVProductGeneration === 2) {'),
+        ):
+            app['profile-bootstrap.js'] = api['replace_home_source'](app['profile-bootstrap.js'], before, after)
     info = json.loads(app['appinfo.json'])
     info['requiredACG'].append('application.query')
     app['appinfo.json'] = json.dumps(dict(info, cytvTwoPackage=True)).encode()
@@ -99,11 +131,31 @@ def build(resolution, *, clean=False):
         b'<script src="no-root-window.js"></script>')
     renewal['package.json'] = json.dumps(dict(json.loads(renewal['package.json']), version=home_version)).encode()
     app['helper-control.js'] = app['helper-control.js'].replace(b'2. Home Helper', b'2. CYTV Helper')
-    home = standalone(api['pack_app'](app, renewal), home_id, home_version)
+    return standalone(api['pack_app'](app, renewal), home_id, home_version)
+
+
+def build(resolution, *, clean=False):
+    api = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
+    if clean:
+        home_id, helper_id = unified.HOME, unified.HELPER
+        home_version, helper_version = unified.HOME_VERSION, unified.HELPER_VERSION
+    else:
+        home_id, helper_id = HOME, HELPER
+        home_version, helper_version = versions.HOME, versions.HELPER
+    helper = _build_helper(api, clean)
+    home = _build_home(api, resolution, clean)
     return [
         entry(home, home_id, home_version, 'all', '1. CYTV Home', 'Install Home, then install and open 2. CYTV Helper.'),
         entry(helper, helper_id, helper_version, 'arm', '2. CYTV Helper', 'First install: open Helper and approve LG pairing. Updating Helper: fully restart the TV to load the new version.'),
     ]
+
+
+def unified_packages():
+    """Compile the native Helper once for both Desktop graphics choices."""
+    api = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
+    yield 'helper.ipk', _build_helper(api, True)
+    for resolution, name in unified.GRAPHICS.items():
+        yield name, _build_home(api, resolution, True)
 
 
 def write_setup(output, base, entries, resolution):

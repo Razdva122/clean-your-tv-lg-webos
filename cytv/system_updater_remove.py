@@ -53,7 +53,7 @@ def processes(code,proc=Path('/proc')):
         if executable in ('python3','python3.9','python3.10','python3.11','python3.12','python3.13','python3.14') and len(args)>=3:
             if args[1] in {str(root/name) for root in roots for name in ('run-system-updater.py','engine-entry.py','service-entry.py')}:
                 match=True;worker=args[2]=='worker'
-            elif re.fullmatch(r'/tmp/cytv-system-updater-[0-9a-f]{32}/(?:(?:system-updater|bundle)/)?setup-system-updater\.py',args[1]) and '--device' in args[2:] and '--apply' in args[2:]:
+            elif re.fullmatch(r'(?:/tmp|/var/lib/clean-your-tv-root-staging)/cytv-system-updater-[0-9a-f]{32}/(?:(?:system-updater|bundle)/)?setup-system-updater\.py',args[1]) and '--device' in args[2:] and '--apply' in args[2:]:
                 match=True;worker=True
         if executable in ('sh','bash','dash') and len(args)>=2 and args[1]==str(code.parent/'run-service'):match=True
         if executable in ('node','nodejs'):
@@ -210,7 +210,60 @@ def generation(state):
     if not isinstance(reply,dict) or set(reply)!={'returnValue','result'} or reply['returnValue'] is not True or not isinstance(reply['result'],dict) or not reply['result']:raise ValueError('Invalid signed supervisor generation')
 
 
+def standalone_fence(owner, lease, base, installed, hook):
+    # A standalone pair has no Desktop handoff. Its predecessor must be the
+    # final, verified clean-removal lease, not an earlier in-progress receipt.
+    journal = lease.get('journal')
+    match = isinstance(journal, str) and re.fullmatch(r'product-([a-f0-9]{32})[.]json',journal)
+    if (not match or lease != dict(schema=1,owner='clean-removal',journal=journal,
+                                    id=lease.get('id'),stage='verified-clean',terminal=False)
+            or type(lease['schema']) is not int or lease['terminal'] is not False
+            or not isinstance(lease['id'],str) or not re.fullmatch('[a-f0-9]{32}',lease['id'])):
+        raise ValueError('No verified clean removal owner')
+    record = json.loads(read(owner/('clean-removal-'+match[1]+'.json')))
+    if (not isinstance(record,dict) or type(record.get('schema')) is not int or record['schema']!=1
+            or record.get('protocol')!='clean-removal-v1' or record.get('operation')!=match[1]
+            or any(not isinstance(record.get(k),str) or not re.fullmatch('[a-f0-9]{32}',record[k])
+                   for k in ('lease','removal'))
+            or record.get('final_fence')!=lease['id'] or record['lease']==lease['id']
+            or record.get('final_original_lease')!=record['lease']
+            or record.get('stage')!='verified-clean' or record.get('state')!='complete'
+            or record.get('current') is not True or not isinstance(record.get('result'),dict)
+            or any(record['result'].get(k) is not True for k in
+                   ('removed','applications_services_startup_removed','verified_clean','private_cleanup_verified'))):
+        raise ValueError('No verified clean removal receipt')
+    root = 'com.cleanyourtv.root.preview'
+    updater = 'com.cleanyourtv.root.updater'
+    for name in (root, updater, APP):
+        for kind in ('applications','packages','services'):
+            if os.path.lexists(installed/kind/(name+'.service' if kind=='services' else name)):
+                raise ValueError('Product package remains')
+        for folder in ('services.d','roles.d','client-permissions.d','api-permissions.d','manifests.d'):
+            path = base/folder
+            if os.path.lexists(path):
+                directory(path)
+                if any(entry.name.startswith(name+'.') for entry in path.iterdir()):
+                    raise ValueError('Product registration remains')
+    for name in ('50-clean-your-tv-root','51-clean-your-tv-root-updater'):
+        if os.path.lexists(hook.with_name(name)):
+            raise ValueError('Root startup remains')
+    for folder, name, marker, locks in (
+            ('clean-your-tv-root','deploy.json',dict(version=1,app=root,stage='cancellation-admitted'),{'provision.lock'}),
+            ('clean-your-tv-root-updater','bootstrap.json',dict(phase='cancellation-admitted'),{'daemon.lock','worker.lock'})):
+        path = owner.parent/folder
+        if not os.path.lexists(path):continue
+        directory(path)
+        value = json.loads(read(path/name))
+        if ({p.name for p in path.iterdir()} - locks - {name} or value!=marker
+                or name=='deploy.json' and type(value['version']) is not int):
+            raise ValueError('Unexpected Root component state')
+
+
 def operate(action,state=STATE,base=Path('/var/luna-service2-dev'),hook=Path('/var/lib/webosbrew/init.d/52-clean-your-tv-system-updater'),installed=Path('/media/developer/apps/usr/palm'),destination=None,refresh=lambda:None,stop_processes=stop,proc=Path('/proc')):
+    pair_setup = action == 'status-pair-setup'
+    pair_status = pair_setup or action == 'status-no-root'
+    if pair_status:
+        action = 'status'
     if action not in ('status','disable','archive'):raise ValueError('Unsupported supervisor cleanup action')
     state,base,hook,installed=map(Path,(state,base,hook,installed))
     paths={key:base/folder/(SERVICE+suffix) for key,folder,suffix in (('service','services.d','.service'),('role','roles.d','.service.json'),('client','client-permissions.d','.service.json'),('api','api-permissions.d','.api.json'))}
@@ -246,6 +299,46 @@ def operate(action,state=STATE,base=Path('/var/luna-service2-dev'),hook=Path('/v
         if os.path.lexists(path):
             tx=json.loads(read(path))
             if tx.get('schema')!=1 or tx.get('phase') not in ('complete','rolled-back','aborted'):raise ValueError('Supervisor transaction requires recovery before removal')
+    # A completed handoff or a verified standalone predecessor can prove
+    # this marker predates setup. Never consume a fence or resume submission.
+    if pair_status and json.loads(read(state/'bootstrap.json')) == {'phase':'cancellation-admitted'}:
+        owner = state.parent/'clean-your-tv-installation'
+        directory(owner)
+        fd = os.open(owner/'ownership.lock', os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_nlink != 1 or info.st_mode & 0o022:
+                raise ValueError('Unsafe ownership lock')
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lease = json.loads(read(owner/'operation.json'))
+            if not isinstance(lease,dict):
+                raise ValueError('Unknown setup owner')
+            if pair_setup and lease.get('owner') == 'clean-removal':
+                standalone_fence(owner, lease, base, installed, hook)
+            else:
+                match = re.fullmatch(r'no-root-([0-9a-f]{32})[.]json', lease['journal'])
+                if (not match or lease != dict(schema=1, owner='no-root', stage='reserved', terminal=False,
+                                               journal=lease['journal'], id=lease['id'])
+                        or type(lease['schema']) is not int or lease['terminal'] is not False
+                        or not re.fullmatch('[a-f0-9]{32}', lease['id'])):
+                    raise ValueError('No completed No-root owner')
+                binding = json.loads(read(owner/lease['journal']))
+                if (type(binding.get('schema')) is not int or binding['schema'] != 1
+                        or binding.get('protocol') != 'no-root-root-handoff-v1'
+                        or binding.get('operation') != match[1] or binding.get('lease') != lease['id']
+                        or binding.get('effects_started') is not True or binding.get('completed') is not True
+                        or binding.get('revoked', False) is not False):
+                    raise ValueError('No completed No-root handoff')
+            locked()
+            if ({p.name for p in state.iterdir()} - {'bootstrap.json','daemon.lock','worker.lock'}
+                    or json.loads(read(state/'bootstrap.json')) != {'phase':'cancellation-admitted'}
+                    or any(os.path.lexists(p) for p in [*paths.values(),*package_paths])
+                    or processes(state/'code',proc)):
+                raise ValueError('Supervisor absence unconfirmed')
+            return {'present':False}
+        finally:
+            for _, lock in locks:os.close(lock)
+            os.close(fd)
     try:
         locked();idle();setup=bootstrap(state);generation(state)
         journal=state/'cytv-removal.json';record=json.loads(read(journal)) if os.path.lexists(journal) else None

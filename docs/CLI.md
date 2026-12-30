@@ -445,8 +445,11 @@ TV pairing may still be required for installation; use the wizard for first setu
 For standard Root with an existing trusted root SSH connection, use
 `cytv enable-system-updates --edition root`. For No-root on a rooted TV,
 use `cytv enable-system-updates --edition no-root --connection root-ssh`
-with an existing trusted root SSH connection. A Developer Mode connection
-as `prisoner` cannot provision the supervisor.
+with an existing trusted root SSH connection. For a matching multi-tile
+Home and Helper pair, this command installs the bundled Home Updater if
+missing, verifies it, then captures all three packages for rollback. It leaves
+Home, Helper and their pairing in place. If setup is interrupted, check status
+with the same installer before continuing. A Developer Mode connection as `prisoner` cannot provision the supervisor.
 This explicit computer-assisted action provisions the independent System Updater
 supervisor and captures the installed rollback baseline. It needs root, Homebrew
 services, TV Node.js 8+ and suitable Python 3.9+. Eligible TVs can receive
