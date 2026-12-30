@@ -1082,6 +1082,62 @@ class CleanupTail(unittest.TestCase):
         self.write('routing-backup-'+ID+'.json', backup)
         self.check_chooser_tail('', backup)
 
+    def no_root_ota_chooser(self, phase):
+        from installation import JOURNALS
+        components = dict.fromkeys(JOURNALS)
+        components['system-bootstrap'] = dict(phase='complete', edition='no-root', hardware_validated=False)
+        components['system-engine'] = dict(phase='complete', edition='no-root')
+        components['system-update'] = dict(phase=phase, edition='no-root', homeResumePhase=phase)
+        lease = dict(schema=1, id=self.record['lease'], owner='system-update',
+                     journal='transaction.json', stage=phase, terminal=True)
+        self.record.update(routes={'mode': 'chooser-profiles'}, profileless_cleanup_eligible=True,
+                           fenced_components=dict(components),
+                           original=dict(lease=lease, request=None, submission=None, removal=None, components=components))
+        backup = {'system-updater/'+name+'.json':'{}' for name in ('legacy-lockdown','registration','startup-hook')}
+        self.write('routing-backup-'+ID+'.json', backup)
+        return backup
+
+    def test_completed_no_root_ota_null_chooser(self):
+        self.check_chooser_tail(None, self.no_root_ota_chooser('complete'))
+
+    def test_rolled_back_no_root_ota_empty_chooser(self):
+        self.check_chooser_tail('', self.no_root_ota_chooser('rolled-back'))
+
+    def test_no_root_ota_chooser_requires_exact_owner_and_both_snapshots(self):
+        self.no_root_ota_chooser('rolled-back')
+        (self.base/'media/developer/apps/usr/palm/applications/org.webosbrew.homechooser').mkdir(parents=True)
+        mount = self.base/'proc/self/mountinfo'
+        mount.parent.mkdir()
+        mount.write_text('2 1 179:27 / /usr ro - squashfs /dev/mmcblk0p27 ro\n')
+        stock = 'com.webos.app.home'
+        env = dict(SETTINGS_ERROR=json.dumps({'returnValue': True, 'settings': {'defaultApps': {'home': None}}}),
+                   PROFILE_HOME=stock, IDLE_HOME=stock)
+        original = self.record['original']
+        update = original['components']['system-update']
+        invalid = [
+            (original['lease'], change) for change in (
+                {'terminal': False}, {'owner': 'system-engine'}, {'stage': 'complete'},
+                {'journal': 'bootstrap.json'}, {'id': 'e'*32}, {'extra': True})
+        ]
+        for snapshot in (original['components'], self.record['fenced_components']):
+            invalid.extend((snapshot, change) for change in (
+                {'system-engine': None}, {'system-engine': {'phase': 'complete'}},
+                {'system-engine': {'phase': 'aborted', 'edition': 'no-root'}},
+                {'system-engine': {'phase': 'complete', 'edition': 'root'}},
+                {'system-engine': {'phase': 'complete', 'edition': 'no-root', 'extra': True}},
+                {'system-bootstrap': None}, {'system-update': None},
+                {'system-update': dict(update, edition='root')},
+                {'system-update': dict(update, homeResumePhase='complete')},
+                {'system-update': dict(update, extra=True)},
+                {'root-update': {'phase': 'complete'}}, {'extra': None}))
+        for mapping, change in invalid:
+            with self.subTest(change=change, fenced=mapping is self.record['fenced_components']):
+                with patch.dict(mapping, change):
+                    self.write('clean-removal-'+ID+'.json', self.record)
+                    result, _ = self.run_tail(**env)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assert_completion_pending_after_retirement()
+
     def check_chooser_tail(self, home=None, backup=None):
         self.write('clean-removal-'+ID+'.json', self.record)
         (self.base/'media/developer/apps/usr/palm/applications/org.webosbrew.homechooser').mkdir(parents=True)
