@@ -369,10 +369,26 @@ class Device:
         for c in prior['components']:self.inspect(self.cache_bytes(c),c)
         required=sum(c['size'] for c in candidate['components'])+128*1024*1024
         if shutil.disk_usage(self.state).free<required:raise ValueError('Insufficient space for complete update and rollback')
+        local = None
+        transaction = self.store.read('transaction')
+        engine = None
+        if transaction and candidate.get('schema') == 2 and (self.state/'engine-state').is_dir():
+            from .bootstrap import Bootstrap, LocalQA
+            engine = Bootstrap(self.state, uid=self.uid).transaction()
+        if transaction and ('localQA' in transaction or
+                            (engine and 'qaStage' in engine and engine['id'] == transaction.get('id'))):
+            if (not engine or 'qaStage' not in engine or engine['id'] != transaction['id']
+                    or transaction.get('localQA') is not True
+                    or engine['phase'] != 'complete' or transaction['phase'] != 'downloading'
+                    or candidate['schema'] != 2 or candidate != transaction['candidate']
+                    or candidate.get('proof') != {'bootstrap': engine['proof'], 'variant': engine['variant']}):
+                raise ValueError('Local QA handoff mismatch')
+            local = LocalQA.bound(engine, self.uid)
         for c in candidate['components']:
             target=self.cached(c)
             if os.path.lexists(target):self.inspect(self.cache_bytes(c),c);continue
-            raw=self.fetch('package',{'proof':candidate['proof'],'name':c['name']},binary=True);self.inspect(raw,c)
+            raw = local.asset(c) if local else self.fetch('package', {'proof': candidate['proof'], 'name': c['name']}, binary=True)
+            self.inspect(raw,c)
             self.atomic(target,raw,0o600,exclusive=True)
         for c in candidate['components']+prior['components']:self.inspect(self.cache_bytes(c),c)
         if candidate['edition']=='no-root':

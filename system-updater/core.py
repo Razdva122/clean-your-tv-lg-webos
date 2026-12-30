@@ -305,7 +305,7 @@ class Manager:
         if hashlib.sha256(encode(value)).hexdigest()!=tx['profileDigest']:raise ValueError('Profile digest mismatch')
         return value
 
-    def install(self,edition,release,profile,operation=None):
+    def install(self,edition,release,profile,operation=None,*,local_qa=False):
         snapshot=validate_profile(profile,edition,captured=True)
         if not isinstance(release,str) or not release.startswith('v'):raise ValueError('Invalid release')
         version(release[1:])
@@ -335,6 +335,8 @@ class Manager:
             now=self._now();tx={'schema':1,'id':identifier,'edition':edition,'release':release,'candidate':candidate,'prior':prior,
                 'profile':name,'profileDigest':hashlib.sha256(encode(snapshot)).hexdigest(),'phase':'preparing','created':now,'updated':now,
                 'rollbackAttempted':False,'components':[{'name':c['name'],'version':c['version'],'phase':'pending','installEvidence':evidence(),'rollbackEvidence':evidence()} for c in candidate['components']]}
+            if local_qa:
+                tx['localQA'] = True
             return self._save(tx)
 
     def _verify_set(self,release):

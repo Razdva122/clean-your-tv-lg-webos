@@ -76,6 +76,7 @@ jobs:
       - name: Check signing and package regressions
         run: |
           node tests/system_updates/signing.cjs
+          node tests/system_updates/pair-publication.cjs
           node tests/updates/sign-release-feeds.cjs
           node tests/updates/release-feed.cjs
           python -m unittest discover -s tests/setup -p test_release_feeds.py
@@ -103,6 +104,10 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/signed-release/"* --clobber
+          if jq -e '.product_schema == 2' "$RUNNER_TEMP/signed-release/BUILD-INFO.json" >/dev/null; then
+            python -m homebrew.transition.qa "$RUNNER_TEMP/clean-verify" "$(git rev-parse HEAD)"
+            cd "$RUNNER_TEMP/clean-verify"
+          fi
           node scripts/publish-release.cjs "$RELEASE_TAG" --publish-verified
           node scripts/publish-release.cjs "$RELEASE_TAG" --check-only
           echo "verified=true" >> "$GITHUB_OUTPUT"

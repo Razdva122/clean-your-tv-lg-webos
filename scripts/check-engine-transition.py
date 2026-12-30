@@ -46,11 +46,17 @@ def main():
     with tempfile.TemporaryDirectory(prefix='cytv-engine-preflight-') as tmp:
         folder = Path(tmp).resolve()
         prior = published_engine(meta, folder)
-        bundle = folder / 'system-updater'
-        builder['build'](bundle)
         print(f"Published {meta['tag_name']} Engine {prior['version']} SHA-256 {prior['sha256']}", flush=True)
-        current = check_candidate(bundle, prior)
-        print(f"Candidate Engine {current['version']} SHA-256 {current['sha256']}")
+        from homebrew.transition.desktop import isolated, prepare, run_tree
+        with isolated() as tree:
+            prepare(tree)
+            for name, flags in (('system-updater', []), ('pair-system-updater', ['--single-tile'])):
+                bundle = folder / name
+                run_tree(tree, 'system-updater/build.py', '--output', str(bundle), *flags)
+                # The first click.cytv engine has no earlier public v2. Never
+                # mistake an absent v1 asset in a future release for approval.
+                current = check_candidate(bundle, None if flags else prior)
+                print(f"{name} Engine {current['version']} SHA-256 {current['sha256']}")
 
 
 if __name__ == '__main__':

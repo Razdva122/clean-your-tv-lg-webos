@@ -7,6 +7,8 @@ import hashlib
 import json
 import os
 import re
+import stat
+import time
 from pathlib import Path
 import subprocess
 import sys
@@ -52,6 +54,85 @@ def pinned_integrity(state=STATE, *, allow_removal=False):
     from python_binding import verify_binding
     verify_binding(state)
     return receipt
+
+
+QA_PARENTS = ('/tmp', '/var/lib/clean-your-tv-root-staging')
+
+
+class LocalQA:
+    """One private transfer directory. No URLs, filenames or policy from the caller."""
+
+    def __init__(self, stage, uid):
+        if (not isinstance(stage, str) or not any(re.fullmatch(
+                re.escape(parent) + '/cytv-system-updater-[a-f0-9]{32}', stage) for parent in QA_PARENTS)):
+            raise ValueError('Invalid QA stage')
+        self.stage = stage
+        self.uid = uid
+
+    def directory(self):
+        # Reuse the store's no-follow ancestor checks without creating a missing directory.
+        store = object.__new__(Store)
+        store.root, store.uid = self.stage, self.uid
+        fd = store._directory()
+        if stat.S_IMODE(os.fstat(fd).st_mode) != 0o700:
+            os.close(fd)
+            raise ValueError('Private QA directory required')
+        return fd
+
+    def read(self, name, limit):
+        directory = self.directory()
+        try:
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        finally:
+            os.close(directory)
+        with os.fdopen(fd, 'rb') as stream:
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != self.uid or info.st_nlink != 1
+                    or stat.S_IMODE(info.st_mode) != 0o600 or not 0 < info.st_size <= limit):
+                raise ValueError('Invalid local QA file')
+            return stream.read(limit + 1)
+
+    def asset(self, item):
+        size, digest = item['size'], item['sha256']
+        if (type(size) is not int or not 0 < size <= 64 * 1024 * 1024
+                or not isinstance(digest, str) or not re.fullmatch('[a-f0-9]{64}', digest)):
+            raise ValueError('Invalid signed QA descriptor')
+        raw = self.read(digest, size)
+        if len(raw) != size or hashlib.sha256(raw).hexdigest() != digest:
+            raise ValueError('Local QA asset differs from the signed catalog')
+        return raw
+
+    def catalog(self, expected, code):
+        raw = self.read('catalog.json', 524288)
+        if hashlib.sha256(raw).hexdigest() != expected:
+            raise ValueError('QA catalog selection changed')
+        proof = json.loads(raw)
+        catalog = policy('verify', {'proof': proof}, code)
+        if catalog['schema'] != 2:
+            raise ValueError('QA requires a signed generation 2 catalog')
+        return {'proof': proof, 'catalog': catalog}
+
+    def check(self, engine, candidate):
+        items = [engine, *candidate['components']]
+        if (candidate['edition'] != 'no-root' or candidate['schema'] != 2
+                or {c['name']: c['application'] for c in candidate['components']} !=
+                {'home': 'click.cytv.home', 'helper': 'click.cytv.helper'}
+                or not re.fullmatch(r'Unpublished System QA only; source [a-f0-9]{40}; build [1-9][0-9]*:[1-9][0-9]*; artifact [a-f0-9]{64}\.', candidate['notes'])):
+            raise ValueError('Expected an unpublished signed pair candidate')
+        directory = self.directory()
+        try:
+            if set(os.listdir(directory)) != {'catalog.json', *(item['sha256'] for item in items)}:
+                raise ValueError('Unexpected QA stage inventory')
+        finally:
+            os.close(directory)
+        for item in items:
+            self.asset(item)
+
+    @classmethod
+    def bound(cls, tx, uid):
+        if tx['edition'] != 'no-root' or tx['qaStage']['operation'] != tx['id']:
+            raise ValueError('Local QA operation changed')
+        return cls(tx['qaStage']['stage'], uid)
 
 
 class Bootstrap:
@@ -117,7 +198,83 @@ class Bootstrap:
                     phase=tx['phase'] if tx['phase'] in TERMINAL|{'recovery-required'} else 'preparing',
                     canRollback=rollback, error=tx.get('error'), engineUpdate=True, repair=tx.get('repair',False))
 
-    def offer(self, edition):
+    @staticmethod
+    def qa_clock():
+        from .device import Device
+        return Device.boot(), time.clock_gettime(time.CLOCK_BOOTTIME)
+
+    def close_window(self):
+        # Only called under the shared installation lock.
+        directory = self.store._directory()
+        try:
+            os.unlink('qa-window.json', dir_fd=directory)
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
+    def qa_command(self, method, payload):
+        # Direct root CLI only. No profile, installation or new service method.
+        from .core import IDENTITIES
+        from installation import Ownership, pending_journals
+        cancel = method == 'qa-cancel'
+        fields = {'stage'} if cancel else {'edition', 'release', 'stage', 'catalogSha256'}
+        if (LEGACY_NODE_BETA or IDENTITIES['home'] != 'click.cytv.home'
+                or method not in ('qa-stage', 'qa-cancel') or not isinstance(payload, dict)
+                or set(payload) != fields or not cancel and payload['edition'] != 'no-root'):
+            raise ValueError('Invalid local QA request')
+        LocalQA(payload['stage'], self.store.uid)
+        if not cancel:
+            tile_product(self.product, 'no-root')
+            if self.active_transition():
+                raise ValueError('Unfinished engine update requires recovery')
+            self.offer('no-root', qa=payload)
+        owner = Ownership()
+        with owner._lock(create=False):
+            current = owner.status()
+            product = self.product.read('transaction')
+            if ((current and not current['terminal']) or self.active_transition() or
+                    (product and (product['phase'] not in FINISHED or product.get('homeResumePhase') != product['phase']))):
+                raise ValueError('Unfinished update requires recovery')
+            active = self.store.read('qa-window')
+            if cancel:
+                if active:
+                    if active['stage'] != payload['stage']:
+                        raise ValueError('Different QA stage selected')
+                    self.close_window()
+                return {'state': 'closed'}
+            pending_journals('system-engine')
+            boot, now = self.qa_clock()
+            if active and active['boot'] == boot and now < active['expires']:
+                raise ValueError('QA window already open')
+            self.store.write('qa-window', dict(payload, boot=boot, expires=now + 300, checked=False))
+        return dict(state='ready', edition='no-root', release=payload['release'], expiresIn=300)
+
+    def qa_window(self, edition, *, checking=False):
+        if edition != 'no-root':
+            return None
+        window = self.store.read('qa-window')
+        if window is None:
+            return None
+        from .core import IDENTITIES
+        if (LEGACY_NODE_BETA or IDENTITIES['home'] != 'click.cytv.home'
+                or not isinstance(window, dict) or set(window) !=
+                {'edition', 'release', 'stage', 'catalogSha256', 'boot', 'expires', 'checked'}
+                or window['edition'] != edition or type(window['checked']) is not bool):
+            raise ValueError('Invalid QA window')
+        boot, now = self.qa_clock()
+        if window['boot'] != boot or not now < window['expires'] <= now + 300:
+            if checking:
+                from installation import Ownership
+                with Ownership()._lock(create=False):
+                    if self.store.read('qa-window') != window:
+                        raise ValueError('QA window changed')
+                    self.close_window()
+                return None
+            raise ValueError('QA window expired. Check for updates again.')
+        tile_product(self.product, edition)
+        return window
+
+    def offer(self, edition, *, qa=None):
         baseline=self.call(self.slots.active(),'engine-state',{'edition':edition})
         if (not isinstance(baseline,dict) or set(baseline)!={'edition','release','resolution','components'}
                 or baseline['edition']!=edition or baseline['resolution'] not in ('1920x1080','1280x720')
@@ -133,7 +290,11 @@ class Bootstrap:
             seen.add(component['name']);version(component['version'])
         resolution=baseline['resolution']
         variant = edition + ('-720p' if resolution == '1280x720' else '')
-        found = policy('offer', code=self.code)
+        if qa:
+            source = LocalQA(qa['stage'], self.store.uid)
+            found = source.catalog(qa['catalogSha256'], self.code)
+        else:
+            found = policy('offer', code=self.code)
         engine = found['catalog']['engine']; candidate = found['catalog']['releases'][variant]
         if sys.version_info[:3] < version(engine['minimumPython']): raise ValueError('Installed Python does not support this updater')
         node = subprocess.run(['/usr/bin/node','--version'], stdout=subprocess.PIPE, check=True, timeout=5).stdout.decode().strip().lstrip('v')
@@ -147,12 +308,16 @@ class Bootstrap:
         for component in components:
             if component['installed'] and version(component['version'])<version(component['installed']):raise ValueError('Component downgrade refused')
         product = version(candidate['release'][1:]) > version(baseline['release'][1:]) and any(c['installed']!=c['version'] for c in components)
+        if qa:
+            if not product or seen != {'home', 'helper'} or qa['release'] != candidate['release']:
+                raise ValueError('QA requires a newer pair release')
+            source.check(engine, candidate)
         engine_update = offered_engine > installed_engine
         available = product or engine_update
         return {'edition':edition, 'release':candidate['release'], 'notes':candidate['notes'],
                 'components':components, 'canInstall':available, 'reason':'available' if available else 'current',
                 'proof':found['proof'], 'variant':variant, 'engine':engine,
-                'engineOnly':not product, 'canRepair':not engine_update, **self.capability(edition)}
+                'engineOnly':not product, 'canRepair':not engine_update and not qa, **self.capability(edition)}
 
     @staticmethod
     def reservation_stage(previous, product):
@@ -167,14 +332,21 @@ class Bootstrap:
         if old and (old.get('phase') not in FINISHED or old.get('homeResumePhase') != old.get('phase')):
             raise ValueError('Finish the existing product update before changing its engine')
         if self.active_transition(): raise ValueError('Finish the existing engine update in Recovery')
-        offer = self.offer(payload['edition'])
+        qa = self.qa_window(payload['edition'])
+        if qa and (repair or qa['checked'] is not True):
+            raise ValueError('Check the local QA update first')
+        offer = self.offer(payload['edition'], qa=qa) if qa else self.offer(payload['edition'])
         if repair and not offer['canRepair']:
             raise ValueError('Signed same-version System Updater package is unavailable')
         if not repair and (not offer['canInstall'] or offer['release'] != payload['release']): raise ValueError('Signed update offer changed')
         profile = self.call(self.slots.active(),'engine-profile',{'edition':payload['edition'],'profile':payload['profile']})
         if not isinstance(profile,dict) or len(encode(profile))>10*1024*1024:raise ValueError('Invalid captured profile')
+        if qa and 'browserState' not in profile:
+            raise ValueError('Complete browser profile required for QA')
         previous = self.transaction()
         def unchanged():
+            if self.qa_window(payload['edition']) != qa:
+                raise ValueError('QA window changed')
             if (self.product.read('transaction') != old or self.transaction() != previous
                     or self.active_transition()):
                 raise ValueError('Update ownership changed')
@@ -187,6 +359,9 @@ class Bootstrap:
                       variant=offer['variant'], proof=offer['proof'], profile='profile-'+identifier,
                       profileDigest=hashlib.sha256(encode(profile)).hexdigest(),
                       previousTransaction=old, phase='preparing')
+            if qa:
+                self.close_window()
+                tx['qaStage'] = {'stage': qa['stage'], 'operation': identifier}
             self.store.write('transaction', tx)
             # Both current rollback profiles stay pinned. Only the superseded
             # terminal engine and its superseded product predecessor can retire.
@@ -291,7 +466,8 @@ class Bootstrap:
                 if hashlib.sha256(encode(profile)).hexdigest() != tx['profileDigest']: raise ValueError('Saved engine profile changed')
                 if tx['phase'] in ('preparing','staging'):
                     tx = self.save(tx, 'staging')
-                    raw = policy('package', {'proof':tx['proof']}, self.code)
+                    raw = (LocalQA.bound(tx, self.store.uid).asset(catalog['engine']) if 'qaStage' in tx
+                           else policy('package', {'proof':tx['proof']}, self.code))
                     import shutil
                     if shutil.disk_usage(self.state).free < len(raw)*4 + 128*1024*1024: raise ValueError('Insufficient space for updater recovery')
                     slot = self.slots.stage(tx['proof'], raw)
@@ -300,8 +476,12 @@ class Bootstrap:
                 trial = self.store.read('trial')
                 if not trial or trial['operation'] != tx['id']: raise ValueError('Engine activation journal missing')
                 slot = self.slots.verify_slot(trial['candidate'])
+                request = {'operation': tx['id']}
+                if 'qaStage' in tx:
+                    # An older engine must refuse this request before slot confirmation.
+                    request['qaStage'] = tx['qaStage']
                 if tx['phase'] == 'activating':
-                    ready = self.call(slot, 'engine-health', {'operation':tx['id']})
+                    ready = self.call(slot, 'engine-health', request)
                     if ready != {'operation':tx['id'], 'ready':True}: raise ValueError('Engine readiness mismatch')
                     self.slots.confirm(tx['id'])
                     tx = self.save(tx, 'ready')
@@ -322,8 +502,10 @@ class Bootstrap:
                     tx = self.save(tx, 'handoff')
                 if tx['phase'] == 'handoff':
                     tx = self.save(tx, 'handoff')
-                    prepared = self.call(slot, 'engine-reserve', {'operation':tx['id']})
-                    if not prepared or prepared.get('id') != tx['id']: raise ValueError('Product reservation mismatch')
+                    prepared = self.call(slot, 'engine-reserve', request)
+                    if (not prepared or prepared.get('id') != tx['id']
+                            or ('qaStage' in tx and prepared.get('localQA') is not True)):
+                        raise ValueError('Product reservation mismatch')
                     # The single shared mutex protects transfer. A crash before this
                     # write returns here; after it, the exact product worker resumes.
                     successor = dict(record, owner='system-update', journal='transaction.json', stage=prepared['phase'], terminal=False)
@@ -414,7 +596,14 @@ class Bootstrap:
             self.recovery_scope(scope, engine)
         if method == 'status' and tx:return self.summary(tx)
         if method == 'check':
-            offer = self.offer(payload['edition'])
+            qa = self.qa_window(payload['edition'], checking=True)
+            offer = self.offer(payload['edition'], qa=qa) if qa else self.offer(payload['edition'])
+            if qa:
+                from installation import Ownership
+                with Ownership()._lock(create=False):
+                    if self.qa_window(payload['edition']) != qa:
+                        raise ValueError('QA window changed')
+                    self.store.write('qa-window', dict(qa, checked=True))
             return {k:v for k,v in offer.items() if k not in ('proof','variant','engine','engineOnly')}
         if method == 'install': return self.reserve(payload)
         if method == 'repair': return self.reserve(payload,repair=True)
@@ -470,7 +659,11 @@ def entry():
         limit = (10 if method in ('install', 'repair') else 4) * 1024 * 1024
         raw = sys.stdin.buffer.read(limit+1)
         if len(raw)>limit: raise ValueError('Bootstrap request too large')
-        result = runtime.handle(method, json.loads(raw or b'{}'))
+        payload = json.loads(raw or b'{}')
+        if method in ('qa-stage', 'qa-cancel'):
+            result = runtime.qa_command(method, payload)
+        else:
+            result = runtime.handle(method, payload)
         sys.stdout.buffer.write(encode({'returnValue':True,'result':result}) + b'\n')
     except Exception as error:
         print(json.dumps({'returnValue':False,'errorText':str(error)[:512]}),flush=True)

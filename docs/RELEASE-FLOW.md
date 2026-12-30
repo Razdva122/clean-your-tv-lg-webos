@@ -304,6 +304,17 @@ check. The coordinator must verify all of the following against actual packages:
    `scripts/prepare-release.py` against those real packages and that approval.
    Preliminary package preparation and focused tests are sufficient to obtain
    this evidence; do not start a full installer matrix merely to discover this gate.
+   For the first independent click.cytv release, the maintainer selected
+   a separate same-ID baseline. Before dispatch, verify Home 1.29.5 with
+   Helper 0.11.31 on C3, Start, network Home, Stop and LG routing.
+   Use `homebrew.transition.compatibility.verify_baseline` against both
+   original IPKs and the candidate Helper. Pin the observed hashes and
+   evidence in `native/clean-pair-compatibility.json`. Never use the
+   historical approval for this pair. Before final acceptance require
+   signed update and rollback of the entire pair on the selected build.
+   Record the run and attempt, package hashes, layout, preferences, routing
+   and pairing for both legs in `release-plan.json` under
+   `clean_pair_acceptance`. The legacy path retains its existing check.
 3. Build the actual System Updater Engine archive from the candidate installer
    payload. Compare its version and digest with the last published engine using
    `verify_engine_transition` from `scripts/prepare-release.py`. Shared support

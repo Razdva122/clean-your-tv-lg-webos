@@ -1,0 +1,94 @@
+"""Offline release checks. CYTV_CLEAN_PAYLOAD selects an already validated CLI payload."""
+import io
+import json
+import os
+from pathlib import Path
+import runpy
+import stat
+import subprocess
+import tarfile
+import tempfile
+import unittest
+import warnings
+import zipfile
+
+from homebrew.transition import archives
+
+
+ROOT = Path(__file__).resolve().parents[2]
+VERSIONS = json.loads((ROOT / 'release-versions.json').read_bytes())
+
+
+class CleanArchives(unittest.TestCase):
+    def test_pair_and_root_layouts_are_disjoint(self):
+        names = archives.zip_paths(VERSIONS)
+        self.assertEqual(len(names), 4)
+        self.assertEqual(set(names.values()), {'unified-no-root/' + name for name in (
+            'manifest.json', 'launcher.ipk', 'launcher-720p.ipk', 'helper.ipk')})
+        self.assertFalse(any(name.startswith('com.') for name in names))
+        directories = archives.ROOT_DIRS
+        self.assertEqual(len(set(directories.values())), len(directories))
+        for suffix in ('', '-720p'):
+            self.assertEqual(directories['root' + suffix], 'root-candidate' + suffix)
+            self.assertEqual(directories['pair-catalog/root' + suffix], 'pair-catalog/root' + suffix)
+        self.assertNotIn('pair-system-updater', directories)
+
+    def test_reject_unsafe_zip_and_tar_members(self):
+        for names, mode, limit in [
+                (['../outside'], stat.S_IFREG, 10),
+                (['file', 'file'], stat.S_IFREG, 10),
+                (['link'], stat.S_IFLNK, 10),
+                (['oversize'], stat.S_IFREG, 1)]:
+            data = io.BytesIO()
+            with zipfile.ZipFile(data, 'w') as archive, warnings.catch_warnings():
+                warnings.simplefilter('ignore', UserWarning)
+                for name in names:
+                    entry = zipfile.ZipInfo(name)
+                    entry.external_attr = mode << 16
+                    archive.writestr(entry, b'xx')
+            with zipfile.ZipFile(data) as archive, self.assertRaises(ValueError):
+                list(archives._members(archive, limit))
+        for member_type in (tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.FIFOTYPE):
+            entry = tarfile.TarInfo('file')
+            entry.type = member_type
+            with self.assertRaises(ValueError):
+                list(archives._members([entry], 10))
+
+    def test_mixed_or_changed_archive_rejected_before_projection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            for name in archives.archive_names(VERSIONS):
+                (path / name).write_bytes(b'original')
+            build = {'versions': VERSIONS, 'tag': 'v' + VERSIONS['release'],
+                     'archive_sha256': archives.archive_hashes(path, VERSIONS), 'product_schema': 1}
+            with self.assertRaisesRegex(ValueError, 'archive identity'):
+                archives.verify_archives(path, build)
+            build['product_schema'] = 2
+            (path / archives.archive_names(VERSIONS)[1]).write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'archive identity'):
+                archives.verify_archives(path, build)
+
+    @unittest.skipUnless(os.environ.get('CYTV_CLEAN_PAYLOAD'), 'requires an already built canonical CLI')
+    def test_full_archive_roundtrip(self):
+        payload = Path(os.environ['CYTV_CLEAN_PAYLOAD']).resolve()
+        release = runpy.run_path(str(ROOT / 'scripts/assemble-release.py'))
+        commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            staging = path / archives.archive_names(VERSIONS)[1].removesuffix('.tar.gz')
+            staging.mkdir()
+            source = subprocess.check_output(['git', 'archive', commit], cwd=ROOT)
+            with tarfile.open(fileobj=io.BytesIO(source)) as archive:
+                archive.extractall(staging, filter='data')
+            (staging / 'build').mkdir()
+            archives.stage_root(payload, staging / 'build')
+            release['write_outer_archives'](payload, staging, path, VERSIONS, commit)
+            archives.prepare_catalog(payload, path / 'unsigned', VERSIONS)
+            expected = {p.name: p.read_bytes() for p in (path / 'unsigned').iterdir()}
+            engine = json.loads(expected['system-bootstrap-manifest.json'])['engine']
+            build = {'tag': 'v' + VERSIONS['release'], 'versions': VERSIONS, 'source_commit': commit,
+                     'archive_sha256': archives.archive_hashes(path, VERSIONS),
+                     'system_engine': engine, 'product_schema': 2}
+            files = archives.verify_archives(path, build, expected_files=expected)
+            self.assertEqual(engine['bootstrap'], 2)
+            self.assertEqual(files, expected)

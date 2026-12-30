@@ -1,0 +1,13 @@
+{
+  "schema": 2,
+  "release": "1.39.0",
+  "home_id": "click.cytv.home",
+  "helper_id": "click.cytv.helper",
+  "rollback_home": "1.29.5",
+  "rollback_sha256": "8c8c284fb311c41ab77524d31d66c843c9b4496f0561b95c6e6828656626cef1",
+  "from_helper": "0.11.30",
+  "prior_helper_sha256": "b198e59084e92fe304d361d6569bf8688c67b8456336e4d047523b7f78b636b7",
+  "to_helper": "0.11.31",
+  "candidate_archive_sha256": "02b95c11b888da5e7c2a83e6d590d7361a8ea21e1af0d2772baa7202a3bef3a5",
+  "acceptance": "Project C3 43.21.71, SDK 11.2.0, macOS arm64, 2026-12-30. Helper-only replacement retained preferences and pairing. Network Home from unobstructed Media Player opened the popup. Stop returned to LG alone. Start restored Home. Two quick network returns after dismissal missed the popup. Physical input, signed update and rollback remain separate. See docs/history/2026-12-29-candidate-1304-verification.md."
+}

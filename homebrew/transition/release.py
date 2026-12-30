@@ -41,6 +41,31 @@ def verify_public(build, committed, names, read, checksums):
     if record != build.get('homebrew_catalogs'):
         raise ValueError('Catalog approval differs from source')
     accepted = packages(record)
+    if build.get('product_schema') == 2:
+        from cytv import package_identity as ids
+        manifests = json.loads(read('system-manifests.json'))
+        if set(manifests) != {'root', 'no-root', 'root-720p', 'no-root-720p'}:
+            raise ValueError('Missing clean release variant')
+        for variant, manifest in manifests.items():
+            edition = variant.removesuffix('-720p')
+            expected = {'home': ids.HOME, 'helper': ids.HELPER} if edition == 'no-root' else {
+                'root': ids.ROOT_HOME, 'root-infrastructure': None}
+            if (manifest['schema'] != 2 or manifest['release'] != build['tag'] or manifest['edition'] != edition
+                    or len(manifest['components']) != len(expected)
+                    or {c['name']: c.get('application') for c in manifest['components']} != expected):
+                raise ValueError('Unexpected public system component')
+            for item in manifest['components']:
+                if item['name'] == 'root-infrastructure':
+                    continue
+                version = build['versions'][item['name']]
+                suffix = '_arm.ipk' if item['name'] == 'helper' else (
+                    '_720p_all.ipk' if variant.endswith('-720p') else '_all.ipk')
+                name = item['application'] + '_' + version + suffix
+                if (item['kind'] != 'ipk' or item['version'] != version
+                        or item['url'] != 'https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/'
+                        + build['tag'] + '/' + name
+                        or accepted.setdefault(name, item['sha256']) != item['sha256']):
+                    raise ValueError('Conflicting public system package')
     if sorted(n for n in names if n.startswith('click.cytv.')) != sorted(accepted):
         raise ValueError('Missing or unapproved public catalog package')
     for name, sha in accepted.items():

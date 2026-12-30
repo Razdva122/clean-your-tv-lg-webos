@@ -154,7 +154,14 @@ def engine_request(method, payload, store, device):
     runtime = Bootstrap()
     tx = runtime.active_transition()
     owner = Ownership().status()
-    if (set(payload) != {'operation'} or not tx or tx['id'] != payload['operation']
+    if tx and 'qaStage' in tx:
+        from .bootstrap import LocalQA
+        LocalQA.bound(tx, store.uid)
+        if payload != {'operation': tx['id'], 'qaStage': tx['qaStage']} or not owner or owner['id'] != tx['lease']:
+            raise ValueError('Original local QA request required')
+    elif set(payload) != {'operation'}:
+        raise ValueError('Invalid engine request')
+    if (not tx or tx['id'] != payload['operation']
             or not owner or owner['owner'] != 'system-engine' or owner['terminal']):
         raise ValueError('Original engine transition required')
     if tx['edition']=='root' and not tx.get('engineOnly'):
@@ -183,7 +190,8 @@ def engine_request(method, payload, store, device):
     from .support.store import encode
     if hashlib.sha256(encode(profile)).hexdigest() != tx['profileDigest']:
         raise ValueError('Transition profile changed')
-    return Manager(store,device).install(tx['edition'], tx['release'], profile, operation=tx['id'])
+    return Manager(store,device).install(tx['edition'], tx['release'], profile, operation=tx['id'],
+                                         local_qa='qaStage' in tx)
 
 
 def main():
