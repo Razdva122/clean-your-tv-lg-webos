@@ -19,11 +19,15 @@ def may_check_updates(variant, backend, schema=None):
     return (variant, backend, schema) == (None, 'system-profile', None)
 
 
-def verify_root_build(read, manifest, version, *, variant):
+def verify_root_build(read, manifest, version, *, variant, canonical=False):
     """Validate four Root packages and return the shared updater versions."""
     import hashlib
     import json
-    from . import package
+    from . import package, package_identity as ids
+
+    root_app = ids.ROOT_HOME if canonical else package.ROOT_APP
+    if canonical and (variant is not None or manifest.get('canonical_root') is not True):
+        raise ValueError('Incorrect canonical Root policy')
 
     def member(name):
         raw = read(name)
@@ -54,7 +58,10 @@ def verify_root_build(read, manifest, version, *, variant):
                 raise ValueError('Root updater runtime mismatch')
             if name.endswith('.ipk'):
                 files = package.data_files(raw)
-                app_id = 'com.cleanyourtv.' + folder.replace('-', '.')
+                if root_app == ids.ROOT_HOME and not legacy:
+                    app_id = {'root-updater': ids.ROOT_UPDATER, 'system-updater': ids.SYSTEM_UPDATER}[folder]
+                else:
+                    app_id = 'com.cleanyourtv.' + folder.replace('-', '.')
                 service_id = app_id + '.service'
                 app = json.loads(files['usr/palm/applications/' + app_id + '/appinfo.json'])
                 service = files['usr/palm/services/' + service_id + '/package.json']
@@ -76,7 +83,7 @@ def verify_root_build(read, manifest, version, *, variant):
             if selected != folder:
                 raise ValueError('Incorrect Root graphics')
             release = json.loads(member(folder + '/release.json'))
-            if (release.get('application_id') != package.ROOT_APP or release.get('version') != version
+            if (release.get('application_id') != root_app or release.get('version') != version
                     or release.get('runtime_variant') != variant
                     or (legacy and release.get('automatic_updates') is not False)
                     or release.get('home_backend') != ('c1-native-gate' if compositor else None)):
@@ -92,15 +99,15 @@ def verify_root_build(read, manifest, version, *, variant):
             files = package.data_files(member(folder + '/' + ipk))
             if release['files'] != {name: hashlib.sha256(raw).hexdigest() for name, raw in files.items()}:
                 raise ValueError('Root application integrity mismatch')
-            app = json.loads(files['usr/palm/applications/' + package.ROOT_APP + '/appinfo.json'])
-            service = json.loads(files['usr/palm/services/' + package.ROOT_APP + '.service/package.json'])
-            if (app.get('id') != package.ROOT_APP or app.get('version') != version
+            app = json.loads(files['usr/palm/applications/' + root_app + '/appinfo.json'])
+            service = json.loads(files['usr/palm/services/' + root_app + '.service/package.json'])
+            if (app.get('id') != root_app or app.get('version') != version
                     or app.get('resolution') != resolution or service.get('version') != version):
                 raise ValueError('Root application/service version or resolution mismatch')
-            prefix = 'usr/palm/applications/' + package.ROOT_APP + '/'
+            prefix = 'usr/palm/applications/' + root_app + '/'
             recovery_only = b'window.CYTVRootRecoveryOnly=true;' in files[prefix + 'index.html']
             if (recovery_only != (legacy or compositor)
-                    or service.get('name') != package.ROOT_APP + '.service'
+                    or service.get('name') != root_app + '.service'
                     or app.get('supportQuickStart') is not (True if compositor else None)
                     or service.get('screensaverProtocol') != (None if compositor else 1)
                     or ('screensaver-v1' in release['capabilities']) != (not compositor)

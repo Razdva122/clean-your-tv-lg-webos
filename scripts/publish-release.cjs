@@ -144,7 +144,11 @@ function verifySystemRelease(
   ),
   graphics = '1920x1080'
 ) {
-  const manifest = systemPolicy.verify(feed, key);
+  const manifest = systemPolicy.verify(
+    feed,
+    key,
+    build.product_schema === 2 ? 2 : 1
+  );
   if (
     manifest.edition === 'root' &&
     systemPolicy.compare(manifest.release.slice(1), '1.4.1') >= 0 &&
@@ -261,7 +265,8 @@ function verifyHomebrewOrigin(installer, folder, download) {
 function verifyEngineRelease(envelope, build, raw, releases, key) {
   const catalog = require('../system-updater/engine-policy').verify(
     envelope,
-    key
+    key,
+    build.product_schema === 2 ? 2 : 1
   );
   const equal = require('node:util').isDeepStrictEqual;
   if (
@@ -487,6 +492,360 @@ function verifyLegacyNoticePublication(
   gh(['release', 'download', tag, '--pattern', name, '--dir', folder]);
   require('./sign-release-feeds.cjs').verifyLegacyPackages(folder, [prior]);
 }
+const cleanVariants = ['root', 'no-root', 'root-720p', 'no-root-720p'];
+const cleanStaticAssets = [
+  'BUILD-INFO.json',
+  'SHA256SUMS',
+  'RELEASE-INVENTORY.json',
+  'RELEASE-NOTES.md',
+  'cytv-windows-x64.exe',
+  'cytv-windows-x64-desktop.zip',
+  'cytv-android-arm64.apk',
+  'cytv-android-arm64.build.json',
+  'cytv-linux-x64',
+  'cytv-linux-x64.deb',
+  'cytv-macos-arm64',
+  'cytv-macos-arm64.zip',
+  'cytv-macos-x64',
+  'cytv-macos-x64.zip',
+  'system-bootstrap-v2.json',
+  'system-bootstrap-manifest.json',
+  'system-manifests.json'
+];
+
+// The clean checkout binds policy.js to the new identities. Even a valid
+// historical signature cannot select this route or supply a second feed.
+function verifyCleanRelease(build, assets, read, key, bootstrapKey) {
+  const equal = require('node:util').isDeepStrictEqual;
+  const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
+  if (
+    build.product_schema !== 2 ||
+    !verifyGraphicsInventory(build) ||
+    build.tag !== 'v' + build.versions.release ||
+    build.root_ota !== null ||
+    build.no_root_ota !== null ||
+    build.no_root_ota_720p !== null ||
+    build.legacy_update_notice ||
+    build.homebrew ||
+    !equal(Object.keys(build.system_ota).sort(), [...cleanVariants].sort()) ||
+    !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(build.system_engine.version)
+  )
+    throw Error('clean-release-metadata-mismatch');
+
+  const expected = new Set(cleanStaticAssets);
+  const names = new Map();
+  for (const asset of assets) {
+    if (
+      !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(asset.name) ||
+      names.has(asset.name) ||
+      !/^sha256:[a-f0-9]{64}$/.test(asset.digest) ||
+      !Number.isSafeInteger(asset.size) ||
+      asset.size <= 0
+    )
+      throw Error('invalid-clean-release-asset');
+    names.set(asset.name, asset);
+  }
+  function check(name, hash) {
+    if (!names.has(name) || names.get(name).digest !== 'sha256:' + hash)
+      throw Error('clean-release-digest-mismatch');
+    expected.add(name);
+  }
+  function load(name) {
+    if (!names.has(name)) throw Error('missing-clean-release-asset');
+    const raw = read(name);
+    if (raw.length !== names.get(name).size)
+      throw Error('clean-release-size-mismatch');
+    check(name, sha(raw));
+    return raw;
+  }
+
+  if (!equal(JSON.parse(load('BUILD-INFO.json')), build))
+    throw Error('clean-build-info-changed');
+  const sums = [...names.keys()]
+    .filter((name) => name !== 'SHA256SUMS')
+    .sort()
+    .map((name) => names.get(name).digest.slice(7) + '  ' + name + '\n')
+    .join('');
+  if (load('SHA256SUMS').toString('utf8') !== sums)
+    throw Error('clean-release-checksum-inventory-mismatch');
+
+  const archives = [
+    'clean-your-tv-no-root-' + build.versions.home + '.zip',
+    'clean-your-tv-root-' + build.versions.root + '.tar.gz'
+  ];
+  if (!equal(Object.keys(build.archive_sha256).sort(), archives))
+    throw Error('clean-release-archive-inventory-mismatch');
+  for (const name of archives) check(name, build.archive_sha256[name]);
+  // Approval and origin are independently checked by verify-release-catalogs.py.
+  if (build.homebrew_catalogs) {
+    for (const [member, hash] of Object.entries(
+      build.homebrew_catalogs.sha256
+    )) {
+      if (member.startsWith('packages/'))
+        check(member.slice('packages/'.length), hash);
+    }
+  }
+
+  // Match Python's universal newlines and code-point truncation.
+  const notes = [
+    ...load('RELEASE-NOTES.md').toString('utf8').replace(/\r\n?/g, '\n')
+  ]
+    .slice(0, 3800)
+    .join('');
+  if (!notes.trim()) throw Error('missing-public-release-notes');
+  const releases = {};
+  for (const variant of cleanVariants) {
+    const name = 'system-update-v2-' + variant + '.json';
+    const raw = load(name);
+    const envelope = JSON.parse(raw);
+    const manifest = systemPolicy.verify(envelope, key, 2);
+    const hd = variant.endsWith('-720p');
+    const graphics = hd ? '1280x720' : '1920x1080';
+    if (
+      manifest.edition !== variant.replace(/-720p$/, '') ||
+      manifest.supervisor !== (manifest.edition === 'root' ? 3 : 1) ||
+      manifest.notes !== notes ||
+      manifest.notes.startsWith('Unpublished System QA only;') ||
+      !equal(build.system_ota[variant], {
+        release: build.tag,
+        components: manifest.components,
+        feed_sha256: sha(raw)
+      })
+    )
+      throw Error('clean-system-manifest-mismatch');
+    systemPolicy.graphics(manifest, graphics);
+    const files = {};
+    for (const item of manifest.components) {
+      const file = item.url.split('/').pop();
+      const app = {
+        root: 'click.cytv.root.home',
+        home: 'click.cytv.home',
+        helper: 'click.cytv.helper'
+      }[item.name];
+      if (item.name === 'root-infrastructure') {
+        const base = 'root-infrastructure_' + item.version;
+        if (
+          file !== base + '.tar.gz' &&
+          !(hd && file === base + '_720p.tar.gz')
+        )
+          throw Error('clean-root-infrastructure-name');
+      } else if (
+        !app ||
+        item.application !== app ||
+        (item.name === 'helper' &&
+          file !== app + '_' + item.version + '_arm.ipk')
+      ) {
+        throw Error('clean-system-identity-mismatch');
+      }
+      files[file] = load(file);
+    }
+    releases[variant] = verifySystemRelease(
+      envelope,
+      build,
+      files,
+      key,
+      graphics
+    );
+  }
+  const catalog = verifyEngineRelease(
+    JSON.parse(load('system-bootstrap-v2.json')),
+    build,
+    load('system-engine_' + build.system_engine.version + '.tar.gz'),
+    releases,
+    bootstrapKey
+  );
+  if (
+    !equal(JSON.parse(load('system-bootstrap-manifest.json')), catalog) ||
+    !equal(JSON.parse(load('system-manifests.json')), releases)
+  )
+    throw Error('clean-system-catalog-mismatch');
+  if (!equal([...names.keys()].sort(), [...expected].sort()))
+    throw Error('clean-release-inventory-mismatch');
+}
+
+function checkCleanPublication(folder, tag, build, gh, key) {
+  const { databaseId } = JSON.parse(
+    gh(['release', 'view', tag, '--json', 'databaseId'])
+  );
+  if (!Number.isSafeInteger(databaseId) || databaseId <= 0)
+    throw Error('invalid-release-id');
+  const release = JSON.parse(
+    gh(['api', 'repos/Razdva122/clean-your-tv-lg-webos/releases/' + databaseId])
+  );
+  if (release.tag_name !== tag || release.prerelease !== false)
+    throw Error('clean-release-target-mismatch');
+  const read = (name) => {
+    const file = path.join(folder, name);
+    if (!fs.existsSync(file))
+      gh(['release', 'download', tag, '--pattern', name, '--dir', folder]);
+    return fs.readFileSync(file);
+  };
+  verifyCleanRelease(
+    build,
+    release.assets,
+    read,
+    key,
+    fs.readFileSync(
+      path.join(__dirname, '../system-updater/bootstrap-public.pem')
+    )
+  );
+}
+
+function checkHistoricalPublication(
+  folder,
+  tag,
+  build,
+  releaseAssets,
+  dualGraphics,
+  gh,
+  key
+) {
+  gh([
+    'release',
+    'download',
+    tag,
+    '--pattern',
+    'root-update.json',
+    '--pattern',
+    'update.json',
+    '--pattern',
+    'previous-update.json',
+    '--pattern',
+    'system-update-root.json',
+    '--pattern',
+    'system-update-no-root.json',
+    '--dir',
+    folder
+  ]);
+  const feed = JSON.parse(
+    fs.readFileSync(path.join(folder, 'root-update.json'))
+  );
+  const homebrewAssets = releaseAssets.filter(
+    (a) =>
+      a.name === 'homebrew-manifest.json' ||
+      a.name.startsWith('io.github.razdva122.cytvinstaller_') ||
+      a.name.startsWith('com.cleanyourtv.installer_')
+  );
+  if (!build.homebrew && homebrewAssets.length)
+    throw Error('unaccepted-homebrew-asset');
+  if (build.homebrew) {
+    verifyHomebrewSource(build, gh);
+    gh([
+      'release',
+      'download',
+      tag,
+      '--pattern',
+      'homebrew-manifest.json',
+      '--pattern',
+      'io.github.razdva122.cytvinstaller_*.ipk',
+      '--dir',
+      folder
+    ]);
+    const installer = verifyHomebrewRelease(folder, build);
+    if (
+      homebrewAssets.length !== 2 ||
+      !homebrewAssets.some((a) => a.name === installer.filename)
+    )
+      throw Error('unexpected-homebrew-assets');
+    // Also verify the immutable URL retained by a carried manifest, not just the latest copy.
+    verifyHomebrewOrigin(installer, folder, gh);
+  }
+
+  const legacyNotice = build.legacy_update_notice === true;
+  const variants = dualGraphics
+    ? ['root', 'no-root', 'root-720p', 'no-root-720p']
+    : ['root', 'no-root'];
+  if (dualGraphics)
+    gh([
+      'release',
+      'download',
+      tag,
+      '--pattern',
+      'system-update-root-720p.json',
+      '--pattern',
+      'system-update-no-root-720p.json',
+      '--dir',
+      folder
+    ]);
+  if (legacyNotice) {
+    if (!dualGraphics) throw Error('legacy-update-notice-graphics-required');
+    verifyLegacyNoticePublication(folder, tag, build, releaseAssets, gh, key);
+  } else {
+    verifyLegacyUpdateFeeds(
+      folder,
+      tag,
+      build,
+      dualGraphics,
+      releaseAssets,
+      gh,
+      feed
+    );
+  }
+  const verifiedSystem = {};
+  for (const variant of variants) {
+    const edition = variant.replace(/-720p$/, '');
+    const envelope = JSON.parse(
+      fs.readFileSync(path.join(folder, 'system-update-' + variant + '.json'))
+    );
+    const system = systemPolicy.verify(envelope, key),
+      assets = {};
+    if (system.edition !== edition) throw Error('system-edition-mismatch');
+    for (const item of system.components) {
+      const filename = path.basename(new URL(item.url).pathname);
+      if (!fs.existsSync(path.join(folder, filename)))
+        gh([
+          'release',
+          'download',
+          tag,
+          '--pattern',
+          filename,
+          '--dir',
+          folder
+        ]);
+      assets[filename] = fs.readFileSync(path.join(folder, filename));
+    }
+    verifiedSystem[variant] = verifySystemRelease(
+      envelope,
+      build,
+      assets,
+      key,
+      variant.endsWith('-720p') ? '1280x720' : '1920x1080'
+    );
+  }
+  if (legacyNotice !== requiresLegacyNotices(verifiedSystem))
+    throw Error('legacy-update-notice-mode-mismatch');
+  const hasBootstrap = releaseAssets.some(
+    (a) => a.name === 'system-bootstrap-v1.json'
+  );
+  if (hasBootstrap !== Boolean(build.system_engine))
+    throw Error('engine-assets-mismatch');
+  if (build.system_engine) {
+    const name = 'system-engine_' + build.system_engine.version + '.tar.gz';
+    gh([
+      'release',
+      'download',
+      tag,
+      '--pattern',
+      'system-bootstrap-v1.json',
+      '--pattern',
+      name,
+      '--dir',
+      folder
+    ]);
+    verifyEngineRelease(
+      JSON.parse(
+        fs.readFileSync(path.join(folder, 'system-bootstrap-v1.json'))
+      ),
+      build,
+      fs.readFileSync(path.join(folder, name)),
+      verifiedSystem,
+      fs.readFileSync(
+        path.join(__dirname, '../system-updater/bootstrap-public.pem')
+      )
+    );
+  }
+}
+
 function main(args) {
   const [tag, option] = args;
   if (
@@ -535,33 +894,17 @@ function main(args) {
       'download',
       tag,
       '--pattern',
-      'root-update.json',
-      '--pattern',
       'BUILD-INFO.json',
       '--pattern',
       'SHA256SUMS',
-      '--pattern',
-      'update.json',
-      '--pattern',
-      'previous-update.json',
-      '--pattern',
-      'system-update-root.json',
-      '--pattern',
-      'system-update-no-root.json',
       '--dir',
       folder
     ]);
-    const feed = JSON.parse(
-      fs.readFileSync(path.join(folder, 'root-update.json'))
-    );
     const build = JSON.parse(
       fs.readFileSync(path.join(folder, 'BUILD-INFO.json'))
     );
     if (build.tag !== tag) throw Error('release-tag-mismatch');
     const dualGraphics = verifyGraphicsInventory(build);
-    const releaseAssets = JSON.parse(
-      gh(['release', 'view', tag, '--json', 'assets'])
-    ).assets;
     execFileSync(
       'python3',
       [
@@ -571,131 +914,25 @@ function main(args) {
       ],
       { stdio: 'inherit' }
     );
-    const homebrewAssets = releaseAssets.filter(
-      (a) =>
-        a.name === 'homebrew-manifest.json' ||
-        a.name.startsWith('io.github.razdva122.cytvinstaller_') ||
-        a.name.startsWith('com.cleanyourtv.installer_')
-    );
-    if (!build.homebrew && homebrewAssets.length)
-      throw Error('unaccepted-homebrew-asset');
-    if (build.homebrew) {
-      verifyHomebrewSource(build, gh);
-      gh([
-        'release',
-        'download',
-        tag,
-        '--pattern',
-        'homebrew-manifest.json',
-        '--pattern',
-        'io.github.razdva122.cytvinstaller_*.ipk',
-        '--dir',
-        folder
-      ]);
-      const installer = verifyHomebrewRelease(folder, build);
-      if (
-        homebrewAssets.length !== 2 ||
-        !homebrewAssets.some((a) => a.name === installer.filename)
-      )
-        throw Error('unexpected-homebrew-assets');
-      // Also verify the immutable URL retained by a carried manifest, not just the latest copy.
-      verifyHomebrewOrigin(installer, folder, gh);
-    }
-
-    const legacyNotice = build.legacy_update_notice === true;
-    const variants = dualGraphics
-      ? ['root', 'no-root', 'root-720p', 'no-root-720p']
-      : ['root', 'no-root'];
-    if (dualGraphics)
-      gh([
-        'release',
-        'download',
-        tag,
-        '--pattern',
-        'system-update-root-720p.json',
-        '--pattern',
-        'system-update-no-root-720p.json',
-        '--dir',
-        folder
-      ]);
     const key = fs.readFileSync(
       path.join(__dirname, '../updater-service/release-public.pem')
     );
-    if (legacyNotice) {
-      if (!dualGraphics) throw Error('legacy-update-notice-graphics-required');
-      verifyLegacyNoticePublication(folder, tag, build, releaseAssets, gh, key);
+    if (build.product_schema === 2) {
+      checkCleanPublication(folder, tag, build, gh, key);
     } else {
-      verifyLegacyUpdateFeeds(
+      if (Object.hasOwn(build, 'product_schema') && build.product_schema !== 1)
+        throw Error('unknown-release-product-schema');
+      const releaseAssets = JSON.parse(
+        gh(['release', 'view', tag, '--json', 'assets'])
+      ).assets;
+      checkHistoricalPublication(
         folder,
         tag,
         build,
-        dualGraphics,
         releaseAssets,
+        dualGraphics,
         gh,
-        feed
-      );
-    }
-    const verifiedSystem = {};
-    for (const variant of variants) {
-      const edition = variant.replace(/-720p$/, '');
-      const envelope = JSON.parse(
-        fs.readFileSync(path.join(folder, 'system-update-' + variant + '.json'))
-      );
-      const system = systemPolicy.verify(envelope, key),
-        assets = {};
-      if (system.edition !== edition) throw Error('system-edition-mismatch');
-      for (const item of system.components) {
-        const filename = path.basename(new URL(item.url).pathname);
-        if (!fs.existsSync(path.join(folder, filename)))
-          gh([
-            'release',
-            'download',
-            tag,
-            '--pattern',
-            filename,
-            '--dir',
-            folder
-          ]);
-        assets[filename] = fs.readFileSync(path.join(folder, filename));
-      }
-      verifiedSystem[variant] = verifySystemRelease(
-        envelope,
-        build,
-        assets,
-        key,
-        variant.endsWith('-720p') ? '1280x720' : '1920x1080'
-      );
-    }
-    if (legacyNotice !== requiresLegacyNotices(verifiedSystem))
-      throw Error('legacy-update-notice-mode-mismatch');
-    const hasBootstrap = releaseAssets.some(
-      (a) => a.name === 'system-bootstrap-v1.json'
-    );
-    if (hasBootstrap !== Boolean(build.system_engine))
-      throw Error('engine-assets-mismatch');
-    if (build.system_engine) {
-      const name = 'system-engine_' + build.system_engine.version + '.tar.gz';
-      gh([
-        'release',
-        'download',
-        tag,
-        '--pattern',
-        'system-bootstrap-v1.json',
-        '--pattern',
-        name,
-        '--dir',
-        folder
-      ]);
-      verifyEngineRelease(
-        JSON.parse(
-          fs.readFileSync(path.join(folder, 'system-bootstrap-v1.json'))
-        ),
-        build,
-        fs.readFileSync(path.join(folder, name)),
-        verifiedSystem,
-        fs.readFileSync(
-          path.join(__dirname, '../system-updater/bootstrap-public.pem')
-        )
+        key
       );
     }
     process.stdout.write(
@@ -718,6 +955,7 @@ function main(args) {
   }
 }
 module.exports = {
+  verifyCleanRelease,
   verifyEngineRelease,
   verifyHdHomeInventory,
   verifyGraphicsInventory,

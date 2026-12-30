@@ -174,7 +174,7 @@ class ConsoleMediaExclusionTests(unittest.TestCase):
         payload_build = Mock(return_value=nullcontext(root/'payload-fixture'))
         with patch.dict(build['main'].__globals__,{'_payload_build':payload_build}),patch('sys.argv',['build-cytv.py']),patch('subprocess.run') as invoke:
             build['main']()
-        payload_build.assert_called_once_with(single_tile=False)
+        payload_build.assert_called_once_with(single_tile=False, unified_no_root=False)
         freeze=invoke.call_args_list[0].args[0]
         self.assertIn('--exclude-module',freeze)
         self.assertEqual(freeze[freeze.index('--exclude-module')+1],'imageio_ffmpeg')

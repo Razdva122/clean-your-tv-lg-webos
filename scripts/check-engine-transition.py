@@ -12,16 +12,35 @@ release = runpy.run_path(str(ROOT / 'scripts/prepare-release.py'))
 builder = runpy.run_path(str(ROOT / 'system-updater/build.py'))
 
 
-def published_engine(meta, folder):
+def published_generation(meta):
+    names = [a['name'] for a in meta['assets'] if a['name'].startswith('system-bootstrap-v')]
+    if names == ['system-bootstrap-v1.json']:
+        return 1
+    if names == ['system-bootstrap-v2.json']:
+        return 2
+    raise ValueError('Expected exactly one published bootstrap generation')
+
+
+def published_engine(meta, folder, *, generation=1, tools=ROOT):
     tag = meta['tag_name']
     if meta['draft'] is not False or meta['prerelease'] is not False or not tag.startswith('v'):
         raise ValueError('Expected a published stable release')
     release['version'](tag[1:])
-    envelope = release['download'](meta, 'system-bootstrap-v1.json', folder)
-    catalog = json.loads(subprocess.check_output(
-        ['node', str(ROOT / 'system-updater/engine-policy.js'), 'verify'],
-        input=json.dumps({'proof': json.loads(envelope)}).encode()
-    ))
+    envelope = release['download'](meta, f'system-bootstrap-v{generation}.json', folder)
+    if generation == 1:
+        catalog = json.loads(subprocess.check_output(
+            ['node', str(ROOT / 'system-updater/engine-policy.js'), 'verify'],
+            input=json.dumps({'proof': json.loads(envelope)}).encode()
+        ))
+    elif generation == 2:
+        catalog = json.loads(subprocess.check_output(['node', '-e', """
+const fs = require('fs');
+const policy = require('./engine-policy.js');
+const key = fs.readFileSync('bootstrap-public.pem');
+process.stdout.write(JSON.stringify(policy.verify(JSON.parse(fs.readFileSync(0)), key, 2)));
+"""], input=envelope, cwd=tools / 'system-updater'))
+    else:
+        raise ValueError('Unsupported Engine generation')
     engine = catalog['engine']
     name = 'system-engine_' + engine['version'] + '.tar.gz'
     if engine['url'] != release['URL'] + tag + '/' + name:
@@ -45,12 +64,19 @@ def main():
     meta = json.loads(release['gh']('api', 'repos/' + release['REPO'] + '/releases/latest'))
     with tempfile.TemporaryDirectory(prefix='cytv-engine-preflight-') as tmp:
         folder = Path(tmp).resolve()
-        prior = published_engine(meta, folder)
-        bundle = folder / 'system-updater'
-        builder['build'](bundle)
-        print(f"Published {meta['tag_name']} Engine {prior['version']} SHA-256 {prior['sha256']}", flush=True)
-        current = check_candidate(bundle, prior)
-        print(f"Candidate Engine {current['version']} SHA-256 {current['sha256']}")
+        generation = published_generation(meta)
+        from homebrew.transition.desktop import isolated, prepare, run_tree
+        with isolated() as tree:
+            prepare(tree)
+            prior = published_engine(meta, folder, generation=generation, tools=tree)
+            print(f"Published {meta['tag_name']} Engine {prior['version']} SHA-256 {prior['sha256']}", flush=True)
+            for name, flags in (('system-updater', []), ('pair-system-updater', ['--single-tile'])):
+                bundle = folder / name
+                run_tree(tree, 'system-updater/build.py', '--output', str(bundle), *flags)
+                # Compare only the matching signed channel. Both archives
+                # still have to pass the complete bundle integrity check.
+                current = check_candidate(bundle, prior if generation == (2 if flags else 1) else None)
+                print(f"{name} Engine {current['version']} SHA-256 {current['sha256']}")
 
 
 if __name__ == '__main__':

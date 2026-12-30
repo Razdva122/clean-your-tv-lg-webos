@@ -136,8 +136,9 @@ class ResourceDeliveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             project=Path(tmp)
 
-            def payload_build(*, single_tile):
-                self.assertFalse(single_tile)
+            def payload_build(*, single_tile, unified_no_root):
+                self.assertIs(single_tile, False)
+                self.assertIs(unified_no_root, False)
                 return nullcontext(project/'payload')
 
             def run(command, **kwargs):

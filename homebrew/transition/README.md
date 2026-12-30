@@ -2,8 +2,10 @@
 
 These No-root packages have independent app IDs. They start empty, require
 fresh LG pairing and do not import a profile, pairing data or Home settings.
-There is no intermediate release. Desktop-managed installations keep their
-own identities. Do not remove desktop components to install this catalog.
+The fresh Desktop build uses these same packages. Earlier managed Desktop
+installations keep their own identities. Do not remove them to install this
+catalog. See [shared No-root System Updates](../../docs/development/PACKAGE-IDENTITY-MIGRATION.md#shared-no-root-system-updates)
+for Root SSH provisioning and private verification.
 
 Use an unused output directory and a private staging URL. The example is
 for local package checks only. The reserved address cannot serve a TV.

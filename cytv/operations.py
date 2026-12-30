@@ -409,19 +409,29 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         """Provision the independent supervisor without replacing the active edition."""
         if self.profile.get('root_variant') == LEGACY_VARIANT:
             raise UserError('Signed Root updates are unavailable on this TV. Keep the saved connection for recovery.')
+        pair_ota = (self.profile['edition'] == 'no-root' and self.manifest.get('canonical_root') is True
+                    and self.manifest.get('unified_no_root') is True)
         rooted_tile = (self.profile['edition']=='no-root' and self.profile.get('connection')=='root-ssh'
-                       and bool(self.manifest.get('single_tile') or getattr(self, 'homebrew_entry', False)))
+                       and bool(pair_ota or self.manifest.get('single_tile') or getattr(self, 'homebrew_entry', False)))
         pending = self.store.pending(self.profile)
         resume = bool(rooted_tile and pending and pending.get('action')=='enable-system-updates'
                       and pending.get('stage')=='setup' and pending.get('bootstrap_digest'))
-        resume_upload = bool(rooted_tile and getattr(self, 'homebrew_entry', False) and pending
+        resume_upload = bool(rooted_tile and (pair_ota or getattr(self, 'homebrew_entry', False)) and pending
                             and pending.get('action') == 'enable-system-updates' and pending.get('stage') == 'upload'
                             and pending.get('bootstrap_digest'))
         if pending and not (resume or resume_upload):
             raise UserError('Previous operation is unresolved. Run cytv status; retain recovery state before retrying.')
+        if (not pending and self.profile['edition'] == 'no-root'
+                and self.manifest.get('unified_no_root') is True):
+            from .unified_no_root import require_managed_updates, require_pair_updates
+            if pair_ota:
+                require_pair_updates(self)
+            else:
+                require_managed_updates(self)
         # Canonicalize the packaged root (macOS /var and PyInstaller app aliases),
         # while keeping links inside the bundle subject to the integrity check.
-        bundle = getattr(self, '_system_bundle', self.payload / 'system-updater').resolve()
+        folder = 'pair-system-updater' if pair_ota else 'system-updater'
+        bundle = getattr(self, '_system_bundle', self.payload / folder).resolve()
         try:
             metadata = json.loads((bundle / 'bundle.json').read_text())
             files = metadata['files']
@@ -1208,6 +1218,9 @@ printf '%s' "$cytv_state"
 
     def check_no_root_alternative(self, *, allow_clean_root_handoff=False):
         """Verify No-root eligibility and check final bytes again at install."""
+        if self.manifest.get('canonical_root'):
+            # Changing edition here would bypass the fresh standalone dispatcher.
+            raise UserError('Use the installer for the installed Clean Your TV version.')
         if allow_clean_root_handoff and not getattr(self, 'homebrew_entry', False):
             raise ValueError('Verified clean handoff requires the Homebrew setup route')
         self.preflight(install=True, fresh_only=not allow_clean_root_handoff)
@@ -1442,6 +1455,11 @@ printf '%s' "$cytv_state"
         return result
 
     def install_root(self, inventory, migrate, reinstall=None):
+        if self.manifest.get('canonical_root'):
+            from .unified_no_root import require_fresh_desktop_root
+            if migrate or reinstall:
+                raise UserError('Use the installer for the installed Clean Your TV version.')
+            require_fresh_desktop_root(self)
         if self.tv_info.get('home_backend') == 'c1-native-gate':
             from .root_gate import install
             return install(self, inventory, migrate, reinstall)
@@ -2780,7 +2798,8 @@ print('CYTV_BOOTSTRAP_IDLE')
         return reply
 
     def app_paths_absent(self, app):
-        service = HOME + '.renewal' if app == HOME else app + '.service'
+        from . import package_identity as ids
+        service = app + ('.renewal' if app in (HOME, ids.HOME, 'io.github.razdva122.cytvhome') else '.service')
         paths = [BASE + '/applications/' + app, BASE + '/services/' + service, BASE + '/packages/' + app]
         condition = ' || '.join('[ -e ' + shlex.quote(p) + ' ] || [ -L ' + shlex.quote(p) + ' ]' for p in paths)
         reply = self.remote.run('if ' + condition + '; then printf CYTV_REMAINS; else printf CYTV_ABSENT; fi')

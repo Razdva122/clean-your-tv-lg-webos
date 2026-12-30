@@ -51,11 +51,12 @@ def verify_engine_transition(engine, raw, installer_raw, prior):
             raise ValueError('Engine changed without version bump')
 
 
-def source_engine_version(commit):
+def source_engine_version(commit, *, clean=False):
+    engine_name = 'SINGLE_TILE_ENGINE_VERSION' if clean else 'ENGINE_VERSION'
     content = json.loads(gh('api', 'repos/' + REPO + '/contents/system-updater/build.py?ref=' + commit))
     tree = ast.parse(base64.b64decode(content['content']))
     for node in tree.body:
-        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'ENGINE_VERSION' for t in node.targets):
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == engine_name for t in node.targets):
             value = ast.literal_eval(node.value)
             version(value)
             return value
@@ -239,12 +240,17 @@ def prepare_manifests(tag, build, packages, prior_build, prior_packages, rollbac
     return manifests, files
 
 
-def verify_system_assets(manifests,build,files,*,single_tile=False):
+def verify_system_assets(manifests,build,files,*,single_tile=False,clean_pair=False):
     expected={'root':{'root','root-updater','root-infrastructure'},'no-root':{'home','helper','updater'}}
     schema = 2 if single_tile else 1
     if single_tile:
         expected = {'root':{'root','root-infrastructure'},'no-root':{'home','helper'}}
     apps={**APPS,'updater':'com.cleanyourtv.updater','root-updater':'com.cleanyourtv.root.updater'}
+    if clean_pair:
+        from cytv import package_identity as ids
+        if not single_tile or set(manifests) != {'root','no-root','root-720p','no-root-720p'}:
+            raise ValueError('Complete clean generation 2 catalog required')
+        apps = {'home': ids.HOME, 'helper': ids.HELPER, 'root': ids.ROOT_HOME}
     if set(manifests) not in (set(expected),set(expected)|{'root-720p','no-root-720p'}):raise ValueError('Both system release sets required')
     for key,manifest in manifests.items():
         edition=key.removesuffix('-720p');names=expected[edition]
@@ -271,7 +277,15 @@ def verify_system_assets(manifests,build,files,*,single_tile=False):
                 if item.get('application')!=app or item.get('kind')!='ipk':raise ValueError('System component identity mismatch')
                 info=json.loads(data_files(raw)['usr/palm/applications/'+app+'/appinfo.json'])
                 if info.get('id')!=app or info.get('version')!=item['version']:raise ValueError('System package version mismatch')
-                if item['name'] in ('home','root','helper'):
+                if clean_pair and item['name'] in ('home', 'helper'):
+                    if (info.get('cytvTwoPackage') is not True or 'cytvProductGeneration' in info
+                            or type(info.get('cytvPairOTA')) is not int or info['cytvPairOTA'] != 1
+                            or info.get('visible', True) is not True
+                            or item['name'] == 'home' and info.get('systemUpdateProtocol') != 1):
+                        raise ValueError('Unsupported No-root pair')
+                    if item['name'] == 'helper' and filename != app+'_'+item['version']+'_arm.ipk':
+                        raise ValueError('Unexpected Helper filename')
+                elif item['name'] in ('home','root','helper'):
                     generation=info.get('cytvProductGeneration',1)
                     if type(generation) is not int or generation!=schema or single_tile and info.get('visible') is not False:raise ValueError('System package generation mismatch')
                 if item['name'] in ('home','root'):
@@ -320,7 +334,7 @@ def verify_homebrew_source(build, commit):
     verify_homebrew_approval(build, json.loads(base64.b64decode(content['content'])))
 
 
-def bundles(meta, folder):
+def verified_build(meta, folder):
     folder.mkdir()
     build = json.loads(download(meta, 'BUILD-INFO.json', folder))
     if build['tag'] != meta['tag_name'] or not re.fullmatch('[a-f0-9]{40}', build['source_commit']):
@@ -335,9 +349,21 @@ def bundles(meta, folder):
         verify_homebrew_source(build, commit)
     versions = build['versions']
     validate_versions(versions)
-    expected_engine = source_engine_version(commit)
+    schema = build.get('product_schema', 1)
+    if type(schema) is not int or schema not in (1, 2):
+        raise ValueError('Unknown product generation')
+    expected_engine = source_engine_version(commit, clean=schema == 2)
     if expected_engine != (build.get('system_engine') or {}).get('version'):
         raise ValueError('Engine capability differs from committed source')
+    return build
+
+
+def bundles(meta, folder, *, verified=None):
+    build = verified if verified is not None else verified_build(meta, folder)
+    if build.get('product_schema', 1) != 1:
+        raise ValueError('Cannot use a generation 2 release as a legacy rollback')
+    versions = build['versions']
+    expected_engine = (build.get('system_engine') or {}).get('version')
     home_name = 'clean-your-tv-no-root-' + versions['home'] + '.zip'
     download(meta, home_name, folder)
     with zipfile.ZipFile(folder / home_name) as archive:
@@ -468,14 +494,35 @@ def verify_catalog_assets(meta, build, folder):
     if version(tag[1:]) >= (1, 38, 3):
         if json.loads(gh('api', 'repos/' + REPO + '/commits/' + meta['target_commitish']))['sha'] != commit:
             raise ValueError('Catalog release commit mismatch')
-        blob = json.loads(gh('api', 'repos/' + REPO + '/contents/' + RECORD + '?ref=' + commit))
-        committed = json.loads(base64.b64decode(blob['content']))
+        def source_json(name):
+            blob = json.loads(gh('api', 'repos/' + REPO + '/contents/' + name + '?ref=' + commit))
+            return json.loads(base64.b64decode(blob['content']))
+        if build.get('product_schema') == 2:
+            from homebrew.transition.release import CANDIDATE, approved_catalog
+            committed = approved_catalog(source_json(CANDIDATE), source_json('release-plan.json'), build)
+        else:
+            committed = source_json(RECORD)
     names = [asset['name'] for asset in meta['assets']]
     verify_public(build, committed, names, lambda name: download(meta, name, folder),
                   download(meta, 'SHA256SUMS', folder).decode())
 
 
+def finish(build, meta, output):
+    build['feed_signing'] = {'workflow_run': os.environ.get('GITHUB_RUN_ID'), 'workflow_commit': os.environ.get('GITHUB_SHA')}
+    (output / 'BUILD-INFO.json').write_text(json.dumps(build, indent=2) + '\n')
+    hashes = {}
+    for asset in meta['assets']:
+        if asset['name'] == 'SHA256SUMS': continue
+        value = asset.get('digest', '')
+        if not re.fullmatch('sha256:[a-f0-9]{64}', value): raise ValueError('Missing asset digest: ' + asset['name'])
+        hashes[asset['name']] = value[7:]
+    hashes.update({p.name: digest(p.read_bytes()) for p in output.iterdir()})
+    (output / 'SHA256SUMS').write_text(''.join(hashes[n] + '  ' + n + '\n' for n in sorted(hashes)))
+
+
 def main():
+    from homebrew.transition import public
+    signing = {key: os.environ.pop(key) for key in public.SIGNING_ENV if key in os.environ}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('tag')
     parser.add_argument('output', type=Path)
@@ -495,8 +542,24 @@ def main():
     prior_meta = release_metadata(previous_tag)
     with tempfile.TemporaryDirectory(prefix='cytv-release-') as tmp:
         tmp = Path(tmp)
-        build, packages = bundles(meta, tmp / 'current')
-        verify_catalog_assets(meta, build, tmp / 'current')
+        current = tmp / 'current'
+        build = verified_build(meta, current)
+        catalog = tmp / 'catalog'
+        catalog.mkdir()
+        verify_catalog_assets(meta, build, catalog)
+        if build.get('product_schema') == 2:
+            if prior_meta['tag_name'] != previous_tag or prior_meta['draft'] or prior_meta['prerelease']:
+                raise ValueError('Expected previous stable release')
+            prior_build = verified_build(prior_meta, tmp / 'previous')
+            manifests = public.prepare(meta, build, prior_build, current,
+                lambda name: download(meta, name, current), version=version,
+                verify_engine_transition=verify_engine_transition)
+            public.sign(manifests, output, signing)
+            public.record(build, manifests, output)
+            finish(build, meta, output)
+            print('Prepared ' + args.tag + ' generation 2 System feeds from both release archives')
+            return
+        build, packages = bundles(meta, current, verified=build)
         graphics={'1920x1080':{'launcher':'launcher.ipk','root':'root'},'1280x720':{'launcher':'launcher-720p.ipk','root':'root-720p'}}
         if build.get('graphics')!=graphics or not {'home-720p','root-720p'}<=packages.keys():raise ValueError('Both graphics release bundles and metadata required')
         prior_build, prior_packages = bundles(prior_meta, tmp / 'previous')
@@ -550,8 +613,7 @@ def main():
             lambda name: download(prior_meta, name, tmp/'previous')))
         manifest_file = tmp / 'manifests.json'; manifest_file.write_text(json.dumps(manifests))
         for name, raw in files.items(): (output / name).write_bytes(raw)
-        subprocess.run(['node', str(ROOT / 'scripts/sign-release-feeds.cjs'), str(manifest_file), str(output)], check=True)
-    build['feed_signing'] = {'workflow_run': os.environ.get('GITHUB_RUN_ID'), 'workflow_commit': os.environ.get('GITHUB_SHA')}
+        subprocess.run(['node', str(ROOT / 'scripts/sign-release-feeds.cjs'), str(manifest_file), str(output)], check=True, env={**os.environ, **signing})
     build['automatic_update_feeds'] = 'Legacy and both edition system feeds generated and signed by GitHub Actions from exact release bundles; versions, signatures, packages and rollback verified before publication.'
     root, home, prior = manifests['root'], manifests['home'], manifests['previous']
     build['system_ota'] = {edition: {'release': args.tag, 'components': manifest['components'], 'feed_sha256': digest((output / ('system-update-'+edition+'.json')).read_bytes())} for edition, manifest in manifests['system'].items()}
@@ -566,15 +628,7 @@ def main():
         if 'home-720p' in manifests:
             home_hd,prior_hd=manifests['home-720p'],manifests['previous-720p']
             build['no_root_ota_720p']={'version':home_hd['home'],'helper':home_hd['helper'],'sha256':home_hd['sha256'],'previous_version':prior_hd['home'],'previous_sha256':prior_hd['sha256'],'feed_sha256':digest((output/'update-720p.json').read_bytes())}
-    (output / 'BUILD-INFO.json').write_text(json.dumps(build, indent=2) + '\n')
-    hashes = {}
-    for asset in meta['assets']:
-        if asset['name'] == 'SHA256SUMS': continue
-        value = asset.get('digest', '')
-        if not re.fullmatch('sha256:[a-f0-9]{64}', value): raise ValueError('Missing asset digest: ' + asset['name'])
-        hashes[asset['name']] = value[7:]
-    hashes.update({p.name: digest(p.read_bytes()) for p in output.iterdir()})
-    (output / 'SHA256SUMS').write_text(''.join(hashes[n] + '  ' + n + '\n' for n in sorted(hashes)))
+    finish(build, meta, output)
     print('Prepared ' + args.tag + ': Root ' + root['version'] + ', Home ' + home['home'] + ', rollback ' + prior['home'] + ' from ' + previous_tag)
 
 

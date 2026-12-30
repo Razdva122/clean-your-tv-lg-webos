@@ -1,17 +1,18 @@
 """Build the private single-tile Root variant from an isolated source tree."""
 import argparse
 from contextlib import contextmanager
-import json
 import os
+import runpy
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 
+from cytv.package_identity import ROOT_INSTALLER as INSTALLER
+
 ROOT = Path(__file__).resolve().parents[2]
 ORIGINAL = 'io.github.razdva122.cytvinstaller'
-INSTALLER = 'click.cytv.installer'
 VERSION = '1.0.6'
 # Each variant has exactly one recovery caller. Never add an alternate caller
 # to the desktop supervisor or the already published offline package.
@@ -73,33 +74,57 @@ def run_tree(tree, *args):
     subprocess.run([sys.executable, *args], cwd=tree, check=True, env=env)
 
 
+@contextmanager
+def catalog_reader():
+    """Load the repository's IPK reader with the exact clean Setup identity."""
+    from homebrew.transition.components import bind_text
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp)
+        for name in BINDINGS:
+            (tree / name).parent.mkdir(exist_ok=True, parents=True)
+        bind(ROOT, tree)
+        for name in ('homebrew/build.py', 'system-updater/service.js'):
+            path = tree / name
+            path.write_bytes(bind_text(name, path.read_bytes().decode('utf-8')).encode('utf-8'))
+        original_path = sys.path[:]
+        try:
+            yield tree, runpy.run_path(str(tree / 'homebrew/build.py'))
+        finally:
+            sys.path[:] = original_path
+
+
 def desktop_reference(output):
-    with isolated() as tree:
-        run_tree(tree, 'scripts/build-cytv.py', '--single-tile', '--payload-only')
-        shutil.copytree(tree / 'build/cytv/payload', output)
+    # The independent desktop job builds generation 2 from source. It must
+    # never extract the installer or reuse the visible generation 1 Home.
+    from homebrew.transition.components import build as build_components
+    build_components(output, with_ota=True)
 
 
 def build(output):
     from cytv.python_runtime import prime_cache
+    from homebrew.transition.components import build_components
     output = output.resolve()
     if output.exists():
         raise ValueError('Choose an unused output directory')
     runtime = prime_cache(ROOT / 'build/homebrew-python', print)
     with isolated() as tree:
-        versions = json.loads((tree / 'release-versions.json').read_bytes())
+        build_components(tree)
+        package_installer(tree, runtime, fresh=True)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(tree / 'build/installer', output)
 
-        def run(*args):
-            run_tree(tree, *args)
 
-        run('root-edition/build.py', '--single-tile', '--output', 'build/root', '--version', versions['root'])
-        run('root-edition/build_updater.py', '--output', 'build/updater')
-        run('system-updater/build.py', '--single-tile', '--output', 'build/supervisor')
-        run('-c', """from homebrew.build import build_payload, build_installer, APP_ID
+def package_installer(tree, runtime, *, fresh):
+    if fresh is not True:
+        raise ValueError('The clean Root catalog requires a fresh installation')
+    run_tree(tree, '-c', """from homebrew.build import build_payload, build_installer, APP_ID
 import sys
 from pathlib import Path
 if APP_ID != sys.argv[2]:
     raise ValueError('Wrong tile identity')
-build_payload('build/root', 'build/updater', 'build/supervisor', Path(sys.argv[1]), 'build/payload')
+root = Path('build/components')
+build_payload(root/'root', root/'root-updater', root/'system-updater',
+              Path(sys.argv[1]), 'build/payload', root_only=True)
 ipk = build_installer('build/payload', 'build/installer', sys.argv[3], fresh_recovery=True)
 # Use the canonical offline validator with the same isolated identity as Setup.
 import runpy, json
@@ -107,10 +132,8 @@ gate = runpy.run_path('scripts/homebrew-manifest.py')
 tag = 'v' + json.loads(Path('release-versions.json').read_bytes())['release']
 meta = gate['manifest'](ipk.read_bytes(), gate['ASSETS'] + tag + '/' + ipk.name,
                         'https://cytv.click/get/root.png', gate['REPOSITORY'])
-(ipk.parent / gate['MANIFEST_NAME']).write_text(json.dumps(meta, sort_keys=True, indent=2))
+(ipk.parent / gate['MANIFEST_NAME']).write_bytes(json.dumps(meta, sort_keys=True, indent=2).encode('utf-8'))
 """, str(runtime), INSTALLER, VERSION)
-        output.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(tree / 'build/installer', output)
 
 
 if __name__ == '__main__':

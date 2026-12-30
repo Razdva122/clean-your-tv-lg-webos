@@ -57,6 +57,8 @@ before using a low-level recovery or installation procedure.
 
 ## Release and update maintenance
 
+- [Rehearse package ID migration](PACKAGE-IDENTITY-MIGRATION.md) covers the proposed shared No-root pair and offline profile rollback.
+
 - [Release integration flow](../RELEASE-FLOW.md), [release checklist](../RELEASE_CHECKLIST.md), [packaging/signing/publication](../RELEASE-PROCESS.md).
 - [Update storage retention](UPDATE-STORAGE.md): terminal-only cache and product staging cleanup, with recovery limits.
 - [Current update guidance](../UPDATES.md), [Root updater](../../root-edition/UPDATES.md), [legacy Home-only updater procedures](LEGACY-HOME-UPDATES.md).

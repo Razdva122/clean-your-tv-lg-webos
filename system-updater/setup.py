@@ -201,6 +201,12 @@ def tgz(files,executable=None):
     return gzip.compress(buffer.getvalue(),mtime=0)
 
 def require_generation(info, schema):
+    if APPS['home'] == 'click.cytv.home' and info.get('id') in (APPS['home'], APPS['helper']):
+        if (schema != 2 or info.get('cytvTwoPackage') is not True
+                or type(info.get('cytvPairOTA')) is not int or info['cytvPairOTA'] != 1
+                or 'cytvProductGeneration' in info or info.get('visible', True) is not True):
+            raise ValueError('Install the matching OTA-capable Home and Helper first')
+        return
     value = info.get('cytvProductGeneration', 1)
     if type(value) is not int or value != schema or schema == 2 and info.get('visible') is not False:
         raise ValueError('Install the matching Home with the installer before enabling updates')
@@ -220,7 +226,7 @@ def require_transition_home(installed,edition,schema=1,root=Path('/var/lib/clean
         info=identity(app,installed=installed,uid=os.geteuid())
     else:info=json.loads(safe(Path(installed)/'usr/palm/applications'/app/'appinfo.json'))
     require_generation(info,schema)
-    if edition=='no-root' and schema==2:
+    if edition=='no-root' and schema==2 and app != 'click.cytv.home':
         marker = b'window.CYTVNoRootConnection = "root-ssh";\n'
         if not safe(Path(installed)/'usr/palm/applications'/app/'apps.js').endswith(marker):
             raise ValueError('Use the No-root installation set up with the root SSH connection')
@@ -275,6 +281,8 @@ def snapshot(bundle,edition,output,installed=INSTALLED,runtime=Path('/var/lib/cl
             if name=='root' and info.get('systemUpdateProtocol')!=1:raise ValueError('Transition Root required')
         else:
             info=json.loads(safe(Path(installed)/appinfo));metadata=json.loads(safe(Path(installed)/packageinfo));files={};executable=set()
+        if edition == 'no-root' and schema == 2:
+            require_generation(info, schema)
         if info.get('id')!=app or not re.fullmatch(r'\d{1,4}\.\d{1,4}\.\d{1,4}',info.get('version','')):raise ValueError('Installed package identity invalid')
         services=metadata.get('services',[])
         allowed={'home':['com.gathin.tvhome.renewal'],'helper':['com.local.nativehome.service'],'updater':['com.cleanyourtv.updater.service'],'root':['com.cleanyourtv.root.preview.service'],'root-updater':['com.cleanyourtv.root.updater.service']}

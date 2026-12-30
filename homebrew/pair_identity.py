@@ -1,26 +1,29 @@
-"""Package the standalone Homebrew pair independently of the desktop IDs."""
+"""Bind shared sources to the unified pair or reproduce a legacy catalog."""
 import json
 from pathlib import Path
-from cytv import package
+from cytv import package, package_identity as ids
+from cytv.package_identity import HOME as CLEAN_HOME, HELPER as CLEAN_HELPER, NO_ROOT_SETUP as CLEAN_SETUP
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME = 'io.github.razdva122.cytvhome'
 HELPER = 'io.github.razdva122.cytvhelper'
-CLEAN_HOME = 'click.cytv.home'
-CLEAN_HELPER = 'click.cytv.helper'
-CLEAN_SETUP = 'click.cytv.setup'
 CLEAN_WEBOS = '>=4.0'
 OLD_HOME = 'com.gathin.tvhome'
 OLD_HELPER = 'com.local.nativehome'
 
 
 def bind(raw, target=False):
-    home, helper = (CLEAN_HOME, CLEAN_HELPER) if target else (HOME, HELPER)
+    if target:
+        from homebrew.transition.identity import bind_current
+        raw = bind_current(raw)
+        return (raw.replace(b'io.github.razdva122.cytvinstaller', ids.ROOT_INSTALLER.encode())
+                .replace(b'/tmp/nativehome-', b'/tmp/click-cytv-helper-'))
+    home, helper = HOME, HELPER
     # Shared app sources refer to the managed pair. Keep the desktop bundle,
     # retired companions and all previously published archives unchanged.
     return (raw.replace(OLD_HOME.encode(), home.encode())
             .replace(OLD_HELPER.encode(), helper.encode())
-            .replace(b'/tmp/nativehome-', b'/tmp/click-cytv-helper-' if target else b'/tmp/cytvhelper-'))
+            .replace(b'/tmp/nativehome-', b'/tmp/cytvhelper-'))
 
 
 def native_tree(scratch, target_pair=False):
@@ -47,6 +50,11 @@ def standalone(raw, app, version):
             raise ValueError('Unbound pair member: ' + name)
         files[target] = data
     info = json.loads(files[prefix + 'appinfo.json'])
+    if target_pair and not helper:
+        # Keep embedded host assets but never publish a third package recipe.
+        del files[prefix + 'screensaver-companion/manifest.json']
+    if target_pair:
+        info['cytvPairOTA'] = 1
     info.update(title='CYTV Helper' if helper else 'CYTV Home', vendor='Clean Your TV')
     files[prefix + 'appinfo.json'] = json.dumps(info).encode()
     executables = {prefix + n for n in ('detach','relay','resume','pair-screen')} if helper else set()

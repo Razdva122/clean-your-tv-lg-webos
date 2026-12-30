@@ -135,6 +135,28 @@ still requests the published channel, so signing the artifact establishes
 signature and package evidence. Live delivery also needs a supported way to
 present the unpublished assets and a compatible starting engine.
 
+### Private QA for a clean No-root pair
+
+Use the full CLI artifact pinned in the plan. For an installer with
+`canonical_root` and `pair_catalog`, add `-f clean_pair_qa=true` to the
+command above. Keep `publish=false` and `system_candidate_qa=true`. The
+protected job uses a separate checkout of the trusted workflow revision
+for click.cytv package IDs. The bootstrap key, verification chain and
+signature format are unchanged. The ordinary generation 1 path remains
+separate. No code from the candidate artifact runs in the signing job.
+
+The clean catalog requires the shared Home packages for both resolutions,
+Helper, both hidden generation 2 Root packages and the generation 2 Engine
+from one CLI inventory. Desktop's visible Root packages cannot supply this
+catalog. A Homebrew reference can compare binaries but cannot supply them.
+
+Use a compatible earlier pair and the matching QA-capable System Updater
+on the authorized C3. Preserve the existing pairing. Verify provenance and
+signature before transfer. Start the update from Home so the current profile
+is captured on the TV. Record the observed versions, layout, preferences,
+pairing and Home routing separately after update and rollback. A local
+rehearsal or signed catalog alone cannot establish those results.
+
 ## Verification scope
 
 Keep the [original acceptance case IDs](../superpowers/plans/2026-11-16-updater-self-update.md#9-release-acceptance-and-future-publication-gate).
