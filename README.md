@@ -173,8 +173,8 @@ For contributors: [build and technical references](docs/development/README.md),
 | Component | Stable version |
 | --- | --- |
 | cytv installer | 0.33.0 |
-| Home | 1.29.2 |
-| Home Helper | 0.11.24 |
+| Home | 1.29.5 |
+| Home Helper | 0.11.30 |
 | Root edition | 0.34.2 |
 | Both edition Updaters | 0.6.21 |
 | Android installer / versionCode | 0.30.0 / 69 |

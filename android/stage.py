@@ -86,6 +86,11 @@ def main(generated):
     (source / 'cytv').mkdir()
     for name in sources:
         shutil.copy2(ROOT / name, source / name)
+    if manifest.get('canonical_root') is True:
+        if manifest.get('unified_no_root') is not True:
+            raise ValueError('Canonical Root requires the shared No-root pair')
+        from homebrew.transition.desktop import bind_android
+        bind_android(source)
     stage_sources(source / 'cytv/tv')
     for name in [*manifest['files'], 'payload.json']:
         target = assets / 'payload' / name

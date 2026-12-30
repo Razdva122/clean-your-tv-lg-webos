@@ -183,6 +183,11 @@ def verify_release_versions(payload, versions):
     from cytv import __version__
     if __version__ != versions['cytv']:
         raise ValueError('cytv version does not match release metadata')
+    manifest = json.loads((payload/'payload.json').read_bytes())
+    if 'canonical_root' in manifest:
+        from homebrew.transition.desktop import verify_embedded
+        verify_embedded(lambda name: (payload/name).read_bytes(), manifest, versions)
+        return
     from cytv.root_policy import verify_root_build
     updaters = verify_root_build(lambda name: (payload/name).read_bytes(), json.loads((payload/'payload.json').read_bytes()),
                                  versions['root'], variant=None)
@@ -618,7 +623,9 @@ def _prepare_payload(payload, work, versions, *, single_tile=False, fresh_pair=N
 
 
 @contextmanager
-def _payload_build(*, single_tile=False, unified_no_root=False):
+def _payload_build(*, single_tile=False, unified_no_root=False, clean_install=False, freeze=False, desktop=False):
+    if clean_install and (single_tile or unified_no_root):
+        raise ValueError('Clean installation requires its dedicated installer')
     if unified_no_root and single_tile:
         raise ValueError('Unified pair requires the multi-tile Desktop build')
     work = ROOT / 'build/cytv'
@@ -648,13 +655,21 @@ def _payload_build(*, single_tile=False, unified_no_root=False):
             shutil.rmtree(attempts)
         attempts.mkdir()
         try:
-            staged = Path(tempfile.mkdtemp(dir=attempts)) / 'payload'
-            staged.mkdir()
+            attempt = Path(tempfile.mkdtemp(dir=attempts))
             versions = json.loads((ROOT / 'release-versions.json').read_text())
-            if single_tile:
-                _prepare_payload(staged, work, versions, single_tile=True)
+            if clean_install:
+                from homebrew.transition.desktop import build
+                if freeze and ((ROOT / 'dist').exists() or (ROOT / 'dist').is_symlink()):
+                    raise ValueError('Clean Desktop build requires an unused dist directory')
+                build(attempt / 'clean', freeze=freeze, desktop=desktop)
+                staged = attempt / 'clean/payload'
             else:
-                _prepare_payload(staged, work, versions)
+                staged = attempt / 'payload'
+                staged.mkdir()
+                if single_tile:
+                    _prepare_payload(staged, work, versions, single_tile=True)
+                else:
+                    _prepare_payload(staged, work, versions)
             if unified_no_root:
                 directory = stage_unified_no_root_packages(staged)
                 manifest_path = staged / 'payload.json'
@@ -670,6 +685,8 @@ def _payload_build(*, single_tile=False, unified_no_root=False):
             if output.exists():
                 output.rename(previous)
             staged.rename(output)
+            if clean_install and freeze:
+                (attempt / 'clean/dist').rename(ROOT / 'dist')
         except BaseException:
             if previous.exists() and not output.exists():
                 previous.rename(output)
@@ -692,11 +709,19 @@ def main():
     parser.add_argument('--payload-only', action='store_true', help='Build and verify TV assets, without freezing')
     parser.add_argument('--desktop', action='store_true', help='Also build the Windows GUI ZIP, macOS app or Debian package')
     parser.add_argument('--single-tile', action='store_true', help='Build the single-entry candidate installer payload')
+    parser.add_argument('--clean-install', action='store_true', help='Build the click.cytv installer and shared pair')
     parser.add_argument('--unified-no-root', action='store_true',
                         help='Include the clean pair in a multi-tile Desktop payload for integration testing')
     parser.add_argument('--unified-no-root-output', type=Path,
                         help='Build the shared Home and Helper in a separate unified-no-root subdirectory')
     args = parser.parse_args()
+    if args.clean_install:
+        if (args.single_tile or args.unified_no_root or args.unified_no_root_output is not None
+                or (args.payload_only and args.desktop)):
+            parser.error('Use --clean-install alone or with --payload-only or --desktop')
+        with _payload_build(clean_install=True, freeze=not args.payload_only, desktop=args.desktop) as payload:
+            print('Clean TV payload verified:', payload)
+        return
     if args.unified_no_root and (args.single_tile or (args.payload_only and args.desktop)):
         parser.error('--unified-no-root requires a multi-tile build, either --payload-only or a full build')
     if args.unified_no_root_output is not None:

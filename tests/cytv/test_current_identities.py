@@ -51,6 +51,29 @@ class CurrentIdentities(unittest.TestCase):
             for app in (*ids.CURRENT_COMPONENTS, root.ORIGINAL, 'com.cleanyourtv.updater'):
                 self.assertNotIn(app, js)
 
+    def test_android_and_desktop_bind_the_same_runtime(self):
+        from homebrew.transition import desktop
+        import shutil
+        with tempfile.TemporaryDirectory() as tmp:
+            host, android = Path(tmp) / 'desktop', Path(tmp) / 'android'
+            for folder in (host, android):
+                shutil.copytree(root.ROOT / 'cytv', folder / 'cytv', ignore=shutil.ignore_patterns('__pycache__'))
+            for name in root.BINDINGS:
+                (host / name).parent.mkdir(exist_ok=True, parents=True)
+            root.bind(root.ROOT, host)
+            for name in components.SOURCES['cytv'].split():
+                path = host / 'cytv' / name
+                path.write_text(components.bind_text('cytv/' + name, path.read_text()))
+            desktop.bind_host(host)
+            desktop.bind_android(android)
+            for path in (host / 'cytv').glob('*.py'):
+                self.assertEqual(path.read_bytes(), (android / 'cytv' / path.name).read_bytes(), path.name)
+            operations = (host / 'cytv/operations.py').read_text()
+            self.assertIn('click[.]cytv[.]helper', operations)
+            self.assertNotIn('com[.]local[.]nativehome', operations)
+            for name in ('no_root_observer.py', 'legacy_permissions_remove.py'):
+                self.assertEqual((host / 'cytv' / name).read_bytes(), (root.ROOT / 'cytv' / name).read_bytes())
+
     def test_clean_root_does_not_read_old_settings(self):
         path = 'root-edition/deploy.py'
         text = components.bind_text(path, (root.ROOT / path).read_text())

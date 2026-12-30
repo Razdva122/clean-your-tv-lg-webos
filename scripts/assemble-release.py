@@ -128,6 +128,9 @@ def verify_embedded(data, versions, *, allow_legacy=False):
             raise ValueError('Embedded payload hash mismatch: ' + name)
     if manifest['home_version'] != versions['home'] or manifest['helper_version'] != versions['helper'] or json.loads(data('root/release.json'))['version'] != versions['root']:
         raise ValueError('Embedded payload version mismatch')
+    if 'canonical_root' in manifest:
+        from homebrew.transition.desktop import verify_embedded as verify_clean
+        return verify_clean(data, manifest, versions)
     root = json.loads(data('root/bundle.json'))['package']
     for filename, app, key in [('launcher.ipk', 'com.gathin.tvhome', 'home'), ('helper.ipk', 'com.local.nativehome', 'helper'), ('root/' + root, package.ROOT_APP, 'root')]:
         info = json.loads(package.data_files(data(filename))['usr/palm/applications/' + app + '/appinfo.json'])

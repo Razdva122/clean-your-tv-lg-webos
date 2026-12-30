@@ -1,8 +1,16 @@
 # Clean installation with click.cytv package IDs
 
-Desktop can now stage the same clean No-root package bytes as the private
-Homebrew catalog. The profile migration remains an offline rehearsal. These
-build options do not change signed feeds, installed packages or default builds.
+Desktop and Android candidate jobs select `--clean-install` for the shared
+No-root pair. Android stages the same runtime bindings as Desktop. The
+historical installer retains its original ownership checks. Existing signed
+feeds and installed data remain separate. Never import an old pairing key.
+
+Run `python scripts/build-cytv.py --desktop --clean-install` in a checkout
+without a dist directory. For Android use `--payload-only --clean-install`
+before Gradle staging. Both commands verify the two resolutions, the Helper,
+four Root packages and separate System Updater generations. The private
+catalog reference provides the independent Homebrew comparison. A verified
+local build does not establish a signed update or rollback path.
 
 ## Private clean builds
 

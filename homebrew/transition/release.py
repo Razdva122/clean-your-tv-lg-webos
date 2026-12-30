@@ -64,7 +64,82 @@ def verify_bundle(folder, record, source):
             raise ValueError('Catalog hash mismatch: ' + name)
 
 
+def _compare_clean_reference(reference, ipk, stable):
+    """Match the independent generation 2 build to Setup and the shared Desktop bytes."""
+    from cytv import package, package_identity as ids
+    from homebrew.payload import checked_bundle, inventory, read_file
+    from homebrew.transition.components import verify_ipk
+    from homebrew.transition.root import ROOT, VERSION, catalog_reader
+
+    versions = json.loads((ROOT / 'release-versions.json').read_bytes())
+    desktop = json.loads(stable['payload.json'])
+    if (desktop.get('canonical_root') is not True or desktop.get('unified_no_root') is not True
+            or desktop.get('home_version') != ids.HOME_VERSION or desktop.get('helper_version') != ids.HELPER_VERSION):
+        raise ValueError('Canonical Desktop payload required')
+    hashes = inventory(reference)
+    del hashes['manifest.json']
+    if json.loads(read_file(reference / 'manifest.json')) != {
+            'schema': 1, 'files': {name: entry['sha256'] for name, entry in hashes.items()}}:
+        raise ValueError('Independent catalog reference inventory mismatch')
+
+    def match_desktop(name, raw):
+        if desktop['files'].get(name) != digest(raw) or stable.get(name) != raw:
+            raise ValueError('Unexpected Desktop component: ' + name)
+
+    for name in (*ids.GRAPHICS.values(), 'helper.ipk'):
+        match_desktop('unified-no-root/' + name, read_file(reference / name))
+    with catalog_reader() as (_, builder):
+        raw = read_file(ipk)
+        if builder['installer_metadata'](raw)['version'] != VERSION:
+            raise ValueError('Unexpected Root Setup version')
+        contents = builder['installer_files'](raw)
+        prefix = builder['APP_PREFIX'] + 'payload/'
+        if (prefix + 'edition/no_root.py' in contents
+                or any(name.startswith(prefix + 'no-root/') for name in contents)):
+            raise ValueError('Root Setup contains a second No-root installer')
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = Path(tmp).resolve()
+            for name, data in contents.items():
+                if name.startswith(prefix):
+                    path = payload / package.safe_name(name[len(prefix):])
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(data)
+            manifest = builder['verify_offline'](payload)
+
+    folders = {'root':'root', 'root-updater':'root-updater', 'supervisor':'system-updater'}
+    if set(manifest['packages']) != folders.keys() or set(manifest['components']) != folders.keys():
+        raise ValueError('Unexpected Root Setup components')
+    for key, folder in folders.items():
+        bundle = checked_bundle(reference / folder)
+        if manifest['components'][key] != bundle:
+            raise ValueError('Root Setup bundle differs from reference: ' + folder)
+        for name in bundle:
+            data = read_file(reference / folder / name)
+            if contents[prefix + key + '/' + name] != data:
+                raise ValueError('Root Setup differs from reference: ' + folder + '/' + name)
+            if key == 'supervisor':
+                match_desktop('pair-system-updater/' + name, data)
+        filename = package.safe_name(manifest['packages'][key])
+        data = read_file(reference / folder / filename)
+        app = builder['IDENTITIES'][key]
+        version = verify_ipk(data, app, app + '.service', '1920x1080' if key == 'root' else None)
+        if (manifest['versions'][key] != version or key == 'root' and version != versions['root']
+                or key == 'root-updater' and version != versions['updater']):
+            raise ValueError('Unexpected Root Setup component version: ' + key)
+        if key != 'root':
+            match_desktop(folder + '/' + filename, data)
+    baseline = json.loads(contents[prefix + 'baseline/baseline.json'])
+    home, = [item for item in baseline['components'] if item['name'] == 'root']
+    expected = contents[prefix + 'root/' + manifest['packages']['root']]
+    if (home['application'] != ids.ROOT_HOME or home['sha256'] != digest(expected)
+            or contents[prefix + 'baseline/cache/' + digest(expected)] != expected):
+        raise ValueError('Root Setup rollback package mismatch')
+
+
 def compare_reference(reference, ipk, stable):
+    if (reference / 'manifest.json').exists() or json.loads(stable['payload.json']).get('canonical_root'):
+        return _compare_clean_reference(reference, ipk, stable)
+    # Historical single-tile reference and managed pair.
     # The supervisor permits one exact caller. Use the same isolated binding
     # as the release IPK for the existing desktop parity and tile checks.
     from homebrew.transition.root import isolated, run_tree
@@ -91,7 +166,14 @@ def assemble(root, artifacts, output, build, stable):
     folder = artifacts / 'homebrew-catalogs'
     verify_bundle(folder, record, build['build_source_commit'])
     name, = [n for n in packages(record) if n.startswith('click.cytv.installer_')]
-    compare_reference(artifacts / 'cytv-catalog-reference', folder / 'packages' / name, stable)
+    reference = artifacts / 'cytv-catalog-reference'
+    compare_reference(reference, folder / 'packages' / name, stable)
+    if (reference / 'manifest.json').exists():
+        from cytv import package_identity as ids
+        for app, member in [(ids.HOME, 'launcher.ipk'), (ids.HELPER, 'helper.ipk')]:
+            asset, = [name for name in packages(record) if name.startswith(app + '_')]
+            if (folder / 'packages' / asset).read_bytes() != (reference / member).read_bytes():
+                raise ValueError('Catalog differs from independent Desktop reference: ' + app)
     for name in packages(record):
         (output / name).write_bytes((folder / 'packages' / name).read_bytes())
     build['homebrew_catalogs'] = record

@@ -112,7 +112,7 @@ jobs:
         run: |
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
           python -m pip install -r scripts/build-requirements.txt -r cytv/requirements.txt ziglang==0.14.1
-          python scripts/build-cytv.py --payload-only
+          python scripts/build-cytv.py --payload-only --clean-install
           python -m unittest discover -s android/tests
       # Preserve the published APK identity so upgrades retain private recovery data.
       - name: Restore the persistent Android signer
@@ -322,7 +322,7 @@ jobs:
           path: ${{ runner.temp }}/ci-evidence/receipt.json
           retention-days: 2
           if-no-files-found: error
-      - run: python scripts/build-cytv.py --desktop
+      - run: python scripts/build-cytv.py --desktop --clean-install
       - name: Verify installed Linux desktop package
         if: runner.os == 'Linux'
         run: |

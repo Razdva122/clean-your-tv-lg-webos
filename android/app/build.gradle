@@ -80,6 +80,7 @@ tasks.register('stageCytv', Exec) {
         (spec.pythonSources + spec.nativeSources + spec.payloadFiles).collect { new File(checkout, it) }
     })
     inputs.file rootProject.file('stage.py')
+    inputs.files(fileTree(rootProject.file('../homebrew/transition')) { include '*.py' })
     inputs.file rootProject.file('../release-versions.json')
     inputs.property('sourceCommit', providers.exec {
         workingDir checkout
