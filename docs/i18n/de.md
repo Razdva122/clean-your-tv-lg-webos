@@ -200,6 +200,8 @@ Sichern Sie den Bericht am Computer mit **Diagnosebericht speichern…** auf der
 
 Geben Sie bei einer Hilfsanfrage den Vorgang, die Phase und die letzte bestandene Prüfung von der Ergebnisseite an. Wenn Sie nach einem abgebrochenen Setup Doctor ausgeführt haben, sehen Sie dort das Ergebnis dieser Prüfung. Der Entwurf führt den früheren Installationsfehler getrennt auf.
 
+Lehnt der Fernseher bei der [WAM-Bereinigung](../WAM-CLEANUP.md) mit Root `codecache` ab, können Sie auf Nachfrage separat bestätigen, dass nur `cache` geleert wird. Die Vorgabe ist **Nein**. Prüfen Sie vor der erneuten Installation den freien Platz in `/var/lib`.
+
 [Problem melden](../FEEDBACK.md) · [Wiederherstellung — Englisch](../RECOVERY.md) · [Aktualisieren oder entfernen — Englisch](../MAINTENANCE.md) · [Andere Sprachen](../LANGUAGES.md)
 
 ### Einfache Entfernung

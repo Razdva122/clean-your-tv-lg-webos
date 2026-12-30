@@ -56,15 +56,23 @@ def inspect(remote):
 
 
 def clean(remote):
+    _request(remote, cache_only=False)
+
+
+def clean_cache_only(remote):
+    _request(remote, cache_only=True)
+
+
+def _request(remote, *, cache_only):
     try:
         # WAM owns its live caches. Never fall back to root filesystem deletion,
         # and never omit types: the platform's empty/default request means ALL.
         reply = remote.luna('com.webos.service.webappmanager/clearBrowsingData',
-                            {'types': ['cache', 'codecache']}, timeout=60)
+                            {'types': ['cache'] if cache_only else ['cache', 'codecache']}, timeout=60)
         if isinstance(reply, dict) and reply.get('returnValue') is True:
             return
     except TVRejected as exc:
-        if exc.wam_codecache_unsupported:
+        if not cache_only and exc.wam_codecache_unsupported:
             raise UserError('The TV rejected codecache (3002). No space recovery was confirmed. Check free space in /var/lib. No automatic retry was attempted.',
                             reason_code='wam-codecache-unsupported') from None
     except Exception:

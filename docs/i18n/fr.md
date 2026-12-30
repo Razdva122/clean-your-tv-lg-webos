@@ -200,6 +200,8 @@ Pour garder une copie sur ordinateur, choisissez **Enregistrer le rapport de dia
 
 Pour demander de l’aide, indiquez l’opération, l’étape et la dernière vérification réussie affichées sur l’écran de résultat. Si vous avez lancé Doctor après un arrêt de l’installation, cet écran présente le résultat du diagnostic. Le brouillon mentionne séparément l’échec de l’installation.
 
+Si le téléviseur refuse `codecache` lors du [nettoyage de WAM](../WAM-CLEANUP.md) avec Root, le programme peut vous demander de confirmer séparément la suppression de `cache` uniquement. La réponse par défaut est **Non**. Vérifiez l’espace libre dans `/var/lib` avant de relancer l’installation.
+
 [Signaler un problème](../FEEDBACK.md) · [Récupération — anglais](../RECOVERY.md) · [Mettre à jour ou supprimer — anglais](../MAINTENANCE.md) · [Autres langues](../LANGUAGES.md)
 
 ### Suppression simple

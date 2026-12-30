@@ -204,6 +204,8 @@ To keep a copy on desktop, select **Save diagnostic report…** on the result sc
 
 When asking for help, include the operation and phase shown on the result screen and the last check that passed. If you ran Doctor after setup stopped, its result describes that check. The draft lists the earlier setup failure separately.
 
+If the TV rejects `codecache` during [WAM cleanup](../WAM-CLEANUP.md) in Root, you may be offered a separate request to clear only `cache`. The default is **No**. Check free space in `/var/lib` before trying setup again.
+
 [Report a problem](../FEEDBACK.md) · [Detailed recovery](../RECOVERY.md) · [Update or remove](../MAINTENANCE.md) · [Other languages](../LANGUAGES.md)
 
 ### Straightforward removal

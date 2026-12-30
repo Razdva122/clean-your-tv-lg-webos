@@ -1535,7 +1535,14 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 if not prompts.confirm('Clear WAM Cache and Code Cache through the TV service?', ask, write):
                     write('Cancelled. No cache cleanup was requested.')
                     return 0
-                wam_cleanup.clean(remote)
+                try:
+                    wam_cleanup.clean(remote)
+                except UserError as exc:
+                    if exc.reason_code != 'wam-codecache-unsupported':
+                        raise
+                    if not prompts.confirm('The TV rejected codecache (3002) — clear only WAM Cache instead?', ask, write):
+                        raise
+                    wam_cleanup.clean_cache_only(remote)
                 write('Cache cleanup request accepted. Recheck free space before retrying installation; no reboot or setup resume was requested.')
             elif args.command == 'doctor':
                 phase = 'preflight'
