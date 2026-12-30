@@ -3453,6 +3453,51 @@ def luna(uri, payload):
             with self.assertRaises(ValueError):
                 clean_removal.routes(device, record)
 
+    def test_chooser_after_no_root_ota_before_and_after_compaction(self):
+        import clean_removal, installation, install_device
+        from unittest.mock import Mock
+        import copy
+        device = install_device.LocalDevice.__new__(install_device.LocalDevice)
+        device.ownership = Mock()
+        device.apps = Mock(return_value={clean_removal.APPS[2]})
+        device.home_chooser_state = Mock(return_value=dict(installed=True, launcher_active=False, external_home=False))
+        device.routing_untouched = device.compositor_stock_eligible = Mock(return_value=False)
+        device.ownership.store.read.return_value = {
+            'system-updater/'+name+'.json':'{}' for name in ('legacy-lockdown','registration','startup-hook')}
+        stock = clean_removal.STOCK_HOME
+        profiles = dict(defaultApps=dict(categories=dict(home=stock)), idleApp=dict(appId=stock))
+        defaults = {}
+        device.rpc = lambda *args: dict(returnValue=True, settings=dict(defaultApps=defaults), profiles=profiles)
+        for stage in ('complete', 'rolled-back'):
+            components = dict.fromkeys(installation.JOURNALS)
+            components['system-bootstrap'] = dict(phase='complete', edition='no-root', hardware_validated=False)
+            components['system-engine'] = dict(phase='complete', edition='no-root', proof='private')
+            components['system-update'] = dict(phase=stage, homeResumePhase=stage, edition='no-root', profile='private')
+            lease = dict(schema=1, id='a'*32, owner='system-update', journal='transaction.json', stage=stage, terminal=True)
+            record = dict(operation='b'*32, lease=lease['id'], profileless_cleanup_eligible=True, packages={},
+                          fenced_components=copy.deepcopy(components),
+                          original=dict(lease=lease, request=None, submission=None, removal=None, components=components))
+            with patch.object(install_device.os.path, 'lexists', return_value=False), tempfile.TemporaryDirectory() as directory:
+                device.ownership.store.root = directory
+                for compact in (False, True):
+                    if compact:
+                        clean_removal.compact_audit(record, device.ownership.store)
+                        self.assertNotIn('private', repr(record['fenced_components']))
+                    for value in (None, ''):
+                        defaults['home'] = value
+                        self.assertEqual(clean_removal.routes(device, record), {'mode':'chooser-profiles'})
+                    for key, change in [('system-update', dict(homeResumePhase='pending')),
+                                        ('system-update', dict(edition='root')), ('system-engine', dict(edition='root')),
+                                        ('system-engine', dict(phase='aborted'))]:
+                        with patch.dict(record['fenced_components'][key], change), \
+                                patch.dict(record['original']['components'][key], change), self.assertRaises(ValueError):
+                            clean_removal.routes(device, record)
+                    for target, change in [(lease, dict(terminal=False)), (lease, dict(stage='aborted')),
+                                           (lease, dict(journal='bootstrap.json')), (profiles['idleApp'], dict(appId='other')),
+                                           (record['fenced_components'], dict(deploy={}))]:
+                        with patch.dict(target, change), self.assertRaises(ValueError):
+                            clean_removal.routes(device, record)
+
     def test_no_root_successor_with_inactive_chooser_and_explicit_null(self):
         import clean_removal
         driver, identifier, root, calls, present, binding = self.no_root_successor_fixture()

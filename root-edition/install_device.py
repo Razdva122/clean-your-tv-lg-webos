@@ -1996,13 +1996,30 @@ class LocalDevice:
             return False
         components = dict.fromkeys(JOURNALS)
         roots = (ROOT, UPDATER, SUPERVISOR)
-        supervisor = chooser and lease['owner'] == 'system-bootstrap'
+        updated = chooser and lease['owner'] == 'system-update'
+        supervisor = updated or (chooser and lease['owner'] == 'system-bootstrap')
         if supervisor:
-            # No-root generation one owns the updater, never a Root Home route.
+            # No-root may have completed a signed update or rollback since bootstrap.
             components['system-bootstrap'] = dict(phase='complete', edition='no-root', hardware_validated=False)
+            stage, journal = 'complete', 'bootstrap.json'
+            if updated:
+                stage, journal = lease.get('stage'), 'transaction.json'
+                if stage not in ('complete', 'rolled-back'):
+                    return False
+                components['system-update'] = dict(phase=stage, homeResumePhase=stage, edition='no-root')
+                components['system-engine'] = dict(phase='complete', edition='no-root')
+                snapshots = original['components'], record.get('fenced_components')
+                if any(not isinstance(item, dict) for item in snapshots) or snapshots[0] != snapshots[1]:
+                    return False
+                for name in ('system-update', 'system-engine'):
+                    tx = snapshots[0].get(name)
+                    if not isinstance(tx, dict) or any(tx.get(k) != v for k, v in components[name].items()):
+                        return False
+                    if record.get('audit_compacted') is not True:
+                        components[name] = tx
             if (type(lease.get('schema')) is not int or lease.get('terminal') is not True
-                    or lease != dict(schema=1, id=record['lease'], owner='system-bootstrap',
-                                     journal='bootstrap.json', stage='complete', terminal=True)
+                    or lease != dict(schema=1, id=record['lease'], owner=lease['owner'],
+                                     journal=journal, stage=stage, terminal=True)
                     or any(os.path.lexists(root) for root in (ROOT, UPDATER))
                     or any(snapshot != components or snapshot['system-bootstrap']['hardware_validated'] is not False
                            for snapshot in (original['components'], record.get('fenced_components')))):
