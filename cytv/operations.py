@@ -2301,16 +2301,41 @@ else:
             return {'device':{'product':event},'pending':self.store.pending(self.profile),'reconciled':reconciled,
                     'reconciliation':reconciliation, 'can_resume_root_setup':can_resume and not restoring}
         if pending and pending.get('action') == 'enable-system-updates':
-            pair_setup = (self.profile['edition'] == 'no-root' and self.profile.get('connection') == 'root-ssh'
-                          and pending.get('stage') == 'setup' and 'bootstrap_digest' not in pending
-                          and re.fullmatch(r'/tmp/cytv-system-updater-[0-9a-f]{32}', pending.get('support_upload') or ''))
-            report = self.system_updater_cleanup('status-no-root' if pair_setup else 'status')
+            action = 'status'
+            stage = pending.get('support_upload')
+            if (self.profile['edition'] == 'no-root' and self.profile.get('connection') == 'root-ssh'
+                    and pending.get('stage') == 'setup' and isinstance(stage, str)):
+                if 'bootstrap_digest' not in pending and re.fullmatch(r'/tmp/cytv-system-updater-[0-9a-f]{32}', stage):
+                    action = 'status-no-root'
+                elif ('bootstrap_digest' in pending and 'native_payload' not in pending
+                      and re.fullmatch(r'(?:/tmp|'+re.escape(root_staging.ROOT)+r')/cytv-system-updater-[0-9a-f]{32}', stage)
+                      and isinstance(pending.get('bootstrap_digest'), str)
+                      and re.fullmatch('[0-9a-f]{64}', pending['bootstrap_digest'])
+                      and isinstance(pending.get('diagnostic_id'), str)
+                      and re.fullmatch('[0-9a-f]{32}', pending['diagnostic_id'])):
+                    action = 'status-pair-setup'
+            report = self.system_updater_cleanup(action)
             completion = self._system_updater_completion(report) if reconcile else None
             if (completion=='system-updater-bootstrap-verified' and pending.get('bootstrap_digest')
                     and (report.get('edition')!='no-root' or report.get('product_schema')!=2
                          or report.get('ownership_verified') is not True or report.get('bootstrap_digest')!=pending['bootstrap_digest']
                          or report.get('setup_id')!=pending.get('diagnostic_id'))):
                 completion=None
+            if (completion == 'system-updater-not-started' and 'bootstrap_digest' in pending
+                    and pending.get('stage') == 'setup'):
+                # Only the original setup receipt can retire its authenticated upload.
+                # A failed read or retirement leaves the same receipt available for retry.
+                if (action != 'status-pair-setup' or report != {'present': False}
+                        or self.store.pending(self.profile) != pending):
+                    completion = None
+                elif stage.startswith(root_staging.ROOT + '/'):
+                    digests = pending.get('staging_digests')
+                    if (not isinstance(digests, dict)
+                            or not {'bundle.json', 'system-updater.ipk', 'setup-system-updater.py'} <= digests.keys()
+                            or any(not isinstance(value, str) or not re.fullmatch('[a-f0-9]{64}', value)
+                                   for value in digests.values())):
+                        raise UserError('Root staging retirement could not be verified. Recovery data was kept.', reason_code='pending-operation')
+                    root_staging.retire_completed(self, pending)
             if completion == 'system-updater-bootstrap-verified':
                 root_staging.retire_completed(self, pending)
                 if pending.get('bootstrap_digest'):
