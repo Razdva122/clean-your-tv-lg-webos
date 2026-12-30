@@ -97,6 +97,65 @@ class BuildTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 setup.require_unprovisioned(state, cancelled_fence=True)
 
+    def test_standalone_pair_after_verified_product_removal(self):
+        import os
+        import sys
+        from unittest.mock import patch
+        sys.path.insert(0, str(ROOT/'root-edition'))
+        import installation
+        setup = load('setup')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp).resolve()
+            uid = os.getuid()
+            store = installation.Store(path/'installation', uid=uid)
+            ownership = installation.Ownership(store)
+            original, removal, fence, prior = (letter*32 for letter in 'abcd')
+            lease = dict(schema=1, id=fence, owner='clean-removal', stage='verified-clean',
+                         journal='product-'+original+'.json', terminal=False)
+            store.write('operation', lease)
+            clean = dict(schema=1, protocol='clean-removal-v1', operation=original, removal=removal,
+                         lease=prior, final_fence=fence, final_original_lease=prior, state='complete',
+                         stage='verified-clean', current=True, result=dict(removed=True, verified_clean=True,
+                         applications_services_startup_removed=True, private_cleanup_verified=True))
+            roots = (path/'root', path/'root-updater', path/'system')
+            journals = dict(installation.JOURNALS)
+            for key, root in zip(('deploy','root-bootstrap','system-bootstrap'), roots):
+                file, field, finished = journals[key]
+                journals[key] = (root/file.name, field, finished)
+            deploy = installation.Store(roots[0], uid=uid)
+            marker = dict(version=1, app=setup.APPS['root'], stage='cancellation-admitted')
+            deploy.write('deploy', marker)
+            installation.Store(roots[2], uid=uid).write('bootstrap', {'phase':'cancellation-admitted'})
+            def read(file):
+                return installation.Store(file.parent, uid=uid).read(file.stem) if file.is_file() else None
+            def start(pair=True, check=lambda: None):
+                return setup.bootstrap_operation('no-root', False, check, ownership, read, pair_setup=pair)
+            with patch.object(installation, 'JOURNALS', journals):
+                for invalid in (dict(current=False), dict(final_fence=prior), dict(final_original_lease=fence),
+                                dict(operation=removal), dict(state='pending'), dict(result={'verified_clean':True})):
+                    store.write('clean-removal-'+original, dict(clean, **invalid))
+                    with self.assertRaises(installation.Busy), start():
+                        self.fail('unbound removal accepted')
+                store.write('clean-removal-'+original, clean)
+                with self.assertRaises(installation.Busy), start(False):
+                    self.fail('legacy bootstrap accepted')
+                deploy.write('deploy', dict(marker, stage='installing'))
+                with self.assertRaises(installation.Busy), start():
+                    self.fail('active deployment accepted')
+                deploy.write('deploy', marker)
+                def reject():
+                    raise ValueError('baseline mismatch')
+                with self.assertRaisesRegex(ValueError, 'baseline mismatch'), start(check=reject):
+                    self.fail('invalid pair accepted')
+                self.assertEqual(ownership.status(), lease)
+                self.assertTrue(roots[2].exists())
+                with start():
+                    self.assertEqual(ownership.status()['owner'], 'system-bootstrap')
+                    self.assertFalse(any(root.exists() for root in roots))
+                    installation.Store(roots[2], uid=uid).write('bootstrap', {'phase':'complete'})
+                self.assertTrue(ownership.status()['terminal'])
+                self.assertEqual(store.read('clean-removal-'+original), clean)
+
     def test_no_root_system_bootstrap_takes_only_completed_clean_handoff(self):
         import os
         import sys

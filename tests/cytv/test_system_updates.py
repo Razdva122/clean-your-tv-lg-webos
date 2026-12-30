@@ -407,6 +407,144 @@ class SystemBootstrapTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             check()
 
+    @unittest.skipUnless(os.name == 'posix', 'Supervisor ownership locks and journals require POSIX')
+    def test_signed_pair_setup_reconciles_verified_standalone_removal(self):
+        from unittest.mock import patch
+        from cytv import root_staging, system_updater_remove
+        from homebrew.transition.components import bind_text
+        # Run the same identity projection as the clean CLI against real journals.
+        source = bind_text('cytv/system_updater_remove.py', Path(system_updater_remove.__file__).read_text())
+        module = {'__package__': 'cytv'}
+        exec(source, module)
+        ns = {'__name__': 'fixture'}
+        exec(module['SCRIPT'], ns)
+        self.assertEqual(ns['APP'], 'click.cytv.system.updater')
+        owner = self.path / 'clean-your-tv-installation'
+        system = self.path / 'clean-your-tv-system-updater'
+        root = self.path / 'clean-your-tv-root'
+        for folder in (owner, system, root):
+            folder.mkdir()
+        (owner/'ownership.lock').touch()
+        op = 'a'*32
+        lease = dict(schema=1, owner='clean-removal', journal='product-'+op+'.json',
+                     stage='verified-clean', terminal=False, id='b'*32)
+        record = dict(schema=1, protocol='clean-removal-v1', operation=op, removal='c'*32,
+                      lease='d'*32, final_original_lease='d'*32, final_fence=lease['id'],
+                      stage='verified-clean', state='complete', current=True,
+                      result=dict(removed=True, applications_services_startup_removed=True,
+                                  verified_clean=True, private_cleanup_verified=True))
+        journal = owner/'operation.json'
+        proof = owner/('clean-removal-'+op+'.json')
+        journal.write_text(json.dumps(lease))
+        proof.write_text(json.dumps(record))
+        marker = system/'bootstrap.json'
+        marker.write_text(json.dumps({'phase':'cancellation-admitted'}))
+        deploy = root/'deploy.json'
+        deploy.write_text(json.dumps(dict(version=1, app='click.cytv.root.home', stage='cancellation-admitted')))
+        def check(action='status-pair-setup'):
+            return ns['operate'](action, state=system, base=self.path/'ls2', hook=self.path/'hook',
+                                 installed=self.path/'apps', proc=self.path)
+        before = {path:path.read_bytes() for path in (journal, proof, marker, deploy)}
+        for action in ('status', 'status-no-root'):
+            with self.assertRaises(ValueError):
+                check(action)
+        self.assertEqual(check(), {'present': False})
+        import fcntl
+        with (owner/'ownership.lock').open('rb') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with self.assertRaises(BlockingIOError):
+                check()
+        for path, value, changes in (
+                (journal, lease, [dict(owner='product'), dict(terminal=True), dict(stage='private-cleanup'),
+                                  dict(id='e'*32), dict(journal='other.json'), dict(extra=1)]),
+                (proof, record, [dict(operation='e'*32), dict(current=False), dict(state='recovery_required'),
+                                 dict(final_original_lease='f'*32), dict(final_fence='a'*32),
+                                 dict(result=dict(record['result'], private_cleanup_verified=False)),
+                                 dict(result=dict(record['result'], verified_clean=False))]),
+                (deploy, json.loads(deploy.read_text()), [dict(stage='installing'), dict(app='other')])):
+            for change in changes:
+                with self.subTest(change=change):
+                    path.write_text(json.dumps(dict(value, **change)))
+                    with self.assertRaises(ValueError):
+                        check()
+                    path.write_bytes(before[path])
+        for extra in (system/'transaction.json', self.path/'hook',
+                      self.path/'apps/applications/click.cytv.system.updater',
+                      self.path/'apps/packages/click.cytv.root.home',
+                      self.path/'ls2/services.d/click.cytv.system.updater.service.service'):
+            extra.parent.mkdir(parents=True, exist_ok=True)
+            extra.touch()
+            with self.assertRaises(ValueError):
+                check()
+            extra.unlink()
+        worker = self.path/'999991'
+        worker.mkdir()
+        (worker/'stat').write_text('999991 (python) '+' '.join(['0']*19+['1234']))
+        for parent in ('/tmp', root_staging.ROOT):
+            command = ['/usr/bin/python3', '-B', parent+'/cytv-system-updater-'+'a'*32+'/setup-system-updater.py',
+                       '--device','--apply']
+            (worker/'cmdline').write_bytes(b'\0'.join(arg.encode() for arg in command))
+            with self.assertRaisesRegex(ValueError, 'absence unconfirmed'):
+                check()
+        (worker/'cmdline').unlink()
+        self.profile = state.target('localhost', 'no-root', connection='root-ssh')
+        installer = self.installer(Remote())
+        installer.system_updater_cleanup = check
+        for parent in ('/tmp', root_staging.ROOT):
+            stage = parent+'/cytv-system-updater-'+'a'*32
+            digests = {key:'e'*64 for key in ('system-updater.ipk','setup-system-updater.py','bundle.json')}
+            self.store.begin(self.profile, 'enable-system-updates', stage='setup', bootstrap_digest='f'*64,
+                             support_upload=stage, **root_staging.retirement_receipt(stage, digests))
+            pending = self.store.pending(self.profile)
+            with patch.object(root_staging, 'retire') as retire:
+                self.assertIsNone(installer.status(read_only=True)['reconciled'])
+                journal.write_text(json.dumps(dict(lease, stage='private-cleanup')))
+                with self.assertRaises(ValueError):
+                    installer.status()
+                journal.write_bytes(before[journal])
+                self.assertEqual(self.store.pending(self.profile), pending)
+                retire.assert_not_called()
+                if parent == root_staging.ROOT:
+                    retire.side_effect = [UserError('retirement lost'), None]
+                    with self.assertRaisesRegex(UserError, 'retirement lost'):
+                        installer.status()
+                    self.assertEqual(self.store.pending(self.profile), pending)
+                self.assertEqual(installer.status()['reconciled'], 'system-updater-not-started')
+                self.assertIsNone(self.store.pending(self.profile))
+                if parent == root_staging.ROOT:
+                    retire.assert_called_with(installer.remote, stage, digests=digests)
+                else:
+                    retire.assert_not_called()
+        self.assertEqual(before, {path:path.read_bytes() for path in before})
+
+    def test_pair_setup_incomplete_evidence_never_retires_staging(self):
+        from unittest.mock import patch, Mock
+        from cytv import root_staging
+        self.profile = state.target('localhost', 'no-root', connection='root-ssh')
+        installer = self.installer(Remote())
+        installer.system_updater_cleanup = Mock(return_value={'present': False})
+        stage = root_staging.ROOT + '/cytv-system-updater-' + 'a'*32
+        self.store.begin(self.profile, 'enable-system-updates', stage='setup',
+                         support_upload=stage, bootstrap_digest='a'*64)
+        pending = self.store.pending(self.profile)
+        with patch.object(root_staging, 'retire') as retire:
+            for digests in (None, {}, {'bundle.json': 'b'*64},
+                            {'bundle.json':'bad', 'setup-system-updater.py':'a'*64,'system-updater.ipk':'b'*64}):
+                with self.subTest(digests=digests):
+                    self.store.checkpoint(self.profile, staging_digests=digests)
+                    with self.assertRaisesRegex(UserError, 'retirement'):
+                        installer.status()
+                    self.assertEqual(self.store.pending(self.profile), dict(pending, staging_digests=digests))
+            for change in (dict(bootstrap_digest='bad'), dict(diagnostic_id='bad'),
+                           dict(support_upload='/tmp/other'), dict(native_payload=stage)):
+                with self.subTest(change=change):
+                    changed = dict(pending, **change)
+                    state.private_write(self.store.device_dir(self.profile)/'operation.json', json.dumps(changed).encode())
+                    self.assertIsNone(installer.status()['reconciled'])
+                    self.assertEqual(self.store.pending(self.profile), changed)
+                    installer.system_updater_cleanup.assert_called_with('status')
+            retire.assert_not_called()
+
     def test_only_confirmed_idle_pair_setup_reconciles_on_writable_status(self):
         from unittest.mock import Mock
         self.profile = state.target('localhost', 'no-root', connection='root-ssh')
