@@ -101,8 +101,11 @@ receive [optional verified Python](OPTIONAL-PYTHON.md) during setup.
 SSH access alone does not establish readiness. Partial or retained supervisor
 setup needs inspection; do not delete state and rerun after an uncertain result.
 
-For **No-root on a rooted TV**, first install matching Home/Helper/Home Updater
-from the computer. Use an existing OpenSSH alias that logs in as root, and run
+For **No-root on a rooted TV**, use the [computer installer](CLI.md#enable-whole-edition-updates-110)
+with the existing Root SSH connection to prepare updates. On a matching
+multi-tile installation it adds the missing Home Updater before capturing
+the rollback baseline. The standalone command below requires all three
+packages to be present already. Use an OpenSSH alias that logs in as root and run
 from the directory containing the generated `system-updater/` bundle:
 
 ```sh
