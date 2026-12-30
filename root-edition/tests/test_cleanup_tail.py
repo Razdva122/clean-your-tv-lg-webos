@@ -96,7 +96,7 @@ function fixtureReply(command,args,options){
  var method=args[2],value={returnValue:true};
  if(method.indexOf('listApps')!==-1){if(process.env.PRIVATE_ERROR)throw Error(process.env.PRIVATE_ERROR);if(process.env.ALL_CATALOGS_DENIED || process.env.DEV_CATALOG_DENIED && method.indexOf('/dev/')!==-1)value.returnValue=false;if(process.env.CATALOG_MALFORMED && method.indexOf('/dev/')!==-1)delete value.returnValue;value.apps=[];}
  else if(method.indexOf('getSystemSettings')!==-1){if(process.env.NO_HOME_APIS)throw Error('Home APIs unavailable');if(process.env.SETTINGS_ERROR)value=JSON.parse(process.env.SETTINGS_ERROR);else value.settings={defaultApps:process.env.UNSET_SAM_HOME?{}:{home:process.env.SETTINGS_HOME||(process.env.FOREIGN_ROUTE?'changed':'third.party.home')}};}
- else if(method.indexOf('getProfiles')!==-1){if(process.env.FAIL_FINAL_READBACK && ++profileReads===1)throw Error('injected final readback failure');if(process.env.MISSING_PROFILES){value.returnValue=false;if(process.env.PROFILE_ERROR)value=JSON.parse(process.env.PROFILE_ERROR);}else value.profiles={defaultApps:{categories:{home:process.env.PROFILE_HOME||'third.party.home'}},idleApp:{appId:process.env.IDLE_HOME||'third.party.home'}};}
+ else if(method.indexOf('getProfiles')!==-1){if(process.env.FAIL_FINAL_READBACK && ++profileReads===1)throw Error('injected final readback failure');if(process.env.MISSING_PROFILES){value.returnValue=false;if(process.env.PROFILE_ERROR)value=JSON.parse(process.env.PROFILE_ERROR);}else value.profiles={defaultApps:{categories:{home:process.env.PROFILE_HOME||'third.party.home'}},idleApp:{appId:process.env.IDLE_HOME||'third.party.home',support:process.env.IDLE_SUPPORTED==='1'}};}
  else if(method.indexOf('activitymanager')!==-1){
   if(process.env.ACTIVITY_BOTH_UNAVAILABLE || process.env.ACTIVITY_LIST_UNAVAILABLE && method.indexOf('/list')!==-1)return {status:1,stdout:new Buffer('')};
   value.activities=JSON.parse(process.env.ACTIVITIES||'[]');
@@ -1056,6 +1056,62 @@ class CleanupTail(unittest.TestCase):
         self.record.pop('schema');self.write('clean-removal-'+ID+'.json',self.record)
         result,reply=self.run_tail();self.assertNotEqual(result.returncode,0)
         self.assertEqual(json.loads((self.base/'mutations.json').read_text()),[])
+
+    def test_verified_explicit_lg_rechecks_empty_chooser_without_rewriting_receipt(self):
+        stock = 'com.webos.app.home'
+        self.record.update(routes=[stock]*3, profileless_cleanup_eligible=True)
+        name = 'clean-removal-'+ID+'.json'
+        self.write(name, self.record)
+        chooser = self.base/'media/developer/apps/usr/palm/applications/org.webosbrew.homechooser'
+        chooser.mkdir(parents=True)
+        mount = self.base/'proc/self/mountinfo'
+        mount.parent.mkdir()
+        mount.write_text('2 1 179:27 / /usr ro - squashfs /dev/mmcblk0p27 ro\n')
+        def settings(home):
+            return json.dumps({'returnValue': True, 'settings': {'defaultApps': {'home': home}}})
+        profiles = dict(PROFILE_HOME=stock, IDLE_HOME=stock, IDLE_SUPPORTED='1')
+        env = dict(profiles, SETTINGS_ERROR=settings(None))
+        # Never change the destination while private cleanup is still running.
+        self.assertNotEqual(self.run_tail(**env)[0].returncode, 0)
+        result, reply = self.run_tail(SETTINGS_HOME=stock, **profiles)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(reply['stage'], 'verified-clean')
+        receipt = self.state/name
+        before = receipt.read_bytes()
+        for home in (None, ''):
+            result, reply = self.run_tail(MODE='verify', SETTINGS_ERROR=settings(home), **profiles)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(reply['state'], 'verified-clean')
+            self.assertEqual(receipt.read_bytes(), before)
+            self.assertEqual(json.loads((self.base/'mutations.json').read_text()), [])
+        for change in (dict(IDLE_SUPPORTED='0'), dict(PROFILE_HOME='other'), dict(IDLE_HOME='other'),
+                       dict(SETTINGS_ERROR='', UNSET_SAM_HOME='1'), dict(SETTINGS_ERROR=settings('other'))):
+            with self.subTest(change=change):
+                self.assertNotEqual(self.run_tail(MODE='verify', **dict(env, **change))[0].returncode, 0)
+        for change in (dict(profileless_cleanup_eligible=False), dict(routes=[stock, 'other', stock])):
+            self.write(name, dict(json.loads(before), **change))
+            self.assertNotEqual(self.run_tail(MODE='verify', **env)[0].returncode, 0)
+        receipt.write_bytes(before)
+        chooser.rmdir()
+        self.assertNotEqual(self.run_tail(MODE='verify', **env)[0].returncode, 0)
+        chooser.mkdir()
+        original = mount.read_text()
+        mount.write_text(original.replace(' /usr ', ' /usr/bin/com.webos.app.home '))
+        self.assertNotEqual(self.run_tail(MODE='verify', **env)[0].returncode, 0)
+        mount.write_text(original)
+        choice = self.base/'var/lib/webosbrew/homechooser/home'
+        deploy = self.base/'var/lib/clean-your-tv-root/deploy.json'
+        for path in (choice, deploy.parent/'external-home.json', self.base/'var/webos-profile/override/clean-your-tv-root.json'):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+            self.assertNotEqual(self.run_tail(MODE='verify', **env)[0].returncode, 0)
+            path.unlink()
+        for stage in ('installed-recovery-only', 'cancellation-admitted'):
+            deploy.write_text(json.dumps({'version': 1, 'app': APPS[0], 'stage': stage}))
+            deploy.chmod(0o600)
+            result, _ = self.run_tail(MODE='verify', **env)
+            self.assertEqual(result.returncode == 0, stage == 'cancellation-admitted', result.stderr)
+        self.assertEqual(receipt.read_bytes(), before)
 
     def test_chooser_null_tail_rechecks_stock_and_launcher(self):
         self.record.update(routes={'mode': 'chooser-stock'}, profileless_cleanup_eligible=True)

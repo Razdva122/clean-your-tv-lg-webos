@@ -478,6 +478,36 @@ function chooserStockEligible() {
       );
     });
 }
+function cancelledDeploy(value) {
+  return (
+    object(value) &&
+    Object.keys(value).sort().join(',') === 'app,stage,version' &&
+    value.version === 1 &&
+    value.app === apps[0] &&
+    value.stage === 'cancellation-admitted'
+  );
+}
+// Only a read-only recheck may recognize SAM's empty representation of a
+// previously verified explicit LG destination. Never change the saved routes.
+function verifiedStockChooser(home) {
+  if (
+    mode !== 'verify' ||
+    record.stage !== 'verified-clean' ||
+    (home !== null && home !== '') ||
+    !Array.isArray(record.routes) ||
+    record.routes.length !== 3 ||
+    !record.routes.every(function (route) {
+      return route === 'com.webos.app.home';
+    })
+  )
+    return false;
+  var root = '/var/lib/clean-your-tv-root';
+  return (
+    !exists(root + '/external-home.json') &&
+    (!exists(root + '/deploy.json') ||
+      cancelledDeploy(json(openDir(root), 'deploy.json')))
+  );
+}
 function stockProfilesEligible() {
   var original = record.original;
   if (!object(original) || !object(original.lease)) return false;
@@ -528,13 +558,7 @@ function stockProfilesEligible() {
         value.phase === 'cancellation-admitted'
       );
     if (!noRoot || !object(value)) return false;
-    if (key === 'deploy')
-      return (
-        Object.keys(value).sort().join(',') === 'app,stage,version' &&
-        value.version === 1 &&
-        value.app === 'com.cleanyourtv.root.preview' &&
-        value.stage === 'cancellation-admitted'
-      );
+    if (key === 'deploy') return cancelledDeploy(value);
     return (
       (key === 'root-bootstrap' || key === 'system-bootstrap') &&
       Object.keys(value).length === 1 &&
@@ -1097,6 +1121,7 @@ async function absent() {
         object(record.routes) && record.routes.mode === 'stock-profiles',
       defaultApps = (await readDefaultApps(stockProfiles)) || {},
       home = defaultApps.home,
+      verifiedChooser = verifiedStockChooser(home),
       stockOnly =
         record.profileless_cleanup_eligible === true &&
         object(record.routes) &&
@@ -1108,11 +1133,12 @@ async function absent() {
         record.routing_never_applied === true &&
         record.routes &&
         record.routes.mode === 'never-applied';
+    if (verifiedChooser) chooserStock = true;
     if (chooserStock) {
       if (
         (home !== null && home !== '') ||
         record.profileless_cleanup_eligible !== true ||
-        Object.keys(record.routes).length !== 1 ||
+        (!verifiedChooser && Object.keys(record.routes).length !== 1) ||
         !chooserStockEligible() ||
         (chooserProfiles && !stockProfilesEligible())
       )
@@ -1148,7 +1174,8 @@ async function absent() {
     if (chooserStock || stockProfiles) {
       if (
         profiles.defaultApps.categories.home !== 'com.webos.app.home' ||
-        profiles.idleApp.appId !== 'com.webos.app.home'
+        profiles.idleApp.appId !== 'com.webos.app.home' ||
+        (verifiedChooser && profiles.idleApp.support !== true)
       )
         throw Error('route-changed');
     } else if (profiles) {
