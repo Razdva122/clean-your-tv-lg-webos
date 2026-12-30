@@ -155,3 +155,9 @@ After the owner authorized installer operations, enable-system-updates returned 
 N02 sanitized controller events confirm return-after-exit and a second launch via resume-retry 5.096 and 5.011 s after first launch. Network input cannot establish physical Back or [emergency release](../development/TV-DEVELOPMENT.md#network-readiness-and-home-routing).
 
 Updated inventory of the same 21 final cases above. N01 now fails on-device provisioning. 1 pass, 2 failures (N01 and H01), 0 wholly reused, 18 blocked with the same dependencies, 0 deferrals and 0 independent untested. Additional desktop Root setup failure remains. Start focused No-root recovery work at 05:13 UTC. No repeated submission or manual receipt removal.
+
+### Focused corrections, 2026-12-30 05:15 UTC
+
+- [Root #1332](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1332), 337fccc8. Regression tests reproduced both gates. Require a verified Chooser predecessor and stock observations. 666 tests passed, three platform skips. No corrected Root artifact installed yet.
+- [No-root #1333](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1333), 53c3b9d0. Refuse missing edition Updater before generation 1 staging. The corrected source status on C3 confirmed supervisor absence while preserving the original receipt in read-only mode. Normal status then reconciled system-updater-not-started. No on-device receipt edits. Both installer profiles idle. No-root 1.29.2 and Helper 0.11.24 retained, Helper stopped, input absent, LG Home foreground. 82 focused tests and 25 localization checks passed. This resolves the pending host operation only. Engine installation and signed rollback remain unverified.
+- Retain the RC1 counts and failures. Both PRs need review and CI before batch integration. Recheck affected cases on the corrected candidate before release.
