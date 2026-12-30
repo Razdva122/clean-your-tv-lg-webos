@@ -210,5 +210,20 @@
     "run_id": 52774331886,
     "attempt": 2,
     "source": "07a72865310b3a847edeaf5fc10f3c795936a11b"
+  },
+  "acceptance_build": "52774331886:2",
+  "clean_pair_acceptance": {
+    "build": "52774331886:2",
+    "helper_sha256": "548ef272ab52302669922f2a457009223d97a5b93738ae44084050830b8dbc3b",
+    "home_sha256": "a6122104c332dc6e0093680422c4cfd305752332ed7c68a7eb755f13f0804e9a",
+    "rollback_home_sha256": "8c8c284fb311c41ab77524d31d66c843c9b4496f0561b95c6e6828656626cef1",
+    "rollback_helper_sha256": "b198e59084e92fe304d361d6569bf8688c67b8456336e4d047523b7f78b636b7",
+    "signed_update": true,
+    "rollback": true,
+    "layout_preserved": true,
+    "preferences_preserved": true,
+    "pairing_preserved": true,
+    "home_after_update": true,
+    "home_after_rollback": true
   }
 }
