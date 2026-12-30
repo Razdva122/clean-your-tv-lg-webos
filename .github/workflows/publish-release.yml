@@ -181,7 +181,7 @@ jobs:
           SYSTEM_QA: ${{ inputs.system_candidate_qa }}
         run: |
           test "$SYSTEM_QA" = true
-          python -m homebrew.transition.qa ../pair-tools "$GITHUB_SHA"
+          python -m homebrew.transition.qa "$GITHUB_WORKSPACE/pair-tools" "$GITHUB_SHA"
       - name: Install legacy CLI archive reader only for CLI candidates
         if: inputs.direct_tv_qa == false
         run: python -m pip install pyinstaller==6.22.3
