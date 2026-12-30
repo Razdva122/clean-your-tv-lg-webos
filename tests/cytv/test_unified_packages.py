@@ -90,10 +90,10 @@ class UnifiedPackages(unittest.TestCase):
                 self.stage(self.root)
             self.assertFalse((self.root/'unified-no-root').exists())
 
-    def test_full_build_and_single_tile_reject_unified_flag(self):
+    def test_incompatible_unified_build_flags(self):
         import contextlib
         import io
-        for args in ([], ['--payload-only','--single-tile'], ['--payload-only','--desktop']):
+        for args in (['--single-tile'], ['--payload-only','--single-tile'], ['--payload-only','--desktop']):
             with patch.object(sys, 'argv', ['build-cytv.py', '--unified-no-root', *args]), \
                     contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as failure:
                 self.api['main']()

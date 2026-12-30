@@ -2765,7 +2765,8 @@ print('CYTV_BOOTSTRAP_IDLE')
         return reply
 
     def app_paths_absent(self, app):
-        service = HOME + '.renewal' if app == HOME else app + '.service'
+        from . import package_identity as ids
+        service = app + ('.renewal' if app in (HOME, ids.HOME, 'io.github.razdva122.cytvhome') else '.service')
         paths = [BASE + '/applications/' + app, BASE + '/services/' + service, BASE + '/packages/' + app]
         condition = ' || '.join('[ -e ' + shlex.quote(p) + ' ] || [ -L ' + shlex.quote(p) + ' ]' for p in paths)
         reply = self.remote.run('if ' + condition + '; then printf CYTV_REMAINS; else printf CYTV_ABSENT; fi')

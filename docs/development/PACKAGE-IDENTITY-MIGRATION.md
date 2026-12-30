@@ -1,4 +1,4 @@
-# Rehearse a move to click.cytv package IDs
+# Clean installation with click.cytv package IDs
 
 Desktop can now stage the same clean No-root package bytes as the private
 Homebrew catalog. The profile migration remains an offline rehearsal. These
@@ -13,7 +13,13 @@ and manifest under an unused output folder, run this from the checkout root.
 .venv-cytv/bin/python scripts/build-cytv.py --unified-no-root-output build/shared-pair
 ```
 
-For Desktop integration, use `--payload-only --unified-no-root` instead.
+For a Desktop build use `--desktop --unified-no-root`. For payload verification
+use `--payload-only --unified-no-root`. The No-root install command in this
+build requires an empty slot. Remove the old installation with its matching
+installer first and finish any requested restart and verification. Expect to
+pair again and recreate settings and layout. There is no in-place update or
+automatic conversion. Start Helper on the TV after installing the pair.
+Use webOS app management for removal of this standalone pair.
 The outer payload retains existing components for recovery. It also declares
 `unified_no_root` and hashes all four files under `unified-no-root/`. The
 inner `manifest.json` binds both component identities and versions, two Home
@@ -48,8 +54,8 @@ the mode. Never infer the mode from the existence of a key or from an app ID.
 | com.gathin.tvhome.ribbon, com.cleanyourtv.screensaver | click.cytv.home.ribbon, click.cytv.screensaver | Proposed companion IDs. Preserve only observed components. |
 
 A shared namespace does not merge Root privileges with the No-root controller.
-The existing [standalone packages](../../homebrew/transition/README.md)
-cannot replace desktop packages. Their pairing store, bootstrap, activity
+The [standalone packages](../../homebrew/transition/README.md)
+cannot overwrite managed packages in place. Their pairing store, bootstrap, activity
 creator and native paths differ. The previous cross-app transitionRead failed
 on C3. Do not retry it by granting broader permissions.
 

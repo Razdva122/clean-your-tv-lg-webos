@@ -678,8 +678,8 @@ def main():
     parser.add_argument('--unified-no-root-output', type=Path,
                         help='Build the shared Home and Helper in a separate unified-no-root subdirectory')
     args = parser.parse_args()
-    if args.unified_no_root and (not args.payload_only or args.desktop or args.single_tile):
-        parser.error('--unified-no-root requires --payload-only and a multi-tile Desktop build')
+    if args.unified_no_root and (args.single_tile or (args.payload_only and args.desktop)):
+        parser.error('--unified-no-root requires a multi-tile build, either --payload-only or a full build')
     if args.unified_no_root_output is not None:
         if args.single_tile or args.payload_only or args.desktop:
             parser.error('Use --unified-no-root-output separately from full installer builds')
