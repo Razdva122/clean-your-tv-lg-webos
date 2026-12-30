@@ -167,13 +167,23 @@
       "pr": 1327,
       "issues": [],
       "summary": "Keep Root Home running when the Setup tile is removed"
+    },
+    {
+      "pr": 1332,
+      "issues": [],
+      "summary": "Fix Desktop Root setup after verified Home Chooser removal"
+    },
+    {
+      "pr": 1333,
+      "issues": [],
+      "summary": "Complete generation-one No-root rollback prerequisites during explicit update setup"
+    },
+    {
+      "pr": 1336,
+      "issues": [],
+      "summary": "Keep No-root Home closed after early Back on automatic return"
     }
   ],
   "excluded": [],
-  "acceptance": "",
-  "build": {
-    "run_id": 52565371573,
-    "attempt": 3,
-    "source": "ee1c5f2a0e8afb612d2fbf58b143f139c0a95a1c"
-  }
+  "acceptance": ""
 }
