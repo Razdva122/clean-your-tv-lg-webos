@@ -1610,3 +1610,59 @@ test('#1121: a late webOS 6 popup must not close ahead of the next Home launch',
     );
   }
 });
+
+test('Back acknowledges only the current automatic Home return or wake', () => {
+  for (const reason of ['return', 'wake']) {
+    const h = host('{}');
+    h.send('webOSLaunch', { reason, cytvDismissGeneration: 42 });
+    h.render();
+    assert.equal(h.mode(), 'full');
+    assert.equal(h.controller.token().generation, null);
+    h.controller.dismiss();
+    assert.match(h.calls.at(-1)?.uri || '', /presentationDismissed$/);
+    assert.equal(h.calls.at(-1).args.generation, 42);
+    for (const request of [
+      { reason },
+      { reason: 'startup', cytvDismissGeneration: 42 },
+      { reason, cytvDismissGeneration: -1 },
+      { reason, cytvDismissGeneration: '42' }
+    ]) {
+      h.send('webOSRelaunch', request);
+      h.controller.dismiss();
+      assert.equal(h.calls.length, 1);
+    }
+  }
+});
+
+test('Back uses the live ordinary popup lease when WAM omits launch parameters', () => {
+  const h = popup(false);
+  assert.equal(h.controller.token().generation, null);
+  h.controller.dismiss();
+  assert.match(h.calls.at(-1)?.uri || '', /presentationDismissed$/);
+  assert.equal(h.calls.at(-1).args.generation, lease.generation);
+  h.send('webOSRelaunch', {});
+  h.handoffs[0].reply(lease);
+  h.controller.dismiss();
+  assert.equal(h.calls.length, 1);
+});
+
+test('immediate Back drains one pending acknowledgement unless already superseded', () => {
+  for (const action of ['ack', 'relaunch', 'timeout', 'transition']) {
+    let now = 3000;
+    const h = host('{}', 'builtin:classic', undefined, {
+      Date: { now: () => now }
+    });
+    h.send('webOSLaunch', { reason: 'return' });
+    h.render();
+    const bridge = h.handoffs[0];
+    h.controller.dismiss();
+    assert.equal(h.mode(), 'closed');
+    if (action === 'relaunch') h.send('webOSRelaunch', {});
+    if (action === 'timeout') now += 1500;
+    if (action === 'transition') bridge.reply({ ...lease, observedAt: now });
+    bridge.reply(lease);
+    bridge.reply(lease);
+    assert.ok(bridge.cancelled);
+    assert.equal(h.calls.length, action === 'ack' ? 1 : 0);
+  }
+});
