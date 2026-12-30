@@ -1,14 +1,12 @@
-"""Package the standalone Homebrew pair independently of the desktop IDs."""
+"""Bind shared sources to the unified pair or reproduce a legacy catalog."""
 import json
 from pathlib import Path
 from cytv import package
+from cytv.package_identity import HOME as CLEAN_HOME, HELPER as CLEAN_HELPER, NO_ROOT_SETUP as CLEAN_SETUP
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME = 'io.github.razdva122.cytvhome'
 HELPER = 'io.github.razdva122.cytvhelper'
-CLEAN_HOME = 'click.cytv.home'
-CLEAN_HELPER = 'click.cytv.helper'
-CLEAN_SETUP = 'click.cytv.setup'
 CLEAN_WEBOS = '>=4.0'
 OLD_HOME = 'com.gathin.tvhome'
 OLD_HELPER = 'com.local.nativehome'

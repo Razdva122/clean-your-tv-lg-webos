@@ -1,8 +1,33 @@
 # Rehearse a move to click.cytv package IDs
 
-This work is for the next development cycle. Only the offline profile conversion
-is implemented. No installer, signed feed, TV service or removal path uses it.
-Keep current packages and their recovery data installed.
+Desktop can now stage the same clean No-root package bytes as the private
+Homebrew catalog. The profile migration remains an offline rehearsal. These
+build options do not change signed feeds, installed packages or default builds.
+
+## Build the shared IPKs
+
+Follow the [build prerequisites](../BUILD.md). To prepare just the three IPKs
+and manifest under an unused output folder, run this from the checkout root.
+
+```sh
+.venv-cytv/bin/python scripts/build-cytv.py --unified-no-root-output build/shared-pair
+```
+
+For Desktop integration, use `--payload-only --unified-no-root` instead.
+The outer payload retains existing components for recovery. It also declares
+`unified_no_root` and hashes all four files under `unified-no-root/`. The
+inner `manifest.json` binds both component identities and versions, two Home
+resolutions (1920×1080 and 1280×720) and one ARM Helper. The registry lives in
+[package_identity.py](../../cytv/package_identity.py). Both channels call the
+[same builders](../../homebrew/two_package.py). The shared IPKs contain empty
+initial inventories and no pairing records.
+
+On a clean slot, preserve the reviewed application bytes. Use Helper's native
+window for owner-approved pairing, including the existing older firmware
+[storage selection](../../homebrew/transition/README.md#standalone-pairing-on-earlier-firmware).
+Never inject the computer's pairing state into this path. This build flag
+alone provides no permission to overwrite an existing installation. Keep
+the previous package identities and signed baselines intact for recovery.
 
 ## One No-root pair
 
@@ -65,7 +90,7 @@ authority to restore an IPK.
 
 ## Required work before a device migration
 
-1. Build one pair with a reviewed mode selector, fail closed for absent or
+1. Bind the shared pair to a reviewed mode selector, fail closed for absent or
    conflicting mode receipts, and keep the emergency Stop latch across setup.
    Derive the Home renewal service, Helper service, LS2 roles, boot activity,
    EIM input, IPC paths and callbacks from the same package manifest. Verify

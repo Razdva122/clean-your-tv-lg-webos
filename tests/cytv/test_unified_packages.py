@@ -1,0 +1,100 @@
+"""Desktop staging of the same clean Home/Helper archives used by Homebrew."""
+import hashlib
+import json
+from pathlib import Path
+import runpy
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from cytv import package, package_identity as ids
+
+
+def member(resolution=None, *, state=False, customized=False, service_version=None):
+    if resolution:
+        app, service, version, arch = ids.HOME, ids.HOME_SERVICE, ids.HOME_VERSION, 'all'
+    else:
+        app, service, version, arch = ids.HELPER, ids.HELPER_SERVICE, ids.HELPER_VERSION, 'arm'
+    files = {
+        f'usr/palm/applications/{app}/appinfo.json': dict(
+            id=app, version=version, resolution=resolution, cytvTwoPackage=True),
+        f'usr/palm/packages/{app}/packageinfo.json': dict(
+            app=app, id=app, version=version, services=[service]),
+        f'usr/palm/services/{service}/services.json': dict(id=service),
+        f'usr/palm/services/{service}/package.json': dict(name=service, version=service_version or version)}
+    raw = {name: json.dumps(value).encode() for name, value in files.items()}
+    if resolution:
+        raw[f'usr/palm/applications/{app}/apps.js'] = (
+            b'customized' if customized else b'window.TV_APPS = {apps:[],inputs:[]};\n')
+    if state:
+        raw[f'usr/palm/applications/{app}/state/ssap-key.json'] = b'fixture'
+    return package.ipk(app, version, raw, architecture=arch)
+
+
+class UnifiedPackages(unittest.TestCase):
+    def setUp(self):
+        script = Path(__file__).resolve().parents[2] / 'scripts/build-cytv.py'
+        self.stage = runpy.run_path(str(script))['stage_unified_no_root_packages']
+        self.api = self.stage.__globals__
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        (self.root/'release-versions.json').write_text('{}')
+        self.pair = [('helper.ipk', member()), ('launcher.ipk', member('1920x1080')),
+                     ('launcher-720p.ipk', member('1280x720'))]
+
+    def test_build_uses_identical_pair_builders_for_both_channels(self):
+        from homebrew import two_package
+        with patch.object(two_package, '_build_helper', return_value=b'helper') as helper, \
+                patch.object(two_package, '_build_home', side_effect=lambda api, res, clean: res.encode()) as home, \
+                patch.object(two_package, 'entry', side_effect=lambda raw, *args: raw):
+            packages = dict(two_package.unified_packages())
+            helper.assert_called_once()
+            for resolution, name in ids.GRAPHICS.items():
+                self.assertEqual(two_package.build(resolution, clean=True),
+                                 [packages[name], packages['helper.ipk']])
+            self.assertTrue(all(call.args[-1] is True for call in home.call_args_list + helper.call_args_list))
+
+    def test_opt_in_payload_binds_all_four_files_and_detects_damage(self):
+        def prepare(payload, work, versions):
+            (payload/'legacy').write_bytes(b'old')
+            (payload/'payload.json').write_text(json.dumps({'files': {'legacy': hashlib.sha256(b'old').hexdigest()}}))
+
+        with patch.dict(self.api, ROOT=self.root, _prepare_payload=prepare,
+                        verify_release_versions=lambda *_: None), \
+                patch('homebrew.two_package.unified_packages', return_value=self.pair) as build:
+            with self.api['_payload_build']() as root:
+                self.assertNotIn('unified_no_root', package.verify_payload(root))
+                build.assert_not_called()
+            with self.api['_payload_build'](unified_no_root=True) as root:
+                outer = package.verify_payload(root)
+                self.assertIs(outer['unified_no_root'], True)
+                prefix = root/'unified-no-root'
+                inner = json.loads((prefix/'manifest.json').read_bytes())
+                self.assertEqual(inner['graphics'], ids.GRAPHICS)
+                self.assertEqual(set(outer['files']), {'legacy', 'unified-no-root/manifest.json'} |
+                                 {'unified-no-root/' + name for name, _ in self.pair})
+                for name, raw in self.pair:
+                    self.assertEqual((prefix/name).read_bytes(), raw)
+                    self.assertEqual(inner['files'][name], outer['files']['unified-no-root/'+name])
+                (prefix/'helper.ipk').write_bytes(b'changed')
+                with self.assertRaisesRegex(ValueError, 'integrity'):
+                    package.verify_payload(root)
+
+    def test_bad_inventory_is_not_published(self):
+        for entries in (self.pair[:-1], self.pair + self.pair[:1],
+                        [('helper.ipk', member(state=True))] + self.pair[1:],
+                        [('helper.ipk', member(service_version='0.0.0'))] + self.pair[1:],
+                        self.pair[:2] + [('launcher-720p.ipk', member('1920x1080'))],
+                        self.pair[:2] + [('launcher-720p.ipk', member('1280x720', customized=True))]):
+            with patch('homebrew.two_package.unified_packages', return_value=entries), self.assertRaises(ValueError):
+                self.stage(self.root)
+            self.assertFalse((self.root/'unified-no-root').exists())
+
+    def test_full_build_and_single_tile_reject_unified_flag(self):
+        import contextlib
+        import io
+        for args in ([], ['--payload-only','--single-tile'], ['--payload-only','--desktop']):
+            with patch.object(sys, 'argv', ['build-cytv.py', '--unified-no-root', *args]), \
+                    contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as failure:
+                self.api['main']()
+            self.assertEqual(failure.exception.code, 2)

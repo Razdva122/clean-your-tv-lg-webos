@@ -469,6 +469,55 @@ def compile_no_root_helper(app, service, work, scratch, *, source_root=ROOT):
     return pack_app(app, service, architecture='arm', helper=True)
 
 
+def stage_unified_no_root_packages(payload):
+    """Stage only the clean Homebrew pair, without desktop pairing or inventory."""
+    from cytv import package_identity as ids
+    from homebrew.two_package import unified_packages
+    from homebrew.component_catalog import encode, verify_no_root_control
+    output = Path(payload) / 'unified-no-root'
+    if os.path.lexists(output):
+        raise ValueError('Choose an unused unified package directory')
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        stage = Path(temp) / output.name
+        stage.mkdir()
+        files = {}
+        expected = {name: (ids.HOME, ids.HOME_SERVICE, ids.HOME_VERSION, 'all', resolution)
+                    for resolution, name in ids.GRAPHICS.items()}
+        expected['helper.ipk'] = (ids.HELPER, ids.HELPER_SERVICE, ids.HELPER_VERSION, 'arm', None)
+        for name, raw in unified_packages():
+            if name not in expected or name in files:
+                raise ValueError('Unexpected unified package')
+            app, service, version, architecture, resolution = expected[name]
+            verify_no_root_control(raw, app, version, architecture)
+            content = package.data_files(raw)
+            info = json.loads(content[f'usr/palm/applications/{app}/appinfo.json'])
+            metadata = json.loads(content[f'usr/palm/packages/{app}/packageinfo.json'])
+            manifest = json.loads(content[f'usr/palm/services/{service}/services.json'])
+            service_info = json.loads(content[f'usr/palm/services/{service}/package.json'])
+            if resolution and content.get(f'usr/palm/applications/{app}/apps.js') != b'window.TV_APPS = {apps:[],inputs:[]};\n':
+                raise ValueError('Personalized Home in shared package')
+            if (info.get('id') != app or info.get('version') != version
+                    or info.get('cytvTwoPackage') is not True
+                    or resolution and info.get('resolution') != resolution
+                    or metadata != dict(id=app, app=app, services=[service], version=version)
+                    or manifest.get('id') != service
+                    or service_info.get('name') != service or service_info.get('version') != version
+                    or any('/state/' in path and (data or not path.endswith('/.keep'))
+                           for path, data in content.items())):
+                raise ValueError('Unexpected unified package contents')
+            (stage / name).write_bytes(raw)
+            files[name] = hashlib.sha256(raw).hexdigest()
+        if files.keys() != expected.keys():
+            raise ValueError('Incomplete unified package set')
+        (stage / 'manifest.json').write_bytes(encode(dict(
+            schema=1, home=ids.HOME, helper=ids.HELPER,
+            home_version=ids.HOME_VERSION, helper_version=ids.HELPER_VERSION,
+            graphics=ids.GRAPHICS, files=files)))
+        stage.rename(output)
+    return output
+
+
 def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratch):
     app, service = helper_sources()
     info = json.loads(app['appinfo.json'])
@@ -550,7 +599,9 @@ def _prepare_payload(payload, work, versions, *, single_tile=False):
 
 
 @contextmanager
-def _payload_build(*, single_tile=False):
+def _payload_build(*, single_tile=False, unified_no_root=False):
+    if unified_no_root and single_tile:
+        raise ValueError('Unified pair requires the multi-tile Desktop build')
     work = ROOT / 'build/cytv'
     workspace = work / '.cytv-payload-build'
     if workspace.resolve() != workspace:
@@ -585,6 +636,14 @@ def _payload_build(*, single_tile=False):
                 _prepare_payload(staged, work, versions, single_tile=True)
             else:
                 _prepare_payload(staged, work, versions)
+            if unified_no_root:
+                directory = stage_unified_no_root_packages(staged)
+                manifest_path = staged / 'payload.json'
+                manifest = json.loads(manifest_path.read_bytes())
+                manifest['unified_no_root'] = True
+                for path in sorted(directory.iterdir()):
+                    manifest['files'][path.relative_to(staged).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+                manifest_path.write_text(json.dumps(manifest, indent=2), encoding='utf-8')
             package.verify_payload(staged)
             verify_release_versions(staged, versions)
             # Replace whole directories. Unlocked readers can briefly see
@@ -614,8 +673,19 @@ def main():
     parser.add_argument('--payload-only', action='store_true', help='Build and verify TV assets, without freezing')
     parser.add_argument('--desktop', action='store_true', help='Also build the Windows GUI ZIP, macOS app or Debian package')
     parser.add_argument('--single-tile', action='store_true', help='Build the single-entry candidate installer payload')
+    parser.add_argument('--unified-no-root', action='store_true',
+                        help='Include the clean pair in a multi-tile Desktop payload for integration testing')
+    parser.add_argument('--unified-no-root-output', type=Path,
+                        help='Build the shared Home and Helper in a separate unified-no-root subdirectory')
     args = parser.parse_args()
-    with _payload_build(single_tile=args.single_tile) as payload:
+    if args.unified_no_root and (not args.payload_only or args.desktop or args.single_tile):
+        parser.error('--unified-no-root requires --payload-only and a multi-tile Desktop build')
+    if args.unified_no_root_output is not None:
+        if args.single_tile or args.payload_only or args.desktop:
+            parser.error('Use --unified-no-root-output separately from full installer builds')
+        print(stage_unified_no_root_packages(args.unified_no_root_output))
+        return
+    with _payload_build(single_tile=args.single_tile, unified_no_root=args.unified_no_root) as payload:
         print('Public TV payload verified:', payload)
         if not args.payload_only:
             build_host(payload, args.desktop)
