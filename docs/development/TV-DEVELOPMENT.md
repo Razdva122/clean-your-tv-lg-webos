@@ -288,8 +288,10 @@ cases with the unified Home and Helper identities.
 
 ### Select and run No-root checks
 
-Use a clean checkout and the project Python environment. The default command
-prints a JSON plan without device access. Supply the previous ledger's full
+Use a clean checkout with the project Python environment. For local execution
+install the JavaScript dependencies with `npm ci` and have Node.js 22, a C
+compiler and OpenSSL available. The default command prints a JSON plan
+without device access. Supply the previous ledger's full
 source SHA to narrow the plan. With no baseline all groups are selected.
 
 ```sh
@@ -307,7 +309,7 @@ Source-only plans are useful before packaging. Preserve the mandatory RC gates
 and original case IDs. Reuse an observation only after matching the package,
 firmware, starting state and input path. No report grants release acceptance.
 
-For a separately authorized device session only, append either or both flags
+During authorized device QA, append either or both flags
 to a run. Explicit device cases run even on a metadata-only diff.
 
 - `--network-home pair` or `--network-home stock` runs the paired SSAP procedure
