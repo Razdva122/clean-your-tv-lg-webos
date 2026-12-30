@@ -65,7 +65,7 @@ jobs:
         if: steps.scope.outputs.full == 'true'
         # The full-history checkout fetches origin/main alongside the frozen source.
         run: python -I scripts/check-candidate-readme.py "$GITHUB_SHA"
-      - name: Rehearse clean QA checkout without signing credentials
+      - name: Rehearse clean QA checkout and offline install, OTA and rollback transitions
         if: steps.scope.outputs.full == 'true'
         run: |
           python -m unittest discover -s tests/setup -p test_release_parallel.py -k test_workspace_rehearsal
@@ -246,8 +246,8 @@ jobs:
           path: dist/android/cytv-android-arm64*
           if-no-files-found: error
   build:
-    name: build (${{ matrix.os }}, ${{ matrix.asset }}, ${{ matrix.binary }})
     needs: scope
+    name: build (${{ matrix.os }}, ${{ matrix.asset }}, ${{ matrix.binary }})
     if: needs.scope.outputs.installers == 'true'
     strategy:
       fail-fast: false

@@ -28,7 +28,9 @@ case "$mode" in
   *) exit 2 ;;
 esac
 
-checkout=$(mktemp -d)
+# Firmware fixtures validate every ancestor. Keep the same trusted parents
+# as the primary checkout, away from the world-writable system temp directory.
+checkout=$(mktemp -d "$(dirname "$PWD")/.cytv-parallel.XXXXXXXX")
 git worktree add --quiet --detach "$checkout" HEAD || { rmdir "$checkout"; exit 1; }
 trap 'git worktree remove --force "$checkout"' EXIT
 cp -R node_modules "$checkout/node_modules"

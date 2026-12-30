@@ -22,10 +22,14 @@ class ParallelRelease(unittest.TestCase):
         step = scope.split('      - name: Rehearse clean QA checkout', 1)[1].split('      - name:', 1)[0]
         self.assertIn("if: steps.scope.outputs.full == 'true'", step)
         self.assertIn('bash scripts/check-pair-workspace.sh', step)
+        self.assertIn('test_system_updates.SystemBootstrapTests', rehearsal)
+        self.assertLess(rehearsal.index('bind_sources(Path.cwd())'),
+                        rehearsal.index('tests/system_updates/release_transitions.py'))
 
     def test_runtime_preserves_selection_and_waits_for_both_results(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve() / 'checkout'
+            root.mkdir()
             (root / 'node_modules').mkdir()
             (root / 'scripts').mkdir()
             runner = root / 'scripts/test.sh'
@@ -64,6 +68,8 @@ test "$3" != "$FAIL"
                     if 'installer' in calls:
                         self.assertTrue(calls['installer'].startswith('--shard 3/4 installer '))
                         if pair:
-                            self.assertFalse(Path(calls['installer'].split(' ', 3)[3]).exists())
+                            worker = Path(calls['installer'].split(' ', 3)[3])
+                            self.assertEqual(worker.parent, root.parent)
+                            self.assertFalse(worker.exists())
                     worktrees = subprocess.check_output(['git', 'worktree', 'list', '--porcelain'], cwd=root, text=True)
                     self.assertEqual(worktrees.count('worktree '), 1)

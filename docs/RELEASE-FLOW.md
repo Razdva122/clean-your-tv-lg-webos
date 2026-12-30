@@ -291,12 +291,20 @@ gaps. Do not reopen completed cases or expand release scope merely to keep testi
 
 ### Mandatory pre-dispatch check for the release coordinator
 
-When changing clean QA identity binding or signing workspace paths, run
-`bash scripts/check-pair-workspace.sh` from the committed candidate with the
-project virtualenv active. The script creates temporary sibling checkouts,
-binds the exact HEAD and checks the signing entry point without signing.
-Full candidate scope repeats this layout check before platform jobs.
-Actual signed QA and artifact verification remain separate gates.
+Before **every full RC dispatch**, run `bash scripts/check-pair-workspace.sh`
+from the committed candidate on Linux or macOS with the project virtualenv,
+Node.js and OpenSSL available. Record the SHA and outcome. Stop on failure.
+The full candidate workflow repeats this gate in `scope` before platform jobs.
+
+The script checks the sibling signing workspace and host setup recovery,
+then applies the product identity bindings in a disposable checkout. A single
+offline scenario carries the installation journals through Root installation,
+interrupted removal and retry, standalone Home/Helper admission with the
+retained clean record, interrupted supervisor reservation and retry, a signed
+fixture update, offline rollback, Home resume, removal and Root reinstall.
+It checks settings, profile and Engine retention. Package installation, device
+readback and routing are simulated. Ephemeral test signatures and synthetic
+state do not replace signed candidate verification or device acceptance.
 
 Before starting a full candidate, complete and commit every input consumed by
 assembly, signing and publication. A green application test run alone is not this
