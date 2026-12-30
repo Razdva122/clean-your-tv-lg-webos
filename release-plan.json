@@ -187,13 +187,13 @@
       "pr": 1336,
       "issues": [],
       "summary": "Keep No-root Home closed after early Back on automatic return"
+    },
+    {
+      "pr": 1337,
+      "issues": [],
+      "summary": "Use an absolute sibling checkout path for private candidate QA"
     }
   ],
   "excluded": [],
-  "acceptance": "",
-  "build": {
-    "run_id": 52732247740,
-    "attempt": 1,
-    "source": "506e7d39a1454f54b10c9554102341cf604c5dc4"
-  }
+  "acceptance": ""
 }
