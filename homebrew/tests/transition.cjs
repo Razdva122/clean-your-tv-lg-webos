@@ -84,3 +84,46 @@ for (const cancel of [true, false, undefined]) {
   assert.equal(events[0].result, cancel === true);
   assert.equal(events[1].result, true);
 }
+
+// Even stale preferences must never select a managed update transaction.
+const vm = require('node:vm');
+const fs = require('node:fs');
+for (const saved of [
+  null,
+  { inventory: { apps: [] }, config: { columns: 4 } }
+]) {
+  const calls = [];
+  const context = {
+    CYTVNoRootConnection: 'root-ssh',
+    localStorage: {},
+    HomeData: { load: () => saved },
+    SystemUpdates: {
+      restoreStartupProfile: () => calls.push('restore'),
+      rpc: () => calls.push('rpc')
+    },
+    PalmServiceBridge: function () {
+      calls.push('bridge');
+    },
+    document: {
+      createElement: () => ({}),
+      body: {
+        appendChild(el) {
+          calls.push(el.src);
+          el.onload();
+        }
+      }
+    }
+  };
+  context.window = context;
+  vm.createContext(context);
+  for (const script of ['no-root-profile-request.js', 'profile-bootstrap.js']) {
+    const file = path.join(
+      process.argv[2],
+      'applications/click.cytv.home',
+      script
+    );
+    vm.runInContext(fs.readFileSync(file, 'utf8'), context);
+  }
+  assert.deepEqual(calls, ['app.js']);
+  if (saved) assert.equal(context.CONFIG, saved.config);
+}

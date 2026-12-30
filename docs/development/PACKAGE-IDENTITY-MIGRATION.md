@@ -4,6 +4,45 @@ Desktop can now stage the same clean No-root package bytes as the private
 Homebrew catalog. The profile migration remains an offline rehearsal. These
 build options do not change signed feeds, installed packages or default builds.
 
+## Private clean builds
+
+Use a separate empty output directory per build. Follow the [build prerequisites](../BUILD.md).
+The first command builds the desktop CLI, its ordinary SSH installer and a
+verified TV payload. Add `--payload-only` to skip PyInstaller. The second builds
+Homebrew Root Setup and its components. The third prepares the standalone
+No-root setup and components with a non-serving test URL.
+
+```sh
+.venv-cytv/bin/python -m homebrew.transition.desktop --output build/current-desktop
+.venv-cytv/bin/python -m homebrew.transition.components --with-installer --output build/current-root
+.venv-cytv/bin/python -m homebrew.transition.build --output build/current-pair --base-url https://example.invalid/clean
+```
+
+The desktop Root installer needs visible Home and the generation 1 supervisor.
+It personalizes the selected package after reading the TV inventory. The
+Homebrew channel uses hidden generation 2 Home, its own Setup entry and a
+generation 2 rollback baseline. Both compile the same sources under the same
+IDs. Do not mix the channels' Root packages, tiles, permissions or baselines.
+The standalone desktop tile in the component directory is a validation
+fixture. The complete Homebrew installer lives in `installer/`.
+
+Use the original installation's matching installer for cleanup, recovery and
+rollback before a fresh install. Keep its artifacts and backups until removal
+is verified. Existing pending operations must finish with that original build.
+No profile or key is imported. The fresh Desktop build excludes Node 0.12
+Beta, historical replacement programs as entry points and the old Home-only
+updater. Neither the new Root Setup nor the standalone pair installs a
+second managed No-root controller. Select No-root directly for a standalone
+install. The fresh desktop executable and its payload must stay together.
+
+Check the final component metadata, cross-channel pair bytes, permissions
+and offline baseline with the three output directories above.
+
+```sh
+PYTHONPATH=. .venv-cytv/bin/python homebrew/tests/current-components.py build/current-root build/current-desktop build/current-pair
+PYTHONPATH=. .venv-cytv/bin/python homebrew/tests/transition.py build/current-pair
+```
+
 ## Build the shared IPKs
 
 Follow the [build prerequisites](../BUILD.md). To prepare just the three IPKs
@@ -13,7 +52,7 @@ and manifest under an unused output folder, run this from the checkout root.
 .venv-cytv/bin/python scripts/build-cytv.py --unified-no-root-output build/shared-pair
 ```
 
-For a Desktop build use `--desktop --unified-no-root`. For payload verification
+For a mixed development build that retains the historical Root path use `--desktop --unified-no-root`. For payload verification
 use `--payload-only --unified-no-root`. The No-root install command in this
 build requires an empty slot. Remove the old installation with its matching
 installer first and finish any requested restart and verification. Expect to
@@ -50,8 +89,11 @@ the mode. Never infer the mode from the existence of a key or from an app ID.
 | click.cytv.home + click.cytv.helper | Same IDs | Already occupied. An authenticated in-place upgrade needs its own path. Reject another source on this TV. |
 | io.github.razdva122.cytvdesktopsetup | click.cytv.setup | Standalone setup only. |
 | io.github.razdva122.cytvinstaller | click.cytv.installer | Keep setup and recovery caller bound to the reviewed edition. |
-| com.cleanyourtv.root.preview | click.cytv.root | Proposed Root ID. Requires new routing and recovery evidence. |
-| com.gathin.tvhome.ribbon, com.cleanyourtv.screensaver | click.cytv.home.ribbon, click.cytv.screensaver | Proposed companion IDs. Preserve only observed components. |
+| com.cleanyourtv.root.preview | click.cytv.root.home | A separate leaf avoids the old opkg prefix deletion hazard. |
+| com.gathin.tvhome.ribbon, com.cleanyourtv.screensaver | click.cytv.ribbon, click.cytv.screensaver | Standalone Home renders Ribbon internally. No wire-3 compatibility IPK is required. |
+| com.cleanyourtv.root.ribbon.popup | click.cytv.root.ribbon.popup | Service-free Root companion. |
+| com.cleanyourtv.root.updater | click.cytv.root.updater | Desktop generation 1 recovery. |
+| com.cleanyourtv.system.updater | click.cytv.system.updater | Channel-specific generation and baseline. |
 
 A shared namespace does not merge Root privileges with the No-root controller.
 The [standalone packages](../../homebrew/transition/README.md)
@@ -59,12 +101,12 @@ cannot overwrite managed packages in place. Their pairing store, bootstrap, acti
 creator and native paths differ. The previous cross-app transitionRead failed
 on C3. Do not retry it by granting broader permissions.
 
-The separate Home Updater, Root Updater and System Updater remain blocked.
-They own old package manifests, rollback bytes, service callers and recovery
-journals. An identity change requires a signed transition and a recovery
-reader that still understands the old identities. Retiring a companion
-requires a new component contract. Never satisfy a required component by
-renaming another one or editing an old reference bundle.
+The old Home-only updater remains a historical ID. Generation 1 No-root
+requires three components. Generation 2 requires hidden managed components
+with the matching protocol marker. The standalone pair satisfies neither
+contract. Desktop refuses System Updater setup for the standalone pair before
+upload. Old signed feeds and keys are unchanged. New signed OTA, a round trip
+through removal and rollback, and real TV routing still require acceptance.
 
 ## Offline profile conversion
 

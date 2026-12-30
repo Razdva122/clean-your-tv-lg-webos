@@ -1,7 +1,7 @@
 """Bind shared sources to the unified pair or reproduce a legacy catalog."""
 import json
 from pathlib import Path
-from cytv import package
+from cytv import package, package_identity as ids
 from cytv.package_identity import HOME as CLEAN_HOME, HELPER as CLEAN_HELPER, NO_ROOT_SETUP as CLEAN_SETUP
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,12 +13,17 @@ OLD_HELPER = 'com.local.nativehome'
 
 
 def bind(raw, target=False):
-    home, helper = (CLEAN_HOME, CLEAN_HELPER) if target else (HOME, HELPER)
+    if target:
+        from homebrew.transition.identity import bind_current
+        raw = bind_current(raw)
+        return (raw.replace(b'io.github.razdva122.cytvinstaller', ids.ROOT_INSTALLER.encode())
+                .replace(b'/tmp/nativehome-', b'/tmp/click-cytv-helper-'))
+    home, helper = HOME, HELPER
     # Shared app sources refer to the managed pair. Keep the desktop bundle,
     # retired companions and all previously published archives unchanged.
     return (raw.replace(OLD_HOME.encode(), home.encode())
             .replace(OLD_HELPER.encode(), helper.encode())
-            .replace(b'/tmp/nativehome-', b'/tmp/click-cytv-helper-' if target else b'/tmp/cytvhelper-'))
+            .replace(b'/tmp/nativehome-', b'/tmp/cytvhelper-'))
 
 
 def native_tree(scratch, target_pair=False):

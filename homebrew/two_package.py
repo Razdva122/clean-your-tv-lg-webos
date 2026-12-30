@@ -101,8 +101,26 @@ def _build_helper(api, clean):
 def _build_home(api, resolution, clean):
     home_id = unified.HOME if clean else HOME
     launcher, renewal = api['no_root_home_sources']()
+    if clean:
+        # Standalone Home has no Home-only updater. Do not authorize the
+        # retired service to pause the new renewal controller.
+        renewal['service.js'] = api['replace_home_source'](renewal['service.js'],
+            b"raw.senderServiceName() === 'com.cleanyourtv.updater.service'", b"false")
     home_version = unified.HOME_VERSION if clean else versions.HOME
     app, _ = api['no_root_web_apps'](launcher, resolution, version=home_version)
+    if clean:
+        # Never restore, acknowledge or prefetch a transaction from the
+        # managed Home-only or System Updater. Use the existing local path.
+        app['no-root-profile-request.js'] = b'window.CYTVStandalonePair = true;\n'
+        for before, after in (
+            (b'if (window.CYTVProductGeneration === 2 && !systemRestore) return;',
+             b'if (window.CYTVStandalonePair || (window.CYTVProductGeneration === 2 && !systemRestore)) return;'),
+            (b'if (window.CYTVProductGeneration === 2) {',
+             b'if (window.CYTVStandalonePair || window.CYTVProductGeneration === 2) {'),
+            (b'      window.SystemUpdates &&\n      !(',
+             b'      !window.CYTVStandalonePair && window.SystemUpdates &&\n      !('),
+        ):
+            app['profile-bootstrap.js'] = api['replace_home_source'](app['profile-bootstrap.js'], before, after)
     info = json.loads(app['appinfo.json'])
     info['requiredACG'].append('application.query')
     app['appinfo.json'] = json.dumps(dict(info, cytvTwoPackage=True)).encode()

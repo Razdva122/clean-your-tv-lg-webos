@@ -419,6 +419,10 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                             and pending.get('bootstrap_digest'))
         if pending and not (resume or resume_upload):
             raise UserError('Previous operation is unresolved. Run cytv status; retain recovery state before retrying.')
+        if (not pending and self.profile['edition'] == 'no-root'
+                and self.manifest.get('unified_no_root') is True):
+            from .unified_no_root import require_managed_updates
+            require_managed_updates(self)
         # Canonicalize the packaged root (macOS /var and PyInstaller app aliases),
         # while keeping links inside the bundle subject to the integrity check.
         bundle = getattr(self, '_system_bundle', self.payload / 'system-updater').resolve()
@@ -1196,6 +1200,9 @@ printf '%s' "$cytv_state"
 
     def check_no_root_alternative(self, *, allow_clean_root_handoff=False):
         """Verify No-root eligibility and check final bytes again at install."""
+        if self.manifest.get('canonical_root'):
+            # Changing edition here would bypass the fresh standalone dispatcher.
+            raise UserError('Use the installer for the installed Clean Your TV version.')
         if allow_clean_root_handoff and not getattr(self, 'homebrew_entry', False):
             raise ValueError('Verified clean handoff requires the Homebrew setup route')
         self.preflight(install=True, fresh_only=not allow_clean_root_handoff)
@@ -1430,6 +1437,11 @@ printf '%s' "$cytv_state"
         return result
 
     def install_root(self, inventory, migrate, reinstall=None):
+        if self.manifest.get('canonical_root'):
+            from .unified_no_root import require_fresh_desktop_root
+            if migrate or reinstall:
+                raise UserError('Use the installer for the installed Clean Your TV version.')
+            require_fresh_desktop_root(self)
         if self.tv_info.get('home_backend') == 'c1-native-gate':
             from .root_gate import install
             return install(self, inventory, migrate, reinstall)

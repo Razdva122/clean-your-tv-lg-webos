@@ -9,6 +9,7 @@ import json
 from .core import IDENTITIES, validate_profile
 from .support.store import encode
 from homebrew import pair_identity as pair
+from cytv import package_identity as ids
 from homebrew.transition.root import INSTALLER, ORIGINAL
 
 
@@ -16,13 +17,13 @@ from homebrew.transition.root import INSTALLER, ORIGINAL
 # desktop-managed package on an existing standalone Home with the same ID.
 DESKTOP = {pair.OLD_HOME: pair.CLEAN_HOME, pair.OLD_HELPER: pair.CLEAN_HELPER}
 STANDALONE = {pair.HOME: pair.CLEAN_HOME, pair.HELPER: pair.CLEAN_HELPER}
-ROOT = {IDENTITIES['root']: 'click.cytv.root'}
+ROOT = {IDENTITIES['root']: ids.ROOT_HOME}
 COMPANIONS = {
-    'desktop': {'com.gathin.tvhome.ribbon': 'click.cytv.home.ribbon',
-                'com.cleanyourtv.screensaver': 'click.cytv.screensaver',
+    'desktop': {'com.gathin.tvhome.ribbon': ids.HOME_RIBBON,
+                'com.cleanyourtv.screensaver': ids.SCREENSAVER,
                 ORIGINAL: INSTALLER},
     'standalone': {'io.github.razdva122.cytvdesktopsetup': pair.CLEAN_SETUP},
-    'root': {ORIGINAL: INSTALLER, 'com.cleanyourtv.screensaver': 'click.cytv.screensaver'},
+    'root': {ORIGINAL: INSTALLER, 'com.cleanyourtv.screensaver': ids.SCREENSAVER},
 }
 FAMILIES = {'desktop': DESKTOP, 'standalone': STANDALONE, 'root': ROOT}
 RESERVED = ('click.cytv.', 'io.github.razdva122.cytv', 'com.cleanyourtv.',

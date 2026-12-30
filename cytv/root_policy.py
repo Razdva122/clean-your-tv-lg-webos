@@ -54,7 +54,11 @@ def verify_root_build(read, manifest, version, *, variant):
                 raise ValueError('Root updater runtime mismatch')
             if name.endswith('.ipk'):
                 files = package.data_files(raw)
-                app_id = 'com.cleanyourtv.' + folder.replace('-', '.')
+                from . import package_identity as ids
+                if package.ROOT_APP == ids.ROOT_HOME and not legacy:
+                    app_id = {'root-updater': ids.ROOT_UPDATER, 'system-updater': ids.SYSTEM_UPDATER}[folder]
+                else:
+                    app_id = 'com.cleanyourtv.' + folder.replace('-', '.')
                 service_id = app_id + '.service'
                 app = json.loads(files['usr/palm/applications/' + app_id + '/appinfo.json'])
                 service = files['usr/palm/services/' + service_id + '/package.json']

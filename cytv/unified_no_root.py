@@ -4,16 +4,15 @@ import json
 
 from . import graphics, no_root_observer, package, package_identity as ids, prompts, storage
 from .errors import UserError
-from .operations import HOME, HELPER, SYSTEM_UPDATER_APP, UPDATER_APP
 from .single_tile_maintenance import digests
 
 # Distinct plan order keeps all historical observer programs byte-identical.
 FILES = ['launcher.ipk', 'helper.ipk']
 PAIR = (ids.HOME, ids.HELPER)
-CONFLICTS = (*PAIR, HOME, HELPER, 'io.github.razdva122.cytvhome',
-             'io.github.razdva122.cytvhelper', 'io.github.razdva122.cytvdesktopsetup',
-             package.TILE_APP, package.ROOT_APP, package.RIBBON_APP, package.SCREENSAVER_APP,
-             'com.cleanyourtv.updater', SYSTEM_UPDATER_APP, UPDATER_APP)
+HISTORICAL = (*ids.CURRENT_COMPONENTS, 'com.cleanyourtv.updater',
+              'io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper',
+              'io.github.razdva122.cytvdesktopsetup', 'io.github.razdva122.cytvinstaller')
+CONFLICTS = (*PAIR, *ids.ROOT_CONFLICTS, *HISTORICAL, ids.NO_ROOT_SETUP)
 CONFLICT = 'Check the existing Clean Your TV installation before continuing.'
 
 
@@ -48,6 +47,34 @@ def packages(installer, resolution):
         bundles[name] = raw
         expected.update({path: sha for path, sha in digests(raw).items() if '/state/' not in path})
     return bundles, versions, expected
+
+
+def require_current_owner(installer, command):
+    # Existing operations and removal receipts belong to the earlier build.
+    # This applies only to the separate, freshly bound Desktop executable.
+    if command in ('doctor', 'status', 'home-diagnostics'):
+        return
+    if (command in ('migrate-root-startup', 'replace-system-updater')
+            or any(app['id'] in HISTORICAL for app in installer.installed_apps())):
+        raise UserError('Use the installer for the installed Clean Your TV version.')
+
+
+def require_fresh_desktop_root(installer):
+    if (installer.profile['edition'] != 'root' or installer.store.pending(installer.profile)
+            or not installer.manifest.get('canonical_root')
+            or any(app['id'] in CONFLICTS for app in installer.installed_apps())):
+        raise UserError(CONFLICT, reason_code='existing-installation')
+    for app in CONFLICTS:
+        installer.verify_absent(app)
+    from .root_runtime import require_fresh_root
+    require_fresh_root(installer)
+
+
+def require_managed_updates(installer):
+    # A unified installer can still service an older, managed installation.
+    # Gate on actual installed IDs before uploading or provisioning anything.
+    if any(app['id'] in PAIR for app in installer.installed_apps()):
+        raise UserError('Use the installer for the installed Clean Your TV version.')
 
 
 def require_clean(installer):

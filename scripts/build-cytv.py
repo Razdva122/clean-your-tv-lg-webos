@@ -538,12 +538,20 @@ def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratc
     return launcher
 
 
-def _prepare_payload(payload, work, versions, *, single_tile=False):
+def _prepare_payload(payload, work, versions, *, single_tile=False, fresh_pair=None):
     # Compiler intermediates stay local to this attempt. Only Zig's own caches
     # are shared, so a child left running cannot write into a later attempt.
     scratch = payload.parent
     stage_installer_support(payload, work)
-    launcher = stage_no_root_packages(payload, work, versions, single_tile=single_tile, scratch=scratch)
+    if fresh_pair is None:
+        launcher = stage_no_root_packages(payload, work, versions, single_tile=single_tile, scratch=scratch)
+    else:
+        from cytv import package_identity as ids
+        if single_tile or package.ROOT_APP != ids.ROOT_HOME:
+            raise ValueError('Fresh pair requires the isolated Desktop build')
+        shutil.copytree(fresh_pair, payload / 'unified-no-root')
+        launcher = no_root_home_sources()[0]
+        (payload / 'fallback.png').write_bytes(launcher['brand-v2-icon.png'])
     from scripts.chinese_fonts import with_fonts
     launcher = with_fonts(launcher)
     (payload / 'fonts').mkdir()
@@ -559,10 +567,12 @@ def _prepare_payload(payload, work, versions, *, single_tile=False):
                         *(['--single-tile'] if single_tile else [])], cwd=ROOT, check=True)
     keyfilter_guard = stage_c1_root(payload, work, versions['root'], scratch=scratch)
     subprocess.run([sys.executable, 'root-edition/build_updater.py', '--output', str(payload / 'root-updater')], cwd=ROOT, check=True)
-    stage_updater(payload)
+    if fresh_pair is None:
+        stage_updater(payload)
     subprocess.run([sys.executable,'system-updater/build.py','--output',str(payload/'system-updater'),
                     *(['--single-tile'] if single_tile else [])],cwd=ROOT,check=True)
-    stage_legacy_root_beta(payload, versions['root'], keyfilter_guard)
+    if fresh_pair is None:
+        stage_legacy_root_beta(payload, versions['root'], keyfilter_guard)
     if single_tile:
         from homebrew.build import build_tile
         for edition, name in package.TILE_FILES.items():
@@ -593,6 +603,11 @@ def _prepare_payload(payload, work, versions, *, single_tile=False):
                 'root_backends': ROOT_BACKENDS,
                 'files': {p.relative_to(payload).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                           for p in sorted(payload.rglob('*')) if p.is_file()}}
+    if fresh_pair is not None:
+        for key in ('legacy_root_beta', 'ribbon', 'screensaver', 'screensaver_version', 'lightweight_media'):
+            del manifest[key]
+        manifest.update(unified_no_root=True, canonical_root=True,
+                        home_version=ids.HOME_VERSION, helper_version=ids.HELPER_VERSION)
     if single_tile:
         manifest['single_tile'] = {**package.TILE_FILES, 'version': versions['release']}
     (payload / 'payload.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')

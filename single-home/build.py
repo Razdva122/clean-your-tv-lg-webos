@@ -134,6 +134,7 @@ def write_catalog(output, base, entries, *, setup_version=None, resolution=None,
         stage = Path(temp) / 'feed'
         cards = [add_catalog_card(stage, base, *entry) for entry in entries]
         from homebrew.pair_identity import HOME, HELPER
+        from cytv.package_identity import ROOT_CONFLICTS
         if clean:
             from homebrew.pair_identity import CLEAN_HOME as HOME, CLEAN_HELPER as HELPER, CLEAN_WEBOS
             if not pair_setup:
@@ -190,11 +191,12 @@ def desktop_setup_entry(stage, base, cards, version, resolution, *, pair_setup=F
         assets['index.html'] = assets['index.html'].replace(b'<title>Clean Your TV</title>', b'<title>CYTV No-root Setup</title>')
     if clean:
         from homebrew.pair_identity import HOME, HELPER
+        from cytv.package_identity import ROOT_CONFLICTS
         # Treat previous standalone apps as conflicts, never read their data.
         anchor = b"          'com.gathin.tvhome.ribbon',"
         if assets['ui.js'].count(anchor) != 1:
             raise ValueError('Setup owner list changed')
-        assets['ui.js'] = assets['ui.js'].replace(anchor, b','.join(encode(app_id).strip() for app_id in (HOME, HELPER)) + b',' + anchor)
+        assets['ui.js'] = assets['ui.js'].replace(anchor, b','.join(encode(app_id).strip() for app_id in (HOME, HELPER, *ROOT_CONFLICTS)) + b',' + anchor)
     assets = compile_web(assets)
     assets['appinfo.json'] = encode(info)
     files = {'usr/palm/applications/' + app + '/' + name: data for name, data in assets.items()}

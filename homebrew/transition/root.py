@@ -95,12 +95,23 @@ def build(output):
         run('root-edition/build.py', '--single-tile', '--output', 'build/root', '--version', versions['root'])
         run('root-edition/build_updater.py', '--output', 'build/updater')
         run('system-updater/build.py', '--single-tile', '--output', 'build/supervisor')
-        run('-c', """from homebrew.build import build_payload, build_installer, APP_ID
+        package_installer(tree, runtime, fresh=False)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(tree / 'build/installer', output)
+
+
+def package_installer(tree, runtime, *, fresh):
+    run_tree(tree, '-c', """from homebrew.build import build_payload, build_installer, APP_ID
 import sys
 from pathlib import Path
 if APP_ID != sys.argv[2]:
     raise ValueError('Wrong tile identity')
-build_payload('build/root', 'build/updater', 'build/supervisor', Path(sys.argv[1]), 'build/payload')
+if sys.argv[4] == 'fresh':
+    root = Path('build/components')
+    build_payload(root/'root', root/'root-updater', root/'system-updater',
+                  Path(sys.argv[1]), 'build/payload', root_only=True)
+else:
+    build_payload('build/root', 'build/updater', 'build/supervisor', Path(sys.argv[1]), 'build/payload')
 ipk = build_installer('build/payload', 'build/installer', sys.argv[3], fresh_recovery=True)
 # Use the canonical offline validator with the same isolated identity as Setup.
 import runpy, json
@@ -109,9 +120,7 @@ tag = 'v' + json.loads(Path('release-versions.json').read_bytes())['release']
 meta = gate['manifest'](ipk.read_bytes(), gate['ASSETS'] + tag + '/' + ipk.name,
                         'https://cytv.click/get/root.png', gate['REPOSITORY'])
 (ipk.parent / gate['MANIFEST_NAME']).write_text(json.dumps(meta, sort_keys=True, indent=2))
-""", str(runtime), INSTALLER, VERSION)
-        output.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(tree / 'build/installer', output)
+""", str(runtime), INSTALLER, VERSION, 'fresh' if fresh else 'reference')
 
 
 if __name__ == '__main__':

@@ -81,7 +81,7 @@ class IdentityMigrationTests(unittest.TestCase):
         data = profile()
         data['config']['dockApps'] = ids
         plan = rehearse('root', ids, data)
-        self.assertEqual(plan.preview()['config']['dockApps'], ['click.cytv.root', 'click.cytv.installer'])
+        self.assertEqual(plan.preview()['config']['dockApps'], ['click.cytv.root.home', 'click.cytv.installer'])
 
     def test_unknown_partial_mixed_or_existing_owner_blocks_planning(self):
         for other in (TARGET, 'click.cytv.helper', 'click.cytv.setup', 'click.cytv.unknown',
@@ -112,7 +112,7 @@ class IdentityMigrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rehearse('desktop', PAIR, self.data)
         plan = rehearse('desktop', PAIR + [ribbon], self.data)
-        self.assertEqual(plan.preview()['config']['dockApps'], ['click.cytv.home.ribbon'])
+        self.assertEqual(plan.preview()['config']['dockApps'], ['click.cytv.ribbon'])
         self.data['config']['dockApps'] = ['io.github.razdva122.cytvhelper']
         with self.assertRaises(ValueError):
             rehearse('desktop', PAIR + [ribbon], self.data)
