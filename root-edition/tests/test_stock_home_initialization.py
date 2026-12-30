@@ -88,6 +88,64 @@ class StockHomeTests(unittest.TestCase):
             self.assertEqual(self.calls.count('home-stock'), 1)
             self.assertEqual(self.apps['home'], STOCK)
 
+    def test_desktop_chooser_null_requires_verified_clean_predecessor_and_its_successor(self):
+        self.apps['home'] = None
+        base = self.root/'clean-your-tv-installation'
+        base.mkdir()
+        self.root = self.root/'root'
+        self.root.mkdir()
+        old, new, previous, current = [letter*32 for letter in 'abcd']
+        lease = dict(schema=1, owner='product', terminal=False, stage='root-deploy', journal='product-'+new+'.json', id=current)
+        request = dict(operation=new, state='pending', action='install', lease=current, stage='root-deploy',
+                       clean_predecessor=old, home_changed=False)
+        clean = dict(schema=1, protocol='clean-removal-v1', operation=old, lease=previous,
+                     stage='verified-clean', state='complete', current=True, profileless_cleanup_eligible=True,
+                     routes={'mode': 'chooser-stock'}, result=dict(verified_clean=True, private_cleanup_verified=True))
+        plan = dict(operation=old, lease=previous, successor=current)
+        def save():
+            for name, value in (('operation', lease), ('request-'+new, request),
+                                ('clean-removal-'+old, clean), ('component-fences-plan-'+old, plan)):
+                (base/(name+'.json')).write_text(json.dumps(value))
+
+        with patch.object(p, 'STATE', self.root), patch.object(p, 'chooser_lg_selected', return_value=True) as selected:
+            for target, change in (
+                (clean, dict(schema=True)), (lease, dict(schema=True)),
+                (lease, dict(terminal=True)), (lease, dict(id=previous)), (request, dict(home_manager='unknown')),
+                (request, dict(stage='complete')), (request, dict(clean_predecessor=new)),
+                (clean, dict(routes={'mode': 'stock-profiles'})), (clean, dict(current=False)),
+                (clean, dict(stage='restart-required')), (clean['result'], dict(private_cleanup_verified=False)),
+                (plan, dict(lease=current)), (plan, dict(successor=previous)),
+            ):
+                with self.subTest(change=change), patch.dict(target, change):
+                    save()
+                    with self.assertRaises(ValueError):
+                        p.prepare_stock_home()
+            with patch.dict(clean), patch.dict(plan):
+                del clean['lease'], plan['lease']
+                save()
+                with self.assertRaises(ValueError):
+                    p.prepare_stock_home()
+            with patch.dict(lease, id='invalid'), patch.dict(request, lease='invalid'), patch.dict(plan, successor='invalid'):
+                save()
+                with self.assertRaises(ValueError):
+                    p.prepare_stock_home()
+            save()
+            selected.return_value = False
+            with self.assertRaises(ValueError):
+                p.prepare_stock_home()
+            self.assertNotIn('home-stock', self.calls)
+            selected.return_value = True
+            self.write_mode = 'no-op'
+            with self.assertRaises(ValueError):
+                p.prepare_stock_home()
+            with self.assertRaises(ValueError):
+                p.prepare_stock_home()
+            self.assertEqual(self.calls.count('home-stock'), 1)
+            self.apps['home'] = STOCK
+            p.prepare_stock_home()
+            self.assertEqual(self.calls.count('home-stock'), 1)
+            self.assertEqual(self.apps['MembershipApp'], 'com.webos.app.overlaymembership')
+
     def test_existing_valid_setting_is_never_rewritten(self):
         for home in (STOCK,'other.home'):
             self.apps['home'] = home; self.calls.clear()

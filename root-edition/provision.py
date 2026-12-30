@@ -450,9 +450,35 @@ def chooser_install_pending():
     if not match or lease.get('owner') != 'product' or lease.get('terminal') is not False:
         return False
     request = json.loads(secure(base/('request-'+match[1]+'.json')))
-    return (request.get('operation') == match[1] and request.get('lease') == lease['id']
-            and request.get('state') == 'pending' and request.get('action') == 'install'
-            and request.get('home_manager') == 'home-chooser')
+    if (request.get('operation') != match[1] or request.get('lease') != lease['id']
+            or request.get('state') != 'pending' or request.get('action') != 'install'):
+        return False
+    if 'home_manager' in request:
+        return request['home_manager'] == 'home-chooser'
+
+    # Desktop selects its manager after deployment. Only the exact successor
+    # of a verified Chooser cleanup may initialize LG during that deployment.
+    old = request.get('clean_predecessor')
+    if (not isinstance(old, str) or not re.fullmatch('[a-f0-9]{32}', old) or old == match[1]
+            or not isinstance(lease['id'], str) or not re.fullmatch('[a-f0-9]{32}', lease['id'])
+            or type(lease.get('schema')) is not int or lease['schema'] != 1
+            or lease.get('stage') != 'root-deploy' or request.get('stage') != 'root-deploy'
+            or request.get('home_changed') is not False or 'tv_activation' in request
+            or 'homebrew_settings' in request):
+        return False
+    clean = json.loads(secure(base/('clean-removal-'+old+'.json')))
+    plan = json.loads(secure(base/('component-fences-plan-'+old+'.json')))
+    return (type(clean.get('schema')) is int and clean['schema'] == 1
+            and clean.get('protocol') == 'clean-removal-v1'
+            and isinstance(clean.get('lease'), str) and re.fullmatch('[a-f0-9]{32}', clean['lease'])
+            and clean.get('operation') == plan.get('operation') == old
+            and clean.get('lease') == plan.get('lease') != lease['id']
+            and plan.get('successor') == lease['id']
+            and clean.get('stage') == 'verified-clean' and clean.get('state') == 'complete'
+            and clean.get('current') is True and clean.get('profileless_cleanup_eligible') is True
+            and clean.get('routes') in ({'mode': 'chooser-stock'}, {'mode': 'chooser-profiles'})
+            and clean.get('result', {}).get('verified_clean') is True
+            and clean.get('result', {}).get('private_cleanup_verified') is True)
 
 
 def require_home_interfaces():
@@ -509,8 +535,8 @@ def prepare_stock_home():
         reply = rpc('home-read')
         try: value = reply['settings']['defaultApps']
         except (KeyError, TypeError) as error: raise ValueError('Incomplete Home settings readback') from error
-        # Chooser clears this override explicitly. Only a bound fresh
-        # Chooser install may use the existing journaled LG initialization.
+        # Chooser explicitly clears this override. Require a bound install
+        # before using the existing journaled LG initialization.
         if (isinstance(value, dict) and 'home' in value and value['home'] is None
                 and reply.get('returnValue') is True and chooser_lg_selected() and chooser_install_pending()):
             return {key: item for key, item in value.items() if key != 'home'}

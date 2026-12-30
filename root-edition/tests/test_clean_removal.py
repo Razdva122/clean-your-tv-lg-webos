@@ -3461,6 +3461,20 @@ def luna(uri, payload):
                 result = resume()
         self.assertEqual(result['stage'], 'verified-clean', result.get('last_failure'))
         self.assertEqual(result['routes'], {'mode': 'chooser-profiles'})
+        with patch.object(device, 'home_chooser_state', return_value=state):
+            self.assertTrue(driver.inspect()['chooser_stock_verified'])
+            # Check the real request stage and archive plan while the next
+            # desktop operation owns the lease, before the Root payload runs.
+            import provision
+            def deploy(payload, options):
+                with patch.object(provision, 'secure', lambda path: (Path(driver.store.root)/path.name).read_bytes()):
+                    self.assertTrue(provision.chooser_install_pending())
+            with patch.object(device, 'preflight'), patch.object(device, 'inspect', return_value={'state': 'fresh'}), \
+                    patch.object(device, 'deploy', side_effect=deploy) as submitted, patch.object(device, 'updater'), \
+                    patch.object(device, 'readback', return_value={'verified': True}), patch.object(device, 'log'):
+                fresh = driver.install('7'*32, device.payload)
+            self.assertEqual(fresh['state'], 'complete', fresh)
+            submitted.assert_called_once()
         self.assertEqual(result['removal'], failed['removal'])
         self.assertEqual(calls.count('remove-'+app), 1)
 

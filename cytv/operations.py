@@ -932,11 +932,10 @@ with os.fdopen(f,'rb') as stream:
                         for name in CALLS:
                             checks.pop(name, None)
                             self.checks.update(name, 'unknown')
-                    elif backend is not None:
-                        verify(self.remote, self.checks, self.tv_info,
-                               allow_compositor=backend.get('admission_schema') == 3, diagnose=diagnose)
                     else:
-                        verify(self.remote, self.checks, self.tv_info)
+                        verify(self.remote, self.checks, self.tv_info,
+                               allow_compositor=backend is not None and backend.get('admission_schema') == 3,
+                               diagnose=diagnose, check_chooser=install and not diagnose and not self.profile.get('root_variant'))
                 else:
                     checks.update(dict.fromkeys(CALLS, 'unknown'))
                     observe_blocked_home = (diagnose and backend is not None and checks['root-user'] == 'pass'
@@ -998,6 +997,11 @@ with os.fdopen(f,'rb') as stream:
                     except (OSError, ValueError, RuntimeError):
                         if after_verified_removal:
                             raise
+                if self.tv_info.get('chooser_null') and not (maintain and installation.get('chooser_stock_verified') is True):
+                    from .root_capabilities import RootCapabilityError
+                    checks['home-settings'] = 'fail'
+                    self.checks.update('home-settings', 'fail')
+                    raise RootCapabilityError()
                 if existing and not maintain:
                     raise ExistingRoot('Root is already installed or recovery state remains. Connect interactively to review reinstallation; existing state was left unchanged.')
         else:
