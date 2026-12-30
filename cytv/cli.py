@@ -1033,7 +1033,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     from . import unified_no_root
                     if args.migrate_home or profile.get('root_variant') or reinstall_step:
                         raise UserError('Use the installer for the installed Clean Your TV version.')
-                    unified_no_root.require_fresh_desktop_root(installer)
+                    unified_no_root.check_desktop_root_slots(installer)
                 if profile['edition'] == 'no-root' and manifest.get('unified_no_root') and not pending:
                     from . import unified_no_root
                     from .outcomes import START_HELPER, summary

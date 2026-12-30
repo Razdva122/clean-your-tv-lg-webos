@@ -153,7 +153,7 @@ class CurrentIdentities(unittest.TestCase):
             Installer.enable_system_updates(installer)
         installer.installed_apps.assert_not_called()
 
-    def test_clean_desktop_requires_empty_slots_and_no_retained_root(self):
+    def test_clean_desktop_requires_empty_slots_before_and_after_preflight(self):
         installer = Mock(profile={'edition':'root'}, manifest={'canonical_root':True})
         installer.store.pending.return_value = None
         for app in unified_no_root.CONFLICTS:
@@ -162,9 +162,12 @@ class CurrentIdentities(unittest.TestCase):
                 unified_no_root.require_fresh_desktop_root(installer)
         installer.verify_absent.assert_not_called()
         installer.installed_apps.return_value = []
-        with patch('cytv.root_runtime.require_fresh_root') as fresh:
-            unified_no_root.require_fresh_desktop_root(installer)
-            fresh.assert_called_once_with(installer)
+        installer.remote.run.return_value = 'CYTV_FRESH_ROOT'
+        installer._desktop_root_observed = False
+        with patch('cytv.root_runtime.require_idle') as idle:
+            unified_no_root.check_desktop_root_slots(installer)
+            idle.assert_called_once_with(installer.store, installer.profile)
+            installer._check_root_routing.assert_called_once_with()
         self.assertEqual([x.args[0] for x in installer.verify_absent.call_args_list],
                          list(unified_no_root.CONFLICTS))
 
