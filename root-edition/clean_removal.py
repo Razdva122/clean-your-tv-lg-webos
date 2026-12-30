@@ -773,7 +773,15 @@ def compact_audit(record, store):
             elif key in ('failure','last_failure') and isinstance(item,dict):
                 result[key]=safe_failure(item)
         return result
-    def safe_component(value):
+    def safe_component(key, value):
+        # Keep only completed No-root routing evidence, never the transaction payload.
+        if isinstance(value, dict) and value.get('edition') == 'no-root':
+            phase = value.get('phase')
+            if (key == 'system-update' and phase in ('complete', 'rolled-back')
+                    and value.get('homeResumePhase') == phase):
+                return dict(phase=phase, edition='no-root', homeResumePhase=phase)
+            if key == 'system-engine' and phase == 'complete':
+                return dict(phase=phase, edition='no-root')
         # Keep the exact inert markers used by final stock-route readback.
         # A malformed journal must remain distinguishable from an absent one.
         if (isinstance(value, dict) and type(value.get('version')) is int
@@ -797,11 +805,11 @@ def compact_audit(record, store):
         if value is not None:
             original[key]=safe(value)
             store.write(key+'-'+original['operation'],original[key])
-    original['components']={key:safe_component(value) for key,value in original.get('components',{}).items()}
+    original['components']={key:safe_component(key, value) for key,value in original.get('components',{}).items()}
     if original.get('removal') is not None:original['removal']=safe(original['removal'])
     if 'fenced_components' in record:
         record['fenced_component_digests']={key:digest(value) for key,value in record['fenced_components'].items() if value is not None}
-        record['fenced_components']={key:safe_component(value) for key,value in record['fenced_components'].items()}
+        record['fenced_components']={key:safe_component(key, value) for key,value in record['fenced_components'].items()}
     for app,item in record['packages'].items():
         if item.get('state')=='terminal':
             proof=item['terminal']

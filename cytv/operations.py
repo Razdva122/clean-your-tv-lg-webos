@@ -684,6 +684,11 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         if reply.get('reason')=='project-apps-remain':
             raise UserError('Clean Your TV apps are present after the previous full removal. To switch to Root, first run Uninstall Clean Your TV with the saved Root connection. This removes No-root Home and Helper too; back up preferences, wait for verified removal, then install Root.',reason_code='project-apps-remain')
         result=reply.get('installation')
+        if (self.manifest.get('canonical_root') is True and isinstance(result, dict)
+                and 'clean_removal_verified' in result
+                and (reply.get('stage') != 'inspect' or reply.get('code') != 'inspected'
+                     or reply.get('state') != 'fresh' or reply.get('active_operation') is not None)):
+            raise UserError(PREVIOUS_ROOT_RECOVERY, reason_code='clean-handoff-refused')
         if not isinstance(result,dict):
             raise UserError('Root operation was not confirmed. Run cytv status; retain recovery state.', reason_code='root-operation-unconfirmed')
         return result
@@ -852,6 +857,7 @@ with os.fdopen(f,'rb') as stream:
     def preflight(self, install=False, home_interfaces=False, stop_running_helper=False, *, fresh_only=False,
                   diagnose=False, defer_helper=False, after_verified_removal=False):
         from .root_capabilities import CALLS, clear_home_observations, verify
+        self._desktop_root_admitted = None
         self.tv_info.pop('root_mrcu_probe', None)
         self.tv_info.pop('root_input_readiness', None)
         self.tv_info.pop('root_input_sysfs', None)
@@ -995,11 +1001,16 @@ with os.fdopen(f,'rb') as stream:
                 raise UserError('Root requirements failed or could not be verified: {requirements}. Check the diagnostic report.'.format(
                     requirements=', '.join(failed)), reason_code='root-requirements')
             if install:
-                paths = [ROOT_STATE, BASE + '/applications/' + package.ROOT_APP,
-                         BASE + '/services/' + package.ROOT_APP + '.service', BASE + '/packages/' + package.ROOT_APP,
-                         '/var/lib/clean-your-tv-installation/operation.json']
-                condition = ' || '.join('[ -e ' + p + ' ] || [ -L ' + p + ' ]' for p in paths)
-                existing=self.remote.run('if ' + condition + '; then printf CYTV_EXISTING_ROOT; fi').strip()
+                canonical = self.manifest.get('canonical_root') is True
+                if canonical:
+                    from .unified_no_root import desktop_root_retained
+                    existing = desktop_root_retained(self)
+                else:
+                    paths = [ROOT_STATE, BASE + '/applications/' + package.ROOT_APP,
+                             BASE + '/services/' + package.ROOT_APP + '.service', BASE + '/packages/' + package.ROOT_APP,
+                             '/var/lib/clean-your-tv-installation/operation.json']
+                    condition = ' || '.join('[ -e ' + p + ' ] || [ -L ' + p + ' ]' for p in paths)
+                    existing=self.remote.run('if ' + condition + '; then printf CYTV_EXISTING_ROOT; fi').strip()
                 maintain=False
                 self._native_clean_install=False
                 if existing:
@@ -1008,18 +1019,24 @@ with os.fdopen(f,'rb') as stream:
                         installation=self.root_installation(for_install=True) if native else self.root_installation()
                         maintain=(installation.get('clean_removal_verified') is True and
                                   installation.get('can_install') is True)
+                        if canonical and (not maintain or installation.get('state') != 'fresh'
+                                or installation.get('reason') != 'verified_clean_removal'
+                                or installation.get('can_maintain') is not False):
+                            raise UserError(PREVIOUS_ROOT_RECOVERY, reason_code='clean-handoff-refused')
                         self._native_clean_install=maintain and native
                     except UserError as error:
-                        if after_verified_removal or error.reason_code in ('restart-required', 'project-apps-remain'):
+                        if canonical or after_verified_removal or error.reason_code in ('restart-required', 'project-apps-remain'):
                             raise
                     except (OSError, ValueError, RuntimeError):
-                        if after_verified_removal:
+                        if canonical or after_verified_removal:
                             raise
                 if self.tv_info.get('chooser_null') and not (maintain and installation.get('chooser_stock_verified') is True):
                     from .root_capabilities import RootCapabilityError
                     checks['home-settings'] = 'fail'
                     self.checks.update('home-settings', 'fail')
                     raise RootCapabilityError()
+                if canonical:
+                    self._desktop_root_admitted = (maintain, self.tv_info.get('home_backend'))
                 if existing and not maintain:
                     raise ExistingRoot('Root is already installed or recovery state remains. Connect interactively to review reinstallation; existing state was left unchanged.')
         else:
@@ -1821,11 +1838,12 @@ else:
                         time.sleep(1)
                 raise UserError('Home Helper stop could not be verified. Keep recovery state and run cytv status.')
         from .helper_stop import PROGRAM
+        # Keep Node refusals (1) distinct from a PID timeout (124) in SSH diagnostics.
         self.remote.run(
             'if [ -f ' + HELPER_STATE + '/controller.pid ]; then '
             '/usr/bin/node || exit 1; '
             'n=0; while [ -e ' + HELPER_STATE + '/controller.pid ]; do '
-            'n=$((n+1)); [ "$n" -le 15 ] || exit 1; sleep 1; done; '
+            'n=$((n+1)); [ "$n" -le 15 ] || exit 124; sleep 1; done; '
             'else cat >/dev/null; fi',
             data=PROGRAM.encode(), timeout=25)
 

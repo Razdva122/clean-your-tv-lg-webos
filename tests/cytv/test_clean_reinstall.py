@@ -3,7 +3,8 @@ import os
 import unittest
 from unittest.mock import Mock, patch
 from tests.cytv import test_operations
-from cytv.errors import ExistingRoot
+from cytv.errors import ExistingRoot, UserError
+from cytv import unified_no_root
 
 CLEAN={'state':'fresh','reason':'verified_removal','can_install':True,
        'can_maintain':False,'clean_removal_verified':True}
@@ -68,6 +69,88 @@ class CleanReinstallTests(unittest.TestCase):
             with self.subTest(operation=operation),self.assertRaises(UserError) as caught:operation()
             self.assertEqual(caught.exception.reason_code,'restart-required')
         inst.root_action.assert_not_called()
+
+    def desktop_fixture(self, native=False, probe='CYTV_RETAINED_ROOT'):
+        inst, remote = self.native_fixture() if native else self.fixture()
+        inst.manifest['canonical_root'] = True
+        inst.installed_apps = Mock(return_value=[])
+        inst.verify_absent = Mock()
+        inst._check_root_routing = Mock()
+        inst.root_installation.return_value = dict(CLEAN, reason='verified_clean_removal')
+        inst.probe = Mock(return_value=probe)
+        run = remote.run
+        remote.run = lambda command, **kw: inst.probe() if 'CYTV_FRESH_ROOT' in command else run(command, **kw)
+        return inst
+
+    def test_desktop_after_removal_requires_live_driver_inspection(self):
+        for native in (False, True):
+            with self.subTest(native=native):
+                inst = self.desktop_fixture(native)
+                unified_no_root.check_desktop_root_slots(inst)
+                inst.root_installation.assert_not_called()
+                with self.assertRaises(UserError):
+                    unified_no_root.require_fresh_desktop_root(inst)
+                inst.preflight(install=True, home_interfaces=True)
+                inst.root_installation.assert_called_once_with(**({'for_install':True} if native else {}))
+                unified_no_root.require_fresh_desktop_root(inst)
+                self.assertIs(inst._native_clean_install, native)
+                self.assertIsNone(self.store.pending(inst.profile))
+                inst.root_installation.side_effect = UserError('stale proof')
+                with self.assertRaisesRegex(UserError, 'stale proof'):
+                    inst.preflight(install=True, home_interfaces=True)
+                with self.assertRaises(UserError):
+                    unified_no_root.require_fresh_desktop_root(inst)
+
+    def test_desktop_refuses_incomplete_inspection_without_offering_reinstallation(self):
+        for change in (dict(state='installed'), dict(reason='unknown'), dict(can_maintain=True),
+                       dict(can_install=1), dict(clean_removal_verified=False), dict(clean_removal_verified=1)):
+            with self.subTest(change=change):
+                inst = self.desktop_fixture()
+                inst.root_installation.return_value.update(change)
+                with self.assertRaises(UserError) as caught:
+                    inst.preflight(install=True, home_interfaces=True)
+                self.assertEqual(caught.exception.reason_code, 'clean-handoff-refused')
+                self.assertNotIsInstance(caught.exception, ExistingRoot)
+                self.assertIsNone(self.store.pending(inst.profile))
+
+    def test_desktop_requires_consistent_inspection_envelope(self):
+        inst = self.desktop_fixture()
+        proof = inst.root_installation.return_value
+        del inst.root_installation
+        reply = dict(stage='inspect', code='inspected', state='fresh', installation=proof, active_operation=None)
+        inst.product_action = Mock(return_value=reply)
+        inst.preflight(install=True, home_interfaces=True)
+        inst.product_action.assert_called_once_with('inspect')
+        for change in (dict(stage='blocked'), dict(code='unknown'), dict(state='recovery_required'),
+                       dict(active_operation={'state':'pending'})):
+            with self.subTest(change=change):
+                inst.product_action.return_value = dict(reply, **change)
+                with self.assertRaises(UserError) as caught:
+                    inst.preflight(install=True, home_interfaces=True)
+                self.assertEqual(caught.exception.reason_code, 'clean-handoff-refused')
+
+    def test_desktop_rechecks_freshness_apps_and_route(self):
+        inst = self.desktop_fixture(probe='CYTV_FRESH_ROOT')
+        unified_no_root.check_desktop_root_slots(inst)
+        inst.preflight(install=True, home_interfaces=True)
+        unified_no_root.require_fresh_desktop_root(inst)
+        inst.root_installation.assert_not_called()
+        for changed in ('', 'unexpected', 'CYTV_RETAINED_ROOT'):
+            inst.probe.return_value = changed
+            with self.assertRaises(UserError):
+                unified_no_root.require_fresh_desktop_root(inst)
+        inst = self.desktop_fixture()
+        inst.preflight(install=True, home_interfaces=True)
+        inst.probe.return_value = 'CYTV_FRESH_ROOT'
+        with self.assertRaises(UserError):
+            unified_no_root.require_fresh_desktop_root(inst)
+        inst.probe.return_value = 'CYTV_RETAINED_ROOT'
+        inst._check_root_routing.side_effect = UserError('routing remains')
+        with self.assertRaisesRegex(UserError, 'routing remains'):
+            unified_no_root.require_fresh_desktop_root(inst)
+        inst.installed_apps.return_value = [{'id':unified_no_root.PAIR[0]}]
+        with self.assertRaisesRegex(UserError, 'existing Clean Your TV'):
+            unified_no_root.require_fresh_desktop_root(inst)
 
     def test_preflight_accepts_only_current_verified_clean_removal(self):
         inst,remote=self.fixture();inst.preflight(install=True,home_interfaces=True)

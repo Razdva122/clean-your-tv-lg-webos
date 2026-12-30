@@ -59,15 +59,40 @@ def require_current_owner(installer, command):
         raise UserError('Use the installer for the installed Clean Your TV version.')
 
 
-def require_fresh_desktop_root(installer):
+def check_desktop_root_slots(installer):
+    """Check vacancies before preflight selects a working Python for driver inspection."""
     if (installer.profile['edition'] != 'root' or installer.store.pending(installer.profile)
-            or not installer.manifest.get('canonical_root')
+            or installer.manifest.get('canonical_root') is not True or installer.profile.get('root_variant')
             or any(app['id'] in CONFLICTS for app in installer.installed_apps())):
         raise UserError(CONFLICT, reason_code='existing-installation')
     for app in CONFLICTS:
         installer.verify_absent(app)
-    from .root_runtime import require_fresh_root
-    require_fresh_root(installer)
+    from .root_runtime import require_idle
+    require_idle(installer.store, installer.profile)
+    installer._check_root_routing()
+    return desktop_root_retained(installer)
+
+
+def desktop_root_retained(installer):
+    from .root_runtime import FRESH_PROBE
+    state = installer.remote.run(FRESH_PROBE, timeout=10).strip()
+    if state not in ('CYTV_FRESH_ROOT', 'CYTV_RETAINED_ROOT'):
+        raise UserError(CONFLICT, reason_code='clean-handoff-refused')
+    retained = state == 'CYTV_RETAINED_ROOT'
+    if getattr(installer, '_desktop_root_observed', retained) is not retained:
+        raise UserError(CONFLICT, reason_code='clean-handoff-refused')
+    installer._desktop_root_observed = retained
+    return retained
+
+
+def require_fresh_desktop_root(installer):
+    # The actual submission repeats verify_clean under the ownership lock.
+    # Never switch between fresh and retained delivery after preflight.
+    retained = check_desktop_root_slots(installer)
+    if (getattr(installer, '_desktop_root_admitted', None) != (retained, installer.tv_info.get('home_backend'))
+            or (retained and installer.tv_info.get('home_backend') == 'c1-native-gate'
+                and getattr(installer, '_native_clean_install', False) is not True)):
+        raise UserError(CONFLICT, reason_code='clean-handoff-refused')
 
 
 def require_pair_updates(installer):

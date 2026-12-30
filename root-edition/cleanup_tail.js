@@ -478,20 +478,55 @@ function chooserStockEligible() {
       );
     });
 }
+function cancelledDeploy(value) {
+  return (
+    object(value) &&
+    Object.keys(value).sort().join(',') === 'app,stage,version' &&
+    value.version === 1 &&
+    value.app === apps[0] &&
+    value.stage === 'cancellation-admitted'
+  );
+}
+// Only a read-only recheck may recognize SAM's empty representation of a
+// previously verified explicit LG destination. Never change the saved routes.
+function verifiedStockChooser(home) {
+  if (
+    mode !== 'verify' ||
+    record.stage !== 'verified-clean' ||
+    (home !== null && home !== '') ||
+    !Array.isArray(record.routes) ||
+    record.routes.length !== 3 ||
+    !record.routes.every(function (route) {
+      return route === 'com.webos.app.home';
+    })
+  )
+    return false;
+  var root = '/var/lib/clean-your-tv-root';
+  return (
+    !exists(root + '/external-home.json') &&
+    (!exists(root) ||
+      (exists(root + '/deploy.json') &&
+        cancelledDeploy(json(openDir(root), 'deploy.json'))))
+  );
+}
 function stockProfilesEligible() {
   var original = record.original;
   if (!object(original) || !object(original.lease)) return false;
   var lease = original.lease,
+    updated = lease.owner === 'system-update',
     supervisor =
       object(record.routes) &&
       record.routes.mode === 'chooser-profiles' &&
-      lease.owner === 'system-bootstrap' &&
       lease.id === record.lease &&
       lease.schema === 1 &&
-      lease.stage === 'complete' &&
       lease.terminal === true &&
-      lease.journal === 'bootstrap.json' &&
-      Object.keys(lease).length === 6;
+      Object.keys(lease).length === 6 &&
+      (updated
+        ? lease.journal === 'transaction.json' &&
+          (lease.stage === 'complete' || lease.stage === 'rolled-back')
+        : lease.owner === 'system-bootstrap' &&
+          lease.stage === 'complete' &&
+          lease.journal === 'bootstrap.json');
   if (!supervisor && !stockProfileOwner(lease)) return false;
   var noRoot = original.lease.owner === 'no-root',
     journals = [
@@ -524,13 +559,7 @@ function stockProfilesEligible() {
         value.phase === 'cancellation-admitted'
       );
     if (!noRoot || !object(value)) return false;
-    if (key === 'deploy')
-      return (
-        Object.keys(value).sort().join(',') === 'app,stage,version' &&
-        value.version === 1 &&
-        value.app === 'com.cleanyourtv.root.preview' &&
-        value.stage === 'cancellation-admitted'
-      );
+    if (key === 'deploy') return cancelledDeploy(value);
     return (
       (key === 'root-bootstrap' || key === 'system-bootstrap') &&
       Object.keys(value).length === 1 &&
@@ -541,13 +570,28 @@ function stockProfilesEligible() {
     return (
       object(value) &&
       Object.keys(value).length ===
-        journals.length + (value['system-engine'] === null ? 1 : 0) &&
+        journals.length +
+          (updated || value['system-engine'] === null ? 1 : 0) &&
       journals.every(function (key) {
         if (supervisor) {
           var entry = value[key];
+          if (updated && key === 'system-update') {
+            var engine = value['system-engine'];
+            return (
+              object(engine) &&
+              Object.keys(engine).length === 2 &&
+              engine.phase === 'complete' &&
+              engine.edition === 'no-root' &&
+              object(entry) &&
+              Object.keys(entry).length === 3 &&
+              entry.edition === 'no-root' &&
+              entry.phase === lease.stage &&
+              entry.homeResumePhase === lease.stage
+            );
+          }
           if (key !== 'system-bootstrap') return entry === null;
           return (
-            value['system-engine'] === null &&
+            (updated || value['system-engine'] === null) &&
             object(entry) &&
             Object.keys(entry).length === 3 &&
             entry.phase === 'complete' &&
@@ -1078,6 +1122,7 @@ async function absent() {
         object(record.routes) && record.routes.mode === 'stock-profiles',
       defaultApps = (await readDefaultApps(stockProfiles)) || {},
       home = defaultApps.home,
+      verifiedChooser = verifiedStockChooser(home),
       stockOnly =
         record.profileless_cleanup_eligible === true &&
         object(record.routes) &&
@@ -1089,11 +1134,12 @@ async function absent() {
         record.routing_never_applied === true &&
         record.routes &&
         record.routes.mode === 'never-applied';
+    if (verifiedChooser) chooserStock = true;
     if (chooserStock) {
       if (
         (home !== null && home !== '') ||
         record.profileless_cleanup_eligible !== true ||
-        Object.keys(record.routes).length !== 1 ||
+        (!verifiedChooser && Object.keys(record.routes).length !== 1) ||
         !chooserStockEligible() ||
         (chooserProfiles && !stockProfilesEligible())
       )
@@ -1129,7 +1175,8 @@ async function absent() {
     if (chooserStock || stockProfiles) {
       if (
         profiles.defaultApps.categories.home !== 'com.webos.app.home' ||
-        profiles.idleApp.appId !== 'com.webos.app.home'
+        profiles.idleApp.appId !== 'com.webos.app.home' ||
+        (verifiedChooser && profiles.idleApp.support !== true)
       )
         throw Error('route-changed');
     } else if (profiles) {

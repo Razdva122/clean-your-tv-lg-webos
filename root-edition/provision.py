@@ -443,6 +443,24 @@ def chooser_lg_selected():
     return False
 
 
+def completed_stock_cleanup(clean):
+    # A later Chooser reset can clear a previously explicit LG default. The
+    # historical receipt must still describe all three LG destinations.
+    result = clean.get('result')
+    return (clean.get('routes') == ['com.webos.app.home'] * 3
+            and type(clean.get('schema')) is int and clean['schema'] == 1
+            and clean.get('protocol') == 'clean-removal-v1'
+            and clean.get('stage') == 'verified-clean' and clean.get('state') == 'complete'
+            and clean.get('current') is True and clean.get('profileless_cleanup_eligible') is True
+            and isinstance(clean.get('done'), list) and 'private-cleanup' in clean['done']
+            and isinstance(result, dict) and result.get('verified_clean') is True
+            and result.get('private_cleanup_verified') is True
+            and isinstance(clean.get('lease'), str) and re.fullmatch('[a-f0-9]{32}', clean['lease'])
+            and clean.get('final_original_lease') == clean['lease']
+            and isinstance(clean.get('final_fence'), str) and re.fullmatch('[a-f0-9]{32}', clean['final_fence'])
+            and clean['final_fence'] != clean['lease'])
+
+
 def chooser_install_pending():
     base = STATE.parent/'clean-your-tv-installation'
     lease = json.loads(secure(base/'operation.json'))
@@ -476,7 +494,8 @@ def chooser_install_pending():
             and plan.get('successor') == lease['id']
             and clean.get('stage') == 'verified-clean' and clean.get('state') == 'complete'
             and clean.get('current') is True and clean.get('profileless_cleanup_eligible') is True
-            and clean.get('routes') in ({'mode': 'chooser-stock'}, {'mode': 'chooser-profiles'})
+            and (clean.get('routes') in ({'mode': 'chooser-stock'}, {'mode': 'chooser-profiles'})
+                 or (completed_stock_cleanup(clean) and clean['final_fence'] != lease['id']))
             and clean.get('result', {}).get('verified_clean') is True
             and clean.get('result', {}).get('private_cleanup_verified') is True)
 
