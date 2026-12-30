@@ -916,6 +916,10 @@ function launchHome(reason, done) {
           reason === 'home'
             ? { cytvHome: { reason: 'home', generation: generation } }
             : { reason: reason };
+        // A network Back can reach the popup without a relay key event.
+        // Bind its dismissal to this retry window, never to a later launch.
+        if (reason === 'return' || reason === 'wake')
+          params.cytvDismissGeneration = generation;
         if (previousFrame !== null && lastForeground === previousSource)
           params.cytvHome.previousFrame = previousFrame;
         if (ir && ir === irHomeGuard) accelerateIrContext(ir, generation);

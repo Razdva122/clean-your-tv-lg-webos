@@ -4018,3 +4018,42 @@ test('#1182: a G6 two-card baseline authorizes only a subsequent matching AirPla
     );
   }
 });
+
+test('early popup Back cancels the matching automatic retry over LG only', () => {
+  for (const reason of ['wake', 'return'])
+    for (const twoPackage of [false, true])
+      for (const stale of [false, true]) {
+        const c = controller({ twoPackage, homePopup: (done) => done(false) });
+        c.fg('com.example.video');
+        if (reason === 'wake') c.power({ state: 'Active Standby' });
+        c.fg(LG);
+        if (reason === 'wake') {
+          c.power({ state: 'Active' });
+          c.advance(1600);
+        }
+        const launch = c.homeCalls()[1];
+        const generation = launch.request.params.cytvDismissGeneration;
+        assert.equal(launch.request.params.reason, reason);
+        assert.ok(Number.isSafeInteger(generation));
+        launch.reply();
+        c.advance(1700);
+        c.files.set(
+          handoffPath.replace('presentation-handoff', 'home-request'),
+          JSON.stringify({
+            id: 'f'.repeat(32),
+            method: 'presentationDismissed',
+            generation: stale ? generation - 1 : generation,
+            expires: c.clock.Date.now() + 5000
+          })
+        );
+        c.advance(400);
+        const reply = JSON.parse(
+          c.files.get(
+            handoffPath.replace('presentation-handoff', 'home-response')
+          )
+        );
+        assert.equal(reply.dismissed, !stale);
+        c.advance(6000);
+        assert.equal(c.homeCalls().length, stale ? 3 : 2);
+      }
+});
