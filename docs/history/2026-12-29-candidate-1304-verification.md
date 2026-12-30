@@ -235,3 +235,9 @@ Keep A01, R01–R06, N01–N07, H01–H03 and D01–D04 from the [original plan]
 ### RC3 preflight
 
 The only changed build input since RC2 is .github/workflows/publish-release.yml. It requires a replacement full run under scripts/release-inputs.py. Keep the 21 selected cases and agreed baseline from RC2. Reuse unchanged README, Engine, package preflights and Helper observations. Verify final artifacts and provenance on the replacement build. No device reinstallation for the workflow fix. No release approval.
+
+### RC3 build and artifact audit, 2026-12-30 UTC
+
+- 11:03:20–11:29:39. [Full candidate 52736497031, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52736497031), source 200226f6de3b11ec0b0000da337e837e208e6748. First attempt successful by 11:29:39, 24 passed, 3 conditional skips. Both macOS architectures passed. No intermediate macOS retry.
+- 11:07–11:29. All fourteen pinned hashes matched the final Homebrew catalog. Verified independent Mac reference parity, Helper compatibility with actual baseline, identical embedded CLI payload manifest to RC2. Both Mac ARM64 packages and Android passed with 473 files each, Windows packages with 475 each. Remaining host checks continue. TV reserved for owner use until at least 11:35 UTC. No installation during that interval.
+- The previous private run failed before signing. Require the exact new private catalog to admit OTA. No acceptance or publication.

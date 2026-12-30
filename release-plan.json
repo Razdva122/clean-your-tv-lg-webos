@@ -195,5 +195,10 @@
     }
   ],
   "excluded": [],
-  "acceptance": ""
+  "acceptance": "",
+  "build": {
+    "run_id": 52736497031,
+    "attempt": 1,
+    "source": "200226f6de3b11ec0b0000da337e837e208e6748"
+  }
 }
