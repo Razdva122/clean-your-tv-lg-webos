@@ -257,11 +257,11 @@
       };
       if (startRequest) diagnostic.start_request = startRequest;
       renderDiagnostics();
-      function retry() {
+      function retry(delay) {
         setTimeout(function () {
           if (request === generation && !panel.hidden)
             refresh((retried || 0) + 1, afterRejectedStart);
-        }, 1000);
+        }, delay || 1000);
       }
       rpc(
         'luna://com.local.nativehome.service/status',
@@ -311,18 +311,23 @@
                 r.running === false &&
                 homeOutcome === 'rejected' &&
                 !homeBusy;
-              if (
-                pair &&
-                !configured &&
-                !homeKnown &&
-                !homeBusy &&
-                !(helperKnown && r.running)
-              )
+              var needsSetup =
+                pair && !configured && !(helperKnown && r.running);
+              if (needsSetup && !homeKnown && !homeBusy)
                 return configure(request);
-              // The pair shares the broker with catalog and screensaver startup.
-              // Repeat reads only, never Start or pairing.
-              if (pair && homeBusy && !homeKnown && (retried || 0) < 3)
-                return retry();
+              // Cold screensaverStatus can hold the Home broker for 5 s.
+              // For an unconfigured pair, make one final status read after
+              // that deadline. Never retry Start or pairing.
+              if (pair && homeBusy) {
+                if ((retried || 0) < 3) return retry();
+                if (
+                  retried === 3 &&
+                  needsSetup &&
+                  !startRequest &&
+                  failure.operation === 'wait'
+                )
+                  return retry(2500);
+              }
               if (!retried && !homeKnown && (pair || !stopped || startAccepted))
                 return retry();
               buttons[1].disabled = !homeKnown;
