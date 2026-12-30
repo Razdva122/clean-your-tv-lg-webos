@@ -32,9 +32,9 @@ Our explicit setup finalization therefore materializes a stock override rather
 than assuming one. After verifying the private pending runtime manifest, it:
 
 1. Reads Settings Service. Existing valid `home` values are never rewritten.
-   Empty or malformed values are refused. Explicit null requires the Home
+   Malformed values are refused. Explicit null and the empty string require the Home
    Chooser proof below.
-2. For an absent key or verified Chooser null, refuses existing recovery readiness, routing overrides,
+2. For an absent key or verified cleared Chooser override, refuses existing recovery readiness, routing overrides,
    staging files, trial journals, persistent intent or transaction bindings.
 3. Requires System Profile to report stock Home for both routes and
    `idleApp.support` to be exactly true.
@@ -54,7 +54,10 @@ Home Chooser must be installed and inactive, and both stock profiles must pass.
 The device checks the active product request against the previous removal and
 the component archive plan linking both leases during Root deployment. Only
 then can setup use the same one-shot initialization. Cleanup still verifies
-the original null before handoff. Runtime and compositor checks stay strict.
+a cleared override before handoff. After No-root System Updater bootstrap,
+the completed lease, both journal snapshots and the three updater-only backup
+entries must agree. Active Chooser, a different idle route or Root evidence
+blocks this path. Runtime and compositor checks stay strict.
 
 No new Luna URI, permission or service method is exposed: the provisioning process
 uses the existing settings/profile reads and SAM write, with fixed payloads,

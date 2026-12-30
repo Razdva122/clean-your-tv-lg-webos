@@ -537,7 +537,7 @@ def chooser_null(remote, reply, profiles):
     errors = ('errorCode', 'errorText', 'errorMessage')
     try:
         defaults = reply['settings']['defaultApps']
-        if (reply['returnValue'] is not True or not isinstance(defaults, dict) or defaults['home'] is not None
+        if (reply['returnValue'] is not True or not isinstance(defaults, dict) or defaults['home'] not in (None, '')
                 or any(k in reply or k in profiles for k in errors)
                 or profiles['profiles']['defaultApps']['categories']['home'] != stock
                 or profiles['profiles']['idleApp']['support'] is not True

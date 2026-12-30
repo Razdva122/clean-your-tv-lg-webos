@@ -496,7 +496,7 @@ def require_home_interfaces():
         routes = [profiles['defaultApps']['categories']['home'], profiles['idleApp']['appId']]
         if not isinstance(defaults,dict): raise ValueError('invalid-defaults')
         if 'home' in defaults:
-            if defaults['home'] is None:
+            if defaults['home'] in (None, ''):
                 if (routes != ['com.webos.app.home'] * 2 or profiles['idleApp']['support'] is not True
                         or not chooser_lg_selected()):
                     raise ValueError('invalid-chooser-route')
@@ -537,7 +537,7 @@ def prepare_stock_home():
         except (KeyError, TypeError) as error: raise ValueError('Incomplete Home settings readback') from error
         # Chooser explicitly clears this override. Require a bound install
         # before using the existing journaled LG initialization.
-        if (isinstance(value, dict) and 'home' in value and value['home'] is None
+        if (isinstance(value, dict) and 'home' in value and value['home'] in (None, '')
                 and reply.get('returnValue') is True and chooser_lg_selected() and chooser_install_pending()):
             return {key: item for key, item in value.items() if key != 'home'}
         if (not isinstance(value,dict) or ('home' in value and

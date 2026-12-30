@@ -1069,14 +1069,27 @@ class CleanupTail(unittest.TestCase):
                            profileless_cleanup_eligible=True)
         self.check_chooser_tail()
 
-    def check_chooser_tail(self):
+    def test_completed_no_root_bootstrap_empty_chooser(self):
+        from installation import JOURNALS
+        components = dict.fromkeys(JOURNALS)
+        components['system-bootstrap'] = dict(phase='complete', edition='no-root', hardware_validated=False)
+        lease = dict(schema=1, id=self.record['lease'], owner='system-bootstrap',
+                     journal='bootstrap.json', stage='complete', terminal=True)
+        self.record.update(stage='private-cleanup', routes={'mode': 'chooser-profiles'},
+                           profileless_cleanup_eligible=True, fenced_components=components,
+                           original=dict(lease=lease, request=None, submission=None, removal=None, components=components))
+        backup = {'system-updater/'+name+'.json':'{}' for name in ('legacy-lockdown','registration','startup-hook')}
+        self.write('routing-backup-'+ID+'.json', backup)
+        self.check_chooser_tail('', backup)
+
+    def check_chooser_tail(self, home=None, backup=None):
         self.write('clean-removal-'+ID+'.json', self.record)
         (self.base/'media/developer/apps/usr/palm/applications/org.webosbrew.homechooser').mkdir(parents=True)
         mount = self.base/'proc/self/mountinfo'
         mount.parent.mkdir()
         mount.write_text('2 1 179:27 / /usr ro - squashfs /dev/mmcblk0p27 ro\n')
         stock = 'com.webos.app.home'
-        env = dict(SETTINGS_ERROR=json.dumps({'returnValue': True, 'settings': {'defaultApps': {'home': None}}}),
+        env = dict(SETTINGS_ERROR=json.dumps({'returnValue': True, 'settings': {'defaultApps': {'home': home}}}),
                    PROFILE_HOME=stock, IDLE_HOME=stock)
         choice = self.base/'var/lib/webosbrew/homechooser/home'
         choice.parent.mkdir(parents=True)
@@ -1090,7 +1103,7 @@ class CleanupTail(unittest.TestCase):
         if self.record['routes']['mode'] == 'chooser-profiles':
             self.write('routing-backup-'+ID+'.json', {'unexpected': 'evidence'})
             self.assertNotEqual(self.run_tail(**env)[0].returncode, 0)
-            self.write('routing-backup-'+ID+'.json', {})
+            self.write('routing-backup-'+ID+'.json', backup or {})
         for change in (dict(IDLE_HOME='other'), dict(PROFILE_HOME='other'), dict(SETTINGS_ERROR='')):
             self.assertNotEqual(self.run_tail(**dict(env, **change))[0].returncode, 0)
         result, reply = self.run_tail(**env)

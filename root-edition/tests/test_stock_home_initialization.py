@@ -82,6 +82,7 @@ class StockHomeTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     p.require_home_interfaces()
             self.assertNotIn('home-stock', self.calls)
+            self.apps['home'] = ''
             p.require_home_interfaces()
             p.prepare_stock_home()
             p.prepare_stock_home()

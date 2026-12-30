@@ -103,6 +103,8 @@ class CleanReinstallTests(unittest.TestCase):
             ):
                 with self.subTest(change=change), patch.dict(target, change), self.assertRaises(RootCapabilityError):
                     inst.preflight(install=True, home_interfaces=True)
+            with patch.dict(settings, home=''), patch.dict(single, home=''):
+                inst.preflight(install=True, home_interfaces=True)
             for backend in (None, {'admission_schema': 3}):
                 inst.manifest['root_backends'] = {'c1-native-gate': backend}
                 inst.preflight(install=True, home_interfaces=True)
