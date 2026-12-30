@@ -23,6 +23,34 @@ function ribbonPopup(surface) {
     surface.windowType === '_WEBOS_WINDOW_TYPE_POPUP'
   );
 }
+// A native startup can leave LG's loading surface underneath the Home popup.
+// This exact pair has no playable CARD. Keep the existing content classification.
+function loadingCover(surfaces) {
+  return (
+    surfaces.length === 2 &&
+    surfaces.every(function (s) {
+      return (
+        s.displayId === 0 &&
+        (s.visible === undefined || s.visible === true) &&
+        (s.pip === undefined || s.pip === false) &&
+        (s.multiview === undefined || s.multiview === false) &&
+        (s.viewType === undefined || s.viewType === 'normal')
+      );
+    }) &&
+    surfaces.some(function (s) {
+      return (
+        s.appId === 'com.webos.app.cpcover' &&
+        s.windowType === '_WEBOS_WINDOW_TYPE_COVERUI'
+      );
+    }) &&
+    surfaces.some(function (s) {
+      return (
+        s.appId === 'com.cleanyourtv.root.preview' &&
+        s.windowType === '_WEBOS_WINDOW_TYPE_POPUP'
+      );
+    })
+  );
+}
 function frameInfo(response, observation) {
   if (
     !response ||
@@ -43,6 +71,7 @@ function frameInfo(response, observation) {
     return surface.visible !== false;
   });
   var result = { content: null, ribbonVisible: surfaces.some(ribbonPopup) };
+  if (loadingCover(surfaces)) result.loadingCover = true;
   if (
     surfaces.some(function (s) {
       return (
@@ -183,12 +212,17 @@ module.exports = function (execFile, uid, pythonCommand, runtime) {
       lastContent = observation.card;
       observation.frame.source = source;
     } else if (observation.frame.content === false) lastContent = null;
-    if (requested !== undefined) {
+    // A cold startup has no Home-key epoch. Time the actual foreground read
+    // so service startup latency cannot make a fresh cover look stale.
+    if (requested !== undefined || observation.frame.loadingCover)
       observation.frame.sampledAt = observation.sampledAt;
-      if (!session.source && observation.frame.content === true) {
-        session.source = observation.frame.source;
-        session.card = observation.card;
-      }
+    if (
+      requested !== undefined &&
+      !session.source &&
+      observation.frame.content === true
+    ) {
+      session.source = observation.frame.source;
+      session.card = observation.card;
     }
     return observation.frame;
   }
