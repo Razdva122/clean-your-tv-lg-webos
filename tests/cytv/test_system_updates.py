@@ -343,3 +343,79 @@ class SystemBootstrapTests(unittest.TestCase):
         result=inst.status()
         self.assertEqual(result['reconciled'],'system-updater-not-started')
         self.assertIsNone(self.store.pending(self.profile))
+
+    def test_pair_without_edition_updater_does_not_start_generation_one_bootstrap(self):
+        self.profile = state.target('localhost', 'no-root', connection='root-ssh')
+        remote = Remote()
+        installer = self.installer(remote)
+        installer.installed_apps = lambda: [{'id': operations.HOME}, {'id': operations.HELPER}]
+        with self.assertRaisesRegex(UserError, 'Updater'):
+            installer.enable_system_updates()
+        self.assertIsNone(self.store.pending(self.profile))
+        self.assertFalse(remote.calls)
+        installer.installed_apps = lambda: [{'id': 'com.cleanyourtv.updater'}]
+        self.assertTrue(installer.enable_system_updates()['installed'])
+
+    def test_cancelled_fence_needs_completed_no_root_owner_and_no_supervisor(self):
+        from cytv.system_updater_remove import SCRIPT
+        ns = {'__name__': 'test'}
+        exec(SCRIPT, ns)
+        supervisor = self.path / 'supervisor'
+        owner = self.path / 'clean-your-tv-installation'
+        for directory in (owner, supervisor):
+            directory.mkdir()
+        (owner/'ownership.lock').touch()
+        journal = 'no-root-' + 'a'*32 + '.json'
+        lease = dict(schema=1, owner='no-root', stage='reserved', terminal=False, journal=journal, id='b'*32)
+        (owner/'operation.json').write_text(json.dumps(lease))
+        binding = dict(schema=1, protocol='no-root-root-handoff-v1', operation='a'*32,
+                       lease=lease['id'], effects_started=True, completed=True)
+        marker = supervisor/'bootstrap.json'
+        marker.write_text(json.dumps({'phase':'cancellation-admitted'}))
+        def check(action='status-no-root'):
+            return ns['operate'](action, state=supervisor, base=self.path/'ls2', hook=self.path/'hook',
+                                 installed=self.path/'apps', proc=self.path)
+        for changes in (dict(completed=False), dict(revoked=True), dict(lease='c'*32)):
+            (owner/journal).write_text(json.dumps(dict(binding, **changes)))
+            with self.assertRaises(ValueError):
+                check()
+        (owner/journal).write_text(json.dumps(binding))
+        with self.assertRaises(ValueError):
+            check('status')
+        self.assertEqual(check(), {'present': False})
+        self.assertTrue(marker.exists())
+        import fcntl
+        from unittest.mock import patch
+        with (owner/'ownership.lock').open('rb') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with self.assertRaises(BlockingIOError):
+                check()
+        with patch.dict(ns, processes=lambda *_: [(1, '1', True)]):
+            with self.assertRaises(ValueError):
+                check()
+        for unexpected in (self.path/'hook', supervisor/'registration.json'):
+            unexpected.touch()
+            with self.assertRaises(ValueError):
+                check()
+            unexpected.unlink()
+        marker.write_text(json.dumps({'phase':'submitting-supervisor'}))
+        with self.assertRaises(ValueError):
+            check()
+
+    def test_only_confirmed_idle_pair_setup_reconciles_on_writable_status(self):
+        from unittest.mock import Mock
+        self.profile = state.target('localhost', 'no-root', connection='root-ssh')
+        self.store.begin(self.profile, 'enable-system-updates', stage='setup',
+                         support_upload='/tmp/cytv-system-updater-'+'a'*32)
+        installer = self.installer(Remote())
+        installer.system_updater_cleanup = Mock(return_value={'present': False})
+        installer.status(read_only=True)
+        installer.system_updater_cleanup.assert_called_once_with('status-no-root')
+        self.assertIsNotNone(self.store.pending(self.profile))
+        installer.system_updater_cleanup.side_effect = ValueError('active')
+        with self.assertRaises(ValueError):
+            installer.status()
+        self.assertIsNotNone(self.store.pending(self.profile))
+        installer.system_updater_cleanup.side_effect = None
+        self.assertEqual(installer.status()['reconciled'], 'system-updater-not-started')
+        self.assertIsNone(self.store.pending(self.profile))

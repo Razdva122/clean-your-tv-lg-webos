@@ -211,6 +211,9 @@ def generation(state):
 
 
 def operate(action,state=STATE,base=Path('/var/luna-service2-dev'),hook=Path('/var/lib/webosbrew/init.d/52-clean-your-tv-system-updater'),installed=Path('/media/developer/apps/usr/palm'),destination=None,refresh=lambda:None,stop_processes=stop,proc=Path('/proc')):
+    pair_status = action == 'status-no-root'
+    if pair_status:
+        action = 'status'
     if action not in ('status','disable','archive'):raise ValueError('Unsupported supervisor cleanup action')
     state,base,hook,installed=map(Path,(state,base,hook,installed))
     paths={key:base/folder/(SERVICE+suffix) for key,folder,suffix in (('service','services.d','.service'),('role','roles.d','.service.json'),('client','client-permissions.d','.service.json'),('api','api-permissions.d','.api.json'))}
@@ -246,6 +249,42 @@ def operate(action,state=STATE,base=Path('/var/luna-service2-dev'),hook=Path('/v
         if os.path.lexists(path):
             tx=json.loads(read(path))
             if tx.get('schema')!=1 or tx.get('phase') not in ('complete','rolled-back','aborted'):raise ValueError('Supervisor transaction requires recovery before removal')
+    # Full removal leaves a cancellation marker. Only a completed No-root
+    # handoff can prove this predates the failed desktop bootstrap. Never
+    # consume the fence, change TV ownership or resume a package submission.
+    if pair_status and json.loads(read(state/'bootstrap.json')) == {'phase':'cancellation-admitted'}:
+        owner = state.parent/'clean-your-tv-installation'
+        directory(owner)
+        fd = os.open(owner/'ownership.lock', os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_nlink != 1 or info.st_mode & 0o022:
+                raise ValueError('Unsafe ownership lock')
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lease = json.loads(read(owner/'operation.json'))
+            match = re.fullmatch(r'no-root-([0-9a-f]{32})[.]json', lease['journal'])
+            if (not match or lease != dict(schema=1, owner='no-root', stage='reserved', terminal=False,
+                                           journal=lease['journal'], id=lease['id'])
+                    or type(lease['schema']) is not int or lease['terminal'] is not False
+                    or not re.fullmatch('[a-f0-9]{32}', lease['id'])):
+                raise ValueError('No completed No-root owner')
+            binding = json.loads(read(owner/lease['journal']))
+            if (type(binding.get('schema')) is not int or binding['schema'] != 1
+                    or binding.get('protocol') != 'no-root-root-handoff-v1'
+                    or binding.get('operation') != match[1] or binding.get('lease') != lease['id']
+                    or binding.get('effects_started') is not True or binding.get('completed') is not True
+                    or binding.get('revoked', False) is not False):
+                raise ValueError('No completed No-root handoff')
+            locked()
+            if ({p.name for p in state.iterdir()} - {'bootstrap.json','daemon.lock','worker.lock'}
+                    or json.loads(read(state/'bootstrap.json')) != {'phase':'cancellation-admitted'}
+                    or any(os.path.lexists(p) for p in [*paths.values(),*package_paths])
+                    or processes(state/'code',proc)):
+                raise ValueError('Supervisor absence unconfirmed')
+            return {'present':False}
+        finally:
+            for _, lock in locks:os.close(lock)
+            os.close(fd)
     try:
         locked();idle();setup=bootstrap(state);generation(state)
         journal=state/'cytv-removal.json';record=json.loads(read(journal)) if os.path.lexists(journal) else None

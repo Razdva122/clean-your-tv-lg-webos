@@ -441,6 +441,10 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                     raise ValueError('Bootstrap integrity mismatch')
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise UserError('System updater bundle integrity could not be verified. Use a complete installer build.') from error
+        if (self.profile['edition'] == 'no-root' and self.profile.get('connection') == 'root-ssh'
+                and metadata.get('product_schema', 1) == 1
+                and not any(app['id'] == 'com.cleanyourtv.updater' for app in self.installed_apps())):
+            raise UserError('No-root Updater is missing. Use the computer installer for updates.')
         if self.profile['edition'] == 'root' and self.native_root_present():
             raise UserError('Signed Root updates are unavailable on this TV. Keep the saved connection for recovery.')
         probe = ('if test "$(id -u)" = 0 && test -x /usr/bin/luna-send && '
@@ -2253,7 +2257,10 @@ else:
             return {'device':{'product':event},'pending':self.store.pending(self.profile),'reconciled':reconciled,
                     'reconciliation':reconciliation, 'can_resume_root_setup':can_resume and not restoring}
         if pending and pending.get('action') == 'enable-system-updates':
-            report = self.system_updater_cleanup('status')
+            pair_setup = (self.profile['edition'] == 'no-root' and self.profile.get('connection') == 'root-ssh'
+                          and pending.get('stage') == 'setup' and 'bootstrap_digest' not in pending
+                          and re.fullmatch(r'/tmp/cytv-system-updater-[0-9a-f]{32}', pending.get('support_upload') or ''))
+            report = self.system_updater_cleanup('status-no-root' if pair_setup else 'status')
             completion = self._system_updater_completion(report) if reconcile else None
             if (completion=='system-updater-bootstrap-verified' and pending.get('bootstrap_digest')
                     and (report.get('edition')!='no-root' or report.get('product_schema')!=2

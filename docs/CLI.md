@@ -445,7 +445,9 @@ TV pairing may still be required for installation; use the wizard for first setu
 For standard Root with an existing trusted root SSH connection, use
 `cytv enable-system-updates --edition root`. For No-root on a rooted TV,
 use `cytv enable-system-updates --edition no-root --connection root-ssh`
-with an existing trusted root SSH connection. A Developer Mode connection
+with an existing trusted root SSH connection. For a multi-tile installation, the rollback
+snapshot also requires the separate No-root Updater. If it is absent, update
+with the computer installer. A Developer Mode connection
 as `prisoner` cannot provision the supervisor.
 This explicit computer-assisted action provisions the independent System Updater
 supervisor and captures the installed rollback baseline. It needs root, Homebrew
