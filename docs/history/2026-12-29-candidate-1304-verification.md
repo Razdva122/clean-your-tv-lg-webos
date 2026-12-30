@@ -147,3 +147,11 @@ Resumed at 04:53:23 on the same C3 and pinned macOS CLI. Saved address and SSDP 
 - H02 supported removal passed, external launcher deletion falls outside authorized supported removal. H03 requires a clean standalone slot and fresh owner pairing, unavailable during unattended QA. Package checks reused above.
 - D01 needs W17M and interrupted Beta state, D02 webOS 5 and 6 firmware, D03 C1 and G6 hardware, D04 an unrooted webOS 4 TV without Keymanager3. Project C3 cannot supply those observations.
 - Totals 21 selected, 1 observed pass, 1 observed failure, 0 entirely covered by reuse, 19 concretely blocked, 0 approved deferrals, 0 remaining independent untested. Additional failure outside numbered rows is desktop Root setup. Investigate network Back and emergency Stop separately from hardware results. This closes the initial failure inventory only. Revisit blocked cases when dependencies change. No release acceptance.
+
+### N01 reopened, 2026-12-30 05:10–05:12 UTC
+
+After the owner authorized installer operations, enable-system-updates returned exit 2 at setup. Normal and read-only status both returned waiting-for-evidence. No supervisor package, bootstrapped Engine or new ownership. Staged manifest is generation 1 Engine 1.2.31. Snapshot requires Home, Helper and com.cleanyourtv.updater. The desktop pair lacks the latter's app and package. This independently prevents snapshot completion. SSH exit 1 did not identify its first failed check. Existing supervisor directory still contains only the cancellation-admitted marker and two locks from prior removal. No-root operation remains the completed owner. Preserve the setup receipt while reconciling. LG Home active, input absent, Helper stopped.
+
+N02 sanitized controller events confirm return-after-exit and a second launch via resume-retry 5.096 and 5.011 s after first launch. Network input cannot establish physical Back or [emergency release](../development/TV-DEVELOPMENT.md#network-readiness-and-home-routing).
+
+Updated inventory of the same 21 final cases above. N01 now fails on-device provisioning. 1 pass, 2 failures (N01 and H01), 0 wholly reused, 18 blocked with the same dependencies, 0 deferrals and 0 independent untested. Additional desktop Root setup failure remains. Start focused No-root recovery work at 05:13 UTC. No repeated submission or manual receipt removal.
