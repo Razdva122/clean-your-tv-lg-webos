@@ -504,8 +504,9 @@ function verifiedStockChooser(home) {
   var root = '/var/lib/clean-your-tv-root';
   return (
     !exists(root + '/external-home.json') &&
-    (!exists(root + '/deploy.json') ||
-      cancelledDeploy(json(openDir(root), 'deploy.json')))
+    (!exists(root) ||
+      (exists(root + '/deploy.json') &&
+        cancelledDeploy(json(openDir(root), 'deploy.json'))))
   );
 }
 function stockProfilesEligible() {

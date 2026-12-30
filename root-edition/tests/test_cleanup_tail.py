@@ -1106,6 +1106,11 @@ class CleanupTail(unittest.TestCase):
             path.touch()
             self.assertNotEqual(self.run_tail(MODE='verify', **env)[0].returncode, 0)
             path.unlink()
+        # Match Python inspection when a retained Root directory has no marker.
+        lock = deploy.parent/'provision.lock'
+        lock.touch(mode=0o600)
+        self.assertNotEqual(self.run_tail(MODE='verify', **env)[0].returncode, 0)
+        lock.unlink()
         for stage in ('installed-recovery-only', 'cancellation-admitted'):
             deploy.write_text(json.dumps({'version': 1, 'app': APPS[0], 'stage': stage}))
             deploy.chmod(0o600)
