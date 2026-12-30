@@ -10,7 +10,9 @@ function harness(options = {}) {
   let nextTimer = 0,
     confirmation,
     captures = 0,
-    pendingCheck;
+    pendingCheck,
+    deferStatus,
+    pendingStatus;
   const document = {
     activeElement: null,
     hidden: false,
@@ -152,6 +154,18 @@ function harness(options = {}) {
         if (method === 'rollback' && options.loseRollbackReply) return;
         if (method === 'rollback')
           state = result = { ...state, phase: 'rolling-back' };
+        if (method === 'status' && deferStatus) {
+          deferStatus = false;
+          pendingStatus = (error) =>
+            this.onservicecallback(
+              JSON.stringify(
+                error
+                  ? { returnValue: false, errorText: error }
+                  : { returnValue: true, result: state }
+              )
+            );
+          return;
+        }
         if (method === 'check' && options.deferCheck) {
           pendingCheck = () => {
             this.onservicecallback(
@@ -231,6 +245,17 @@ function harness(options = {}) {
           preventDefault() {},
           stopImmediatePropagation() {}
         });
+    },
+    async startPoll() {
+      deferStatus = true;
+      await this.poll();
+      assert(pendingStatus);
+    },
+    async finishPoll(error) {
+      const finish = pendingStatus;
+      pendingStatus = null;
+      finish(error);
+      await settle();
     },
     async poll() {
       const timer = [...timers.values()].find((t) => t.ms === 1500);
@@ -457,6 +482,136 @@ async function settle() {
         assert.equal(installs[0].payload.profile.browserState.schema, 1);
     }
   }
+  // The status timer can fire while the user is navigating or confirming.
+  const completed = {
+    id: 'one',
+    edition: 'no-root',
+    phase: 'complete',
+    canRollback: true
+  };
+  const nav = harness({ checkFailure: 'Offline' });
+  nav.state = completed;
+  await nav.window.SystemUpdates.open({ edition: 'no-root' });
+  await nav.startPoll();
+  nav.ids.systemUpdateRecovery.focus();
+  nav.key(13);
+  assert(
+    !nav.ids.systemUpdateRollback.hidden,
+    'Recovery must open on the first OK during a status poll'
+  );
+  await nav.finishPoll();
+  assert(!nav.ids.systemUpdateRollback.disabled);
+  await nav.startPoll();
+  nav.ids.systemUpdateRecovery.click();
+  await nav.finishPoll();
+  assert.equal(nav.calls.filter((c) => c.method === 'reconcile').length, 1);
+
+  for (const timing of ['before dialog', 'during dialog']) {
+    const h = harness();
+    h.state = completed;
+    await h.window.SystemUpdates.open({ edition: 'no-root', recovery: true });
+    if (timing === 'before dialog') await h.startPoll();
+    h.ids.systemUpdateRollback.click();
+    if (timing === 'during dialog') await h.startPoll();
+    h.confirmation.accept();
+    h.confirmation.accept();
+    assert(!h.calls.some((c) => c.method === 'rollback'));
+    await h.finishPoll();
+    assert.equal(
+      h.calls.filter((c) => c.method === 'rollback').length,
+      1,
+      timing
+    );
+  }
+
+  for (const change of [
+    { id: 'two' },
+    { edition: 'root' },
+    { engineUpdate: true },
+    { canRollback: false },
+    { phase: 'rolling-back' },
+    'close',
+    'back',
+    'failed',
+    'timeout'
+  ]) {
+    const h = harness();
+    h.state = completed;
+    await h.window.SystemUpdates.open({
+      edition: 'no-root',
+      recovery: change !== 'back'
+    });
+    if (change === 'back') {
+      h.ids.systemUpdateRecovery.click();
+      await settle();
+    }
+    h.ids.systemUpdateRollback.click();
+    await h.startPoll();
+    h.confirmation.accept();
+    if (change === 'close' || change === 'back') h.key(461);
+    if (change === 'close')
+      await h.window.SystemUpdates.open({ edition: 'no-root', recovery: true });
+    if (typeof change === 'object') h.state = { ...completed, ...change };
+    if (change === 'timeout') {
+      [...h.timers.values()].find((t) => t.ms === 15000).fn();
+      await settle();
+    }
+    await h.finishPoll(change === 'failed' ? 'Status unavailable' : null);
+    if (change === 'failed' || change === 'timeout') {
+      assert.match(
+        h.ids.systemUpdateStatus.textContent,
+        /Status unavailable|timed out/
+      );
+      assert(h.ids.systemUpdateRollback.disabled);
+      await h.poll();
+      assert(!h.ids.systemUpdateRollback.disabled);
+    }
+    assert(
+      !h.calls.some((c) => c.method === 'rollback'),
+      JSON.stringify(change)
+    );
+  }
+  const cancelled = harness();
+  cancelled.state = completed;
+  await cancelled.window.SystemUpdates.open({
+    edition: 'no-root',
+    recovery: true
+  });
+  cancelled.ids.systemUpdateRollback.click();
+  await cancelled.startPoll();
+  cancelled.state = { ...completed, id: 'different' };
+  await cancelled.finishPoll();
+  cancelled.confirmation.accept();
+  assert(!cancelled.calls.some((c) => c.method === 'rollback'));
+
+  const tilePoll = harness({ standalone: true });
+  tilePoll.state = { ...completed, edition: 'root' };
+  await tilePoll.window.SystemUpdates.open({
+    edition: 'root',
+    recovery: true,
+    standalone: true,
+    singleTile: true
+  });
+  tilePoll.ids.systemUpdateRollback.click();
+  await tilePoll.startPoll();
+  tilePoll.confirmation.accept();
+  await tilePoll.finishPoll();
+  assert.deepEqual(
+    tilePoll.calls.filter((c) => c.method === 'rollback').map((c) => c.payload),
+    [{ edition: 'root', transaction: 'one' }]
+  );
+
+  const installPoll = harness();
+  await installPoll.window.SystemUpdates.open({ edition: 'no-root' });
+  installPoll.ids.systemUpdateInstall.click();
+  await installPoll.startPoll();
+  installPoll.confirmation.accept();
+  assert.equal(installPoll.captures, 0);
+  await installPoll.finishPoll();
+  assert.equal(
+    installPoll.calls.filter((c) => c.method === 'install').length,
+    1
+  );
   const standalone = harness({ standalone: true });
   standalone.state = { id: 'old', phase: 'complete', canRollback: true };
   await standalone.window.SystemUpdates.open({
