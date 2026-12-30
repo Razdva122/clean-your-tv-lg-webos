@@ -494,8 +494,14 @@ def verify_catalog_assets(meta, build, folder):
     if version(tag[1:]) >= (1, 38, 3):
         if json.loads(gh('api', 'repos/' + REPO + '/commits/' + meta['target_commitish']))['sha'] != commit:
             raise ValueError('Catalog release commit mismatch')
-        blob = json.loads(gh('api', 'repos/' + REPO + '/contents/' + RECORD + '?ref=' + commit))
-        committed = json.loads(base64.b64decode(blob['content']))
+        def source_json(name):
+            blob = json.loads(gh('api', 'repos/' + REPO + '/contents/' + name + '?ref=' + commit))
+            return json.loads(base64.b64decode(blob['content']))
+        if build.get('product_schema') == 2:
+            from homebrew.transition.release import CANDIDATE, approved_catalog
+            committed = approved_catalog(source_json(CANDIDATE), source_json('release-plan.json'), build)
+        else:
+            committed = source_json(RECORD)
     names = [asset['name'] for asset in meta['assets']]
     verify_public(build, committed, names, lambda name: download(meta, name, folder),
                   download(meta, 'SHA256SUMS', folder).decode())

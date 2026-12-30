@@ -6,6 +6,7 @@ import re
 import tempfile
 
 RECORD = 'homebrew/catalog-release.json'
+CANDIDATE = 'homebrew/catalog-candidate.json'
 APPS = {'installer': 'get/root', 'setup': 'get/no-root', 'home': 'ipk/home', 'helper': 'ipk/helper'}
 
 
@@ -19,6 +20,10 @@ def selected(record, tag):
     if record['schema'] != 1 or not all(isinstance(record[k], str) and record[k].strip()
                                         for k in ('human_review', 'hardware_acceptance')):
         raise ValueError('Missing catalog acceptance')
+    return checked_inventory(record)
+
+
+def checked_inventory(record):
     hashes = record['sha256']
     expected = {'get/apps.json', 'ipk/apps.json'}
     for app, path in APPS.items():
@@ -30,6 +35,29 @@ def selected(record, tag):
     if set(hashes) != expected or not all(re.fullmatch('[a-f0-9]{64}', h) for h in hashes.values()):
         raise ValueError('Invalid reviewed catalog inventory')
     return record
+
+
+def pinned_catalog(candidate, tag):
+    if (set(candidate) != {'schema', 'release', 'sha256'} or candidate['schema'] != 1
+            or candidate['release'] != tag):
+        raise ValueError('Missing pre-dispatch Homebrew pin')
+    return checked_inventory(candidate)
+
+
+def approved_catalog(candidate, plan, build):
+    """The build source owns every digest. Only acceptance comes from the plan."""
+    pin = pinned_catalog(candidate, build['tag'])
+    selected_build = plan['build']
+    attempt = str(selected_build['run_id']) + ':' + str(selected_build['attempt'])
+    decision = plan.get('homebrew_acceptance', {})
+    if ('v' + plan['version'] != build['tag'] or build['build_source_commit'] != selected_build['source']
+            or plan.get('acceptance_build') != attempt or build.get('acceptance_build') != attempt
+            or decision.get('build') != attempt or decision.get('approved') is not True
+            or decision.get('sha256') != pin['sha256']
+            or decision.get('root_setup') is not True or decision.get('no_root_setup') is not True):
+        raise ValueError('Homebrew requires C3 acceptance and human approval of the exact pinned build')
+    return selected(dict(pin, human_review=decision.get('human_review'),
+                         hardware_acceptance=decision.get('hardware_acceptance')), build['tag'])
 
 
 def packages(record):
@@ -205,7 +233,11 @@ verify(reference, json.loads(Path('release-versions.json').read_bytes()),
 
 def assemble(root, artifacts, output, build, stable):
     path = root / RECORD
-    record = selected(json.loads(path.read_bytes()), build['tag']) if path.exists() else None
+    if build.get('product_schema') == 2:
+        record = approved_catalog(json.loads((root / CANDIDATE).read_bytes()),
+                                  json.loads((root / 'release-plan.json').read_bytes()), build)
+    else:
+        record = selected(json.loads(path.read_bytes()), build['tag']) if path.exists() else None
     if record is None:
         return
     folder = artifacts / 'homebrew-catalogs'
