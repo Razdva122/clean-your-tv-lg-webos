@@ -939,8 +939,10 @@ human review, TV evidence, the full homebrew-catalogs job and independent
 Mac desktop parity with the matching installer identity. Assembly checks
 the build source and exact bytes. Signing and publication read the approval
 from the release commit and verify the four assets and checksums again.
-Deploy the matching get and ipk directories together only after verifying
-the public release downloads. Later releases retain the original URLs until
+After verifying the public release downloads, publish the matching `get`, `ipk`
+and `homebrew` aliases together on [cytv.click](https://github.com/Razdva122/cytv-site).
+Legacy GitHub Pages serves browser redirects only. Catalog updates require no
+site snapshot or follow-up PR in this repository. Later releases retain the original URLs until
 a new approval selects replacement bytes. See the [acceptance matrix](development/HOMEBREW-INSTALL-ACCEPTANCE.md).
 
 The original Root Setup uses a separate record in `homebrew/release.json`.
