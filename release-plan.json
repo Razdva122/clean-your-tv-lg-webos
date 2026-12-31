@@ -202,6 +202,11 @@
       "pr": 1372,
       "issues": [],
       "summary": "Show six launcher previews and explain Root and No-root Setup in webOS catalogs"
+    },
+    {
+      "pr": 1373,
+      "issues": [],
+      "summary": "Check the Report tab before Close in renewal navigation"
     }
   ],
   "excluded": [],
