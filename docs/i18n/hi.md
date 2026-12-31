@@ -236,6 +236,7 @@ Home को पिछले संस्करण पर लौटाने क�
 
 - [LG C3 पर बीच में रुका Root सेटअप जारी रखें](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [बीच में रुका Root अपडेट](../RECOVERY.md#interrupted-standalone-root-update)
+- [कंप्यूटर से रिकवरी के बाद बीच में रुका रोलबैक](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 

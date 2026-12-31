@@ -236,6 +236,7 @@ Root 설정에서 이전 No-root 제거의 복구가 표시되고 Developer Mode
 
 - [LG C3에서 중단된 Root 설정 계속하기](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [중단된 Root 업데이트](../RECOVERY.md#interrupted-standalone-root-update)
+- [컴퓨터에서 복구한 후 중단된 롤백](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 

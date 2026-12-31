@@ -236,6 +236,7 @@ Dans l’installateur de bureau, ouvrez **Maintenance → Options avancées → 
 
 - [Reprendre la configuration de Root sur un LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Mise à jour Root interrompue](../RECOVERY.md#interrupted-standalone-root-update)
+- [Retour à la version précédente interrompu après récupération sur ordinateur](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 

@@ -236,6 +236,7 @@ No-root: 要重新啟動 Home 控制，請開啟 Home Helper，選擇啟動 Help
 
 - [在 LG C3 上繼續中斷的 Root 設定](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Root 更新中斷](../RECOVERY.md#interrupted-standalone-root-update)
+- [透過電腦復原後回復舊版時中斷](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 

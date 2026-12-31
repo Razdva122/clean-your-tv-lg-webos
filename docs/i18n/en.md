@@ -240,6 +240,7 @@ In the desktop installer, open **Maintenance → Advanced → Adjust LG settings
 
 - [Continue interrupted Root setup on LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Interrupted Root update](../RECOVERY.md#interrupted-standalone-root-update)
+- [Interrupted rollback after computer recovery](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 

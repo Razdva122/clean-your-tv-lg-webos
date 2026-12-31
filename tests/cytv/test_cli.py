@@ -584,6 +584,17 @@ class CLITests(unittest.TestCase):
             self.assertEqual(code, 0, output)
             self.assertIn('Root update and saved profile verified.', output)
             installer.return_value.recover_root_update.assert_called_once_with()
+            installer.reset_mock()
+            flag = '--recover-interrupted-rollback'
+            code, _, _ = self.run_cli(args + [flag], [''])
+            self.assertEqual(0, code)
+            installer.assert_not_called()
+            code, _, _ = self.run_cli(['status', flag, '--edition', 'root'])
+            self.assertEqual(2, code)
+            installer.return_value.recover_root_update.return_value = {'phase': 'rolled-back'}
+            code, output, _ = self.run_cli(args + [flag, '--yes'], remote=MagicMock())
+            self.assertEqual(0, code, output)
+            installer.return_value.recover_root_update.assert_called_once_with(rollback=True)
             installer.return_value.install.assert_not_called()
             installer.return_value.uninstall.assert_not_called()
 

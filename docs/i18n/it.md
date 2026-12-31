@@ -236,6 +236,7 @@ Nell’installer desktop apri **Manutenzione → Avanzate → Modifica le impost
 
 - [Riprendere la configurazione di Root interrotta su LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Aggiornamento Root interrotto](../RECOVERY.md#interrupted-standalone-root-update)
+- [Ripristino della versione precedente interrotto dopo il recupero dal computer](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 

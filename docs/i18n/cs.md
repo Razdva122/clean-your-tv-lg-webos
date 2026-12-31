@@ -221,6 +221,7 @@ V desktopovém instalátoru otevřete **Údržba → Pokročilé → Upravit nas
 
 - [Pokračovat v přerušeném nastavení Root na LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Přerušená aktualizace Root](../RECOVERY.md#interrupted-standalone-root-update)
+- [Přerušený návrat k předchozí verzi po obnovení z počítače](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 

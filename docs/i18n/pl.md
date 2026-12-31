@@ -236,6 +236,7 @@ W instalatorze na komputerze otwórz **Konserwacja → Zaawansowane → Dostosuj
 
 - [Wznawianie przerwanej konfiguracji Root na LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Przerwana aktualizacja Root](../RECOVERY.md#interrupted-standalone-root-update)
+- [Przerwane wycofywanie aktualizacji po odzyskiwaniu z komputera](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
