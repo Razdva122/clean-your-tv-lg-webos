@@ -2089,6 +2089,22 @@ function handleHomeRequest(channel, request, respond) {
       var pauseGeneration = browserOnly
         ? request.browserPauseGeneration
         : request.pauseGeneration;
+      // A late BX fullscreen read can reach us before WAM delivers the
+      // newer physical launch. Signal only a pending handoff, never a grant.
+      var supersededContext = function () {
+        var result = { returnValue: false, superseded: true };
+        if (
+          channel.ribbonOnly &&
+          !browserOnly &&
+          typeof pauseGeneration === 'number' &&
+          openingHome &&
+          openingHome.generation === presentation.generation() &&
+          openingHome.generation > pauseGeneration &&
+          monotonic() < openingHome.gapUntil
+        )
+          result.pendingGeneration = openingHome.generation;
+        respond(result);
+      };
       // Another Home press can win before we even read the previous
       // fullscreen request. Leave the new launch and its watcher intact.
       if (
@@ -2096,7 +2112,7 @@ function handleHomeRequest(channel, request, respond) {
         ((pauseGeneration !== undefined && pauseGeneration !== generation) ||
           (browserOnly && request.pauseGeneration !== undefined))
       )
-        return respond({ returnValue: false, superseded: true });
+        return supersededContext();
       if (channel.ribbonOnly && magicWatch) magicWatch.close();
       var capture = diagnosticUntil && diagnosticSession;
       var sequence = launchSequence,
@@ -2134,7 +2150,7 @@ function handleHomeRequest(channel, request, respond) {
         // Silence would keep the single-flight broker busy for five seconds.
         checkOpeningDeadline();
         if (!current || generation !== presentation.generation())
-          return respond({ returnValue: false, superseded: true });
+          return supersededContext();
         var context = presentation.context();
         if (channel.ribbonOnly) {
           var opening = openingHome;

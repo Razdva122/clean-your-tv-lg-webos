@@ -2710,8 +2710,48 @@ test('#1079: a delayed fullscreen lookup leaves one Pause for the next physical 
   assert.equal(pauses, 1);
   assert.equal(stale.superseded, true);
   assert.equal(stale.session, undefined);
+  assert.equal(stale.pendingGeneration, second.pauseGeneration);
   c.ribbonControl('presentationContext', second);
   assert.equal(pauses, 1);
+});
+
+test('#1079: a Live TV foreground read may finish during the next Home launch', () => {
+  for (const action of ['pending', 'expired', 'refused']) {
+    let finish;
+    const c = controller({
+      foregroundRead(done) {
+        finish = done;
+      }
+    });
+    c.fg(LIVE_TV);
+    function press(ok) {
+      c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+      const launch = c.homeCalls().at(-1);
+      c.advance(139);
+      launch.reply(ok);
+      return launch.request.params.cytvHome.generation;
+    }
+    const first = press(true);
+    assert.equal(
+      c.ribbonControl('presentationContext', {
+        pauseGeneration: first,
+        pauseUntil: c.clock.Date.now() + 1500
+      }),
+      null
+    );
+    const second = press(action !== 'refused');
+    assert.ok(second > first);
+    if (action === 'expired') c.advance(2600);
+    finish(LIVE_TV);
+    const reply = JSON.parse(c.files.get(irChannel + 'response.json'));
+    assert.equal(reply.superseded, true);
+    assert.equal(reply.session, undefined);
+    assert.equal(
+      reply.pendingGeneration,
+      action === 'pending' ? second : undefined,
+      action
+    );
+  }
 });
 
 test('#1079: a late Pause reply keeps the original press and launch in the capture', () => {

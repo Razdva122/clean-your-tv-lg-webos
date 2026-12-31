@@ -810,19 +810,31 @@
             }
             // Helper may see the next press before WAM delivers its relaunch.
             // Never use its grant or hide its window during that handoff.
-            if (
-              (cold || (webOS6Popup && current === coldRevision)) &&
+            var pendingFullscreen =
+              webOS5 &&
+              !card &&
+              current === coldRevision &&
+              fullscreen &&
               reply &&
-              reply.generation > hint.generation &&
+              reply.returnValue === false &&
+              reply.superseded === true &&
+              Number.isSafeInteger(reply.pendingGeneration) &&
+              reply.pendingGeneration > hint.generation;
+            if (
+              elapsed >= 0 &&
               elapsed <= limit &&
               now < deadline &&
-              window.HomePresentation.nativeContext(
-                reply,
-                reply.generation,
-                elapsed
-              ) &&
-              typeof reply.session === 'string' &&
-              /^[a-f0-9]{32}$/.test(reply.session)
+              (pendingFullscreen ||
+                ((cold || (webOS6Popup && current === coldRevision)) &&
+                  reply &&
+                  reply.generation > hint.generation &&
+                  window.HomePresentation.nativeContext(
+                    reply,
+                    reply.generation,
+                    elapsed
+                  ) &&
+                  typeof reply.session === 'string' &&
+                  /^[a-f0-9]{32}$/.test(reply.session)))
             ) {
               report('superseded');
               retry = setTimeout(function () {
