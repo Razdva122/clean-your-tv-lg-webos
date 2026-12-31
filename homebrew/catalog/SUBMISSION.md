@@ -7,6 +7,22 @@ The installer repository contains **CYTV Root Setup** and **CYTV No-root Setup**
 
 Check both direct URLs without redirects. Older Setup packages embed the original Pages address. Keep the approved base URL when reproducing those packages.
 
+## Catalog previews
+
+Awesome webOS reads the project README for the full description and up to
+six images. Keep the two preview rows in display order. The shared short
+description and package labels belong to [Awesome webOS PR #101](https://github.com/tolgakurtuluss/awesome-webos/pull/101).
+
+For new CYTV installer feeds after v1.39.0, Homebrew Channel loads
+[root.html](root.html) or [no-root.html](no-root.html) from the release tag.
+Before promoting a feed, check both full description URLs and every image
+from the published main branch. Check the list and scrolling detail views
+on TV. Keep component cards focused on the installation sequence.
+
+The YAML drafts include the same browser previews. They show the launcher
+with simulated data. The separate setup and maintenance capture gate below
+still applies to an upstream submission.
+
 ## Prepare offline
 
 Keep the four independent versions in [versions.py](../versions.py). These

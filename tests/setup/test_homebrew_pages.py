@@ -1,5 +1,6 @@
 """Public Pages data must stay separate from the local test feed."""
 import json
+import re
 from pathlib import Path
 import shutil
 import tempfile
@@ -8,6 +9,7 @@ from unittest.mock import patch
 
 from cytv import package
 from homebrew import build, pages, two_package, versions
+from homebrew.transition import catalogs
 
 
 class HomebrewPages(unittest.TestCase):
@@ -19,6 +21,28 @@ class HomebrewPages(unittest.TestCase):
                 self.assertLessEqual(len(description), 80)
         with patch.dict(pages.SUMMARIES, {pages.HOME: 'Home & <Helper>'}):
             self.assertEqual(pages.card_description(pages.HOME), '<p>Home &amp; &lt;Helper&gt;</p>')
+
+    def test_gallery_matches_readme_and_preserves_existing_feeds(self):
+        names = re.findall(r'<img src="docs/(launcher-[a-z-]+[.]jpg)"', (pages.ROOT / 'README.md').read_text())
+        self.assertEqual(len(set(names)), 6)
+        self.assertEqual(names[0], 'launcher-liquid-glass.jpg')
+        for name in names:
+            self.assertTrue((pages.ROOT / 'docs' / name).is_file())
+        for group, rows in pages.ROUTES.items():
+            for app, slug, _ in rows:
+                old = {'shortDescription': pages.card_description(app)}
+                self.assertEqual(catalogs.descriptions(app, slug, '1.39.0'), old)
+                card = catalogs.descriptions(app, slug, '1.39.1')
+                if group == 'components':
+                    self.assertEqual(card, old)
+                    continue
+                self.assertLessEqual(len(card['shortDescription']), 80)
+                self.assertTrue(card['fullDescriptionUrl'].endswith(f'/v1.39.1/homebrew/catalog/{slug}.html'))
+                detail = (pages.CATALOG / (slug + '.html')).read_text()
+                entry = (pages.CATALOG / (app + '.yml')).read_text()
+                self.assertIn(catalogs.SETUP_SUMMARIES[slug], ' '.join(detail.split()))
+                for content in [detail, entry]:
+                    self.assertEqual(re.findall(r'/docs/(launcher-[a-z-]+[.]jpg)', content), names)
 
     def test_candidate_versions_are_checked_independently(self):
         selected = {pages.APP_ID: versions.ROOT_SETUP, pages.SETUP: versions.NO_ROOT_SETUP,
@@ -83,7 +107,7 @@ class HomebrewPages(unittest.TestCase):
                 if route == 'installers':
                     entry = (pages.CATALOG / (app + '.yml')).read_text()
                     self.assertIn('title: ' + title + '\n', entry)
-                    self.assertIn('shortDescription: ' + pages.SUMMARIES[app] + '\n', entry)
+                    self.assertIn('shortDescription: ' + catalogs.SETUP_SUMMARIES[slug] + '\n', entry)
                     if app == pages.SETUP:
                         self.assertIn('https://cytv.click/get/no-root.json', entry)
         self.assertTrue(all(len(item) <= 80 for item in pages.SUMMARIES.values()))

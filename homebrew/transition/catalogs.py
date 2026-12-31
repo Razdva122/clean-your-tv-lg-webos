@@ -1,5 +1,6 @@
 """Assemble the two short Homebrew feeds and their reviewed-build inputs without publishing."""
 import argparse
+import html
 import json
 from pathlib import Path
 import re
@@ -16,6 +17,24 @@ from homebrew.transition.root import INSTALLER, ROOT, VERSION
 
 SITE = 'https://cytv.click'
 ROUTES = {'get': (INSTALLER, CLEAN_SETUP), 'ipk': (CLEAN_HOME, CLEAN_HELPER)}
+
+
+SETUP_SUMMARIES = {
+    'root': 'Set up a custom Home screen on an already rooted LG TV (webOS 5+).',
+    'no-root': 'Set up Home without root. Keep LG Developer Mode active (webOS 4+).',
+}
+
+
+def descriptions(legacy, slug, release):
+    # Reproduce the approved feeds through v1.39.0. Components keep their
+    # installation steps and never link to the launcher gallery.
+    if slug not in SETUP_SUMMARIES or tuple(map(int, release.split('.'))) <= (1, 39, 0):
+        return {'shortDescription': pages.card_description(legacy)}
+    return {
+        'shortDescription': '<p>' + html.escape(SETUP_SUMMARIES[slug]) + '</p>',
+        'fullDescriptionUrl': ('https://raw.githubusercontent.com/Razdva122/'
+                               f'clean-your-tv-lg-webos/v{release}/homebrew/catalog/{slug}.html'),
+    }
 
 
 def stage(root, pair, output, release):
@@ -69,7 +88,7 @@ def stage(root, pair, output, release):
             url = f'{SITE}/{route}/{slug}'
             meta.update(iconUri=url + '.png', ipkUrl=base + ipk.name)
             cards.append(dict(id=app, title=title, iconUri=meta['iconUri'], manifestUrl=url + '.json',
-                              shortDescription=pages.card_description(legacy),
+                              **descriptions(legacy, slug, release),
                               requirements={'webosRelease': '>=5.0' if is_root else CLEAN_WEBOS}))
             (folder / (slug + '.png')).write_bytes(icon)
             (folder / (slug + '.json')).write_bytes(encode(meta))

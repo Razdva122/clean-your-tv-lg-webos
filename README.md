@@ -5,8 +5,14 @@
 
 # Clean Your TV
 
-A customizable home screen for LG webOS with your apps, your layout and no sponsored rows.
-It runs on the TV after setup. It doesn't root your TV or remove ads from other LG screens.
+Choose what you see when you press Home on your LG webOS TV.
+Pin favorite apps to the dock, move tiles, hide apps you rarely use and switch
+between themes. Clean Your TV runs on the TV after setup. Its home screen has
+no sponsored rows. It doesn't root your TV or block ads elsewhere.
+
+For a new installation through [Homebrew Channel](#install-with-homebrew-channel),
+choose **Root Setup** on an already rooted TV (webOS 5+) or **No-root Setup**
+with active LG Developer Mode (webOS 4+). Install only one.
 
 <a id="browser-preview"></a>
 
@@ -23,11 +29,15 @@ It runs on the TV after setup. It doesn't root your TV or remove ads from other 
 
 ## Themes
 
-| Classic menu | Liquid Glass | Ribbon |
+| Liquid Glass | Classic | Ribbon |
 | --- | --- | --- |
-| <img src="docs/launcher-classic.jpg" alt="Classic menu browser preview" width="280"> | <img src="docs/launcher-liquid-glass.jpg" alt="Liquid Glass browser preview" width="280"> | <img src="docs/launcher-ribbon.jpg" alt="Ribbon with Black Hole video by Xecutioner — browser preview" width="280"> |
+| <img src="docs/launcher-liquid-glass.jpg" alt="Liquid Glass with HDMI inputs above the app dock" width="280"> | <img src="docs/launcher-classic.jpg" alt="Classic with a row of pinned apps" width="280"> | <img src="docs/launcher-ribbon.jpg" alt="Ribbon over the Black Hole video by Xecutioner" width="280"> |
 
-[Browse and install themes](docs/THEMES.md) · Ribbon video by **Xecutioner** (non-commercial use with attribution).
+| Choose a theme | Move an app | Adjust the grid |
+| --- | --- | --- |
+| <img src="docs/launcher-themes.jpg" alt="Compare installed themes in Home settings" width="280"> | <img src="docs/launcher-reorder.jpg" alt="Move a selected tile or hide it from Home" width="280"> | <img src="docs/launcher-appearance.jpg" alt="Change the column count and sort apps by use" width="280"> |
+
+Browser previews with simulated TV data. [Browse and install themes](docs/THEMES.md) · Ribbon video by **Xecutioner** (non-commercial use with attribution).
 
 <a id="install-with-cytv"></a><a id="get-started"></a>
 
