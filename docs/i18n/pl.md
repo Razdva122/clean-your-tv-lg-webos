@@ -220,6 +220,8 @@ Jeśli instalator nie może potwierdzić wymaganego pełnego restartu, zapisz i 
 
 Gdy instalator na komputerze wyświetli **Usunięcie Clean Your TV potwierdzono.**, wybierz **Zamknij**, aby zakończyć, lub **Skonfiguruj telewizor**, aby rozpocząć nową instalację na tym samym telewizorze z tą samą edycją i połączeniem.
 
+Jeśli konfiguracja Root zatrzyma się po odinstalowaniu, wybierz **Sprawdź opcje odzyskiwania** dla tego samego zapisanego połączenia. Jeśli pojawi się opcja całkowitego usunięcia obu edycji, potwierdź ją tylko wtedy, gdy chcesz zacząć od nowa. Poczekaj na potwierdzenie usunięcia.
+
 **Ponowna instalacja Root:** Wybierz **Skonfiguruj telewizor → Root** z zapisanym połączeniem i potwierdź **Zainstalować Root ponownie?**. Instalator przywraca LG Home i całkowicie usuwa Clean Your TV, jego aktualizatory, Home Helper i zapisane ustawienia. Po zweryfikowaniu usunięcia instaluje i aktywuje pakiety oraz środowisko Root dołączone do tego instalatora. Inne aplikacje TV i istniejący dostęp root/SSH zostają zachowane.
 
 Jeśli podczas usuwania połączenie SSH zostanie przerwane, pozostaw instalator na komputerze otwarty. Spróbuje ponownie połączyć się z tym samym telewizorem i sprawdzić, co jeszcze trzeba usunąć. Po potwierdzeniu całkowitego usunięcia poprzedniej wersji instalator automatycznie wznowi instalację.

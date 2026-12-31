@@ -394,7 +394,7 @@ def install(installer, inventory, migrate=False, reinstall=None):
             installer.store.finish(installer.profile)
             raise UserError('The previous cleanup could not be verified. Installation has not started. Save the diagnostic report.',reason_code='clean-handoff-refused')
         if reply.get('state')!='complete':
-            raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.',reason_code='pending-operation')
+            raise UserError('An earlier operation is unresolved. Choose Review recovery options or run cytv recover with the original TV connection.',reason_code='pending-operation')
         result=reply.get('result')
     else:
         stage = root_staging.create(installer.remote, 'c1-root', required=sum(map(len, prepared.values())))

@@ -118,6 +118,54 @@ class MissingDeploymentTests(unittest.TestCase):
                 self.assertEqual(report['first_failure']['phase'], 'install-root')
                 self.assertNotIn('PRIVATE', json.dumps(report))
 
+    def test_native_product_failure_offers_only_confirmed_clean_removal(self):
+        import shutil
+        from unittest.mock import patch
+        from cytv.recovery import root_deployment_plan
+        from tests.cytv.test_full_uninstall import FullUninstallTests
+
+        installer, remote, store, profile, calls, device = FullUninstallTests.fixture(self)
+        shutil.copytree(installer.payload/'root', installer.payload/'root-c1')
+        installer.native_root_present = MagicMock(return_value=False)
+        upload = '/tmp/cytv-product-' + 'a'*32
+        store.begin(profile, 'install', home_backend='c1-native-gate', stage='setup',
+                    requires_updater=False, product_operation=device['target_operation'], product_payload=upload)
+        original = store.pending(profile)
+        passive = dict(schema=1, status='read', operation='consistent-not-admission',
+                       worker='not-applicable', stage='root-deploy')
+        with patch('cytv.root_passive.collect', return_value=passive):
+            observed = installer.status()
+        events = []
+        write = DesktopConsole(lambda *event: events.append(event))
+        self.assertTrue(root_deployment_plan(write, profile, original, observed))
+        self.assertEqual(events[-1][1]['actions'], ['continue-removal', 'retain-evidence'])
+        product = observed['device']['product']
+        for change in (dict(operation='f'*32), dict(state='pending'), dict(home_changed=True),
+                       dict(passive={'status':'unsafe'}), dict(passive=dict(passive, worker='unclassified'))):
+            other = dict(observed, device={'product':dict(product, **change)})
+            self.assertNotIn('continue-removal', assess(profile, original, other)['actions'])
+        with patch('cytv.package.verify_payload', return_value={'verified':True}) as verify:
+            recover(installer, lambda _: 'n', write, initial_observation=observed)
+            verify.assert_not_called()
+            self.assertEqual(store.pending(profile), original)
+            self.assertFalse(calls)
+            remote.upload_file.assert_not_called()
+            with patch('cytv.root_passive.collect', return_value=passive) as reread:
+                prompts = []
+                def confirm(question):
+                    prompts.append(question)
+                    return 'y'
+                recover(installer, confirm, write, review_confirmed=True)
+                reread.assert_called_once_with(remote, original['product_operation'], original)
+                self.assertEqual(len(prompts), 1)
+                self.assertIn('Remove remaining Clean Your TV packages?', prompts[0])
+            verify.assert_called_once_with(installer.payload)
+        self.assertEqual([action for action, _ in calls], ['clean-target', 'clean-remove'])
+        self.assertEqual(device['retained'], [upload])
+        self.assertIsNone(store.pending(profile))
+        receipt = json.loads((store.device_dir(profile)/'clean-removal.json').read_text())
+        self.assertEqual(receipt['previous'], original)
+
     def test_cli_status_presents_the_blocker_and_keeps_original_failure(self):
         from unittest.mock import patch
         from cytv import cli
