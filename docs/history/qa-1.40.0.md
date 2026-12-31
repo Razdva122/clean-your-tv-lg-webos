@@ -456,3 +456,11 @@ The following results apply to 52941863897:2. Acceptance remains open.
 deferrals and zero independent untested cases on available inputs. Do not
 publish on this evidence. Preserve the rollback miss, unknown Helper version,
 service visibility limit and empty foreground observation for follow-up.
+
+### Maintainer decision, 11:56 UTC
+
+For 1.40.0 the maintainer accepts the empty GRAPHIC layer after first Back
+when Root starts without an underlying CARD (H01). Leave that behavior
+unchanged until the planned routing rework. It does not block this release.
+The observation stays in the record. No selected case was removed or
+deferred. This decision does not cover the N06 rollback miss or other gaps.
