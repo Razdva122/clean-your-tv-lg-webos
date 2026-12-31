@@ -9,7 +9,6 @@ import time
 from contextlib import closing
 
 ROOT = Path(__file__).resolve().parents[1]
-TV = runpy.run_path(str(ROOT / 'scripts/tv-qa.py'))
 PAIR = runpy.run_path(str(ROOT / 'scripts/pair-candidate-qa.py'))
 MARKERS = """
 cd /media/developer/apps/usr/palm/applications/click.cytv.helper/state || exit 1
@@ -44,10 +43,11 @@ def sample(installer):
 
 
 def inspect():
-    host, mac, _ = TV['saved_profile'](TV['PROFILE'].expanduser())
-    if TV['neighbor_mac'](host) != mac:
-        host = TV['discover_matching_host'](mac)
     with PAIR['trusted_tools']() as tree:
+        TV = runpy.run_path(str(tree / 'scripts/tv-qa.py'))
+        host, mac, _ = TV['saved_profile'](TV['PROFILE'].expanduser())
+        if TV['neighbor_mac'](host) != mac:
+            host = TV['discover_matching_host'](mac)
         from cytv import state, transport, operations
         if operations.HELPER != 'click.cytv.helper':
             raise ValueError()
