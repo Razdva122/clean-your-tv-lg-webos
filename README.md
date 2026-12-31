@@ -78,8 +78,6 @@ or [Android requirements](android/README.md) for platform details.
 
 The two catalogs activate after the release downloads pass verification. If the addresses are unavailable, use the [computer or Android installer](#download-and-install).
 
-**Clean installation only.** Tested on the rooted LG C3 with Home Chooser and working Python. For an existing installation from a computer, use that installer for recovery. The TV Setup recovery control can be denied on the older multi-tile version. Do not install standalone Home or Helper over a managed installation. Developer Mode on an unrooted TV remains unverified.
-
 **CYTV No-root Setup requires webOS 4.0 or later.** On older versions, use the [computer installer](#download-and-install) even if Homebrew shows the card.
 
 1. Open **Homebrew Channel → Settings → Add repository** on your LG TV. Enter the installer catalog URL and confirm. If you already see the Setup cards, skip this step.
