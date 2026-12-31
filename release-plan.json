@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": null,
+  "version": "1.40.0",
   "changes": [
     {
       "pr": 1331,
@@ -197,6 +197,11 @@
       "pr": 1371,
       "issues": [],
       "summary": "Add Report a bug to Home settings with a prefilled GitHub draft and phone QR code"
+    },
+    {
+      "pr": 1372,
+      "issues": [],
+      "summary": "Show six launcher previews and explain Root and No-root Setup in webOS catalogs"
     }
   ],
   "excluded": [],

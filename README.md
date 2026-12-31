@@ -44,7 +44,7 @@ Browser previews with simulated TV data. [Browse and install themes](docs/THEMES
 ## Download and install
 
 <!-- release:downloads -->
-Current stable release: **[v1.39.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.39.0)** — [release notes](docs/RELEASE-1.39.0.md).
+Current stable release: **[v1.40.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.40.0)** — [release notes](docs/RELEASE-1.40.0.md).
 <!-- /release:downloads -->
 
 [![Download Windows x64 graphical installer — GUI ZIP](assets/brand/downloads/windows.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-windows-x64-desktop.zip)
@@ -99,12 +99,12 @@ Also for LG webOS: [PlxNative](https://github.com/GLinnik21/plx-native), an unof
 <!-- release:components -->
 | Component | Stable version |
 | --- | --- |
-| cytv installer | 0.33.0 |
-| Home | 1.29.6 |
-| Home Helper | 0.11.31 |
-| Root edition | 0.34.2 |
-| Both edition Updaters | 0.6.21 |
-| Android installer / versionCode | 0.30.0 / 69 |
+| cytv installer | 0.34.0 |
+| Home | 1.30.0 |
+| Home Helper | 0.11.32 |
+| Root edition | 0.34.3 |
+| Both edition Updaters | 0.6.22 |
+| Android installer / versionCode | 0.31.0 / 70 |
 <!-- /release:components -->
 
 </details>

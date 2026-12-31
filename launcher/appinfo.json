@@ -1,6 +1,6 @@
 {
   "id": "com.gathin.tvhome",
-  "version": "1.29.6",
+  "version": "1.30.0",
   "vendor": "tv-vibehack",
   "type": "web",
   "main": "index.html",

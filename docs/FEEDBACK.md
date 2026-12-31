@@ -6,6 +6,10 @@ Reports of successful installations help identify tested devices. Reports of
 failures help reproduce problems. Both are useful; neither proves compatibility
 with every TV using the same model name.
 
+## Start a report on the TV
+
+In Home, choose **Settings → Report a bug**. Open the GitHub form in the TV browser or scan the QR code with a phone. Check the TV, firmware, SDK, edition, package versions, theme and language in the draft. Add what you expected and the steps that led to the problem. Opening the form does not submit it.
+
 ## What to include
 
 For an installer, connection or recovery problem, use the [installer problem form](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/new?template=cytv.yml).
