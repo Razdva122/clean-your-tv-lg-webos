@@ -1975,6 +1975,17 @@ function readHomeRequest(channel, hints) {
       log({ event: 'home-response-error', error: String(e) });
       return recordContext('write-failed');
     }
+    // A written context may let the first popup appear while an older
+    // window query is still in flight (#1084). It does not prove visibility.
+    if (
+      irHomeGuard &&
+      channel.ribbonOnly &&
+      request.method === 'presentationContext' &&
+      result.returnValue &&
+      result.session &&
+      result.generation === irHomeGuard.generation
+    )
+      irHomeGuard.repliedGeneration = result.generation;
     // A fullscreen request echoes the generation sent in SAM launch params.
     // Generic/preload reads cannot establish delivery of this physical press.
     if (
@@ -2871,14 +2882,22 @@ function irProbeDue(guard, now) {
 }
 function checkIrRetry(guard) {
   // The stock card can be reported again while the popup read is in
-  // flight. Only a window change should invalidate that read (#1084).
-  var sequence = stockWindowSequence;
+  // flight. Repeated snapshots alone do not invalidate the read (#1084).
+  var sequence = stockWindowSequence,
+    repliedGeneration = guard.repliedGeneration;
   guard.checking = true;
   function decide(visible) {
     guard.checking = false;
     var now = monotonic();
     if (sequence !== stockWindowSequence || !irProbeDue(guard, now)) return;
     if (visible === 'other') return cancelIrHome();
+    // Recheck absence on the next guard tick after the first reply.
+    // Keep positive observations and other-app vetoes authoritative.
+    if (
+      repliedGeneration !== guard.repliedGeneration &&
+      (visible === false || (!guard.popup && visible == null))
+    )
+      return;
     // A popup can be foreground over an unchanged LG card (#970).
     // Earlier probes only allow recovery after sustained, explicit loss.
     var early = !guard.homeSeen && now - guard.lastLaunch < 6000;
