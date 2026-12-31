@@ -607,3 +607,48 @@ retains the old client's grants and can refuse `restoreProfile`. The normal
 close/relaunch does not enable Root or clear emergency Off. If close or relaunch
 is refused, keep bootstrap evidence and use the supported continuation; do not
 edit permissions or readiness receipts.
+
+## Agent-operated project C3 QA
+
+Use the existing project C3 profile, trusted SSH device pins, the project virtual
+environment and the authorization in AGENTS.md. Keep the release checkout clean
+and use the selected run and attempt from the current verification ledger. Check
+the actual starting state before every transition. Preserve the active operation
+on a refusal, timeout or unexpected screen.
+
+1. Run `python scripts/tv-qa.py readiness`. Use the saved network remote and the
+   private GRAPHIC procedure for navigation. Before confirming any action verify
+   the foreground, prompt and selected control again. On the project C3 a new
+   LG prompt can be answered with the existing paired remote only after initiating
+   that request from the verified Helper surface. Never accept a stale or unrelated
+   prompt. Verify the resulting controller independently. Delete each frame.
+2. With no existing popup, run the applicable command below. It launches Media
+   Player, requires a sole starting CARD, sends HOME once and requires exactly one
+   matching visible POPUP for a second. The background app can remain the foreground
+   ID. Add `--start-app com.webos.app.livetv` for the tuner case. Record first
+   failures even if later presses succeed. Verify focus and Back independently.
+3. For #1232 use `python -B scripts/c3-helper-qa.py` on a clean checkout before and
+   after the ordinary Stop, restart and panel Start sequence. It samples installer
+   state on both sides of the service request and records only marker presence.
+   Compare with the contemporaneous Home broker panel diagnostics and verify saved
+   process identity separately. An unknown service value does not establish Stop.
+4. On the visible Report tab, install the optional maintainer dependency
+   `zxing-cpp==3.2.3` in the same environment. Supply the actual firmware, SDK,
+   language and expected theme. The report checker decodes a temporary GRAPHIC
+   frame in memory and compares the complete draft to the checkout versions. It
+   prints field names only. It never follows the link or submits the report.
+
+```sh
+python scripts/tv-qa.py home --expect-popup click.cytv.home
+python scripts/tv-qa.py home --expect-popup click.cytv.root.home
+python scripts/c3-report-qa.py root --firmware 43.21.71 --sdk 11.2.0 --language ru --theme 'Classic (built-in)'
+```
+
+Record machine observations in the existing case rows. A network press, QR
+decode or silent graphics capture cannot establish physical key timing, a phone
+scan or audible playback. To run those cases unattended, provision an independent
+test fixture with a controlled remote actuator, a phone or camera aimed at the
+test screen and an authorized audio monitor. A cold boot needs independent mains
+control and confirmation that OLED cleaning and all installation operations have
+finished. No device here automatically cuts power, records audio or activates a
+camera. Keep cases blocked when the required equipment is missing.
