@@ -257,3 +257,33 @@ before attributing any N06 change to the new package.
   selected jobs succeeded. 10:02:51–10:19:45 UTC [attempt 2](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52941863897/attempts/2)
   retried ARM64 only and passed. Verified pin 52941863897:2 at 10:21.
   Device work paused by maintainer. Prepare offline only until resumed.
+
+### RC3 offline audit and device hold
+
+- A01 passed. [Private signing](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52947159863)
+  10:21:26–10:22:46 UTC, publish and post-release jobs skipped. Archive SHA-256
+  1fe0f0708afbf8605aa7265ad71ef8895ae04b611cc95b0ea03a1833fb562e3b.
+  At 10:26 the offline pair verifier checked the signature, selected pin and
+  all four generation 2 variants. Engine 2.0.4 matched P01. Home FHD and
+  Helper matched the rapid reentry probe exactly. HD Home SHA-256
+  f0fb0917cc586767cda1f4e61385e86a9f1ff6ab02a6f99adbe5ea9a02c15360.
+  Both catalogs and all 14 pinned digests matched. At 10:31 verified 473
+  embedded files each for macOS ARM64 CLI and Desktop, including identical
+  signed Home at both resolutions and Helper. CLI SHA-256
+  d21f660555370704dd0913703b2fd5e8974094360c1a0bce6070cc7354647b63.
+  Desktop package SHA-256 7be1ddeafa2e04ae29213b35f96c34a472f8e625b0a678b1174a82f2927542b3.
+- A02 passed in [Windows build](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52941863897/job/163910040904)
+  and frozen installer CI. A03 passed, signed Android 0.31.0 code 70,
+  SHA-256 f177754ae0c138708250bcac97271ca0d6503f870af5c3c844b1168be39c56da.
+  Certificate, build source and 473 payload hashes verified locally.
+  [Emulator smoke](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52941863897/job/163911859177) passed.
+- The pre-dispatch inventory above is historical. Through 10:31 UTC,
+  8 preliminary or artifact passes and 1 reused observation. All 27 final
+  TV and model cases remain open. No approved deferrals or final acceptance.
+  The maintainer paused TV use during the ARM64 retry. No RC3 update window
+  opened. No new TV reads or commands after the pause. Revalidate the paired
+  baseline when resumed. Check Supervisor availability before N01. Retain the
+  original N06 and H03 misses until independently retested. Compare installer,
+  service, broker and markers for [#1232](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1232#issuecomment-8251272068).
+  Unknown is distinct from verified marker absence. Physical actions and
+  generation 1 feed requirements remain separate.
