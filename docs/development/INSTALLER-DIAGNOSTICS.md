@@ -347,6 +347,20 @@ from the new removal goal. Existing device ownership, fencing, inverse recovery
 and final cleanup proofs remain authoritative. No setup is automatically replayed.
 This addresses the recovery dead end, not the original driver failure cause.
 
+## Failed inline native installation after verified removal
+
+For a saved native setup with a product operation, the passive reader checks
+the failed `root-deploy` request against the live product lease. A matching
+`recovery_required` record with unchanged Home and no detached worker yields
+`native-deployment-failed`. The user can decline or explicitly request full
+removal. A missing or inconsistent read cannot select this path.
+
+The inline deployment has no worker snapshot to resume. After confirmation,
+`clean-target` selects current ownership and `clean-remove` fences the writer
+under the installation mutex. Only verified cleanup provides a new predecessor
+for a separate install. Keep the old fence plan bound to its original successor.
+Never mark the lease terminal by hand or replay a package submission.
+
 ## Network connection causes
 
 During `ssh-connect`, inspect typed socket errors, including the values of

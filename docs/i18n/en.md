@@ -226,6 +226,8 @@ If the installer cannot verify the requested full restart, save and attach its d
 
 When the desktop result shows **Clean Your TV removal is verified.**, choose **Close** to finish or **Set up my TV** to start a new setup on the same TV with the same edition and connection.
 
+If Root setup stops after removal, choose **Review recovery options** on the same saved connection. If offered, confirm full removal of both editions only to start over. Wait for verification before starting a new setup.
+
 **Reinstall Root:** Choose **Set up my TV → Root** with the saved connection and confirm **Reinstall Root?**. The installer restores LG Home and fully removes Clean Your TV, including its updaters, Home Helper and saved preferences. After verified removal, it installs and activates the packages and Root runtime bundled with that installer. Other TV apps and existing root/SSH access are preserved.
 
 If SSH disconnects during removal, leave the desktop installer open. It will try to reconnect to the same TV and check what remains. Once it verifies complete removal, the reinstallation continues automatically.

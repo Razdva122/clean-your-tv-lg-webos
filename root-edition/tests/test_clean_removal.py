@@ -4238,6 +4238,11 @@ def luna(uri, payload):
         self.assertEqual(failed['stage'], 'root-deploy', failed)
         self.assertEqual(failed['state'], 'recovery_required')
         self.assertEqual(failed['clean_predecessor'], first)
+        old_plan = driver.store.read('component-fences-plan-' + first)
+        self.assertEqual(old_plan['successor'], failed['lease'])
+        self.assertFalse(driver.ownership.status()['terminal'])
+        target = driver.removal_target('a'*32)
+        self.assertEqual((target['target_operation'], target['target_lease']), (failed_id, failed['lease']))
         self.assertFalse(root.exists())
         self.assertFalse(updater.exists())
         self.assertFalse(present)
@@ -4262,7 +4267,7 @@ def luna(uri, payload):
             return command(args)
         deploy.command.side_effect = current_command
         before = calls.count('remove-' + deploy.APP)
-        clean = driver.clean_remove(failed_id)
+        clean = driver.clean_remove(target['target_operation'], expected_lease=target['target_lease'])
         if clean['stage'] == 'restart-required':
             device.current_boot = '33333333-3333-3333-3333-333333333333'
             clean = driver.clean_remove(failed_id)
@@ -4337,6 +4342,8 @@ def luna(uri, payload):
             self.assertEqual(fresh['state'], 'complete', fresh)
             self.assertEqual(fresh['clean_predecessor'], failed_id)
             self.assertNotEqual(fresh['lease'], failed['lease'])
+            self.assertEqual(driver.store.read('component-fences-plan-' + first), old_plan)
+            self.assertEqual(driver.store.read('component-fences-plan-' + failed_id)['successor'], fresh['lease'])
             self.assertEqual(driver.native_install(fresh_id, bundle.parent), fresh)
             self.assertEqual(driver.native_install(failed_id, bundle.parent), old_request)
             install.assert_called_once_with(bundle.parent)

@@ -222,6 +222,8 @@ Kann der Installer den angeforderten vollständigen Neustart nicht bestätigen, 
 
 Sobald am Computer **Entfernung von Clean Your TV ist bestätigt.** angezeigt wird, wählen Sie **Schließen**. Mit **Meinen Fernseher einrichten** können Sie die Einrichtung am selben Fernseher mit derselben Verbindung und Edition neu starten.
 
+Wenn die Root-Einrichtung nach dem Entfernen abbricht, wählen Sie für dieselbe gespeicherte Verbindung **Wiederherstellungsoptionen prüfen**. Bestätigen Sie das vollständige Entfernen beider Editionen nur, wenn Sie neu beginnen möchten. Warten Sie auf die Bestätigung, bevor Sie die Einrichtung erneut starten.
+
 **Root neu installieren:** Wählen Sie mit der gespeicherten Verbindung **Meinen Fernseher einrichten → Root** und bestätigen Sie **Root neu installieren?**. Der Installer stellt LG Home wieder her und entfernt Clean Your TV samt Updatern, Home Helper und gespeicherten Einstellungen vollständig. Nach verifizierter Entfernung installiert und aktiviert er die enthaltenen Pakete und die Root-Laufzeit. Andere TV-Apps und bestehender Root-/SSH-Zugriff bleiben erhalten.
 
 Bricht die SSH-Verbindung beim Entfernen ab, lassen Sie das Installationsprogramm auf dem Computer geöffnet. Es versucht, die Verbindung zu demselben Fernseher wiederherzustellen, und prüft, was noch entfernt werden muss. Nach bestätigter Entfernung läuft die Neuinstallation automatisch weiter.

@@ -207,6 +207,8 @@ Pokud instalátor nemůže ověřit požadovaný úplný restart, uložte a při
 
 Když se na počítači zobrazí **Odebrání Clean Your TV je ověřeno.**, můžete instalátor ukončit tlačítkem **Zavřít**. Tlačítko **Nastavit televizor** spustí novou instalaci na stejném televizoru se stejným připojením a edicí.
 
+Pokud se po odebrání zastaví nastavení Root, vyberte u stejného uloženého připojení **Prověřit možnosti obnovy**. Pokud se nabídne úplné odebrání obou edic, potvrďte ho pouze v případě, že chcete začít znovu. Před novým nastavením počkejte na ověření odebrání.
+
 **Přeinstalace Root:** S uloženým připojením zvolte **Nastavit televizor → Root** a potvrďte **Přeinstalovat Root?**. Instalátor obnoví LG Home a zcela odstraní Clean Your TV včetně aktualizátorů, Home Helper a uložených předvoleb. Po ověření odstranění nainstaluje a aktivuje balíčky a prostředí Root dodané v tomto instalátoru. Ostatní aplikace TV a stávající přístup root/SSH zůstanou zachovány.
 
 Pokud během odebrání vypadne SSH, nechte instalátor na počítači otevřený. Pokusí se znovu připojit ke stejnému televizoru a zjistit, co zbývá odebrat. Po ověření úplného odebrání bude přeinstalace automaticky pokračovat.

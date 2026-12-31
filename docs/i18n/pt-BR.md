@@ -222,6 +222,8 @@ Se o instalador não conseguir verificar a reinicialização completa solicitada
 
 Quando o instalador no computador mostrar **A remoção de Clean Your TV foi verificada.**, escolha **Fechar** para terminar ou **Configurar minha TV** para iniciar uma nova instalação na mesma TV, com a mesma edição e conexão.
 
+Se a configuração do Root parar após a remoção, escolha **Revisar opções de recuperação** com a mesma conexão salva. Se aparecer a opção de remover as duas edições por completo, confirme apenas se quiser recomeçar. Aguarde a verificação antes de iniciar uma nova configuração.
+
 **Reinstalar o Root:** Escolha **Configurar minha TV → Root** com a conexão salva e confirme **Reinstalar Root?**. O instalador restaura o LG Home e remove completamente o Clean Your TV, incluindo seus atualizadores, Home Helper e preferências salvas. Após verificar a remoção, instala e ativa os pacotes e o ambiente Root incluídos nesse instalador. Os outros apps da TV e o acesso root/SSH existente são preservados.
 
 Se a conexão SSH cair durante a remoção, deixe o instalador aberto no computador. Ele tentará se reconectar à mesma TV e verificar o que ainda precisa ser removido. Assim que o instalador confirmar a remoção completa, a reinstalação continuará automaticamente.
