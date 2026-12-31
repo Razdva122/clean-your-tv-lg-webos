@@ -207,13 +207,15 @@
       "pr": 1373,
       "issues": [],
       "summary": "Check the Report tab before Close in renewal navigation"
+    },
+    {
+      "pr": 1375,
+      "issues": [
+        1232
+      ],
+      "summary": "Restore rapid No-root Home after direct Back and distinguish hidden Helper markers"
     }
   ],
   "excluded": [],
-  "acceptance": "",
-  "build": {
-    "run_id": 52920096809,
-    "attempt": 1,
-    "source": "5cd70902d3fd1e48b08ba189a3cfadab23f67c1b"
-  }
+  "acceptance": ""
 }
