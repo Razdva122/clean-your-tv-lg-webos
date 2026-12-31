@@ -652,3 +652,30 @@ test screen and an authorized audio monitor. A cold boot needs independent mains
 control and confirmation that OLED cleaning and all installation operations have
 finished. No device here automatically cuts power, records audio or activates a
 camera. Keep cases blocked when the required equipment is missing.
+
+### Rehearse Desktop Root and packaged report links without a TV
+
+Use a trusted checkout matching the candidate product code. Install the normal
+build dependencies, including PyInstaller, Playwright Chromium, Pillow and
+zxing-cpp. Supply independently verified SHA-256 values for the unpacked CLI
+executables. Keep input artifacts outside the temporary test directory.
+
+```sh
+.venv-cytv/bin/python tests/system_updates/desktop_rehearsal.py \
+  --prior "$OLD_CLI" "$OLD_SHA256" "$OLD_TAG" \
+  --candidate "$NEW_CLI" "$NEW_SHA256" "$NEW_TAG"
+PYTHONPATH=. .venv-cytv/bin/python tests/c3-report-browser.py "$REVIEWED_PAYLOAD"
+```
+
+The first command reads both CLI archives as data. It assembles the Desktop
+Root components for both resolutions, signs a local offer using an ephemeral
+test key and checks the product journal, files, companions and profile after
+offline rollback. Engine slot selection is fixed. Device services, launch and
+health are simulated. No production key, release signing or device mutation.
+
+The second command requires the extracted payload directory from the reviewed
+candidate CLI. It executes the packaged settings and QR scripts in offline
+Chromium with simulated C3 replies. It checks the browser launch target against
+the decoded canvas and expected fields, including missing Helper metadata.
+No draft is submitted. Retain the separate device result for service visibility,
+phone optics and GitHub sign-in. Neither command authorizes publication.
