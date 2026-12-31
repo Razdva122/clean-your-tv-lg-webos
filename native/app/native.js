@@ -963,7 +963,7 @@ function launchHome(reason, done) {
               // Decide before the physical refusal handler releases the relay
               // and clears the newer press. An unknown SAM outcome never replays.
               var press = pendingHomePress;
-              var replay = !!(
+              var keepRelay = !!(
                 press &&
                 known &&
                 (generation !== press.generation ||
@@ -973,10 +973,12 @@ function launchHome(reason, done) {
                 monotonic() < press.until &&
                 !readStop()
               );
-              if (done) done(ok, known, delivered, replay);
+              if (done) done(ok, known, delivered, keepRelay);
               if (press !== pendingHomePress) return;
               pendingHomePress = null;
-              if (replay) openHome(press.worker);
+              // While IR waits for LG Home, only its timer or the LG
+              // foreground event may dispatch the new press.
+              if (keepRelay && !irHomeTimer) openHome(press.worker);
             }
             // A late refusal can follow a generation-bound WAM request.
             // Keep delivery evidence separate from a newer queued press.
@@ -2667,15 +2669,17 @@ function start(recovering) {
           acceptedLaunches: 0,
           presentationContextRequested: false
         };
-        irHomeTimer = setTimeout(
-          function () {
-            irHomeTimer = null;
-            if (child === worker && ready && !stopping) openHome(worker);
-          },
+        // A retired launch may be refused before the IR delay elapses.
+        // Track the new press now so that refusal cannot release its relay.
+        var delay =
           lastForeground === 'com.webos.app.livetv'
             ? IR_LIVE_TV_HOME_DELAY
-            : IR_HOME_DELAY
-        );
+            : IR_HOME_DELAY;
+        if (launching) queueHomePress(worker, monotonic() + delay);
+        irHomeTimer = setTimeout(function () {
+          irHomeTimer = null;
+          if (child === worker && ready && !stopping) openHome(worker);
+        }, delay);
       }
     }
   });
@@ -2829,6 +2833,19 @@ function checkIrRetry(guard) {
     screenWatch.homePopup(decide, guard.generation);
   else decide(null);
 }
+function queueHomePress(worker, until) {
+  if (
+    homeLaunchPending &&
+    lastForeground &&
+    lastForeground !== 'com.webos.app.cpcover' &&
+    lastForeground !== 'com.gathin.tvhome'
+  )
+    pendingHomePress = {
+      worker: worker,
+      generation: presentation.generation(),
+      until: until
+    };
+}
 function openHome(worker) {
   if (
     child !== worker ||
@@ -2844,17 +2861,7 @@ function openHome(worker) {
   )
     return;
   if (launching) {
-    if (
-      homeLaunchPending &&
-      lastForeground &&
-      lastForeground !== 'com.webos.app.cpcover' &&
-      lastForeground !== 'com.gathin.tvhome'
-    )
-      pendingHomePress = {
-        worker: worker,
-        generation: presentation.generation(),
-        until: monotonic() + 2500
-      };
+    queueHomePress(worker, monotonic() + 2500);
     return;
   }
   dismissedUntil = suppressReturnUntil = 0;
@@ -2864,7 +2871,7 @@ function openHome(worker) {
     irHomeGuard.homeSeen = false;
   }
   launching = true;
-  launchHome('home', function (ok, known, delivered, replay) {
+  launchHome('home', function (ok, known, delivered, keepRelay) {
     launching = false;
     if (!ok && known && delivered) {
       log({ event: 'home-refused-after-delivery' });
@@ -2873,7 +2880,7 @@ function openHome(worker) {
     if (!ok) {
       log({ event: 'home-launch-failed' });
       if (
-        !replay &&
+        !keepRelay &&
         (known || homeCloseState === 'unknown') &&
         child === worker
       ) {
