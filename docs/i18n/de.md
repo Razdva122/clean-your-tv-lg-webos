@@ -242,6 +242,7 @@ Wenn der Assistent bei der Bereinigung einen vollständigen Neustart verlangt, t
 
 - [Unterbrochene Root-Einrichtung auf dem LG C3 fortsetzen](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Unterbrochenes Root-Update](../RECOVERY.md#interrupted-standalone-root-update)
+- [Unterbrochenes Rollback nach der Wiederherstellung am Computer](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 

@@ -250,6 +250,7 @@ No-root: Для возобновления откройте Home Helper, выб�
 
 - [Как продолжить прерванную настройку Root на LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Прерванное обновление Root](../RECOVERY.md#interrupted-standalone-root-update)
+- [Прерванный откат после восстановления с компьютера](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 

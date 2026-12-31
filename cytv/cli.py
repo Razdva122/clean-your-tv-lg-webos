@@ -52,6 +52,9 @@ def home_screen_name_arg(value):
     return package.normalize_tv_name(value)
 
 
+ROLLBACK_INSTALL = 'Install the saved previous Root package once to recover the interrupted rollback'
+
+
 def parser(desktop=False):
     result = LanguageParser(prog='cytv', add_help=False, description=i18n.translate('Clean Your TV — one installer for No-root and Root.'))
     result._positionals.title = i18n.translate('positional arguments')
@@ -93,6 +96,8 @@ def parser(desktop=False):
     result.add_argument('--home-manager', choices=('home-chooser',), help=i18n.translate('Root install: let Home Chooser manage the Home button; Change Home stays off'))
     result.add_argument('--check-payload', action='store_true', help=i18n.translate('Verify embedded release assets without contacting a TV'))
     result.add_argument('--prepare-python-runtime', action='store_true', help=i18n.translate('Download and verify the optional TV Python for offline setup'))
+    result.add_argument('--recover-interrupted-rollback', action='store_true',
+                        help='recover-root-update: ' + i18n.translate(ROLLBACK_INSTALL))
     result.add_argument('--new-recovery-attempt', action='store_true', help=i18n.translate('recover-system-rollback: explicitly start a new audited attempt after the old deadline'))
     result.add_argument('--repair-package-permissions', action='store_true', help=i18n.translate('enable-firmware-access: explicitly repair verified Root package permissions'))
     result.add_argument('--reconnect-after-reset', action='store_true',
@@ -414,6 +419,8 @@ def _validate_before_standalone_modes(args, write):
         raise UserError('--tv-name applies only to installation.')
     if args.home_scenario and args.command != 'home-diagnostics':
         raise UserError('--home-scenario requires home-diagnostics.')
+    if args.recover_interrupted_rollback and (args.command != 'recover-root-update' or args.edition != 'root'):
+        raise UserError('--recover-interrupted-rollback requires recover-root-update --edition root.')
     if args.new_recovery_attempt and (args.command != 'recover-system-rollback' or args.edition == 'no-root'):
         raise UserError('--new-recovery-attempt applies only to Root rollback recovery.')
     if args.repair_package_permissions and (args.command!='enable-firmware-access' or args.edition=='no-root'):
@@ -707,6 +714,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 pending = store.pending(profile)
                 if pending and pending.get('action') == 'uninstall' and pending.get('full_project') is True:
                     verb = 'Check TV and continue removal'
+            if args.recover_interrupted_rollback:
+                verb = i18n.translate(ROLLBACK_INSTALL)
             if args.new_recovery_attempt:
                 write('Start a new audited attempt after the previous deadline')
             if not prompts.confirm(verb + '?', ask, write, default=args.command == 'install'):
@@ -1500,7 +1509,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 write('System updates are ready. Open Home Settings → Software updates on the TV.')
             elif args.command == 'recover-root-update':
                 phase = args.command
-                result = installer.recover_root_update()
+                result = (installer.recover_root_update(rollback=True) if args.recover_interrupted_rollback
+                          else installer.recover_root_update())
                 if result['phase'] == 'complete':
                     write('Root update and saved profile verified.')
                 else:

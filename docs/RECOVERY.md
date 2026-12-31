@@ -548,6 +548,33 @@ If recovery stops, choose **Save diagnostic report**. Keep the retained records
 and packages. If the recovery installation itself loses its result, another
 invocation keeps it blocked for investigation.
 
+### Interrupted rollback after computer recovery
+
+This advanced option applies only if **Recover interrupted Root update**
+installed the update, Home reported ready without confirming the update,
+and the automatic rollback lost its installer result. Keep the original
+connection, journal, profile and both cached packages. This procedure can
+install the previous package once more. A TV that restarted during package
+replacement may restart again.
+
+On the same computer, select the same TV with its existing Root connection.
+
+```sh
+cytv recover-root-update --edition root --recover-interrupted-rollback
+```
+
+Confirm only if you intend to install the saved previous package. When
+prompted for a full restart, disconnect the TV from power, reconnect it,
+return to LG Home and run that same command again. Keep the computer on.
+The earlier restart during the update cannot serve as this check.
+
+Recovery checks the installed files against the previous package, verifies
+that the installer is idle and checks LG Home routing. It archives the
+interrupted rollback and waits for a new installer result and the restored
+launcher's readiness. If the command fails, the TV restarts unexpectedly or
+the result is unclear, stop and save the diagnostic report. Do not clear the
+journal or repeat the installation.
+
 ## Standalone Root Updater rollback readiness
 
 Use the same trusted Root SSH connection if Root Updater reports

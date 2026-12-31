@@ -298,7 +298,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         self._selected_python = '/usr/bin/python3'
         return self._selected_python
 
-    def recover_root_update(self):
+    def recover_root_update(self, *, rollback=False):
         if self.profile['edition'] != 'root' or not self.remote.root:
             raise UserError('Root update recovery requires an existing Root connection.')
         if self.store.pending(self.profile):
@@ -309,7 +309,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
 
         reason = 'user-error'
         try:
-            reply = run(self, self._python_command([self._python(UPDATER_STATE), '-I', '-B', '-']))
+            reply = run(self, self._python_command([self._python(UPDATER_STATE), '-I', '-B', '-']), rollback=rollback)
         except TVCommandError as error:
             reason = error.diagnostic_reason if error.reason_code == 'user-error' else error.reason_code
             reply = None
