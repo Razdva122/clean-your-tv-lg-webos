@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from cytv import wam_cleanup as wam
-from cytv.errors import UserError
+from cytv.errors import TVRejected, UserError
 
 
 class CleanupTests(unittest.TestCase):
@@ -32,6 +32,22 @@ class CleanupTests(unittest.TestCase):
                 self.assertNotIn('remote-private-data', str(caught.exception))
                 self.assertIn('may already have been cleared', str(caught.exception))
                 self.assertEqual(remote.luna.call_count, 1)
+                remote.run.assert_not_called()
+
+    def test_other_rejections_keep_the_generic_unverified_result(self):
+        uri = 'com.webos.service.webappmanager/clearBrowsingData'
+        reply = {'returnValue': False, 'errorCode': 3002, 'errorText': 'Unknown data: codecache'}
+        for method, change in [(uri, {'errorCode': '3002'}), (uri, {'errorCode': 3002.0}),
+                               (uri, {'returnValue': True}), (uri, {'errorText': 'Unknown data: cache'}),
+                               (uri, {'errorText': 'Unknown data: codecache private'}), ('other', {})]:
+            with self.subTest(method=method, change=change):
+                remote = MagicMock()
+                remote.luna.side_effect = TVRejected('private', {**reply, **change}, method)
+                with self.assertRaises(UserError) as caught:
+                    wam.clean(remote)
+                self.assertEqual(str(caught.exception), wam.ERROR)
+                self.assertEqual(caught.exception.reason_code, 'user-error')
+                remote.luna.assert_called_once()
                 remote.run.assert_not_called()
 
     def test_inspection_reads_only_bounded_counters(self):

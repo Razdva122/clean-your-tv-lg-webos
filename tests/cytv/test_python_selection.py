@@ -29,7 +29,7 @@ class SelectionTests(unittest.TestCase):
         remote=Remote();installer=Installer(remote,None,{'edition':'root'},'.',{})
         with patch.object(installer,'_select_python',return_value=MANAGED,create=True) as select:
             installer.preflight(install=True)
-        select.assert_called_once_with(provision=True)
+        select.assert_called_once_with(provision=True, repair_cache=True)
         self.assertTrue(all(v=='pass' for v in installer.tv_info['root_requirements'].values()))
         installer.root_action('status')
         self.assertTrue(MANAGED+' ' in remote.calls[-1])
@@ -87,7 +87,7 @@ class SelectionTests(unittest.TestCase):
         remote.run=run;installer=Installer(remote,None,{'edition':'root'},'.',{})
         with patch.object(installer,'_select_python',return_value=MANAGED) as select:
             installer.preflight(install=True)
-        select.assert_called_once_with(provision=True)
+        select.assert_called_once_with(provision=True, repair_cache=True)
 
     @unittest.skipUnless(os.name == 'posix', 'TV validator fixture requires POSIX paths and shell')
     def test_modified_retained_interpreter_never_executes_before_hash_check(self):

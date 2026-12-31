@@ -270,15 +270,18 @@ def _unverified_root_submission_plan(write, assessment):
     return True
 
 
+ROOT_REMOVAL_REVIEW = ('root-deployment-missing', 'native-deployment-failed')
+
+
 def root_deployment_plan(write, profile, pending, observation):
     """Explain missing evidence without repeating reads or granting recovery."""
     assessment = assess(profile, pending, observation)
     if pending is None:
         return _unverified_root_submission_plan(write, assessment)
-    if assessment['reason'] != 'root-deployment-missing':
+    if assessment['reason'] not in ROOT_REMOVAL_REVIEW:
         return False
-    write.recovery_plan(dict(assessment,
-        summary='Root setup is unfinished, but its deployment record is missing on the TV.',
+    from .recovery_evidence import CHECKS
+    write.recovery_plan(dict(assessment, summary=CHECKS[assessment['reason']],
         next_step='Choose Review recovery options to remove Clean Your TV, then start setup separately. Full removal also removes No-root Home and Helper; back up preferences first.'))
     return True
 
@@ -534,10 +537,10 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                 installer.tv_info['status'] = {'deployment_stage': 'installed-recovery-only'}
                 write('Root recovery service answered and its integrity was verified.')
             return
-        if assessment['reason'] == 'root-deployment-missing':
+        if assessment['reason'] in ROOT_REMOVAL_REVIEW:
             write('This removes Root, Root Updater, their services and startup hooks, plus any installed No-root Home, Helper and Updater.')
             write('Removal may reset Home preferences. Reinstallation will not start automatically.')
-            remove_before_reinstall(installer, ask, write)
+            remove_before_reinstall(installer, ask, write, load_payload=assessment['reason'] == 'native-deployment-failed')
             return
         if pending and pending.get('recovery_protocol')=='clean-removal-v1':
             from .recovery_state import removal_summary

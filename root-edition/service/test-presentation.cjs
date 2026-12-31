@@ -80,6 +80,68 @@ const createHandlers = require('./handlers');
     appId: 'com.cleanyourtv.root.ribbon.popup',
     windowType: '_WEBOS_WINDOW_TYPE_POPUP'
   };
+  // C3 reports display 0 and omits visible on both startup surfaces.
+  const home = { ...overlay, displayId: 0, windowType: popup.windowType };
+  const cover = {
+    displayId: 0,
+    appId: 'com.webos.app.cpcover',
+    windowType: '_WEBOS_WINDOW_TYPE_COVERUI'
+  };
+  for (const surfaces of [
+    [home, cover],
+    [
+      { ...cover, visible: true },
+      { ...home, viewType: 'normal' }
+    ],
+    [home, cover, { ...card('player'), visible: false }]
+  ]) {
+    response = { returnValue: true, foregroundAppInfo: surfaces };
+    const start = Date.now();
+    const { sampledAt, ...facts } = await query();
+    assert.ok(sampledAt >= start && sampledAt <= Date.now());
+    assert.deepStrictEqual(facts, {
+      content: null,
+      ribbonVisible: false,
+      loadingCover: true
+    });
+  }
+  const rejected = [
+    [cover],
+    [home],
+    [cover, cover],
+    [home, home],
+    [home, cover, card('player')],
+    [home, cover, popup],
+    [home, cover, home],
+    [home, cover, cover],
+    [home, cover, { ...card('player'), displayId: 1 }],
+    [home, { ...cover, appId: 'other' }],
+    [home, { ...cover, windowType: '_WEBOS_WINDOW_TYPE_CARD' }],
+    [cover, { ...home, appId: popup.appId }],
+    [cover, { ...home, windowType: overlay.windowType }]
+  ];
+  for (const change of [
+    { visible: false },
+    { visible: null },
+    { displayId: 1 },
+    { displayId: undefined },
+    { displayId: '0' },
+    { pip: true },
+    { pip: 0 },
+    { multiview: true },
+    { multiview: 'false' },
+    { viewType: 'pip' },
+    { viewType: null }
+  ]) {
+    rejected.push(
+      [home, { ...cover, ...change }],
+      [cover, { ...home, ...change }]
+    );
+  }
+  for (const surfaces of rejected) {
+    response = { returnValue: true, foregroundAppInfo: surfaces };
+    assert.ok(!('loadingCover' in (await query())), JSON.stringify(surfaces));
+  }
   for (const [underlay, expected] of [
     ['youtube.leanback.v4', true],
     ['com.cleanyourtv.root.preview', false]
@@ -115,7 +177,7 @@ const createHandlers = require('./handlers');
           null,
           JSON.stringify({
             returnValue: true,
-            foregroundAppInfo: [card(app)]
+            foregroundAppInfo: Array.isArray(app) ? app : [card(app)]
           })
         )
       );
@@ -137,6 +199,15 @@ const createHandlers = require('./handlers');
   const recovered = orderedReader(2);
   replies[4]('player.b');
   assert.equal((await recovered).source, currentSource);
+  const staleCover = assert.rejects(
+    orderedReader(2),
+    /presentation-owner-lost/
+  );
+  const resumed = orderedReader(2);
+  replies[6]('player.b');
+  assert.equal((await resumed).source, currentSource);
+  replies[5]([home, cover]);
+  await staleCover;
   response = { returnValue: false, errorText: 'private' };
   assert.deepStrictEqual(await query(), { content: null });
   let before = calls;

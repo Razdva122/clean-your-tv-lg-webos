@@ -82,6 +82,8 @@ The star link on the results screen opens the project on GitHub. You can close t
 
 If Home stays invisible after a No-root installation with Developer Mode, select **Full-screen Home** when reviewing versions on your computer. Ribbon will cover the video. To switch back, clear the checkbox at the next supported update.
 
+Home and Helper share one storage estimate. Only installers with a separate screensaver package offer a 1080p option.
+
 For a first No-root installation in Developer Mode, CYTV may show two storage estimates if the full package does not fit. Confirm only if you want 1080p videos and still images without bundled 4K videos. Enter cancels. If interrupted, keep the saved connection and recovery data. Recovery can finish setup only if every package is verified. An interruption may require a separate uninstall. Only verified packages from this setup can be removed.
 
 If 1080p is unavailable, check the reason below the storage estimate. If the check cannot confirm a fresh installation, keep the files on the TV and share the diagnostic report.
@@ -204,6 +206,8 @@ To keep a copy on desktop, select **Save diagnostic report…** on the result sc
 
 When asking for help, include the operation and phase shown on the result screen and the last check that passed. If you ran Doctor after setup stopped, its result describes that check. The draft lists the earlier setup failure separately.
 
+If the TV rejects `codecache` during [WAM cleanup](../WAM-CLEANUP.md) in Root, you may be offered a separate request to clear only `cache`. The default is **No**. Check free space in `/var/lib` before trying setup again.
+
 [Report a problem](../FEEDBACK.md) · [Detailed recovery](../RECOVERY.md) · [Update or remove](../MAINTENANCE.md) · [Other languages](../LANGUAGES.md)
 
 ### Straightforward removal
@@ -223,6 +227,8 @@ If the installer cannot verify removal, final cleanup, TV controls or the packag
 If the installer cannot verify the requested full restart, save and attach its diagnostic report. Keep the saved connection and recovery data. Do not keep repeating power cycles or clear the unfinished operation manually.
 
 When the desktop result shows **Clean Your TV removal is verified.**, choose **Close** to finish or **Set up my TV** to start a new setup on the same TV with the same edition and connection.
+
+If Root setup stops after removal, choose **Review recovery options** on the same saved connection. If offered, confirm full removal of both editions only to start over. Wait for verification before starting a new setup.
 
 **Reinstall Root:** Choose **Set up my TV → Root** with the saved connection and confirm **Reinstall Root?**. The installer restores LG Home and fully removes Clean Your TV, including its updaters, Home Helper and saved preferences. After verified removal, it installs and activates the packages and Root runtime bundled with that installer. Other TV apps and existing root/SSH access are preserved.
 

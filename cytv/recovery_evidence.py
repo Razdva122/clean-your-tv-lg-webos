@@ -29,6 +29,7 @@ CHECKS = {
     'original-configuration-unknown':'The original TV configuration step could not be verified.',
     'original-staging-unverified':'The staged packages for the original installation could not be verified.',
     'stock-routing-unverified':'TV controls could not be verified.',
+    'native-deployment-failed':'The TV package result could not be verified.',
     'root-deployment-missing':'Root setup is unfinished, but its deployment record is missing on the TV.',
     'updater-baseline-unverified':'Root updater recovery verification failed.',
     'updater-transaction-unverified':'The updater transaction could not be verified.',

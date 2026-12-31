@@ -362,7 +362,9 @@ class DeployTests(unittest.TestCase):
                     'ipkFile':'/var/lib/clean-your-tv-installer/cytv-root-install-test/package.ipk',
                 }}}
             with patch.object(deploy, 'STATE', root / 'state'), patch.object(deploy, 'INSTALLED', installed), patch('package_data.read_verified',side_effect=lambda path,**kw: package_reader(path,**{**kw,'uid':__import__('os').getuid()})):
-                result = deploy.install(bundle, run=lambda args: calls.append(args[-1]), observe=observe)
+                with patch.object(deploy, 'install_launcher', wraps=deploy.install_launcher) as bind:
+                    result = deploy.install(bundle, run=lambda args: calls.append(args[-1]), observe=observe)
+                bind.assert_called_once_with(deploy.STATE, deploy.write_binding, repair_cache=True)
             self.assertTrue(result['returnValue'])
             self.assertFalse(result['home_changed'])
             self.assertEqual(calls, ['apply', 'refresh', 'finalize'])

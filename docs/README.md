@@ -7,6 +7,8 @@ Start with a task. You do not need the developer reports to install or use Clean
 | Choose No-root or Root | [Edition comparison](EDITIONS.md) |
 | Check my TV and computer | [Requirements and known limits](COMPATIBILITY.md) |
 | Install | [Installation](INSTALL.md) |
+| Install from Homebrew Channel | [On-TV setup and troubleshooting](../homebrew/README.md) |
+| Check component versions | [Component versions](COMPONENTS.md) |
 | Open the installer on Windows, macOS or Linux | [Desktop setup](DESKTOP_INSTALL.md) |
 | Use an Android phone | [Android setup](../android/README.md) |
 | Learn the remote controls | [Controls and emergency exit](CONTROLS.md) |

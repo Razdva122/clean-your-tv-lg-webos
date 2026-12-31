@@ -770,6 +770,87 @@ class CLITests(unittest.TestCase):
                 installer.return_value.install.assert_not_called()
                 payload.assert_not_called()
 
+    def test_wam_codecache_rejection_requires_new_consent_for_cache_only(self):
+        import shlex
+        from contextlib import nullcontext
+        from unittest.mock import MagicMock
+        from cytv.desktop import Prompt
+        from cytv.transport import SSH
+        rejected = b'{"errorCode":3002,"returnValue":false,"errorText":"Unknown data: codecache"}'
+        accepted = b'{"returnValue":true}'
+        for answer, second, expected in [('', None, 2), ('n', None, 2), ('q', None, 130),
+                                         ('y', accepted, 0), ('y', rejected, 2), ('y', b'', 2)]:
+            remote = SSH(MagicMock(), root=True)
+            with self.subTest(answer=answer, second=second), tempfile.TemporaryDirectory() as tmp, \
+                 patch('cytv.wam_cleanup.inspect', return_value={'bytes': 1024, 'available_kib': 511948}), \
+                 patch('cytv.transport.command_output') as command, patch('cytv.cli.Installer') as installer:
+                command.side_effect = [nullcontext([rejected]), nullcontext([second])]
+                messages, questions = [], []
+
+                def ask(label):
+                    questions.append(Prompt(label))
+                    return 'y' if len(questions) == 1 else answer
+
+                code = cli.main(['clean-wam-cache', '--host', '192.0.2.10', '--edition', 'root',
+                                 '--language', 'en', '--data-dir', tmp, '--yes'], ask=ask,
+                                write=messages.append, connect=lambda *args: remote)
+                output = ' '.join(' '.join(messages).split())
+                self.assertEqual(len(questions), 2)
+                self.assertEqual((questions[1].kind, questions[1].default), ('confirm', 'n'))
+                self.assertIn('only WAM Cache', questions[1].title)
+                self.assertIn('rejected codecache (3002)', output)
+                self.assertEqual(code, expected, output)
+                requests = [shlex.split(call.args[1])[-2:] for call in command.call_args_list]
+                uri = 'luna://com.webos.service.webappmanager/clearBrowsingData'
+                wanted = [[uri, '{"types":["cache","codecache"]}']]
+                if answer == 'y':
+                    wanted.append([uri, '{"types":["cache"]}'])
+                self.assertEqual(requests, wanted)
+                installer.return_value.install.assert_not_called()
+                self.assertEqual('request accepted' in output, expected == 0)
+                if expected == 2:
+                    report, = (Path(tmp) / 'reports').glob('diagnostic-*.json')
+                    reason = json.loads(report.read_text())['reason_code']
+                    if answer == 'y':
+                        self.assertEqual(reason, 'user-error')
+                        self.assertIn('may already have been cleared', output)
+                    else:
+                        self.assertEqual(reason, 'wam-codecache-unsupported')
+                        self.assertIn('No space recovery was confirmed', output)
+
+    def test_desktop_wam_only_offers_cache_for_explicit_codecache_rejection(self):
+        from unittest.mock import MagicMock, call
+        from cytv.desktop import Channel
+        from cytv.errors import TVRejected
+        uri = 'com.webos.service.webappmanager/clearBrowsingData'
+        rejected = {'returnValue': False, 'errorCode': 3002, 'errorText': 'Unknown data: codecache'}
+        for error, offer in [(TVRejected('rejected', rejected, uri), True),
+                             (TVRejected('rejected', {**rejected, 'errorText': 'Unknown data: cache'}, uri), False),
+                             (OSError(), False)]:
+            with self.subTest(offer=offer, error=error), tempfile.TemporaryDirectory() as tmp, \
+                 patch('cytv.wam_cleanup.inspect', return_value={'bytes': 1024, 'available_kib': 511948}):
+                remote = MagicMock()
+                remote.luna.side_effect = [error, {'returnValue': True}]
+                questions = []
+
+                def emit(event, value):
+                    if event == 'prompt':
+                        questions.append(value)
+                        channel.answer('y')
+
+                channel = Channel(emit)
+                code = cli.main(['clean-wam-cache', '--host', '192.0.2.10', '--edition', 'root',
+                                 '--language', 'en', '--data-dir', tmp], ask=channel.ask,
+                                write=channel.console, connect=lambda *args: remote)
+                self.assertEqual(code, 0 if offer else 2)
+                self.assertEqual([(q.kind, q.default) for q in questions], [('confirm', 'n')] * (2 if offer else 1))
+                wanted = [call(uri, {'types': ['cache', 'codecache']}, timeout=60)]
+                if offer:
+                    self.assertIn('only WAM Cache', questions[-1].title)
+                    wanted.append(call(uri, {'types': ['cache']}, timeout=60))
+                self.assertEqual(remote.luna.call_args_list, wanted)
+                remote.run.assert_not_called()
+
     def test_wam_cleanup_rechecks_pending_receipt_after_acquiring_lock(self):
         from contextlib import contextmanager
         from unittest.mock import MagicMock

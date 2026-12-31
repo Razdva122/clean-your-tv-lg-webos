@@ -187,8 +187,10 @@ change.
   with the same saved connection and confirm **Reinstall Root?**. C1 Beta uses
   its own [Root recovery](#repair-an-interrupted-root-beta-setup).
 - **Removal offered:** If the installer offers **Remove remaining Clean Your TV
-  packages?**, continue only if you want to start over. For Root with a missing
-  deployment record, removal covers both editions, including No-root Home and
+  packages?**, continue only if you want to start over. For Root, this option can also
+  appear after setup fails during reinstallation. Use **Review recovery
+  options** or run `cytv recover --edition root` with the original saved
+  connection. Full removal covers both editions, including No-root Home and
   Helper. Back up preferences before confirming. Start a new setup after
   verified removal.
 - **Still blocked:** Keep the saved connection and choose
@@ -741,7 +743,9 @@ different partition.
 
 For cache cleanup, use cytv's explicit Root maintenance action and read
 [WAM cleanup](WAM-CLEANUP.md). It only requests native `cache` and `codecache`
-cleanup; it does not clear Session Storage, reboot or resume installation.
+cleanup. If your TV rejects `codecache` and the installer offers to clear
+`cache` alone, confirm that request separately. Cleanup leaves Session Storage
+alone and does not reboot the TV or resume installation.
 **Session Storage contains app session state**: deleting it can lose sessions or
 unsaved work. A safe manual procedure must prevent WAM writers and respawns;
 closing visible apps alone is insufficient. Leave Local Storage, Service Worker,

@@ -15,10 +15,11 @@ After freezing a newer release version, matching plan and release notes, dispatc
 runs complete validation and all four desktop builds plus Android. Ordinary
 pushes do not start or cancel candidate builds. Ordinary PRs run affected checks
 without producing platform installers. For device feedback before acceptance,
-`test_build=true` produces preliminary installer artifacts; the faster direct
-Root route is documented in [TV development](development/TV-DEVELOPMENT.md).
-Neither preliminary route publishes,
-sign feeds or satisfy the final release gate; see [candidate preparation](RELEASE-FLOW.md#freeze-and-validate-the-candidate).
+`test_build=true` produces Linux, Windows and Android installers. Add
+`draft_arm64=true` only for an explicitly requested Apple Silicon artifact.
+The faster direct Root route is documented in [TV development](development/TV-DEVELOPMENT.md).
+Preliminary builds cannot publish or satisfy the final release gate.
+See [candidate preparation](RELEASE-FLOW.md#freeze-and-validate-the-candidate).
 After merging the
 candidate into `main`, **Automatic release**:
 

@@ -53,16 +53,13 @@ boot_identity = legacy.boot_identity
 verify_ready = legacy.verify_ready
 
 
-def luna(uri,payload,timeout=5,allow_failure=False,*,named=False):
+def luna(uri,payload,timeout=5,allow_failure=False,*,named=False,cleanup_timeout=1):
     # The controller runs as a standalone private runtime script, independently
     # of the provisioning process's package search path and working directory.
     try: from .transport import call
     except ImportError: from transport import call
-    if named:
-        return call(uri,payload,timeout=timeout,allow_failure=allow_failure,named=True)
-    if allow_failure:
-        return call(uri,payload,timeout=timeout,allow_failure=True)
-    return call(uri,payload,timeout=timeout)
+    return call(uri,payload,timeout=timeout,allow_failure=allow_failure,
+                named=named,cleanup_timeout=cleanup_timeout)
 
 
 def admission_valid(value):
@@ -331,8 +328,9 @@ def validate_chain(value):
     return value
 
 
-def read_chain(*, allow_missing=False, timeout=5):
-    reply=luna('luna://com.webos.service.config/getConfigs', {'configNames':[KEY]}, timeout=timeout)
+def read_chain(*, allow_missing=False, timeout=5, cleanup_timeout=1):
+    reply=luna('luna://com.webos.service.config/getConfigs', {'configNames':[KEY]},
+               timeout=timeout, cleanup_timeout=cleanup_timeout)
     if not isinstance(reply,dict) or reply.get('returnValue') is not True or not isinstance(reply.get('configs'),dict):
         raise ValueError('Cannot read configd filter chain')
     chain = reply['configs'].get(KEY)
@@ -592,11 +590,11 @@ def ribbon_filter_attached(chain, root):
             and adapter.broker_attached(adapter.RIBBON_ADAPTER))
 
 
-def filter_present(root, uid=0, *, timeout=5):
+def filter_present(root, uid=0, *, timeout=5, cleanup_timeout=1):
     adapter = embedded_adapter(root, uid)
     if adapter:
         return adapter.attached(root)
-    chain=read_chain(timeout=timeout)
+    chain=read_chain(timeout=timeout, cleanup_timeout=cleanup_timeout)
     if selection(root, uid)['schema'] == 5:
         return ribbon_filter_attached(chain, root)
     return reconcile(chain,root,False)!=chain
@@ -613,8 +611,10 @@ def controller_filter_present(root, uid, token):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise
-            # Luna can spend the read timeout again reaping the child.
-            return filter_present(root, uid, timeout=remaining / 2)
+            # Reserve at most the first attempt's termination grace for
+            # the retry. A stalled luna-send is killed after that grace.
+            cleanup = min(.15, remaining / 2)
+            return filter_present(root, uid, timeout=remaining - cleanup, cleanup_timeout=cleanup)
         except TimeoutError:
             try:
                 print(json.dumps({'event':'controller-configd-timeout', 'token':token}), flush=True)
@@ -858,6 +858,12 @@ def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False, boot_
     env={'PATH':'/usr/bin:/bin','LANG':'C'}
     if boot_restore:
         env['CYTV_BOOT_RESTORE']='1'
+        try:
+            intent = read_intent(root, uid)
+            if intent['enabled'] and intent['phase'] == 'active':
+                env['CYTV_BOOT_ACTIVE_TOKEN'] = intent['token']
+        except (OSError, ValueError, RuntimeError):
+            pass  # Missing attribution must never prevent stock recovery.
     reply=subprocess.run([str(helper),*args],stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,timeout=timeout,check=False)
     if len(reply.stdout)>16384:

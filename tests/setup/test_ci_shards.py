@@ -64,7 +64,7 @@ class CIShards(unittest.TestCase):
             whole = self.run_shard(root, '1/1', '--list')
             self.assertEqual(json.loads(whole.stdout), sorted(inventories))
 
-    def test_parallel_intel_workers_overlap_and_propagate_each_failure(self):
+    def test_parallel_desktop_workers_overlap_and_propagate_each_failure(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'scripts').mkdir()
@@ -108,7 +108,7 @@ class CIShards(unittest.TestCase):
                 with self.subTest(failing_worker=failing_worker):
                     timings = root / ('timings-' + failing_worker)
                     result = subprocess.run(
-                        ['bash', str(ROOT / 'scripts/test-intel-installer.sh'), timings.name],
+                        ['bash', str(ROOT / 'scripts/test-parallel.sh'), 'desktop', timings.name],
                         cwd=root, env={**os.environ, 'PYTHON': '.venv-cytv/bin/python',
                                        'FIXTURE_PYTHON': sys.executable,
                                        'FAIL_WORKER': failing_worker, 'MEETING': str(root),

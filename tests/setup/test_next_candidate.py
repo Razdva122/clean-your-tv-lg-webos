@@ -17,6 +17,9 @@ spec.loader.exec_module(flow)
 
 class NextCandidateTests(unittest.TestCase):
     def setUp(self):
+        schema = patch.object(flow, 'published_schema', return_value=1)
+        schema.start()
+        self.addCleanup(schema.stop)
         self.main = 'a' * 40
         self.head = 'b' * 40
         self.plan = {'schema': 1, 'version': None, 'changes': [], 'excluded': [], 'acceptance': ''}
@@ -185,6 +188,28 @@ class NextCandidateTests(unittest.TestCase):
              self.assertRaises(subprocess.CalledProcessError):
             flow.start_cycle('v1.0.3')
         self.assertEqual(self.refs, [])
+
+    def test_clean_feed_failure_stops_reset_and_notification_and_releases_tools(self):
+        with patch.object(sys, 'path', [str(ROOT), *sys.path]):
+            from homebrew.transition import archives
+        self.release['assets'] = []
+        flow.published_schema.return_value = 2
+        tools = ROOT.parent / 'trusted'
+        for action in (flow.start_cycle, flow.notify):
+            with self.subTest(action=action.__name__), patch.object(flow, 'api', side_effect=self.api), \
+                 patch.object(archives, 'trusted_tools') as trusted, \
+                 patch.object(flow.subprocess, 'run', side_effect=subprocess.CalledProcessError(1, ['node'])) as run, \
+                 patch.object(flow, 'deliver_notices') as notices:
+                trusted.return_value.__enter__.return_value = tools
+                trusted.return_value.__exit__.return_value = False
+                with self.assertRaises(subprocess.CalledProcessError):
+                    action('v1.0.3')
+                run.assert_called_once_with(['node', str(tools / 'scripts/publish-release.cjs'),
+                                             'v1.0.3', '--check-only'], cwd=tools, check=True)
+                trusted.return_value.__exit__.assert_called_once()
+                notices.assert_not_called()
+                self.assertEqual(self.refs, [])
+                self.assertEqual(self.prs, [])
 
     def test_old_published_tag_cannot_reset_current_main(self):
         def github(path, **kwargs):

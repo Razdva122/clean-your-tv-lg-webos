@@ -1,5 +1,6 @@
 from unittest.mock import patch
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import unittest
@@ -56,6 +57,17 @@ class ReleaseFlow(unittest.TestCase):
         for broken in [jobs[1:], [{**j, 'conclusion': 'skipped'} if j['name'] == 'android' else j for j in jobs]]:
             with self.subTest(jobs=broken), self.assertRaises(ValueError):
                 self.flow.validate_build_jobs(broken)
+
+    def test_release_requires_both_native_mac_builds_even_with_successful_summaries(self):
+        for name in ('build (macos-15, cytv-macos-arm64, dist/cytv)',
+                     'build (macos-15-intel, cytv-macos-x64, dist/cytv)'):
+            self.assertIn(name, self.flow.BUILD_JOBS)
+            for state in ('skipped', 'cancelled', 'failure'):
+                with self.subTest(name=name, state=state), self.assertRaises(ValueError):
+                    self.flow.validate_build_jobs([
+                        {'name': job, 'conclusion': state if job == name else 'success'}
+                        for job in self.flow.BUILD_JOBS
+                    ])
 
     def test_quick_success_cannot_replace_full_suite_and_browser_evidence(self):
         jobs = [{'name': name, 'conclusion': 'success'} for name in self.flow.BUILD_JOBS]
@@ -167,6 +179,27 @@ class ReleaseFlow(unittest.TestCase):
             self.flow.deliver_notices(inventory, 'https://example.com/release')
             self.assertEqual(sorted(writes), [8, 25, 30])
 
+    def test_only_exact_published_schema_selects_clean_tools(self):
+        tag = 'v1.0.1'
+        def download(command, *, check):
+            self.assertTrue(check)
+            self.assertEqual(command[:-1], ['gh', 'release', 'download', tag, '--repo', self.flow.REPO,
+                                            '--pattern', 'BUILD-INFO.json', '--dir'])
+            (Path(command[-1]) / 'BUILD-INFO.json').write_text(json.dumps(build))
+        with patch.object(self.flow.subprocess, 'run', side_effect=download):
+            build = {'tag': tag}
+            self.assertEqual(self.flow.published_schema(tag), 1)
+            for schema in (1, 2):
+                build['product_schema'] = schema
+                self.assertEqual(self.flow.published_schema(tag), schema)
+            for schema in (True, '2', 2.0, None, 3):
+                build['product_schema'] = schema
+                with self.assertRaises(ValueError):
+                    self.flow.verify_published_feed(tag)
+            build = {'tag': 'v1.0.2', 'product_schema': 2}
+            with self.assertRaises(ValueError):
+                self.flow.verify_published_feed(tag)
+
     def test_legacy_release_skips_notices_and_modern_missing_inventory_fails(self):
         calls = []
         modern = False
@@ -180,14 +213,17 @@ class ReleaseFlow(unittest.TestCase):
                 return {'tree': [{'path': 'release-plan.json'}] if modern else []}
             raise AssertionError(path)
         with patch.object(self.flow, 'api', side_effect=github), \
+             patch.object(self.flow, 'published_schema', return_value=1), \
              patch.object(self.flow.subprocess, 'run') as command:
             self.flow.notify('v1.0.1')
-            self.assertIn('--check-only', command.call_args.args[0])
+            command.assert_called_once_with(['node', str(ROOT / 'scripts/publish-release.cjs'),
+                                              'v1.0.1', '--check-only'], cwd=ROOT, check=True)
             self.assertFalse(any(kwargs.get('method', 'GET') != 'GET' for _, kwargs in calls))
             modern = True
             with self.assertRaisesRegex(ValueError, 'inventory is missing'):
                 self.flow.notify('v1.0.1')
         with patch.object(self.flow, 'api', side_effect=github), \
+             patch.object(self.flow, 'published_schema', return_value=1), \
              patch.object(self.flow.subprocess, 'run', side_effect=subprocess.CalledProcessError(1, ['node'])):
             with self.assertRaises(subprocess.CalledProcessError):
                 self.flow.notify('v1.0.1')

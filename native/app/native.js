@@ -732,20 +732,72 @@ function inOpeningGap(opening, id) {
     (opening.source === 'com.webos.app.livetv' && inTransitionGap(id))
   );
 }
+function installedFullScreenHome() {
+  try {
+    var info = JSON.parse(
+      fs.readFileSync(
+        '/media/developer/apps/usr/palm/applications/com.gathin.tvhome/appinfo.json',
+        'utf8'
+      )
+    );
+    return (
+      info.id === 'com.gathin.tvhome' &&
+      info.type === 'web' &&
+      info.defaultWindowType === 'card' &&
+      info.cytvHomeWindow === 'fullscreen' &&
+      info.transparent === false &&
+      info.handlesRelaunch === true
+    );
+  } catch (ignore) {
+    return false;
+  }
+}
 function expireOpeningGap(opening) {
   if (opening.gapTimer) return;
-  opening.gapTimer = true;
-  setTimeout(
-    function () {
-      if (
-        openingHome === opening &&
-        inOpeningGap(opening, lastForeground) &&
-        opening.generation === presentation.generation()
-      )
-        invalidatePresentation(false);
-    },
-    Math.max(0, opening.gapUntil - monotonic())
-  );
+  opening.gapTimer = expire;
+  function expire() {
+    if (
+      openingHome !== opening ||
+      !inOpeningGap(opening, lastForeground) ||
+      opening.generation !== presentation.generation()
+    )
+      return;
+    // A foreground callback may have already extended the wait before
+    // the original timer ran. Leave the final timer in charge.
+    if (opening.cardUntil && monotonic() < opening.cardUntil) return;
+    // #1277: SAM accepted the card before the usual 2.5 s cutoff, but
+    // webOS 6 still reported an empty foreground at the first WAM lookup.
+    // Leave only that physical activation pending up to 10 s from dispatch.
+    // The source-return deadline stays fixed and the player loses Pause.
+    var until = opening.gapUntil + 7500;
+    if (
+      !opening.cardUntil &&
+      opening.acceptedMagicApp &&
+      monotonic() < until &&
+      installedFullScreenHome()
+    ) {
+      opening.cardUntil = until;
+      opening.pauseUntil = -1;
+      presentation.observe(opening.generation, null);
+      setTimeout(expire, Math.max(0, until - monotonic()));
+      return;
+    }
+    invalidatePresentation(false);
+  }
+  setTimeout(expire, Math.max(0, opening.gapUntil - monotonic()));
+}
+// An event-loop stall can deliver a foreground callback before the overdue
+// timer. Apply the same deadline and manifest checks in either order.
+function checkOpeningDeadline() {
+  var opening = openingHome;
+  if (
+    opening &&
+    opening.acceptedMagicApp &&
+    opening.gapTimer &&
+    lastForeground === '' &&
+    monotonic() >= (opening.cardUntil || opening.gapUntil)
+  )
+    opening.gapTimer();
 }
 function keepOpeningHome(id) {
   var opening = openingHome;
@@ -951,8 +1003,16 @@ function launchHome(reason, done) {
           'com.gathin.tvhome',
           function (ok, known) {
             if (ir && ok) ir.acceptedLaunches++;
-            if (!ok && openingHome && openingHome.generation === generation)
-              openingHome = null;
+            if (openingHome && openingHome.generation === generation) {
+              if (!ok) openingHome = null;
+              else if (
+                !ir &&
+                canWatchApp(openingHome.source) &&
+                !shouldResumeLaunch.source(openingHome.source) &&
+                monotonic() < openingHome.gapUntil
+              )
+                openingHome.acceptedMagicApp = true;
+            }
             // A later accepted launch cannot settle an older timed-out SAM request.
             homeLaunchPending = false;
             homeLaunchUnknown = homeLaunchUnknown || !known;
@@ -964,7 +1024,7 @@ function launchHome(reason, done) {
               // Decide before the physical refusal handler releases the relay
               // and clears the newer press. An unknown SAM outcome never replays.
               var press = pendingHomePress;
-              var replay = !!(
+              var keepRelay = !!(
                 press &&
                 known &&
                 (generation !== press.generation ||
@@ -974,10 +1034,12 @@ function launchHome(reason, done) {
                 monotonic() < press.until &&
                 !readStop()
               );
-              if (done) done(ok, known, delivered, replay);
+              if (done) done(ok, known, delivered, keepRelay);
               if (press !== pendingHomePress) return;
               pendingHomePress = null;
-              if (replay) openHome(press.worker);
+              // While IR waits for LG Home, only its timer or the LG
+              // foreground event may dispatch the new press.
+              if (keepRelay && !irHomeTimer) openHome(press.worker);
             }
             // A late refusal can follow a generation-bound WAM request.
             // Keep delivery evidence separate from a newer queued press.
@@ -2059,10 +2121,27 @@ function handleHomeRequest(channel, request, respond) {
         // A new launch can supersede an in-flight foreground read. Settle
         // the old nonce without granting it the new activation's context.
         // Silence would keep the single-flight broker busy for five seconds.
-        if (!current) return respond({ returnValue: false, superseded: true });
+        checkOpeningDeadline();
+        if (!current || generation !== presentation.generation())
+          return respond({ returnValue: false, superseded: true });
         var context = presentation.context();
         if (channel.ribbonOnly) {
           var opening = openingHome;
+          // Only a live, visible full-screen lookup echoes this generation.
+          // A generic/preload read cannot consume the pending card.
+          if (opening && opening.cardUntil) {
+            if (foreground && foreground !== 'com.gathin.tvhome') {
+              invalidatePresentation(false);
+              return respond({ returnValue: false, superseded: true });
+            }
+            if (
+              pauseGeneration !== opening.generation ||
+              typeof request.pauseUntil !== 'number' ||
+              request.pauseUntil <= Date.now() ||
+              request.pauseUntil > Date.now() + 1500
+            )
+              return respond({ returnValue: false, superseded: true });
+          }
           openingHome = null;
           // A passive canonical window never acquires the old companion's
           // session. Retiring this lease needs no cross-app close or new launch.
@@ -2681,15 +2760,17 @@ function start(recovering) {
           acceptedLaunches: 0,
           presentationContextRequested: false
         };
-        irHomeTimer = setTimeout(
-          function () {
-            irHomeTimer = null;
-            if (child === worker && ready && !stopping) openHome(worker);
-          },
+        // A retired launch may be refused before the IR delay elapses.
+        // Track the new press now so that refusal cannot release its relay.
+        var delay =
           lastForeground === 'com.webos.app.livetv'
             ? IR_LIVE_TV_HOME_DELAY
-            : IR_HOME_DELAY
-        );
+            : IR_HOME_DELAY;
+        if (launching) queueHomePress(worker, monotonic() + delay);
+        irHomeTimer = setTimeout(function () {
+          irHomeTimer = null;
+          if (child === worker && ready && !stopping) openHome(worker);
+        }, delay);
       }
     }
   });
@@ -2843,6 +2924,19 @@ function checkIrRetry(guard) {
     screenWatch.homePopup(decide, guard.generation);
   else decide(null);
 }
+function queueHomePress(worker, until) {
+  if (
+    homeLaunchPending &&
+    lastForeground &&
+    lastForeground !== 'com.webos.app.cpcover' &&
+    lastForeground !== 'com.gathin.tvhome'
+  )
+    pendingHomePress = {
+      worker: worker,
+      generation: presentation.generation(),
+      until: until
+    };
+}
 function openHome(worker) {
   if (
     child !== worker ||
@@ -2858,17 +2952,7 @@ function openHome(worker) {
   )
     return;
   if (launching) {
-    if (
-      homeLaunchPending &&
-      lastForeground &&
-      lastForeground !== 'com.webos.app.cpcover' &&
-      lastForeground !== 'com.gathin.tvhome'
-    )
-      pendingHomePress = {
-        worker: worker,
-        generation: presentation.generation(),
-        until: monotonic() + 2500
-      };
+    queueHomePress(worker, monotonic() + 2500);
     return;
   }
   dismissedUntil = suppressReturnUntil = 0;
@@ -2878,7 +2962,7 @@ function openHome(worker) {
     irHomeGuard.homeSeen = false;
   }
   launching = true;
-  launchHome('home', function (ok, known, delivered, replay) {
+  launchHome('home', function (ok, known, delivered, keepRelay) {
     launching = false;
     if (!ok && known && delivered) {
       log({ event: 'home-refused-after-delivery' });
@@ -2887,7 +2971,7 @@ function openHome(worker) {
     if (!ok) {
       log({ event: 'home-launch-failed' });
       if (
-        !replay &&
+        !keepRelay &&
         (known || homeCloseState === 'unknown') &&
         child === worker
       ) {
@@ -3493,6 +3577,7 @@ var screenWatch = require('./screen-watch')(
       pendingHandoff.generation === presentation.generation() &&
       pendingHandoff;
     if (tunerWindow && launching) tunerWindow.tunerExit = stockWindowSequence;
+    checkOpeningDeadline();
     var openingKept = keepOpeningHome(id);
     if (
       !openingKept &&

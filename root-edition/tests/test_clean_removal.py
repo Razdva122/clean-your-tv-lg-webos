@@ -2762,6 +2762,72 @@ def luna(uri, payload):
             self.assertIn(removed, calls)
             self.assertEqual(calls[calls.index(removed)-1], 'ls2-readback')
 
+    def test_renamed_payload_inspects_completed_old_removal_without_rewriting_it(self):
+        import clean_removal, install_device, types
+        with patch.object(sys, 'path', [str(Path(__file__).resolve().parents[2]), *sys.path]):
+            from homebrew.transition.components import bind_text
+
+        driver, identifier, _, _, _, _, present = self.fixture()
+        driver.clean_remove(identifier)
+        driver.device.current_boot = '22222222-2222-2222-2222-222222222222'
+        driver.clean_remove(identifier)
+        key = 'clean-removal-' + identifier
+        saved = driver.store.read(key)
+        self.assertEqual(saved['stage'], 'verified-clean')
+        self.assertEqual(set(saved['packages']), set(clean_removal.APPS))
+
+        # Run the actual build transformation. The unbound sources alone
+        # would pass this check even with a broken renamed reader.
+        def bound(module):
+            path = Path(module.__file__)
+            result = types.ModuleType(module.__name__)
+            exec(bind_text('root-edition/' + path.name, path.read_text(encoding='utf-8')), vars(result))
+            return result
+
+        reader = bound(clean_removal)
+        adapter = bound(install_device)
+        self.assertEqual(reader.APPS[0], 'click.cytv.root.home')
+        for name in ('ROOT', 'UPDATER', 'SUPERVISOR', 'INSTALLED', 'BUS', 'INIT', 'PROC', 'TEMP'):
+            setattr(adapter, name, getattr(install_device, name))
+        self.enterContext(patch.dict(sys.modules, {'clean_removal': reader}))
+        device = driver.device
+        device.verify_clean = adapter.LocalDevice.verify_clean.__get__(device)
+        device.clean_quiescent = adapter.LocalDevice.clean_quiescent.__get__(device)
+        device.package_paths = adapter.LocalDevice.package_paths
+        result = driver.inspect(for_install=True)
+        self.assertTrue(result['can_install'] and result['clean_removal_verified'])
+        self.assertEqual(driver.store.read(key), saved)
+
+        for app in (clean_removal.APPS[0], reader.APPS[0]):
+            present.add(app)
+            with self.assertRaisesRegex(ValueError, 'project_apps_remain'):
+                driver.inspect(for_install=True)
+            present.clear()
+        residue = adapter.INSTALLED / 'usr/palm/services/com.gathin.tvhome.renewal'
+        residue.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, 'package_remains'):
+            driver.inspect(for_install=True)
+        residue.rmdir()
+
+        process = adapter.PROC / '999999'
+        process.mkdir()
+        (process / 'cmdline').write_bytes(b'com.local.nativehome.service\0')
+        with self.assertRaisesRegex(ValueError, 'live_original_worker'):
+            driver.inspect(for_install=True)
+
+        packages = saved['packages']
+        old, new = clean_removal.APPS[0], reader.APPS[0]
+        renamed = dict(state='absent', readback=dict(app=new, absent=True))
+        partial = dict(packages)
+        del partial[old]
+        for invalid in (partial, {**partial, new: renamed}, {**packages, new: renamed},
+                        {**packages, old: renamed}, {**packages, old: dict(state='terminal')},
+                        {**packages, old: dict(state='absent', readback=dict(app=old, absent=1))}):
+            with self.assertRaises(ValueError):
+                reader.validate_package_receipts(dict(saved, packages=invalid))
+        with self.assertRaises(ValueError):
+            reader.validate_package_receipts(dict(saved, stage='private-cleanup'))
+
     def test_final_activity_checks_preserve_foreign_prefix_but_refuse_known_services(self):
         from clean_removal import APPS
         driver,identifier,*_=self.fixture();rpc=driver.device.rpc
@@ -4238,6 +4304,11 @@ def luna(uri, payload):
         self.assertEqual(failed['stage'], 'root-deploy', failed)
         self.assertEqual(failed['state'], 'recovery_required')
         self.assertEqual(failed['clean_predecessor'], first)
+        old_plan = driver.store.read('component-fences-plan-' + first)
+        self.assertEqual(old_plan['successor'], failed['lease'])
+        self.assertFalse(driver.ownership.status()['terminal'])
+        target = driver.removal_target('a'*32)
+        self.assertEqual((target['target_operation'], target['target_lease']), (failed_id, failed['lease']))
         self.assertFalse(root.exists())
         self.assertFalse(updater.exists())
         self.assertFalse(present)
@@ -4262,7 +4333,7 @@ def luna(uri, payload):
             return command(args)
         deploy.command.side_effect = current_command
         before = calls.count('remove-' + deploy.APP)
-        clean = driver.clean_remove(failed_id)
+        clean = driver.clean_remove(target['target_operation'], expected_lease=target['target_lease'])
         if clean['stage'] == 'restart-required':
             device.current_boot = '33333333-3333-3333-3333-333333333333'
             clean = driver.clean_remove(failed_id)
@@ -4337,6 +4408,8 @@ def luna(uri, payload):
             self.assertEqual(fresh['state'], 'complete', fresh)
             self.assertEqual(fresh['clean_predecessor'], failed_id)
             self.assertNotEqual(fresh['lease'], failed['lease'])
+            self.assertEqual(driver.store.read('component-fences-plan-' + first), old_plan)
+            self.assertEqual(driver.store.read('component-fences-plan-' + failed_id)['successor'], fresh['lease'])
             self.assertEqual(driver.native_install(fresh_id, bundle.parent), fresh)
             self.assertEqual(driver.native_install(failed_id, bundle.parent), old_request)
             install.assert_called_once_with(bundle.parent)

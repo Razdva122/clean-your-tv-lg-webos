@@ -126,6 +126,8 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(json.loads(popup[popup_prefix + 'appinfo.json'])['defaultWindowType'], 'popup')
             self.assertNotIn(popup_prefix + 'root-profile.js', popup)
             self.assertIn(b'installRootWindow', files[prefix + 'root-window.js'])
+            self.assertEqual(files[prefix + 'app.js'].count(b'if (!event.repeat) window.RootHomeWindow.back();'), 1)
+            self.assertNotIn(b'window.RootHomeWindow.back()', popup[popup_prefix + 'app.js'])
             self.assertNotIn(prefix + 'ribbon-card.js', files)
             self.assertIn(b'window.close()', popup[popup_prefix + 'ribbon-popup.js'])
             service_prefix = 'usr/palm/services/com.cleanyourtv.root.preview.service/'

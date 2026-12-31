@@ -256,6 +256,10 @@ function controller({
     files,
     dir,
     advance,
+    delayTimers(ms) {
+      now += ms;
+      for (const timer of timers.values()) timer.at += ms;
+    },
     resume,
     rpc,
     fg: (id, popup) => watch.fg(id, popup),
@@ -1538,10 +1542,69 @@ test('#1229: one Live TV Home survives a brief LG and tuner transition', () => {
         (r) => r.trigger === 'foreground' && r.foreground === LG
       );
       assert.equal(record.openingKept, true);
-      assert.equal(record.watchedExit, watched && gap !== COVER);
+      assert.equal(record.watchedExit, watched);
     }
   }
 });
+test('#1229: a brief tuner cover preserves one watched exit without a relay key', () => {
+  for (const gap of [[COVER], ['', COVER], [COVER, '', COVER]]) {
+    const c = controller({ apps: [LIVE_TV] });
+    c.fg(LIVE_TV);
+    c.advance(37000);
+    c.command('diagnostics-start');
+    for (const id of gap) {
+      c.fg(id);
+      c.advance(150);
+    }
+    assert.equal(c.homeCalls().length, 1, 'cover alone does not launch');
+    c.fg(LG);
+    const launch = c.homeCalls()[1];
+    assert.equal(launch?.request.params.reason, 'return');
+    launch.reply();
+    c.fg(LG);
+    c.advance(150);
+    c.fg(LIVE_TV);
+    c.advance(12000);
+    assert.equal(c.homeCalls().length, 2);
+    assert.equal(c.logs.filter((r) => r.watchedExit).length, 1);
+  }
+});
+
+test('#1229: a tuner cover cannot extend the exit window or override LG selection', () => {
+  for (const mode of [
+    'expired',
+    'other app',
+    'reset',
+    'long Back',
+    'unwatched',
+    'video',
+    'no LG'
+  ]) {
+    const c = controller({
+      apps: mode === 'unwatched' ? [] : [LIVE_TV, 'com.example.video']
+    });
+    c.fg(mode === 'video' ? 'com.example.video' : LIVE_TV);
+    c.advance(7000);
+    if (mode === 'long Back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    c.fg(COVER);
+    c.advance(1000);
+    if (mode === 'long Back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_UP\n'));
+    if (mode === 'expired') {
+      c.fg('');
+      c.advance(1501);
+      c.fg(COVER);
+    }
+    if (mode === 'other app') c.fg('other.app');
+    if (mode === 'reset') c.reset();
+    if (mode !== 'no LG') c.fg(LG);
+    c.fg(LIVE_TV);
+    c.advance(12000);
+    assert.equal(c.homeCalls().length, 1, mode);
+  }
+});
+
 test('#1229: LG and tuner cards cannot create or renew an opening', () => {
   for (const reason of [
     'no key',
@@ -2673,6 +2736,141 @@ test('#1079: a brief empty foreground during cold Home does not revoke the physi
     assert.equal(c.homeCalls().length, 2);
   }
 });
+test('#1277: a slow full-screen Magic Home survives only its own empty transition', () => {
+  const video = 'youtube.leanback.v4';
+  const card = {
+    id: HOME,
+    type: 'web',
+    defaultWindowType: 'card',
+    cytvHomeWindow: 'fullscreen',
+    transparent: false,
+    handlesRelaunch: true
+  };
+  for (const mode of [
+    'recording',
+    'delayed-cutoff',
+    'delayed-event',
+    'delayed-expired',
+    'delayed-popup',
+    'late-home',
+    'expired',
+    'other',
+    'source',
+    'lg',
+    'cover',
+    'back',
+    'reset',
+    'sleep',
+    'input',
+    'new-press',
+    'stale',
+    'generic',
+    'expired-request',
+    'unaccepted',
+    'ir',
+    'popup',
+    'unknown',
+    'stock',
+    'stop',
+    'off',
+    'late-ack',
+    'duplicate',
+    'tuner',
+    'hdmi',
+    'conflicting-read',
+    'null-subscription',
+    'late-timer',
+    'late-event'
+  ]) {
+    let pauses = 0;
+    const c = controller({
+      homeManifest:
+        mode === 'popup' || mode === 'delayed-popup'
+          ? { ...card, defaultWindowType: 'popup' }
+          : mode === 'unknown'
+            ? null
+            : card,
+      apps: [video],
+      pausePlayback() {
+        pauses++;
+        return true;
+      },
+      // Empty scalar reads become null in screen-watch. They never establish
+      // playback or decoder availability.
+      foregroundRead: (done) =>
+        done(mode === 'conflicting-read' ? 'other.app' : null)
+    });
+    const send = (key) =>
+      c.worker().stdout.emit('data', Buffer.from(key + '\n'));
+    c.fg(
+      { stock: LG, tuner: LIVE_TV, hdmi: 'com.webos.app.hdmi1' }[mode] || video
+    );
+    send(mode === 'ir' ? 'IRHOME' : 'HOME');
+    if (mode === 'ir') c.advance(700);
+    const launch = c.homeCalls()[1];
+    const generation = launch.request.params.cytvHome.generation;
+    const at = (ms) => c.advance(launch.at + ms - 43 - c.clock.Date.now());
+    at(1743);
+    c.fg(mode === 'null-subscription' ? null : '');
+    at(2065);
+    if (mode !== 'unaccepted' && mode !== 'late-ack') launch.reply();
+    // The WAM lookup or a subscription callback can run before the first
+    // overdue gap timer after a stall. Keep the original dispatch deadline.
+    if (mode.startsWith('delayed-')) {
+      c.delayTimers(2650 - 2065);
+      if (mode !== 'delayed-cutoff') c.fg('');
+    } else at(3300);
+    if (mode === 'late-ack') launch.reply();
+    if (mode === 'stop') send('EXIT 27 triple-home');
+    if (mode === 'off') c.rpc('setHomeControl', false);
+    if (mode === 'duplicate') c.fg('');
+    if (mode === 'back') send('BACK_DOWN');
+    if (mode === 'reset') c.reset();
+    if (mode === 'sleep') c.power({ state: 'Suspend' });
+    if (mode === 'input') send('INPUT_WAIT');
+    if (mode === 'new-press') send('HOME');
+    if (mode === 'other') c.fg('other.app');
+    if (mode === 'source') c.fg(video);
+    if (mode === 'lg') c.fg(LG);
+    if (mode === 'cover') c.fg(COVER);
+    if (mode === 'late-home') c.fg(HOME);
+    if (mode === 'delayed-expired') at(10200);
+    else if (mode !== 'delayed-cutoff')
+      at(mode === 'expired' || mode === 'duplicate' ? 10613 : 8461);
+    function lookup() {
+      return c.ribbonControl(
+        'presentationContext',
+        mode === 'generic'
+          ? {}
+          : {
+              browserPauseGeneration: generation + (mode === 'stale' ? 1 : 0),
+              pauseUntil:
+                c.clock.Date.now() + (mode === 'expired-request' ? -1 : 1500)
+            }
+      );
+    }
+    if (mode === 'late-timer' || mode === 'late-event') c.delayTimers(1700);
+    if (mode === 'late-event') c.fg(HOME);
+    const reply = lookup();
+    if (
+      ['delayed-event', 'delayed-cutoff', 'recording', 'late-home'].includes(
+        mode
+      )
+    ) {
+      assert.equal(reply.generation, generation, mode);
+      assert.match(reply.session, /^[a-f0-9]{32}$/);
+      assert.equal(reply.content, null);
+      assert.equal(reply.eligible, false);
+      at(8908);
+      assert.equal(lookup().generation, generation);
+      assert.equal(c.homeCalls().length, 2);
+    } else {
+      assert.notEqual(reply && reply.generation, generation, mode);
+    }
+    assert.equal(pauses, 0, mode);
+  }
+});
+
 test('#1179: a fresh physical press survives the reply to a superseded launch', () => {
   for (const key of ['HOME', 'IRHOME']) {
     const c = controller();
@@ -4128,4 +4326,66 @@ test('#1264: stay on input retains the normal retry while DTV is restored', () =
   c.advance(200);
   assert.equal(c.homeCalls().length, 0);
   assert(c.worker());
+});
+
+test('#1179: a retired refusal during the next IR delay leaves the original timer in charge', () => {
+  for (const first of ['HOME', 'IRHOME']) {
+    for (const action of [
+      'fresh',
+      'same',
+      'back',
+      'sleep',
+      'input',
+      'lost',
+      'stop',
+      'popup',
+      'app',
+      'reset',
+      'emergency'
+    ]) {
+      const c = controller({ twoPackage: true });
+      let ends = 0;
+      c.worker().stdin.end = () => ends++;
+      const send = (key) =>
+        c.worker().stdout.emit('data', Buffer.from(key + '\n'));
+      c.fg('com.example.video');
+      send(first);
+      c.advance(750);
+      const old = c.homeCalls()[1];
+      if (action !== 'same') c.fg('com.example.other');
+      irPress(c);
+      c.advance(350);
+      if (action === 'back') send('BACK_DOWN');
+      if (action === 'sleep') c.power({ state: 'Suspend' });
+      if (action === 'input') send('INPUT_WAIT');
+      if (action === 'lost') send('IR_LOST');
+      if (action === 'popup')
+        c.fg('com.example.other', { appId: 'com.example.other' });
+      if (action === 'stop')
+        c.files.set(c.dir + 'control.json', '{"cmd":"stop"}');
+      if (action === 'app') c.fg('com.example.third');
+      if (action === 'reset') c.reset();
+      if (action === 'emergency') send('EXIT 27 triple-home');
+      old.reply(false);
+      c.advance(349);
+      assert.equal(c.homeCalls().length, 2, action);
+      c.advance(1);
+      if (action !== 'fresh') {
+        assert.equal(c.homeCalls().length, 2, action);
+        if (action === 'same') assert.equal(ends, 1);
+        continue;
+      }
+      assert.equal(c.homeCalls().length, 3, first);
+      assert.equal(ends, 0);
+      const next = c.homeCalls()[2];
+      assert.notEqual(
+        next.request.params.cytvHome.generation,
+        old.request.params.cytvHome.generation
+      );
+      next.reply(false);
+      assert.equal(ends, 1);
+      c.advance(3000);
+      assert.equal(c.homeCalls().length, 3);
+    }
+  }
 });

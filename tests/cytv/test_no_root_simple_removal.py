@@ -1092,6 +1092,57 @@ fs.readFileSync=function(file){
         self.assertEqual(deletes, [{'appId': operations.HOME}])
         self.assertFalse(self.store.diagnostic_removal['cleanup_inputs_pending'])
 
+    def test_removal_retains_unconfirmed_restore_input_until_absent(self):
+        (self.root / 'proc').mkdir()
+        original = self.remote.luna
+        available = True
+
+        def luna(uri, payload, **kwargs):
+            if uri.endswith('/getAllInputStatus'):
+                if available:
+                    return {'returnValue': True, 'devices': [{'appId': operations.HOME}]}
+                raise TVRejected('Unavailable', {'returnValue': False, 'errorCode': -1}, uri)
+            return original(uri, payload, **kwargs)
+
+        self.remote.luna = luna
+        with patch.object(self.installer, 'stop_helper'):
+            with self.assertRaisesRegex(UserError, 'input restoration removal is unconfirmed'):
+                self.installer.restore()
+        available = False
+        delete = ('com.webos.service.eim/deleteDevice', {'appId': operations.HOME})
+        self.assertEqual(self.remote.calls.count(delete), 1)
+        with self.assertRaises(UserError) as caught:
+            self.remove()
+        self.assertEqual(caught.exception.reason_code, 'controls-unverified')
+        self.assertTrue(self.store.pending(self.profile)['cleanup_inputs_pending'])
+        self.assertEqual(self.remote.calls.count(delete), 1)
+        self.remote.luna = original
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertFalse((self.store.device_dir(self.profile) / 'restore-input-observed.json').exists())
+
+    def test_removal_waits_for_live_match_before_retrying_restore_delete(self):
+        (self.root / 'proc').mkdir()
+        marker = self.store.device_dir(self.profile) / 'restore-input-observed.json'
+        marker.write_bytes(b'true')
+        original = self.remote.luna
+        reads = iter(({}, {'returnValue': True, 'devices': [{'id': operations.HOME}]},
+                      {'returnValue': True, 'devices': []}))
+        events = []
+
+        def luna(uri, payload, **kwargs):
+            if uri.endswith('/getAllInputStatus'):
+                events.append('list')
+                return next(reads)
+            if uri.endswith('/deleteDevice'):
+                self.assertEqual(payload, {'appId': operations.HOME})
+                events.append('delete')
+            return original(uri, payload, **kwargs)
+
+        self.remote.luna = luna
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertEqual(events, ['list', 'list', 'delete', 'list'])
+        self.assertFalse(marker.exists())
+
     def test_restart_does_not_forget_an_observed_input_pending_confirmation(self):
         self.remote.apps = {operations.HOME}
         original = self.remote.luna

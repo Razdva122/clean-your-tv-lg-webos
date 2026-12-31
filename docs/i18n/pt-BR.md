@@ -82,6 +82,8 @@ O link com a estrela na tela de resultados abre o projeto no GitHub. Você pode 
 
 Se o Home não aparecer após instalar o No-root com Developer Mode, marque **Home em tela cheia** ao conferir as versões no computador. A Ribbon cobrirá o vídeo. Para voltar ao modo anterior, desmarque a opção na próxima atualização compatível.
 
+Home e Helper têm uma estimativa conjunta de espaço. Só os instaladores com um pacote separado de proteção de tela oferecem a opção de 1080p.
+
 Se faltar espaço para o pacote completo na primeira instalação do No-root pelo Developer Mode, o CYTV pode mostrar duas estimativas. Confirme apenas se quiser vídeos 1080p e imagens estáticas sem os vídeos 4K incluídos. Enter cancela. Em caso de interrupção, mantenha a conexão salva e os dados de recuperação. Só é possível concluir a configuração após verificar todos os pacotes. Após uma interrupção, pode ser necessário desinstalar separadamente. Só é possível remover os pacotes verificados desta instalação.
 
 Se a opção 1080p não estiver disponível, veja o motivo abaixo da estimativa de espaço. Se não for possível confirmar que é uma instalação nova, mantenha os arquivos na TV e compartilhe o relatório de diagnóstico.
@@ -200,6 +202,8 @@ Para guardar uma cópia no computador, escolha **Salvar relatório de diagnósti
 
 Ao pedir ajuda, informe a operação, a etapa e a última verificação bem-sucedida que aparecem na tela de resultados. Se você executou o Doctor depois que a instalação parou, a tela mostra o resultado desse diagnóstico. O rascunho lista a falha anterior da instalação separadamente.
 
+Se a TV rejeitar `codecache` durante a [limpeza do WAM](../WAM-CLEANUP.md) com Root, o instalador poderá pedir uma confirmação separada para limpar apenas `cache`. A opção padrão é **Não**. Confira o espaço livre em `/var/lib` antes de tentar instalar novamente.
+
 [Relatar problema](../FEEDBACK.md) · [Recuperação — inglês](../RECOVERY.md) · [Atualizar ou remover — inglês](../MAINTENANCE.md) · [Outros idiomas](../LANGUAGES.md)
 
 ### Remoção simples
@@ -219,6 +223,8 @@ Se o instalador não conseguir verificar a remoção, a limpeza final, os contro
 Se o instalador não conseguir verificar a reinicialização completa solicitada, salve e anexe o relatório de diagnóstico. Mantenha a conexão salva e os dados de recuperação. Não repita os ciclos de energia nem apague manualmente a operação pendente.
 
 Quando o instalador no computador mostrar **A remoção de Clean Your TV foi verificada.**, escolha **Fechar** para terminar ou **Configurar minha TV** para iniciar uma nova instalação na mesma TV, com a mesma edição e conexão.
+
+Se a configuração do Root parar após a remoção, escolha **Revisar opções de recuperação** com a mesma conexão salva. Se aparecer a opção de remover as duas edições por completo, confirme apenas se quiser recomeçar. Aguarde a verificação antes de iniciar uma nova configuração.
 
 **Reinstalar o Root:** Escolha **Configurar minha TV → Root** com a conexão salva e confirme **Reinstalar Root?**. O instalador restaura o LG Home e remove completamente o Clean Your TV, incluindo seus atualizadores, Home Helper e preferências salvas. Após verificar a remoção, instala e ativa os pacotes e o ambiente Root incluídos nesse instalador. Os outros apps da TV e o acesso root/SSH existente são preservados.
 

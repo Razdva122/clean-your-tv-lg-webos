@@ -283,17 +283,34 @@ module.exports = function (service, options) {
     if (!Object.keys(subscribers).length) return stop();
     var current = generation;
     try {
-      authority();
+      var marker = authority();
     } catch (_) {
       revoke();
       return;
+    }
+    function expirePoll() {
+      // As on subscription replacement, SIGTERM during --home can latch
+      // home_failed. Return Home to LG before cancellation can call stop().
+      // The bounded child still checks the native stop and effect barriers.
+      if (homePending && !adapterName(marker.schema)) {
+        try {
+          if (
+            JSON.stringify(authority()) === JSON.stringify(marker) &&
+            fresh(homePending.started, 2500)
+          )
+            finishHome(false, true);
+        } catch (_) {
+          // Lost authority requires ordinary revocation.
+        }
+      }
+      revoke();
     }
     var completed = false,
       started = now();
     deadline = later(function () {
       if (current !== generation || completed) return;
       completed = true;
-      revoke();
+      expirePoll();
     }, 350);
     // Fixed cadence and no overlapping children: the earlier deadline retires a
     // slow invocation before the next native broker pulse can start.
@@ -313,8 +330,9 @@ module.exports = function (service, options) {
           deadline = null;
           var result;
           try {
-            if (error || !fresh(started, 350))
-              throw Error('Expired native lease reply');
+            if (error && error.killed && !fresh(started, 350))
+              return expirePoll();
+            if (error) throw Error('Failed native lease');
             result = JSON.parse(stdout);
             if (
               !validNative(result) ||
@@ -327,8 +345,7 @@ module.exports = function (service, options) {
             // Recheck after the child: authority lost during execution cannot
             // produce a healthy reply from a once-authenticated executable.
             authority();
-            if (!fresh(started, 350))
-              throw Error('Expired native lease verification');
+            if (!fresh(started, 350)) return expirePoll();
           } catch (_) {
             revoke();
             return;

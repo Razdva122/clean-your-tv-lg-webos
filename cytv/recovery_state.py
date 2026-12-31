@@ -3,7 +3,7 @@
 ROOT_SUBMISSION_STAGES = ('install-submitting', 'install-accepted')
 STATES = ('idle', 'pre-submission', 'waiting', 'setup-ready', 'product-ready', 'cancellation-ready', 'terminal-verified', 'blocked')
 REASONS = ('no-pending-operation', 'removal-not-submitted', 'terminal-evidence-missing',
-           'root-submission-unverified',
+           'root-submission-unverified', 'native-deployment-failed',
            'inherited-operation', 'unsupported-receipt', 'foreign-operation', 'operation-live',
            'packages-verified', 'observation-unverified', 'root-deployment-missing', 'removal-verified', 'activation-verified', 'final-readback-verified', 'cancellation-verified',
            'original-work-remaining', 'original-vendor-failure', 'original-terminal-unknown', 'original-readback-unverified',
@@ -210,6 +210,19 @@ def assess(profile, pending, observation=None):
             and cancellation.get('home_changed') is False
             and cancellation.get('state') in ('admissible','admitted','remove-observed','cancellation-terminal-pending','cancelled-and-removed')):
         return result('cancellation-ready','cancellation-verified','cancel-install','retain-evidence')
+    # Inline native installs have no detached worker snapshot. The passive
+    # reader checks the failed request against its nonterminal product lease.
+    # Offer a separate removal goal only, never replay the package request.
+    from .root_passive import is_native_pending
+    passive = product.get('passive')
+    if (profile.get('edition') == 'root' and is_native_pending(pending)
+            and 'recovery_protocol' not in pending and pending.get('activation_restore_pending') is not True
+            and observation.get('pending') == pending and observation.get('can_resume_root_setup') is False
+            and product.get('state') == 'recovery_required' and product.get('stage') == 'root-deploy'
+            and product.get('home_changed') is False and product.get('can_resume') is False
+            and isinstance(passive, dict) and passive.get('status') == 'read'
+            and passive.get('operation') == 'consistent-not-admission' and passive.get('worker') == 'not-applicable'):
+        return result('blocked', 'native-deployment-failed', 'continue-removal', 'retain-evidence')
     # A native driver may fail before its deployment journal exists. Absence
     # does not prove quiescence, stock Home or that submission had no effects.
     if (profile.get('edition') == 'root' and pending.get('action') == 'install'

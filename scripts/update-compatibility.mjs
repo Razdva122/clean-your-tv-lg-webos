@@ -3,8 +3,8 @@ import { pathToFileURL } from 'node:url';
 import { webosCategory } from './webos.mjs';
 
 const block =
-  /(?<=<!-- compatibility:readme -->\n)[\s\S]*?(?=<!-- \/compatibility:readme -->)/;
-const readmePath = new URL('../README.md', import.meta.url);
+  /(?<=<!-- compatibility:models -->\n)[\s\S]*?(?=<!-- \/compatibility:models -->)/;
+const guidePath = new URL('../docs/COMPATIBILITY.md', import.meta.url);
 const catalogPath = new URL(
   '../docs/compatibility-reports.json',
   import.meta.url
@@ -17,9 +17,9 @@ function cell(value) {
   );
 }
 
-export function updateReadmeCompatibility(readme, reports) {
-  if (!block.test(readme))
-    throw new Error('README compatibility markers are missing');
+export function updateCompatibility(guide, reports) {
+  if (!block.test(guide))
+    throw new Error('Guide compatibility markers are missing');
   const groups = new Map();
   for (const report of reports.filter(
     ({ showOnWebsite }) => showOnWebsite === true
@@ -74,20 +74,24 @@ export function updateReadmeCompatibility(readme, reports) {
     '✅ Home button verified · ❔ Partial or unconfirmed',
     '',
     ...sections.flatMap((section) => [section, '']),
-    '[Test details and sources](docs/COMPATIBILITY.md#user-reported-working-tvs)',
-    '',
     '</details>',
     ''
   ].join('\n');
-  return readme.replace(block, () => contents);
+  return guide.replace(block, () => contents);
 }
 
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  const readme = readFileSync(readmePath, 'utf8');
+  const guide = readFileSync(guidePath, 'utf8');
   const { reports } = JSON.parse(readFileSync(catalogPath, 'utf8'));
-  const updated = updateReadmeCompatibility(readme, reports);
-  if (updated !== readme) writeFileSync(readmePath, updated);
+  const updated = updateCompatibility(guide, reports);
+  if (updated !== guide) {
+    if (process.argv.includes('--check'))
+      throw new Error(
+        'Run node scripts/update-compatibility.mjs to refresh docs/COMPATIBILITY.md'
+      );
+    writeFileSync(guidePath, updated);
+  }
 }

@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from cytv import package
+from cytv import package, package_identity as ids
 from test_build import load
 from test_core import ROOT, Store, single_tile_profile
 import installation
@@ -72,13 +72,18 @@ class PublicReservationTests(unittest.TestCase):
                 prefix = 'usr/palm/applications/' + app + '/'
                 info = dict(id=app, version=version, type='web', main='index.html',
                             visible=False, cytvProductGeneration=2, systemUpdateProtocol=1)
+                if app in (ids.HOME, ids.HELPER):
+                    del info['cytvProductGeneration']
+                    info.update(visible=True, cytvTwoPackage=True, cytvPairOTA=1)
                 if name != 'helper':
                     info['resolution'] = resolution
                 files = {prefix + 'appinfo.json': json.dumps(info).encode(), prefix + 'index.html': b'Home'}
                 files['usr/palm/packages/' + app + '/packageinfo.json'] = json.dumps(
                     dict(id=app, app=app, version=version, services=[])).encode()
-                if name != 'helper':
+                if name != 'helper' and app != ids.HOME:
                     popup = 'com.cleanyourtv.root.ribbon.popup' if name == 'root' else 'com.gathin.tvhome.ribbon'
+                    if app == ids.ROOT_HOME:
+                        popup = ids.ROOT_RIBBON
                     resources = {key: prefix + key for key in ('index.html', 'ribbon-popup.js', 'apps.js', 'config.js', 'no-root-entry.js')}
                     files.update({v: b'fixture' for v in resources.values()})
                     resources['appinfo.json'] = prefix + 'ribbon-companion/files/appinfo.json'
@@ -88,6 +93,8 @@ class PublicReservationTests(unittest.TestCase):
                         requiredACG=['application.launcher','network.query'])).encode()
                     files[prefix + 'ribbon-companion/manifest.json'] = json.dumps(
                         dict(schema=1, version=version, files=resources)).encode()
+                if name != 'helper':
+                    protocol = package.companion_protocol(files, app)
                 raw = package.ipk(app, version, files, architecture='arm' if name == 'helper' else 'all')
                 component = self.build.component(name, raw, False, tag, resolution, single_tile=True)
                 (folder / component['url'].rsplit('/', 1)[1]).write_bytes(raw)
@@ -100,9 +107,10 @@ class PublicReservationTests(unittest.TestCase):
                 components.append(dict(name='root-infrastructure', version=version, kind='infrastructure',
                                        url=components[0]['url'].rsplit('/', 1)[0] + '/' + filename,
                                        size=len(raw), sha256=sha(raw)))
-            manifest = dict(schema=2, edition=edition, release=tag, supervisor=3,
+            manifest = dict(schema=2, edition=edition, release=tag, supervisor=protocol,
                             components=components, notes='Offline fixture')
-            manifest['minimumSupervisorVersion'] = '1.2.12'
+            if protocol == 3:
+                manifest['minimumSupervisorVersion'] = '1.2.12'
             releases[variant] = manifest
             self.sign(manifest, folder / ('system-update-v2-' + variant + '.json'))
         catalog = self.build.engine_catalog(self.engine_raw, releases, tag, single_tile=True)
@@ -156,8 +164,7 @@ class PublicReservationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'differs from the signed manifest'):
                     harness['asset'](self.target[0], item)
 
-    @unittest.skipUnless(os.name == 'posix', 'Disk-backed device journals need POSIX')
-    def test_product_update_and_offline_rollback_keep_engine_and_profile(self):
+    def signed_products(self):
         import uuid
         harness = runpy.run_path(str(Path(__file__).with_name('product_rehearsal.py')))
         first, last = self.catalog(self.prior), self.catalog(self.target)
@@ -175,6 +182,11 @@ class PublicReservationTests(unittest.TestCase):
         slots.begin(operation, slot)
         slots.confirm(operation)
         self.assertEqual(slots.active(), slot)
+        return harness, first, last, slots, slot
+
+    @unittest.skipUnless(os.name == 'posix', 'Disk-backed device journals need POSIX')
+    def test_product_update_and_offline_rollback_keep_engine_and_profile(self):
+        harness, first, last, slots, slot = self.signed_products()
         for variant in VARIANTS:
             with self.subTest(variant=variant):
                 case = self.work / variant
