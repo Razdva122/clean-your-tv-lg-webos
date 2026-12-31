@@ -1301,8 +1301,15 @@ with a single card matching the application manager's foreground app.
 records another visible window alongside LG Home. Unavailable or malformed
 replies yield `unreadable`. Ambiguous observations, such as a Root card
 competing with the foreground content card, yield `unknown`. These categories
-describe one readback and cannot establish whether a close or launch succeeded.
-The field contains no window details and requires no additional calls.
+describe the last surface readback and cannot establish whether a close or
+launch succeeded. The field contains no window details.
+
+During webOS 6 removal after a UI release failure, an empty list or a single
+visible card matching the foreground content app can precede LG Home. The
+installer waits 250 ms and reads Surface Manager once more with a 750 ms
+timeout. It never repeats the launch. The second read must satisfy the usual
+stock window checks, and the foreground app, routing and stopped guardian
+must still agree. A conflicting window stops recovery immediately.
 
 Only the same child invocation's bounded failed reply supplies this context. It
 still exits unsuccessfully and propagates the original subprocess exception; it
