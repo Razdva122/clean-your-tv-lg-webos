@@ -81,7 +81,11 @@ When a status rejection triggers automatic rollback, the transaction keeps
 A later desktop recovery report cannot reconstruct the original reply.
 
 Desktop `recover-root-update` distinguishes a missing rollback result even
-when a normal OTA has no desktop recovery archive. Once the recovery submission
+when a normal OTA has no desktop recovery archive. Under the exclusive worker
+lock, a recorded rollback submission without a terminal receipt can still be
+in `rolling-back` before boot reconciliation changes it to `recovery-required`.
+Both states report the same unknown outcome. Live polling continues to wait
+while the worker can still record the receipt. Once the recovery submission
 is reserved, a lost installer observation is reported as an unknown install
 outcome on the first attempt. Neither condition permits another submission.
 Retain the transaction and inspect the original installer evidence. Manual app
