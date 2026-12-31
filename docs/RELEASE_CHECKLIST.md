@@ -16,7 +16,7 @@
   recovery guides, including translations, commands, links and versions.
 - Record reviewed/updated files, checks and remaining documentation limitations
   in the release PR. Release notes alone do not complete this check.
-- Verify README stable downloads/component sections against `release-versions.json`
+- Verify README stable downloads and `docs/COMPONENTS.md` against `release-versions.json`
   with `python3 -m unittest discover -s tests/setup -p test_readme_release.py`.
 - Verify the complete candidate CI suite and platform builds once; retain the run,
   attempt and artifact hashes. Use the pinned result across evidence-only edits.

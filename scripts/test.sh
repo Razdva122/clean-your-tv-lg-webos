@@ -184,6 +184,7 @@ if primary && has android; then
   "$PYTHON" -m unittest discover -s android/tests
 fi
 if on_shard 2 && has preview; then
+  node scripts/update-compatibility.mjs --check
   while read -r test runner; do
     [[ "$runner" == preview ]] || continue
     case "$test" in

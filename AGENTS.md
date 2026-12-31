@@ -4,6 +4,18 @@ Read `CONTRIBUTING.md` before making changes. Follow its workspace and temporary
 worktree cleanup rules, along with its branch, release, documentation and
 verification rules.
 
+## Keep the root README short
+
+Keep `README.md` focused on what CYTV does, the demo and theme previews,
+language links, downloads, edition selection, the Homebrew entry point,
+essential controls, emergency exit, help and credits. Preserve anchor aliases,
+attribution and release markers required by the trusted release policy.
+Link to the relevant guide instead of adding setup walkthroughs, troubleshooting,
+firmware exceptions, QA results, version history or contributor instructions.
+Keep model tables in `docs/COMPATIBILITY.md`, component metadata in
+`docs/COMPONENTS.md` and dated evidence in release or history documents.
+Apply this rule to generators and release updates too.
+
 ## Localized user guides
 
 Follow CONTRIBUTING.md: `docs/i18n/` contains practical instructions in each named

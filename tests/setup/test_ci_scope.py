@@ -403,6 +403,8 @@ class CIScope(unittest.TestCase):
             (('docs/COMPATIBILITY.md',), {'preview'}),
             (('docs/compatibility-reports.json',), {'preview'}),
             (('README.md',), {'setup', 'preview'}),
+            (('docs/COMPONENTS.md',), {'setup'}),
+            (('homebrew/README.md',), {'setup'}),
             (('LICENSE',), {'installer', 'preview'}),
             (('THIRD_PARTY_NOTICES.md',), {'installer', 'preview'}),
             (('android/app/src/main/assets/ui/guide/README.md',), {'installer'}),
