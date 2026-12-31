@@ -25,7 +25,7 @@ Pre-dispatch inventory at 06:07 against the plan below covers 36 cases. Six prel
 
 ```cytv-qa
 {
-  "source": "cda17e47aff389564a543cee527f0ec64c1bb3f7",
+  "source": "1055eed2e73f1853a19f5facef6d57d1207a20b2",
   "plan": {
     "P01": ["Validate catalog and authenticated engine transition", []],
     "P02": ["Verify removal and LG routing", []],
@@ -71,7 +71,7 @@ Pre-dispatch inventory at 06:07 against the plan below covers 36 cases. Six prel
     "P04": ["passed", "06:01 synchronized panel observation on the mixed pair"],
     "P05": ["passed", "06:02–06:03 readback and stable Home"],
     "P06": ["passed", "06:06 browser evidence below"],
-    "@build": ["unavailable", "Integration still waiting for a runner. No full candidate run or authenticated archive yet."],
+    "@build": ["unavailable", "RC1 failed browser validation. No successful full run eligible for pinning."],
     "@feed": ["unavailable", "Private signed update and rollback feeds require verified candidate artifacts."],
     "@physical": ["unavailable", "Maintainer away. Network input cannot establish physical key or mains behavior."],
     "@audio": ["unavailable", "No local listener or AirPlay sender available."],
@@ -114,3 +114,10 @@ Pre-dispatch inventory at 06:07 against the plan below covers 36 cases. Six prel
   }
 }
 ```
+
+## RC1 and test correction, 2026-12-31 UTC
+
+- 06:40:39. Integration Tests passed on 987afe6a, as did Windows. Frozen SHA 44b9f53d8e62074328ce765eeec0a2aeba7d99c1 passed check-rc-qa including both Root presentation paths and a fresh check-pair-workspace (seven relay sequences, 25 bootstrap checks and offline signed transition). Both PR workflows passed again at freeze.
+- 06:41:32–06:58:15. [RC1 attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52917659726) failed. Four desktop platforms, Android including emulator, Homebrew, both HEIC jobs, runtime shards and themes passed. All 14 downloaded catalog hashes matched. [Browser core](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52917659726/job/163830899368) expected Close after Advanced with Developer hidden. The new Report tab correctly received focus. Browser, platform and full-release summaries propagated the same failure.
+- 06:53–06:56. Reproduced locally, then checked Advanced → Report → Close for Root SSH and missing connection in [#1373](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1373). The corrected test and all nine subsequent workflow commands passed locally. No product changes. Review of the five added lines confirmed all previous visibility, focus and service checks remain. No other independent failures in the completed run.
+- 06:59. Exit inventory against the original 36 cases above remains six preliminary passes, no failed device cases or reused rows, 30 blocked, zero deferrals and zero independent untested. One separate CI failure corrected locally. No eligible pin or signed catalog. Retain the C3 baseline and carry forward preliminary evidence because only tests/renewal-ui.cjs changed. The test is a release input, so a failed-job retry cannot validate this fix. Repeat the two required dispatch checks on the new frozen source and use one replacement run.
