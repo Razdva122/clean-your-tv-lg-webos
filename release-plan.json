@@ -1,7 +1,204 @@
 {
   "schema": 1,
   "version": null,
-  "changes": [],
+  "changes": [
+    {
+      "pr": 1331,
+      "issues": [
+        1328
+      ],
+      "summary": "Offer separately confirmed WAM cache cleanup when webOS rejects codecache"
+    },
+    {
+      "pr": 1335,
+      "issues": [
+        1277
+      ],
+      "summary": "Keep full-screen Magic Home pending during a slow empty foreground transition"
+    },
+    {
+      "pr": 1339,
+      "issues": [],
+      "summary": "Speed up release checks and fail over queued ARM64 builds after seven minutes"
+    },
+    {
+      "pr": 1341,
+      "issues": [],
+      "summary": "Keep Root Back from exposing the LG startup cover after wake"
+    },
+    {
+      "pr": 1343,
+      "issues": [],
+      "summary": "Verify click.cytv feeds when opening the next cycle and notifying issues"
+    },
+    {
+      "pr": 1344,
+      "issues": [],
+      "summary": "Sync legacy Pages with verified v1.39.0 Homebrew catalogs"
+    },
+    {
+      "pr": 1348,
+      "issues": [],
+      "summary": "Trim Homebrew installation notes in README"
+    },
+    {
+      "pr": 1349,
+      "issues": [
+        1279
+      ],
+      "summary": "Give slow Root configd replies more time by bounding retry cleanup"
+    },
+    {
+      "pr": 1350,
+      "issues": [
+        1281
+      ],
+      "summary": "Distinguish Root boot recovery of an active filter from manual Off"
+    },
+    {
+      "pr": 1351,
+      "issues": [
+        1280
+      ],
+      "summary": "Handle guardian pipe closure separately from Root emergency input loss"
+    },
+    {
+      "pr": 1352,
+      "issues": [
+        1189
+      ],
+      "summary": "Recheck Root screensaver Preview after a shared status timeout"
+    },
+    {
+      "pr": 1353,
+      "issues": [
+        1179
+      ],
+      "summary": "Keep a new No-root IR Home press when an earlier launch is refused during the IR delay"
+    },
+    {
+      "pr": 1354,
+      "issues": [
+        1346
+      ],
+      "summary": "Recover source-backed CPython bytecode before the first Root launcher write"
+    },
+    {
+      "pr": 1355,
+      "issues": [
+        1347
+      ],
+      "summary": "Offer verified removal after a failed inline Root deployment"
+    },
+    {
+      "pr": 1356,
+      "issues": [
+        1229
+      ],
+      "summary": "Preserve a watched Live TV exit through a brief LG cover"
+    },
+    {
+      "pr": 1357,
+      "issues": [
+        1278
+      ],
+      "summary": "Report a missing Root rollback receipt before Updater reconciliation"
+    },
+    {
+      "pr": 1358,
+      "issues": [
+        1345
+      ],
+      "summary": "Verify completed pre-rename Root removal receipts before a fresh install"
+    },
+    {
+      "pr": 1359,
+      "issues": [
+        949
+      ],
+      "summary": "Keep unconfirmed No-root Home input evidence when switching from Restore to removal"
+    },
+    {
+      "pr": 1360,
+      "issues": [
+        923
+      ],
+      "summary": "Preserve C1 Home reconnection when a lease poll times out during dispatch"
+    },
+    {
+      "pr": 1361,
+      "issues": [
+        1072
+      ],
+      "summary": "Honor the Root upload startup deadline when opening SSH sessions"
+    },
+    {
+      "pr": 1362,
+      "issues": [
+        1273
+      ],
+      "summary": "Restore Desktop storage estimates for the shared No-root Home and Helper pair"
+    },
+    {
+      "pr": 1363,
+      "issues": [
+        1264
+      ],
+      "summary": "Retry No-root startup immediately when LG Home appears during foreground backoff"
+    },
+    {
+      "pr": 1364,
+      "issues": [
+        1185
+      ],
+      "summary": "Check legacy Root Beta support before recording removal"
+    },
+    {
+      "pr": 1365,
+      "issues": [
+        875
+      ],
+      "summary": "Recheck late LG Home surfaces during webOS 6 Root removal"
+    },
+    {
+      "pr": 1366,
+      "issues": [
+        1084
+      ],
+      "summary": "Recheck No-root IR Home popup loss after a concurrent context reply"
+    },
+    {
+      "pr": 1367,
+      "issues": [],
+      "summary": "Shorten README and move setup details and TV reports to guides"
+    },
+    {
+      "pr": 1368,
+      "issues": [
+        687
+      ],
+      "summary": "Retry No-root IR Home when the LG ribbon persists over the original app"
+    },
+    {
+      "pr": 1369,
+      "issues": [
+        1079
+      ],
+      "summary": "Preserve a pending No-root Home relaunch after a stale webOS 5 fullscreen reply"
+    },
+    {
+      "pr": 1370,
+      "issues": [
+        892
+      ],
+      "summary": "Recover an interrupted standalone Root rollback after desktop recovery"
+    },
+    {
+      "pr": 1371,
+      "issues": [],
+      "summary": "Add Report a bug to Home settings with a prefilled GitHub draft and phone QR code"
+    }
+  ],
   "excluded": [],
   "acceptance": ""
 }
