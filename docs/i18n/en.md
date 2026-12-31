@@ -286,6 +286,10 @@ In **Theme showcase**, an arrow between versions marks an update. Before removin
 
 In **Settings → Home button → Clock format**, choose **Automatic (TV locale)**, **12-hour**, or **24-hour**.
 
+**Settings → Report a bug → Open form on GitHub**
+
+Scan the QR code to open the form on your phone. Both options fill in the available TV, firmware, webOS SDK, edition, Home, Helper, theme and language details. Review the draft, describe the problem and add steps to reproduce it before submitting.
+
 In No-root, open **Settings → Home button → Stay on HDMI or Live TV when the TV wakes**.
 
 If your TV wakes from standby already showing a game console, Live TV, or another input, that screen stays open. The Home button works as usual. The setting is off by default.

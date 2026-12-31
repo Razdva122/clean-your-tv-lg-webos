@@ -283,6 +283,10 @@ Na **Galeria de temas**, uma seta entre versões indica que há uma atualizaçã
 
 Em **Configurações → Botão Home → Formato da hora**, escolha **Automático (região da TV)**, **12 horas** ou **24 horas**.
 
+**Configurações → Relatar um erro → Abrir formulário no GitHub**
+
+Leia o código QR para abrir o formulário no celular. As duas opções preenchem os dados disponíveis da TV, firmware, SDK do webOS, edição, Home, Helper, tema e idioma. Confira os dados e descreva o problema e os passos para reproduzi-lo antes de enviar.
+
 Na edição No-root, abra **Configurações → Botão Home → Manter HDMI ou TV ao vivo ao sair do modo de espera**.
 
 Se a TV sair do modo de espera exibindo um console, a TV ao vivo ou outra entrada, essa tela permanece aberta. O botão Home funciona como de costume. A opção vem desativada por padrão.

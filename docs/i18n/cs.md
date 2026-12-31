@@ -258,6 +258,10 @@ V nabídce **Přehlídka motivů** označuje šipka mezi verzemi dostupnou aktua
 
 V **Nastavení → Tlačítko Home → Formát času** vyberte **Automaticky (podle nastavení TV)**, **12hodinový** nebo **24hodinový** formát.
 
+**Nastavení → Nahlásit chybu → Otevřít formulář na GitHubu**
+
+Naskenujte QR kód a otevřete formulář v telefonu. Obě možnosti předvyplní dostupné údaje o televizoru, firmwaru, webOS SDK, edici, Home, Helperu, motivu a jazyce. Před odesláním údaje zkontrolujte a popište problém i postup, jak ho zopakovat.
+
 V edici No-root otevřete **Nastavení → Tlačítko Home → Po probuzení zůstat na HDMI nebo živém vysílání**.
 
 Pokud televizor po probuzení z pohotovostního režimu už zobrazuje herní konzoli, živé vysílání nebo jiný vstup, zůstane na této obrazovce. Tlačítko Home funguje jako obvykle. Tato volba je ve výchozím nastavení vypnutá.

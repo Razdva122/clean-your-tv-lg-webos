@@ -851,6 +851,12 @@
   display: block;
   padding: 8px 10px 16px;
 }
+#settings-pane-report canvas {
+  display: block;
+  width: 36vh;
+  max-width: 100%;
+  height: auto;
+}
 .settings-pane[hidden] {
   display: none;
 }

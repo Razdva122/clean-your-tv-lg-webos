@@ -282,6 +282,10 @@ In der **Design-Galerie** zeigt ein Pfeil zwischen zwei Versionen ein verfügbar
 
 Wählen Sie unter **Einstellungen → Home-Taste → Uhrzeitformat** zwischen **Automatisch (TV-Region)**, **12 Stunden** und **24 Stunden**.
 
+**Einstellungen → Fehler melden → Formular auf GitHub öffnen**
+
+Scannen Sie den QR-Code, um das Formular auf Ihrem Smartphone zu öffnen. Beide Wege füllen die verfügbaren Angaben zu TV, Firmware, webOS SDK, Edition, Home, Helper, Design und Sprache aus. Prüfen Sie die Angaben und beschreiben Sie vor dem Absenden das Problem und die Schritte zum Nachstellen.
+
 Öffnen Sie in der No-root-Edition **Einstellungen → Home-Taste → Nach dem Aufwachen auf HDMI oder Live-TV bleiben**.
 
 Wenn der Fernseher nach dem Standby bereits eine Spielkonsole, Live-TV oder einen anderen Eingang anzeigt, bleibt dieser Bildschirm geöffnet. Die Home-Taste funktioniert wie gewohnt. Die Funktion ist standardmäßig ausgeschaltet.
