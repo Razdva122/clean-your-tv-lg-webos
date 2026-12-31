@@ -851,7 +851,7 @@ class LocalDevice:
     def cleanup(name, *args):
         if name not in ('root_updater','system_updater','legacy_permissions','app_permissions','root_archive'):
             raise ValueError('unsupported_cleanup')
-        result=subprocess.run([sys.executable,str(Path(__file__).parent/('cleanup_'+name+'.py')),*args],
+        result=subprocess.run([sys.executable,'-B',str(Path(__file__).parent/('cleanup_'+name+'.py')),*args],
                               check=True,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=90)
         if name in ('legacy_permissions','app_permissions'):
             expected={'legacy_permissions':b'CYTV_LEGACY_PERMISSIONS_REMOVED','app_permissions':b'CYTV_APP_PERMISSIONS_REMOVED'}[name]

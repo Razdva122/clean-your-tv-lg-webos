@@ -400,7 +400,7 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
         check = backend.native(['--selfcheck'], STATE)
         if check.get('backend') != 'c1-native-gate' or check.get('selfcheck') is not True:
             raise ValueError('Native C1 executable selfcheck failed before package submission')
-    install_launcher(STATE, write_binding)
+    install_launcher(STATE, write_binding, repair_cache=True)
     package = str(Path(bundle).resolve() / manifest['package'])
     observe_root_package(package, observe, experimental_c1_gate, private_submission=private_submission)
     write_stage('install-observed')

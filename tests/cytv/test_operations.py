@@ -378,7 +378,7 @@ class OperationTests(unittest.TestCase):
         remote.run=run;installer=self.installer(remote,'root')
         with patch.object(installer,'_select_python',return_value=selected) as select:
             result=installer.install(self.inventory)
-        select.assert_called_once_with(provision=True)
+        select.assert_called_once_with(provision=True, repair_cache=True)
         self.assertTrue(result['updates_ready'])
         commands=[call[1] for call in remote.calls if call[0]=='run' and any(marker in call[1] for marker in ('deploy.py','setup-updater.py','CYTV_UPDATER_VERIFIED','require_idle'))]
         self.assertTrue(commands)
