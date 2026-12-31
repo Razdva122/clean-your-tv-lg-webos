@@ -271,6 +271,7 @@ var presentation = require('./presentation-context')({
   }
 });
 var startupQueryGeneration = null,
+  startupRetryOnHome = null,
   startupPrepare = null,
   preparedHome = null,
   ribbonSession = null,
@@ -1078,7 +1079,8 @@ function launchHome(reason, done) {
         return;
       }
       startupQueryGeneration = generation;
-      var deadline = monotonic() + 12000;
+      var deadline = monotonic() + 12000,
+        expedited = false;
       function checkForeground() {
         if (
           stopping ||
@@ -1123,7 +1125,19 @@ function launchHome(reason, done) {
           diagnostic('startup-foreground', { id: id });
           if (!id) {
             if (monotonic() < deadline) {
-              setTimeout(checkForeground, 200);
+              // LG can appear just after an unregistered SSAP read. Let
+              // one snapshot advance the retry, never authorize a launch.
+              var retry = function (early) {
+                if (startupRetryOnHome === retry) startupRetryOnHome = null;
+                if (early === true) {
+                  expedited = true;
+                  clearTimeout(timer);
+                }
+                checkForeground();
+              };
+              var timer = setTimeout(retry, 200);
+              if (!expedited && !homeControl.keepSource())
+                startupRetryOnHome = retry;
               return;
             }
             log({ event: 'startup-foreground-unavailable' });
@@ -3570,6 +3584,7 @@ var screenWatch = require('./screen-watch')(
         }, tunerWindow.generation);
       } else returnAfterExit(tap);
     }
+    if (startupRetryOnHome && isStockHome(id)) startupRetryOnHome(true);
   },
   function () {
     startupPower(null);
