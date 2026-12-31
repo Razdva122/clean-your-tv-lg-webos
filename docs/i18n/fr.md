@@ -277,7 +277,7 @@ Dans **Réglages → Touche Home → Format de l’heure**, choisissez **Automat
 
 **Réglages → Signaler un bug → Ouvrir le formulaire sur GitHub**
 
-Scannez le code QR pour ouvrir le formulaire sur votre téléphone.
+Scannez le code QR pour ouvrir le formulaire sur votre téléphone. Les deux options préremplissent les informations disponibles sur le téléviseur, le micrologiciel, le SDK webOS, l’édition, Home, Helper, le thème et la langue. Vérifiez-les et décrivez le problème et les étapes pour le reproduire avant l’envoi.
 
 Dans l’édition No-root, ouvrez **Réglages → Touche Home → Rester sur HDMI ou la TV en direct à la sortie de veille**.
 

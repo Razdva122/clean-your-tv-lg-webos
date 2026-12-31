@@ -278,7 +278,7 @@ Em **Configurações → Botão Home → Formato da hora**, escolha **Automátic
 
 **Configurações → Relatar um erro → Abrir formulário no GitHub**
 
-Leia o código QR para abrir o formulário no celular.
+Leia o código QR para abrir o formulário no celular. As duas opções preenchem os dados disponíveis da TV, firmware, SDK do webOS, edição, Home, Helper, tema e idioma. Confira os dados e descreva o problema e os passos para reproduzi-lo antes de enviar.
 
 Na edição No-root, abra **Configurações → Botão Home → Manter HDMI ou TV ao vivo ao sair do modo de espera**.
 

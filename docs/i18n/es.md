@@ -277,7 +277,7 @@ En **Ajustes → Botón Home → Formato de hora**, elige **Automático (región
 
 **Ajustes → Informar de un error → Abrir formulario en GitHub**
 
-Escanea el código QR para abrir el formulario en tu teléfono.
+Escanea el código QR para abrir el formulario en tu teléfono. Ambas opciones rellenan los datos disponibles del televisor, firmware, SDK de webOS, edición, Home, Helper, tema e idioma. Revísalos y describe el problema y los pasos para reproducirlo antes de enviar el informe.
 
 En No-root, abre **Ajustes → Botón Home → Mantener HDMI o TV en directo al salir del modo de espera**.
 

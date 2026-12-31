@@ -278,7 +278,7 @@ W **Ustawienia → Przycisk Home → Format godziny** wybierz **Automatycznie (r
 
 **Ustawienia → Zgłoś błąd → Otwórz formularz na GitHubie**
 
-Zeskanuj kod QR, aby otworzyć formularz na telefonie.
+Zeskanuj kod QR, aby otworzyć formularz na telefonie. Obie opcje uzupełniają dostępne dane telewizora, oprogramowania, SDK webOS, edycji, Home, Helpera, motywu i języka. Przed wysłaniem sprawdź dane i opisz problem oraz kroki potrzebne do jego odtworzenia.
 
 W No-root otwórz **Ustawienia → Przycisk Home → Po wybudzeniu pozostań na HDMI lub w telewizji na żywo**.
 

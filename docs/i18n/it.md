@@ -279,7 +279,7 @@ In **Impostazioni → Tasto Home → Formato dell’ora**, scegli **Automatico (
 
 **Impostazioni → Segnala un errore → Apri il modulo su GitHub**
 
-Scansiona il codice QR per aprire il modulo sul telefono.
+Scansiona il codice QR per aprire il modulo sul telefono. Entrambe le opzioni compilano i dati disponibili su TV, firmware, SDK webOS, edizione, Home, Helper, tema e lingua. Prima di inviare, controlla i dati e descrivi il problema e i passaggi per riprodurlo.
 
 Nell’edizione No-root, apri **Impostazioni → Tasto Home → Resta su HDMI o sulla TV in diretta all’uscita dallo standby**.
 

@@ -79,6 +79,7 @@ function fixture(initial = external) {
         return {
           manifest: {
             id: pack.id,
+            themeVersion: '1.6.0',
             title: pack.id === 'builtin:alpine' ? 'Alpine' : 'External'
           },
           assetHandles: {}
@@ -113,9 +114,11 @@ const turn = () => new Promise((r) => setImmediate(r));
     'late rollback cannot overwrite Reset Classic'
   );
   assert.equal(f.m.current().id, 'builtin:classic');
+  assert.equal(f.m.current().version, null);
   f = fixture();
   await f.m.start();
   await f.m.begin({ id: 'builtin:alpine', title: 'Alpine' });
+  assert.equal(f.m.current().version, '1.6.0');
   let rejectOld;
   f.state.prepare = (pack) =>
     pack.id === external.id

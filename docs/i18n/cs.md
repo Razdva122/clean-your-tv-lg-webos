@@ -253,7 +253,7 @@ V **Nastavení → Tlačítko Home → Formát času** vyberte **Automaticky (po
 
 **Nastavení → Nahlásit chybu → Otevřít formulář na GitHubu**
 
-Naskenujte QR kód a otevřete formulář v telefonu.
+Naskenujte QR kód a otevřete formulář v telefonu. Obě možnosti předvyplní dostupné údaje o televizoru, firmwaru, webOS SDK, edici, Home, Helperu, motivu a jazyce. Před odesláním údaje zkontrolujte a popište problém i postup, jak ho zopakovat.
 
 V edici No-root otevřete **Nastavení → Tlačítko Home → Po probuzení zůstat na HDMI nebo živém vysílání**.
 

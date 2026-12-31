@@ -29,18 +29,98 @@ const assert = require('node:assert/strict');
         'settings must expose category navigation'
       );
       const report = nav.locator('[data-category=report]');
+      await page.evaluate(() => {
+        const originalCall = PalmServiceBridge.prototype.call;
+        PalmServiceBridge.prototype.call = function (uri, raw) {
+          const params = JSON.parse(raw);
+          if (
+            uri.endsWith('/getSystemInfo') &&
+            params.keys.includes('modelName')
+          ) {
+            window.reportKeys = params.keys;
+            this.onservicecallback(
+              JSON.stringify({
+                returnValue: true,
+                modelName: 'OLED55C3RLA',
+                firmwareVersion: '03.20.01',
+                sdkVersion: '8.1.0',
+                serialNumber: 'private-data',
+                ipAddress: '192.0.2.1'
+              })
+            );
+          } else if (uri.endsWith('/getAppInfo')) {
+            window.reportHelper = params.id;
+            this.onservicecallback(
+              JSON.stringify({
+                returnValue: true,
+                appInfo: {
+                  id: params.id,
+                  version: '0.11.31',
+                  folderPath: 'private-path'
+                }
+              })
+            );
+          } else originalCall.call(this, uri, raw);
+        };
+        window.originalCall = originalCall;
+        window.originalCurrent = ThemeManager.current;
+        ThemeManager.current = () => ({
+          title: 'Alpine',
+          version: '1.6.0',
+          digest: 'private-digest'
+        });
+      });
       await report.click();
-      const url =
-        'https://github.com/Razdva122/clean-your-tv-lg-webos/issues/new?template=bug_report.md';
       const canvas = page.locator('#settings-pane-report canvas');
-      await canvas.waitFor();
-      assert(
-        await canvas.evaluate((el, url) => {
-          const expected = document.createElement('canvas');
-          WallpaperQR.render(expected, url);
-          return el.toDataURL() === expected.toDataURL();
-        }, url)
+      await page.addScriptTag({ path: require.resolve('jsqr') });
+      async function scan() {
+        const png = await canvas.screenshot();
+        return page.evaluate(async (data) => {
+          const image = new Image();
+          image.src = 'data:image/png;base64,' + data;
+          await image.decode();
+          const copy = document.createElement('canvas');
+          const w = (copy.width = image.width),
+            h = (copy.height = image.height);
+          const ctx = copy.getContext('2d');
+          ctx.drawImage(image, 0, 0);
+          return jsQR(ctx.getImageData(0, 0, w, h).data, w, h).data;
+        }, png.toString('base64'));
+      }
+      const url = await scan();
+      const root = edition === 'root-launcher';
+      const fields = await page.evaluate(async () => ({
+        keys: window.reportKeys,
+        helper: window.reportHelper,
+        version: (await (await fetch('appinfo.json')).json()).version,
+        lang: HomeI18n.language()
+      }));
+      assert.deepEqual(fields.keys, [
+        'modelName',
+        'firmwareVersion',
+        'sdkVersion'
+      ]);
+      assert.equal(fields.helper, root ? undefined : 'com.local.nativehome');
+      const body = new URL(url).searchParams.get('body');
+      assert.equal(
+        url,
+        'https://github.com/Razdva122/clean-your-tv-lg-webos/issues/new?body=' +
+          encodeURIComponent(body)
       );
+      assert.equal(
+        body.split('- TV: ')[1],
+        [
+          'OLED55C3RLA',
+          '- Firmware: 03.20.01',
+          '- webOS SDK: 8.1.0',
+          '- Edition: ' + (root ? 'Root' : 'No-root'),
+          '- Home: ' + fields.version,
+          '- Helper: ' + (root ? 'N/A' : '0.11.31'),
+          '- Theme: Alpine 1.6.0',
+          '- UI: ' + fields.lang
+        ].join('\n')
+      );
+      assert(!body.includes('private'));
       await page.evaluate(() => {
         window.originalLaunch = HomeAppControls.launch;
         HomeAppControls.launch = (...args) => {
@@ -58,6 +138,22 @@ const assert = require('node:assert/strict');
       );
       await page.keyboard.press('ArrowLeft');
       assert(await report.evaluate((el) => el === document.activeElement));
+      await page.evaluate(() => {
+        PalmServiceBridge.prototype.call = window.originalCall;
+        ThemeManager.current = () => ({
+          id: 'builtin:classic',
+          title: 'Classic'
+        });
+      });
+      await page.keyboard.press('ArrowUp');
+      await report.click();
+      const fallback = new URL(await scan()).searchParams.get('body');
+      assert(fallback.includes('TV: unknown'));
+      assert(fallback.includes('Theme: Classic (built-in)'));
+      assert(!fallback.includes('Alpine'));
+      await page.evaluate(() => {
+        ThemeManager.current = window.originalCurrent;
+      });
       await nav.locator('button').first().focus();
       await page.keyboard.press('ArrowDown');
       assert.equal(
