@@ -271,6 +271,7 @@ var presentation = require('./presentation-context')({
   }
 });
 var startupQueryGeneration = null,
+  startupRetryOnHome = null,
   startupPrepare = null,
   preparedHome = null,
   ribbonSession = null,
@@ -731,20 +732,72 @@ function inOpeningGap(opening, id) {
     (opening.source === 'com.webos.app.livetv' && inTransitionGap(id))
   );
 }
+function installedFullScreenHome() {
+  try {
+    var info = JSON.parse(
+      fs.readFileSync(
+        '/media/developer/apps/usr/palm/applications/com.gathin.tvhome/appinfo.json',
+        'utf8'
+      )
+    );
+    return (
+      info.id === 'com.gathin.tvhome' &&
+      info.type === 'web' &&
+      info.defaultWindowType === 'card' &&
+      info.cytvHomeWindow === 'fullscreen' &&
+      info.transparent === false &&
+      info.handlesRelaunch === true
+    );
+  } catch (ignore) {
+    return false;
+  }
+}
 function expireOpeningGap(opening) {
   if (opening.gapTimer) return;
-  opening.gapTimer = true;
-  setTimeout(
-    function () {
-      if (
-        openingHome === opening &&
-        inOpeningGap(opening, lastForeground) &&
-        opening.generation === presentation.generation()
-      )
-        invalidatePresentation(false);
-    },
-    Math.max(0, opening.gapUntil - monotonic())
-  );
+  opening.gapTimer = expire;
+  function expire() {
+    if (
+      openingHome !== opening ||
+      !inOpeningGap(opening, lastForeground) ||
+      opening.generation !== presentation.generation()
+    )
+      return;
+    // A foreground callback may have already extended the wait before
+    // the original timer ran. Leave the final timer in charge.
+    if (opening.cardUntil && monotonic() < opening.cardUntil) return;
+    // #1277: SAM accepted the card before the usual 2.5 s cutoff, but
+    // webOS 6 still reported an empty foreground at the first WAM lookup.
+    // Leave only that physical activation pending up to 10 s from dispatch.
+    // The source-return deadline stays fixed and the player loses Pause.
+    var until = opening.gapUntil + 7500;
+    if (
+      !opening.cardUntil &&
+      opening.acceptedMagicApp &&
+      monotonic() < until &&
+      installedFullScreenHome()
+    ) {
+      opening.cardUntil = until;
+      opening.pauseUntil = -1;
+      presentation.observe(opening.generation, null);
+      setTimeout(expire, Math.max(0, until - monotonic()));
+      return;
+    }
+    invalidatePresentation(false);
+  }
+  setTimeout(expire, Math.max(0, opening.gapUntil - monotonic()));
+}
+// An event-loop stall can deliver a foreground callback before the overdue
+// timer. Apply the same deadline and manifest checks in either order.
+function checkOpeningDeadline() {
+  var opening = openingHome;
+  if (
+    opening &&
+    opening.acceptedMagicApp &&
+    opening.gapTimer &&
+    lastForeground === '' &&
+    monotonic() >= (opening.cardUntil || opening.gapUntil)
+  )
+    opening.gapTimer();
 }
 function keepOpeningHome(id) {
   var opening = openingHome;
@@ -950,8 +1003,16 @@ function launchHome(reason, done) {
           'com.gathin.tvhome',
           function (ok, known) {
             if (ir && ok) ir.acceptedLaunches++;
-            if (!ok && openingHome && openingHome.generation === generation)
-              openingHome = null;
+            if (openingHome && openingHome.generation === generation) {
+              if (!ok) openingHome = null;
+              else if (
+                !ir &&
+                canWatchApp(openingHome.source) &&
+                !shouldResumeLaunch.source(openingHome.source) &&
+                monotonic() < openingHome.gapUntil
+              )
+                openingHome.acceptedMagicApp = true;
+            }
             // A later accepted launch cannot settle an older timed-out SAM request.
             homeLaunchPending = false;
             homeLaunchUnknown = homeLaunchUnknown || !known;
@@ -963,7 +1024,7 @@ function launchHome(reason, done) {
               // Decide before the physical refusal handler releases the relay
               // and clears the newer press. An unknown SAM outcome never replays.
               var press = pendingHomePress;
-              var replay = !!(
+              var keepRelay = !!(
                 press &&
                 known &&
                 (generation !== press.generation ||
@@ -973,10 +1034,12 @@ function launchHome(reason, done) {
                 monotonic() < press.until &&
                 !readStop()
               );
-              if (done) done(ok, known, delivered, replay);
+              if (done) done(ok, known, delivered, keepRelay);
               if (press !== pendingHomePress) return;
               pendingHomePress = null;
-              if (replay) openHome(press.worker);
+              // While IR waits for LG Home, only its timer or the LG
+              // foreground event may dispatch the new press.
+              if (keepRelay && !irHomeTimer) openHome(press.worker);
             }
             // A late refusal can follow a generation-bound WAM request.
             // Keep delivery evidence separate from a newer queued press.
@@ -1078,7 +1141,8 @@ function launchHome(reason, done) {
         return;
       }
       startupQueryGeneration = generation;
-      var deadline = monotonic() + 12000;
+      var deadline = monotonic() + 12000,
+        expedited = false;
       function checkForeground() {
         if (
           stopping ||
@@ -1123,7 +1187,19 @@ function launchHome(reason, done) {
           diagnostic('startup-foreground', { id: id });
           if (!id) {
             if (monotonic() < deadline) {
-              setTimeout(checkForeground, 200);
+              // LG can appear just after an unregistered SSAP read. Let
+              // one snapshot advance the retry, never authorize a launch.
+              var retry = function (early) {
+                if (startupRetryOnHome === retry) startupRetryOnHome = null;
+                if (early === true) {
+                  expedited = true;
+                  clearTimeout(timer);
+                }
+                checkForeground();
+              };
+              var timer = setTimeout(retry, 200);
+              if (!expedited && !homeControl.keepSource())
+                startupRetryOnHome = retry;
               return;
             }
             log({ event: 'startup-foreground-unavailable' });
@@ -1913,6 +1989,17 @@ function readHomeRequest(channel, hints) {
       log({ event: 'home-response-error', error: String(e) });
       return recordContext('write-failed');
     }
+    // A written context may let the first popup appear while an older
+    // window query is still in flight (#1084). It does not prove visibility.
+    if (
+      irHomeGuard &&
+      channel.ribbonOnly &&
+      request.method === 'presentationContext' &&
+      result.returnValue &&
+      result.session &&
+      result.generation === irHomeGuard.generation
+    )
+      irHomeGuard.repliedGeneration = result.generation;
     // A fullscreen request echoes the generation sent in SAM launch params.
     // Generic/preload reads cannot establish delivery of this physical press.
     if (
@@ -2002,6 +2089,22 @@ function handleHomeRequest(channel, request, respond) {
       var pauseGeneration = browserOnly
         ? request.browserPauseGeneration
         : request.pauseGeneration;
+      // A late BX fullscreen read can reach us before WAM delivers the
+      // newer physical launch. Signal only a pending handoff, never a grant.
+      var supersededContext = function () {
+        var result = { returnValue: false, superseded: true };
+        if (
+          channel.ribbonOnly &&
+          !browserOnly &&
+          typeof pauseGeneration === 'number' &&
+          openingHome &&
+          openingHome.generation === presentation.generation() &&
+          openingHome.generation > pauseGeneration &&
+          monotonic() < openingHome.gapUntil
+        )
+          result.pendingGeneration = openingHome.generation;
+        respond(result);
+      };
       // Another Home press can win before we even read the previous
       // fullscreen request. Leave the new launch and its watcher intact.
       if (
@@ -2009,7 +2112,7 @@ function handleHomeRequest(channel, request, respond) {
         ((pauseGeneration !== undefined && pauseGeneration !== generation) ||
           (browserOnly && request.pauseGeneration !== undefined))
       )
-        return respond({ returnValue: false, superseded: true });
+        return supersededContext();
       if (channel.ribbonOnly && magicWatch) magicWatch.close();
       var capture = diagnosticUntil && diagnosticSession;
       var sequence = launchSequence,
@@ -2045,10 +2148,27 @@ function handleHomeRequest(channel, request, respond) {
         // A new launch can supersede an in-flight foreground read. Settle
         // the old nonce without granting it the new activation's context.
         // Silence would keep the single-flight broker busy for five seconds.
-        if (!current) return respond({ returnValue: false, superseded: true });
+        checkOpeningDeadline();
+        if (!current || generation !== presentation.generation())
+          return supersededContext();
         var context = presentation.context();
         if (channel.ribbonOnly) {
           var opening = openingHome;
+          // Only a live, visible full-screen lookup echoes this generation.
+          // A generic/preload read cannot consume the pending card.
+          if (opening && opening.cardUntil) {
+            if (foreground && foreground !== 'com.gathin.tvhome') {
+              invalidatePresentation(false);
+              return respond({ returnValue: false, superseded: true });
+            }
+            if (
+              pauseGeneration !== opening.generation ||
+              typeof request.pauseUntil !== 'number' ||
+              request.pauseUntil <= Date.now() ||
+              request.pauseUntil > Date.now() + 1500
+            )
+              return respond({ returnValue: false, superseded: true });
+          }
           openingHome = null;
           // A passive canonical window never acquires the old companion's
           // session. Retiring this lease needs no cross-app close or new launch.
@@ -2120,7 +2240,13 @@ function handleHomeRequest(channel, request, respond) {
         cancelIrHome();
         cancelResume();
         screenPolicy.reset();
-        dismissedUntil = monotonic() + 7000;
+        // Explicit Back over stock Home has no pending tile launch. Reset
+        // above consumes the old origin, so another LG notification alone
+        // cannot reopen Home. A later watched app can exit immediately.
+        dismissedUntil =
+          request.directBack === true && isStockHome(lastForeground)
+            ? 0
+            : monotonic() + 7000;
       }
       respond({
         returnValue: dismissed,
@@ -2667,15 +2793,17 @@ function start(recovering) {
           acceptedLaunches: 0,
           presentationContextRequested: false
         };
-        irHomeTimer = setTimeout(
-          function () {
-            irHomeTimer = null;
-            if (child === worker && ready && !stopping) openHome(worker);
-          },
+        // A retired launch may be refused before the IR delay elapses.
+        // Track the new press now so that refusal cannot release its relay.
+        var delay =
           lastForeground === 'com.webos.app.livetv'
             ? IR_LIVE_TV_HOME_DELAY
-            : IR_HOME_DELAY
-        );
+            : IR_HOME_DELAY;
+        if (launching) queueHomePress(worker, monotonic() + delay);
+        irHomeTimer = setTimeout(function () {
+          irHomeTimer = null;
+          if (child === worker && ready && !stopping) openHome(worker);
+        }, delay);
       }
     }
   });
@@ -2763,6 +2891,55 @@ function cancelIrHome() {
   irHomeTimer = null;
   irHomeGuard = null;
 }
+// An accepted cold launch may leave LG's ribbon over the original card
+// without any scalar transition (#687). Require two independent snapshots.
+// A missing reply or a renderer that has already asked for context vetoes it.
+function checkIrRibbon(guard, now) {
+  function current() {
+    return (
+      guard === irHomeGuard &&
+      monotonic() < guard.until &&
+      !launching &&
+      guard.acceptedLaunches === 1 &&
+      !guard.retries &&
+      !guard.homeObserved &&
+      !guard.presentationContextRequested &&
+      guard.generation === presentation.generation() &&
+      guard.source === lastForeground
+    );
+  }
+  if (
+    !screenWatch ||
+    !screenWatch.homePopup ||
+    guard.ribbonDone ||
+    !canWatchApp(guard.source) ||
+    guard.source === 'com.webos.app.livetv' ||
+    now - guard.lastLaunch < (guard.ribbonAt ? 6000 : 800) ||
+    (guard.ribbonAt && now - guard.ribbonAt < 600) ||
+    !current()
+  )
+    return;
+  guard.checking = true;
+  guard.ribbonDone = true;
+  var sequence = stockWindowSequence;
+  screenWatch.homePopup(
+    function (result) {
+      guard.checking = false;
+      if (result !== 'ribbon' || sequence !== stockWindowSequence || !current())
+        return;
+      if (!guard.ribbonAt) {
+        guard.ribbonAt = monotonic();
+        guard.ribbonDone = false;
+        return;
+      }
+      guard.retries++;
+      log({ event: 'ir-home-retry', attempt: guard.retries });
+      openHome(guard.worker);
+    },
+    guard.generation,
+    guard.source
+  );
+}
 function irProbeDue(guard, now) {
   var elapsed = now - guard.lastLaunch;
   // A popup can appear and disappear before the cold fallback (#1084).
@@ -2790,14 +2967,22 @@ function irProbeDue(guard, now) {
 }
 function checkIrRetry(guard) {
   // The stock card can be reported again while the popup read is in
-  // flight. Only a window change should invalidate that read (#1084).
-  var sequence = stockWindowSequence;
+  // flight. Repeated snapshots alone do not invalidate the read (#1084).
+  var sequence = stockWindowSequence,
+    repliedGeneration = guard.repliedGeneration;
   guard.checking = true;
   function decide(visible) {
     guard.checking = false;
     var now = monotonic();
     if (sequence !== stockWindowSequence || !irProbeDue(guard, now)) return;
     if (visible === 'other') return cancelIrHome();
+    // Recheck absence on the next guard tick after the first reply.
+    // Keep positive observations and other-app vetoes authoritative.
+    if (
+      repliedGeneration !== guard.repliedGeneration &&
+      (visible === false || (!guard.popup && visible == null))
+    )
+      return;
     // A popup can be foreground over an unchanged LG card (#970).
     // Earlier probes only allow recovery after sustained, explicit loss.
     var early = !guard.homeSeen && now - guard.lastLaunch < 6000;
@@ -2829,6 +3014,19 @@ function checkIrRetry(guard) {
     screenWatch.homePopup(decide, guard.generation);
   else decide(null);
 }
+function queueHomePress(worker, until) {
+  if (
+    homeLaunchPending &&
+    lastForeground &&
+    lastForeground !== 'com.webos.app.cpcover' &&
+    lastForeground !== 'com.gathin.tvhome'
+  )
+    pendingHomePress = {
+      worker: worker,
+      generation: presentation.generation(),
+      until: until
+    };
+}
 function openHome(worker) {
   if (
     child !== worker ||
@@ -2844,17 +3042,7 @@ function openHome(worker) {
   )
     return;
   if (launching) {
-    if (
-      homeLaunchPending &&
-      lastForeground &&
-      lastForeground !== 'com.webos.app.cpcover' &&
-      lastForeground !== 'com.gathin.tvhome'
-    )
-      pendingHomePress = {
-        worker: worker,
-        generation: presentation.generation(),
-        until: monotonic() + 2500
-      };
+    queueHomePress(worker, monotonic() + 2500);
     return;
   }
   dismissedUntil = suppressReturnUntil = 0;
@@ -2864,7 +3052,7 @@ function openHome(worker) {
     irHomeGuard.homeSeen = false;
   }
   launching = true;
-  launchHome('home', function (ok, known, delivered, replay) {
+  launchHome('home', function (ok, known, delivered, keepRelay) {
     launching = false;
     if (!ok && known && delivered) {
       log({ event: 'home-refused-after-delivery' });
@@ -2873,7 +3061,7 @@ function openHome(worker) {
     if (!ok) {
       log({ event: 'home-launch-failed' });
       if (
-        !replay &&
+        !keepRelay &&
         (known || homeCloseState === 'unknown') &&
         child === worker
       ) {
@@ -3126,6 +3314,8 @@ var timer = setInterval(function () {
   }
   if (irHomeGuard && !irHomeGuard.checking && irProbeDue(irHomeGuard, now))
     checkIrRetry(irHomeGuard);
+  else if (irHomeGuard && !irHomeGuard.checking)
+    checkIrRibbon(irHomeGuard, now);
   if (resumeGuardUntil && now >= resumeGuardUntil) cancelResume();
   if (!resumeProbe && resumeRetryDue(now)) checkResumeRetry();
   if (
@@ -3279,6 +3469,11 @@ try {
   watchedApps = [];
   needsWatchCatalog = retryWatchCatalog = true;
 }
+// The built-in Media Player can reach LG Home before the first catalog
+// reply on a fresh pair. Trust only its exact system ID, in memory. Keep
+// normal Back, dismissal and standby protections for this origin.
+if (watchedApps.indexOf('com.webos.app.mediadiscovery') === -1)
+  watchedApps.push('com.webos.app.mediadiscovery');
 var screenPolicy = createScreenPolicy(watchedApps, function (id) {
   return canWatchApp(id) && !shouldResumeLaunch.source(id);
 });
@@ -3479,6 +3674,7 @@ var screenWatch = require('./screen-watch')(
       pendingHandoff.generation === presentation.generation() &&
       pendingHandoff;
     if (tunerWindow && launching) tunerWindow.tunerExit = stockWindowSequence;
+    checkOpeningDeadline();
     var openingKept = keepOpeningHome(id);
     if (
       !openingKept &&
@@ -3570,6 +3766,7 @@ var screenWatch = require('./screen-watch')(
         }, tunerWindow.generation);
       } else returnAfterExit(tap);
     }
+    if (startupRetryOnHome && isStockHome(id)) startupRetryOnHome(true);
   },
   function () {
     startupPower(null);

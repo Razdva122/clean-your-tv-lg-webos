@@ -428,7 +428,7 @@
       settingsFromOverlay = false;
       paint('closed');
     };
-    function dismiss(expected) {
+    function dismiss(expected, directBack) {
       if (
         (expected !== undefined && expected !== revision) ||
         (mode === 'closed' && !checking)
@@ -445,26 +445,24 @@
           var owner = handoff;
           handoff = null;
           owner.closing = activation + 1;
+          owner.directBack = directBack;
           owner.closedAt = Date.now();
           owner.timer = setTimeout(function () {
             cancelOwner(owner);
           }, 1200);
         }
       }
-      return releaseWindow(previous);
+      return releaseWindow(previous, false, directBack);
     }
-    function acknowledge(previous) {
-      call(
-        service + 'presentationDismissed',
-        { generation: previous },
-        function () {},
-        1200
-      );
+    function acknowledge(previous, directBack) {
+      var payload = { generation: previous };
+      if (directBack === true) payload.directBack = true;
+      call(service + 'presentationDismissed', payload, function () {}, 1200);
     }
-    function releaseWindow(previous, closePopup) {
+    function releaseWindow(previous, closePopup, directBack) {
       ++activation;
       hide();
-      if (previous !== null) acknowledge(previous);
+      if (previous !== null) acknowledge(previous, directBack);
       if (native) {
         if (card || closeOnDismiss || closePopup) {
           if (ready)
@@ -532,7 +530,8 @@
           )
             return closing ? undefined : stopHandoff();
           if (closing) {
-            if (reply.observedAt === undefined) acknowledge(reply.generation);
+            if (reply.observedAt === undefined)
+              acknowledge(reply.generation, owner.directBack);
             return;
           }
           if (!owner.ready) {
@@ -810,19 +809,31 @@
             }
             // Helper may see the next press before WAM delivers its relaunch.
             // Never use its grant or hide its window during that handoff.
-            if (
-              (cold || (webOS6Popup && current === coldRevision)) &&
+            var pendingFullscreen =
+              webOS5 &&
+              !card &&
+              current === coldRevision &&
+              fullscreen &&
               reply &&
-              reply.generation > hint.generation &&
+              reply.returnValue === false &&
+              reply.superseded === true &&
+              Number.isSafeInteger(reply.pendingGeneration) &&
+              reply.pendingGeneration > hint.generation;
+            if (
+              elapsed >= 0 &&
               elapsed <= limit &&
               now < deadline &&
-              window.HomePresentation.nativeContext(
-                reply,
-                reply.generation,
-                elapsed
-              ) &&
-              typeof reply.session === 'string' &&
-              /^[a-f0-9]{32}$/.test(reply.session)
+              (pendingFullscreen ||
+                ((cold || (webOS6Popup && current === coldRevision)) &&
+                  reply &&
+                  reply.generation > hint.generation &&
+                  window.HomePresentation.nativeContext(
+                    reply,
+                    reply.generation,
+                    elapsed
+                  ) &&
+                  typeof reply.session === 'string' &&
+                  /^[a-f0-9]{32}$/.test(reply.session)))
             ) {
               report('superseded');
               retry = setTimeout(function () {

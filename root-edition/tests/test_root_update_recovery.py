@@ -206,8 +206,22 @@ class RootUpdateRecoveryTests(unittest.TestCase):
         self.assertEqual({'phase': 'awaiting-launch', 'reason': 'permission-denied'},
                          rejected['candidateStatusFailure'])
         self.assertNotIn('PRIVATE', json.dumps(rejected))
+        # A rejected launch alone does not establish a submitted rollback.
+        with self.assertRaisesRegex(ValueError, 'Missing original interrupted'):
+            self.recover()
         with self.assertRaises(KeyboardInterrupt):
             self.manager.run()
+        # Desktop recovery may acquire the worker lock before boot reconciliation.
+        interrupted = self.manager.status()
+        self.assertEqual('rolling-back', interrupted['phase'])
+        self.assertIsNotNone(interrupted['rollbackEvidence']['submitted'])
+        self.assertIsNone(interrupted['rollbackEvidence']['terminal'])
+        with self.assertRaisesRegex(ValueError, 'outcome unknown') as error:
+            self.recover()
+        self.assertEqual('root-update-rollback-outcome-unknown', error.exception.reason)
+        self.assertEqual(interrupted, self.manager.status())
+        self.assertEqual(0, self.submissions)
+
         pending = self.manager.reconcile()
         self.assertEqual('recovery-required', pending['phase'])
         self.assertNotIn('installRecovery', pending)
@@ -221,7 +235,7 @@ class RootUpdateRecoveryTests(unittest.TestCase):
         self.assertEqual(0, self.submissions)
         self.assertFalse(self.owner.status()['terminal'])
 
-    def test_lost_rollback_terminal_is_reported_without_replaying_install(self):
+    def interrupted_rollback(self):
         resumed = self.recover()
         verifying = self.manager.run()
         self.manager.ready(resumed['id'], '0.26.0')
@@ -231,11 +245,22 @@ class RootUpdateRecoveryTests(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             self.manager.run()
         self.manager = Manager(self.store, self.device)
-        pending = self.manager.reconcile()
+        wait = self.load_program()['wait_for_recovery']
+        with self.assertRaisesRegex(ValueError, 'requires inspection') as error:
+            wait(self.manager, resumed, self.owner, self.owner.status()['id'], timeout=5,
+                 sleep=lambda _: self.manager.reconcile())
+        self.assertEqual('root-update-rollback-outcome-unknown', error.exception.reason)
+        pending = self.manager.status()
+        self.assertEqual('recovery-required', pending['phase'])
         self.assertEqual('0.24.2', self.device.version)
         self.assertTrue(pending['rollbackAttempted'])
         self.assertIsNone(pending['rollbackEvidence']['terminal'])
+        self.owner.stage(self.owner.status(), 'recovery-required')
+        self.device.screensaver_pending = lambda tx: False
+        return resumed, pending
 
+    def test_lost_rollback_terminal_is_reported_without_replaying_install(self):
+        resumed, pending = self.interrupted_rollback()
         with self.assertRaisesRegex(ValueError, 'requires inspection') as error:
             self.recover()
         self.assertEqual('root-update-rollback-outcome-unknown', error.exception.reason)
@@ -245,6 +270,116 @@ class RootUpdateRecoveryTests(unittest.TestCase):
         self.assertEqual('root-update-rollback-outcome-unknown', error.exception.reason)
         self.assertEqual(pending, self.manager.status())
         self.assertEqual(1, self.submissions)
+
+    def rollback_result(self):
+        app = self.device.app
+        return {'completed': True, 'event': {
+            'id': app, 'statusValue': 30, 'details': {'packageId': app,
+                'client': 'com.webos.lunasend-99',
+                'ipkFile': '/var/lib/clean-your-tv-installer/cytv-root-install-old/package.ipk'}}}
+
+    def rollback_recovery(self, observer=None):
+        namespace = self.load_program()
+
+        def prepare(device, tx, audit, *, rollback):
+            self.assertTrue(rollback)
+            self.assertEqual(self.manager.status(), tx)
+
+        def legacy(app, path, *, timeout, on_ready, on_accepted):
+            self.assertEqual(str(self.device.cached(self.original['prior'])), path)
+            on_ready()
+            self.submissions += 1
+            if self.lose_receipt:
+                raise OutcomeUnknown('lost rollback receipt')
+            return self.rollback_result()
+
+        namespace['prepare_recovery'] = prepare
+        return namespace['recover_update'](
+            self.manager, self.device, self.store, self.owner, lambda: None,
+            self.device.app, observer or legacy, lambda: None, rollback=True)
+
+    def test_explicit_legacy_rollback_recovery_needs_new_terminal_and_prior_ready(self):
+        _, pending = self.interrupted_rollback()
+        saved = self.rollback_recovery()
+        self.assertEqual(pending, self.audit.read(saved['rollbackRecovery']))
+        self.assertEqual('rolling-back', saved['phase'])
+        self.assertEqual('com.webos.lunasend-99',
+                         saved['rollbackEvidence']['terminal']['event']['details']['client'])
+        self.assertEqual('verifying-rollback', self.manager.run()['phase'])
+        self.assertEqual('verifying-rollback', self.manager.run()['phase'])
+        self.assertEqual(profile(), self.manager.restore_profile()['profile'])
+        self.manager.ready(saved['id'], '0.24.2')
+        result = self.manager.run()
+        self.assertEqual('rolled-back', result['phase'])
+        self.device.finish(result)
+        self.recover()
+        self.assertTrue(self.owner.status()['terminal'])
+        self.assertEqual(2, self.submissions)
+
+    def test_explicit_rollback_never_replays_unknown_or_mismatched_submission(self):
+        with self.assertRaisesRegex(ValueError, 'archive required'):
+            self.rollback_recovery()
+        _, pending = self.interrupted_rollback()
+        import copy
+        changed = copy.deepcopy(pending)
+        changed['rollbackEvidence']['submitted']['package'] = 'another.ipk'
+        self.store.write('transaction', changed)
+        with self.assertRaisesRegex(ValueError, 'Interrupted rollback'):
+            self.rollback_recovery()
+        self.store.write('transaction', pending)
+        self.lose_receipt = True
+        with self.assertRaisesRegex(ValueError, 'outcome unknown'):
+            self.rollback_recovery()
+        with self.assertRaisesRegex(ValueError, 'Interrupted rollback'):
+            self.rollback_recovery()
+        self.assertEqual(2, self.submissions)
+        self.assertEqual('recovery-required', self.manager.run()['phase'])
+        self.assertIsNone(self.manager.status()['rollbackEvidence']['terminal'])
+
+    def test_rollback_requires_fresh_observer_result(self):
+        _, pending = self.interrupted_rollback()
+
+        def busy(*args, **kwargs):
+            raise OutcomeUnknown('busy before submission')
+
+        with self.assertRaises(OutcomeUnknown):
+            self.rollback_recovery(busy)
+        self.assertEqual(pending, self.manager.status())
+
+        def stale(app, path, *, timeout, on_ready, on_accepted):
+            on_ready()
+            return {'completed': True, 'event': pending['installEvidence']['terminal']['event']}
+
+        with self.assertRaisesRegex(ValueError, 'outcome unknown'):
+            self.rollback_recovery(stale)
+        self.assertIsNone(self.manager.status()['rollbackEvidence']['terminal'])
+        with self.assertRaisesRegex(ValueError, 'Interrupted rollback'):
+            self.rollback_recovery()
+
+    def test_rollback_rejects_missing_ready_and_pending_companion(self):
+        _, pending = self.interrupted_rollback()
+        self.device.screensaver_pending = lambda tx: True
+        with self.assertRaisesRegex(ValueError, 'Interrupted rollback'):
+            self.rollback_recovery()
+        self.device.screensaver_pending = lambda tx: False
+        (self.root / ('ready-' + pending['id'] + '.json')).unlink()
+        with self.assertRaisesRegex(ValueError, 'Interrupted rollback'):
+            self.rollback_recovery()
+        self.assertEqual(pending, self.manager.status())
+        self.assertEqual(1, self.submissions)
+
+    def test_rollback_completion_survives_observer_cleanup_interruption(self):
+        self.interrupted_rollback()
+
+        def observe(app, path, *, timeout, on_ready, on_accepted, on_completed):
+            on_ready()
+            on_completed(self.rollback_result())
+            raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            self.rollback_recovery(observe)
+        self.assertEqual('rolling-back', self.recover()['phase'])
+        self.assertEqual('verifying-rollback', self.manager.run()['phase'])
 
     def test_retry_is_available_until_the_observer_submits(self):
         self.busy_before_submission = True
@@ -394,6 +529,17 @@ class RootUpdateRecoveryTests(unittest.TestCase):
         self.assertEqual((None, kernel), check(self.device, transaction, kernel, audit=self.audit))
         self.assertEqual(self.original, self.manager.status())
 
+        # Neither the forward witness nor a kernel change since suspension
+        # proves that the later rollback installer has stopped.
+        other = '22222222-2222-2222-2222-222222222222'
+        with self.assertRaises(namespace['RestartRequired']):
+            check(self.device, transaction, other, audit=self.audit, rollback=True)
+        namespace['boot_uptime'] = lambda: 5000
+        with self.assertRaises(namespace['RestartRequired']):
+            check(self.device, transaction, other, audit=self.audit, rollback=True)
+        marker.with_name('rollback-' + marker.name).unlink()
+        self.assertEqual((None, other), check(self.device, transaction, other, audit=self.audit, rollback=True))
+
     def test_snapshot_restart_accepts_late_reconnect_with_matching_host_interval(self):
         namespace = self.load_program()
         kernel = '11111111-1111-1111-1111-111111111111'
@@ -478,8 +624,7 @@ class RootUpdateRecoveryTests(unittest.TestCase):
             repair(self.device, self.audit, transaction, suspended, boot, rpc)
         self.assertEqual(1, len(writes))
 
-    def test_active_installer_refuses_recovery_before_routing_write(self):
-        namespace = self.load_program()
+    def prepare_device(self):
         device = self.device
         device.store = self.store
         device.installed_root = self.root / 'installed'
@@ -487,7 +632,26 @@ class RootUpdateRecoveryTests(unittest.TestCase):
         device.descriptor = lambda item, downloaded=False: item
         device.graphics_resolution = lambda: '1920x1080'
         device.require_graphics = lambda candidate, resolution: None
-        namespace['stopped_before_recovery'] = lambda *args: (None, '')
+        return device
+
+    def test_rollback_preflight_requires_installed_prior_before_any_luna_call(self):
+        _, pending = self.interrupted_rollback()
+        namespace = self.load_program()
+        device = self.prepare_device()
+        with (patch('updater.package.safe_bytes', return_value=b'package'),
+              patch('updater.package.inspect_package', side_effect=['prior', 'candidate']),
+              patch('updater.package.verify_payload', side_effect=ValueError('payload mismatch')) as verify,
+              patch('updater.luna.call') as call):
+            with self.assertRaisesRegex(ValueError, 'payload mismatch'):
+                namespace['prepare_recovery'](device, pending, self.audit, rollback=True)
+            verify.assert_called_once_with(device.installed_root, 'prior', uid=self.store.uid)
+            call.assert_not_called()
+        self.assertEqual(pending, self.manager.status())
+
+    def test_active_installer_refuses_recovery_before_routing_write(self):
+        namespace = self.load_program()
+        device = self.prepare_device()
+        namespace['stopped_before_recovery'] = lambda *args, **kwargs: (None, '')
         namespace['restore_stock_setting'] = lambda *args: self.fail('Home setting changed before installer idle')
         with (patch('updater.package.safe_bytes', return_value=b'package'),
               patch('updater.package.inspect_package', return_value={}),

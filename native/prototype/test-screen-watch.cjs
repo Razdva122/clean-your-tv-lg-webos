@@ -1193,3 +1193,44 @@ test('#1182: G6 LG and tuner cards can only establish absence of AirPlay under t
   a.deepEqual(watch.events, []);
   watch.watcher.close();
 });
+
+test('#687: distinguish the stock Home ribbon from navigation and ambiguous layouts', () => {
+  const { watch, socket } = registeredWatcher();
+  const source = 'youtube.leanback.v4';
+  const card = { appId: source, windowType: '_WEBOS_WINDOW_TYPE_CARD' };
+  const bar = {
+    appId: 'com.webos.app.home',
+    windowType: '_WEBOS_WINDOW_TYPE_HOME'
+  };
+  function read(list, appId, origin) {
+    let result;
+    watch.watcher.homePopup(
+      (value) => {
+        result = value;
+      },
+      5,
+      origin
+    );
+    foregroundReply(socket, socket.sent.at(-1).id, {
+      appId,
+      foregroundAppInfo: list
+    });
+    return result;
+  }
+  a.equal(read([card, bar], source, source), 'ribbon');
+  a.equal(read([bar, card], undefined, source), 'ribbon');
+  a.equal(read([card, bar], source, undefined), 'other');
+  for (const list of [
+    [card],
+    [card, bar, popup],
+    [card, fullHomeWindow],
+    [{ ...card, appId: 'another.app' }, bar],
+    [card, { ...bar, hidden: true }],
+    [card, { ...bar, displayId: 1 }],
+    [{ ...card, pip: true }, bar]
+  ]) {
+    a.notEqual(read(list, source, source), 'ribbon');
+  }
+  a.notEqual(read([card, bar], 'another.app', source), 'ribbon');
+  watch.watcher.close();
+});

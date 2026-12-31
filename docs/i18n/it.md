@@ -82,6 +82,8 @@ Il link con la stella nella schermata dei risultati apre il progetto su GitHub. 
 
 Se Home non appare dopo l’installazione No-root con Developer Mode, seleziona **Home a schermo intero** quando controlli le versioni sul computer. Ribbon coprirà il video. Per tornare alla modalità precedente, deseleziona l’opzione al prossimo aggiornamento compatibile.
 
+Home e Helper hanno una stima dello spazio complessiva. Solo i programmi di installazione con un pacchetto separato per il salvaschermo offrono l’opzione 1080p.
+
 Se manca spazio per il pacchetto completo alla prima installazione di No-root tramite Developer Mode, CYTV può mostrare due stime. Conferma solo se desideri video a 1080p e immagini statiche senza i video 4K inclusi. Invio annulla. Se l’installazione si interrompe, conserva la connessione salvata e i dati di ripristino. Per completare la configurazione è necessario verificare tutti i pacchetti. Dopo un’interruzione può servire una disinstallazione separata. È possibile rimuovere solo i pacchetti verificati di questa installazione.
 
 Se l’opzione 1080p non è disponibile, leggi il motivo sotto la stima dello spazio. Se non è possibile confermare che si tratti di una nuova installazione, conserva i file sulla TV e condividi il rapporto diagnostico.
@@ -200,6 +202,8 @@ Per tenere una copia sul computer, scegli **Salva rapporto diagnostico…** nell
 
 Quando chiedi aiuto, riporta l’operazione, la fase e l’ultimo controllo superato che compaiono nella schermata del risultato. Se hai avviato Doctor dopo l’interruzione dell’installazione, vedrai il risultato della diagnosi. La bozza riporta separatamente l’errore della precedente installazione.
 
+Se il TV rifiuta `codecache` durante la [pulizia di WAM](../WAM-CLEANUP.md) con Root, il programma può chiederti una conferma separata per svuotare solo `cache`. La risposta predefinita è **No**. Controlla lo spazio libero in `/var/lib` prima di riprovare a installare.
+
 [Segnala un problema](../FEEDBACK.md) · [Ripristino — inglese](../RECOVERY.md) · [Aggiornare o rimuovere — inglese](../MAINTENANCE.md) · [Altre lingue](../LANGUAGES.md)
 
 ### Rimozione semplice
@@ -220,6 +224,8 @@ Se il programma non riesce a verificare il riavvio completo richiesto, salva e a
 
 Quando l’installer sul computer mostra **La rimozione di Clean Your TV è verificata.**, scegli **Chiudi** per terminare o **Configura la mia TV** per avviare una nuova installazione sulla stessa TV con la stessa edizione e connessione.
 
+Se la configurazione di Root si interrompe dopo la rimozione, scegli **Esamina le opzioni di ripristino** con la stessa connessione salvata. Se viene proposta la rimozione completa di entrambe le edizioni, conferma solo per ricominciare da zero. Attendi la verifica prima di riavviare la configurazione.
+
 **Reinstallare Root:** Scegli **Configura la mia TV → Root** con la connessione salvata e conferma **Reinstallare Root?**. L’installer ripristina LG Home e rimuove completamente Clean Your TV, inclusi i suoi updater, Home Helper e le preferenze salvate. Dopo aver verificato la rimozione, installa e attiva i pacchetti e l’ambiente Root inclusi nell’installer. Le altre app della TV e l’accesso root/SSH esistente sono conservati.
 
 Se la connessione SSH si interrompe durante la rimozione, lascia aperto il programma di installazione sul computer. Proverà a riconnettersi allo stesso televisore e a verificare cosa resta da rimuovere. Dopo la conferma della rimozione completa, la reinstallazione riprenderà automaticamente.
@@ -236,6 +242,7 @@ Nell’installer desktop apri **Manutenzione → Avanzate → Modifica le impost
 
 - [Riprendere la configurazione di Root interrotta su LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Aggiornamento Root interrotto](../RECOVERY.md#interrupted-standalone-root-update)
+- [Ripristino della versione precedente interrotto dopo il recupero dal computer](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
@@ -276,6 +283,10 @@ In **Temi**, premi la freccia destra per raggiungere i temi installati. Premi OK
 In **Galleria temi**, una freccia tra due versioni indica un aggiornamento disponibile. Prima di rimuovere una copia di Minimal, controlla la versione e la provenienza. **Originale** indica la copia di @invrnt e **Fork** quella di @razdva122.
 
 In **Impostazioni → Tasto Home → Formato dell’ora**, scegli **Automatico (regione del TV)**, **12 ore** o **24 ore**.
+
+**Impostazioni → Segnala un errore → Apri il modulo su GitHub**
+
+Scansiona il codice QR per aprire il modulo sul telefono. Entrambe le opzioni compilano i dati disponibili su TV, firmware, SDK webOS, edizione, Home, Helper, tema e lingua. Prima di inviare, controlla i dati e descrivi il problema e i passaggi per riprodurlo.
 
 Nell’edizione No-root, apri **Impostazioni → Tasto Home → Resta su HDMI o sulla TV in diretta all’uscita dallo standby**.
 

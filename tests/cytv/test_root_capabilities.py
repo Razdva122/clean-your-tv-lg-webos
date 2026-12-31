@@ -603,14 +603,14 @@ class CapabilityTests(unittest.TestCase):
                     with patch('cytv.root_runtime.select_payload',return_value=(root,manifest)):
                         installer=Installer(remote,state.Store(root/'host'),profile,root,manifest)
                     def provision(**kwargs):
-                        self.assertEqual(kwargs,{'provision':True})
+                        self.assertEqual(kwargs,{'provision':True,'repair_cache':True})
                         self.assertEqual(installer.tv_info['home_backend'],'system-profile' if case=='profiles' else 'c1-native-gate')
                         remote.prepared=True
                         return '/usr/bin/python3'
                     with patch.object(installer,'_python',return_value='/usr/bin/python3'), patch.object(installer,'_select_python',side_effect=provision) as prepare:
                         if case in ('profiles','keyfilters','sdk3','sdk5'):
                             installer.preflight(install=True,home_interfaces=True)
-                            prepare.assert_called_once_with(provision=True)
+                            prepare.assert_called_once_with(provision=True, repair_cache=True)
                             if case!='profiles': self.assertEqual(installer.tv_info['home_backend_schema'],3)
                         else:
                             with self.assertRaises(RootCapabilityError):

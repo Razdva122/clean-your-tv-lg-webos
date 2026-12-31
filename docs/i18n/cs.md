@@ -71,6 +71,8 @@ Odkaz s hvězdičkou na obrazovce výsledků otevře projekt na GitHubu. Průvod
 
 Pokud se po instalaci No-root přes Developer Mode nezobrazí Home, při kontrole verzí v počítači zaškrtněte **Home na celou obrazovku**. Ribbon zakryje video. K původnímu režimu se vrátíte zrušením zaškrtnutí při příští kompatibilní aktualizaci.
 
+Pro Home a Helper se zobrazí jeden společný odhad. Samostatnou variantu 1080p nabízejí jen instalátory se samostatným balíčkem spořiče obrazovky.
+
 Pokud při první instalaci No-root přes Developer Mode chybí místo na celý balíček, CYTV může zobrazit dva odhady. Potvrďte pouze tehdy, pokud chcete videa v rozlišení 1080p a statické obrázky bez přibalených videí 4K. Enter volbu zruší. Při přerušení ponechte uložené připojení a data pro obnovení. Dokončení vyžaduje ověření všech balíčků. Po přerušení může být nutné samostatné odinstalování. Odebrat lze pouze ověřené balíčky z této instalace.
 
 Pokud není možnost 1080p dostupná, přečtěte si důvod pod odhadem místa. Pokud nelze potvrdit první instalaci, ponechte soubory v televizoru a sdílejte diagnostickou zprávu.
@@ -185,6 +187,8 @@ Chcete-li si zprávu ponechat, na obrazovce s výsledkem na počítači zvolte *
 
 Při žádosti o pomoc uveďte operaci, fázi a poslední úspěšnou kontrolu z obrazovky s výsledkem. Pokud jste po zastavení instalace spustili Doctor, obrazovka ukazuje výsledek diagnostiky. Předchozí chyba instalace je v návrhu hlášení uvedena samostatně.
 
+Pokud TV při [čištění WAM](../WAM-CLEANUP.md) ve verzi Root odmítne `codecache`, instalátor může nabídnout samostatné potvrzení vymazání pouze `cache`. Výchozí volba je **Ne**. Před dalším pokusem o instalaci zkontrolujte volné místo v `/var/lib`.
+
 [Nahlásit problém — anglicky](../FEEDBACK.md) · [Obnovení — anglicky](../RECOVERY.md) · [Aktualizace a odstranění — anglicky](../MAINTENANCE.md) · [Další jazyky](../LANGUAGES.md)
 
 ### Jednoduché odebrání
@@ -205,6 +209,8 @@ Pokud instalátor nemůže ověřit požadovaný úplný restart, uložte a při
 
 Když se na počítači zobrazí **Odebrání Clean Your TV je ověřeno.**, můžete instalátor ukončit tlačítkem **Zavřít**. Tlačítko **Nastavit televizor** spustí novou instalaci na stejném televizoru se stejným připojením a edicí.
 
+Pokud se po odebrání zastaví nastavení Root, vyberte u stejného uloženého připojení **Prověřit možnosti obnovy**. Pokud se nabídne úplné odebrání obou edic, potvrďte ho pouze v případě, že chcete začít znovu. Před novým nastavením počkejte na ověření odebrání.
+
 **Přeinstalace Root:** S uloženým připojením zvolte **Nastavit televizor → Root** a potvrďte **Přeinstalovat Root?**. Instalátor obnoví LG Home a zcela odstraní Clean Your TV včetně aktualizátorů, Home Helper a uložených předvoleb. Po ověření odstranění nainstaluje a aktivuje balíčky a prostředí Root dodané v tomto instalátoru. Ostatní aplikace TV a stávající přístup root/SSH zůstanou zachovány.
 
 Pokud během odebrání vypadne SSH, nechte instalátor na počítači otevřený. Pokusí se znovu připojit ke stejnému televizoru a zjistit, co zbývá odebrat. Po ověření úplného odebrání bude přeinstalace automaticky pokračovat.
@@ -221,6 +227,7 @@ V desktopovém instalátoru otevřete **Údržba → Pokročilé → Upravit nas
 
 - [Pokračovat v přerušeném nastavení Root na LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Přerušená aktualizace Root](../RECOVERY.md#interrupted-standalone-root-update)
+- [Přerušený návrat k předchozí verzi po obnovení z počítače](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
@@ -250,6 +257,10 @@ V části **Motivy** přejděte šipkou doprava na nainstalované motivy. Vybran
 V nabídce **Přehlídka motivů** označuje šipka mezi verzemi dostupnou aktualizaci. Před odstraněním motivu Minimal zkontrolujte verzi a zdroj. **Originál** je od @invrnt, **Fork** od @razdva122.
 
 V **Nastavení → Tlačítko Home → Formát času** vyberte **Automaticky (podle nastavení TV)**, **12hodinový** nebo **24hodinový** formát.
+
+**Nastavení → Nahlásit chybu → Otevřít formulář na GitHubu**
+
+Naskenujte QR kód a otevřete formulář v telefonu. Obě možnosti předvyplní dostupné údaje o televizoru, firmwaru, webOS SDK, edici, Home, Helperu, motivu a jazyce. Před odesláním údaje zkontrolujte a popište problém i postup, jak ho zopakovat.
 
 V edici No-root otevřete **Nastavení → Tlačítko Home → Po probuzení zůstat na HDMI nebo živém vysílání**.
 

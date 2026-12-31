@@ -645,7 +645,7 @@ class RuntimeCacheRecoveryTests(unittest.TestCase):
                     self.assertEqual((slot / '.cytv-runtime.json').read_bytes(), manifest)
                     self.assertEqual(subprocess.run(args, capture_output=True).returncode, 0)
 
-    def test_clean_product_actions_request_cache_recovery_before_driver(self):
+    def test_fresh_support_actions_request_cache_recovery_before_driver(self):
         from cytv.operations import Installer
         from unittest.mock import Mock
         for action in ('clean-target', 'clean-remove', 'native-install'):
@@ -657,7 +657,4 @@ class RuntimeCacheRecoveryTests(unittest.TestCase):
                 with (patch.object(installer, '_select_python', return_value='/usr/bin/python3') as select,
                       patch.object(installer, 'coordinator_code', return_value='/tmp/coordinator')):
                     installer.product_action(action, operation)
-                if action in ('clean-target', 'clean-remove'):
-                    select.assert_called_once_with(provision=True, repair_cache=True)
-                else:
-                    select.assert_called_once_with(provision=True)
+                select.assert_called_once_with(provision=True, repair_cache=True)

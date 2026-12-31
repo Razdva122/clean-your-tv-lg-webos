@@ -6,7 +6,17 @@ The shared desktop, console and Android installer now exports diagnostic context
 without treating it as recovery authority. Use current released installers; older releases such as v1.5.4 lack this context. No TV compatibility or completed recovery follows
 from a diagnostic report.
 
-## No-root 1080p eligibility
+## No-root storage preview
+
+For the shared Home and Helper pair, **Maintenance → Check storage only**
+uses the saved Developer Mode SSH connection, the installer's graphics
+selection and both verified IPKs. It reports one budget across the relevant
+filesystems. It does not pair, stage packages or establish installation
+eligibility. There is no separate compact variant of this pair.
+
+### No-root 1080p eligibility
+
+The following checks apply to installers with a separate screensaver IPK.
 
 For a measured `tv-storage-full` failure, read `storage_shortfalls` together
 with `media_blocker`. Only `compact-shortfall` gives the smaller package's
@@ -346,6 +356,20 @@ Explicit recovery routes to the existing full-project removal confirmation and
 from the new removal goal. Existing device ownership, fencing, inverse recovery
 and final cleanup proofs remain authoritative. No setup is automatically replayed.
 This addresses the recovery dead end, not the original driver failure cause.
+
+## Failed inline native installation after verified removal
+
+For a saved native setup with a product operation, the passive reader checks
+the failed `root-deploy` request against the live product lease. A matching
+`recovery_required` record with unchanged Home and no detached worker yields
+`native-deployment-failed`. The user can decline or explicitly request full
+removal. A missing or inconsistent read cannot select this path.
+
+The inline deployment has no worker snapshot to resume. After confirmation,
+`clean-target` selects current ownership and `clean-remove` fences the writer
+under the installation mutex. Only verified cleanup provides a new predecessor
+for a separate install. Keep the old fence plan bound to its original successor.
+Never mark the lease terminal by hand or replay a package submission.
 
 ## Network connection causes
 
@@ -1301,8 +1325,15 @@ with a single card matching the application manager's foreground app.
 records another visible window alongside LG Home. Unavailable or malformed
 replies yield `unreadable`. Ambiguous observations, such as a Root card
 competing with the foreground content card, yield `unknown`. These categories
-describe one readback and cannot establish whether a close or launch succeeded.
-The field contains no window details and requires no additional calls.
+describe the last surface readback and cannot establish whether a close or
+launch succeeded. The field contains no window details.
+
+During webOS 6 removal after a UI release failure, an empty list or a single
+visible card matching the foreground content app can precede LG Home. The
+installer waits 250 ms and reads Surface Manager once more with a 750 ms
+timeout. It never repeats the launch. The second read must satisfy the usual
+stock window checks, and the foreground app, routing and stopped guardian
+must still agree. A conflicting window stops recovery immediately.
 
 Only the same child invocation's bounded failed reply supplies this context. It
 still exits unsuccessfully and propagates the original subprocess exception; it

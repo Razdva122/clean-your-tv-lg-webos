@@ -683,6 +683,30 @@ self-signed HTTPS endpoint, as the existing installer does; use a trusted LAN.
 Icon retrieval is limited to the selected TV host, has size/time limits, refuses
 redirects and falls back to an embedded icon on failure.
 
+## Legacy Root Beta recovery build
+
+For an [unverified Root Beta submission](RECOVERY.md#check-an-unverified-root-package-request-on-nodejs-0122),
+use the original package IDs throughout recovery. The fresh Desktop build
+omits the legacy runtime. Do not combine its payload with older host code.
+
+From a reviewed checkout containing the direct upload check, use the
+[build prerequisites](#build-from-source) and the default builder on the
+target platform. Omit `--clean-install`. To verify the source CLI locally
+without freezing an executable, use the virtual environment and run
+
+```sh
+python scripts/build-cytv.py --payload-only
+python -m cytv --check-payload --root-variant node012-beta
+```
+
+The variant check verifies the nested payload against the outer inventory.
+It cannot establish the state of a TV or whether an older build includes
+the direct upload check. The default build includes the separate `legacy-root-beta/root-c1` bundle.
+Use the same checkout and payload with `python -m cytv` in place of `cytv`
+for the recovery steps. Keep the original account, data directory and Root
+profile. This is a maintainer recovery path. It does not authorize installation
+over an uncertain submission or transfer of records to new package IDs.
+
 ## Build from source
 
 Developers need Git, Python 3.11+ and the build requirements. Zig is used locally
@@ -780,7 +804,9 @@ not delete files itself. Session Storage and other app state are excluded.
 `--yes` does not authorize cleanup; noninteractive mode and pending local operations
 are refused. Cache rebuilding may slow the next app launch. No reboot, automatic
 retry or setup resume occurs. See [scope, manual maintenance and evidence](WAM-CLEANUP.md).
-This action is included in published v1.11.0.
+The original cleanup action is included in published v1.11.0.
+If the TV rejects `codecache` with error 3002 and a second prompt appears,
+enter `y` to request only `cache`. Enter alone declines the request.
 
 ## Redirected Windows output and POSIX payloads (#107)
 

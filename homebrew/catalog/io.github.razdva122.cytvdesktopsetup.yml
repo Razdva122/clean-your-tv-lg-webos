@@ -6,9 +6,26 @@ category: utility
 pool: main
 requirements:
   webosRelease: '>=4.0'
-shortDescription: For TVs without root. Install Home and Helper through Homebrew Channel.
+shortDescription: Set up Home without root. Keep LG Developer Mode active (webOS 4+).
+screenshots:
+  - url: https://raw.githubusercontent.com/Razdva122/clean-your-tv-lg-webos/main/docs/launcher-liquid-glass.jpg
+    caption: Browser preview — Liquid Glass with HDMI inputs above the app dock
+  - url: https://raw.githubusercontent.com/Razdva122/clean-your-tv-lg-webos/main/docs/launcher-classic.jpg
+    caption: Browser preview — Classic with a row of pinned apps
+  - url: https://raw.githubusercontent.com/Razdva122/clean-your-tv-lg-webos/main/docs/launcher-ribbon.jpg
+    caption: Browser preview — Ribbon over the Black Hole video by Xecutioner
+  - url: https://raw.githubusercontent.com/Razdva122/clean-your-tv-lg-webos/main/docs/launcher-themes.jpg
+    caption: Browser preview — Compare installed themes in Home settings
+  - url: https://raw.githubusercontent.com/Razdva122/clean-your-tv-lg-webos/main/docs/launcher-reorder.jpg
+    caption: Browser preview — Move a selected tile or hide it from Home
+  - url: https://raw.githubusercontent.com/Razdva122/clean-your-tv-lg-webos/main/docs/launcher-appearance.jpg
+    caption: Browser preview — Change the column count and sort apps by use
 description: |
-  Keep LG Developer Mode active. Start here if your TV has no root access.
+  For TVs without root running webOS 4 or later.
+  Pin your favorite apps to the dock, hide unused tiles and choose a theme.
+  Your new Home screen has no sponsored rows. Other LG screens stay unchanged.
+
+  Keep LG Developer Mode active.
   Do not install alongside an active managed Clean Your TV installation.
 
   1. Open Setup and select CYTV Home. Confirm adding the CYTV catalog

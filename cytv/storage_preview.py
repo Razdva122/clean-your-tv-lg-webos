@@ -29,13 +29,20 @@ def _snapshot(installer, write, checkpoint):
 
 
 def _estimate(installer, write, checkpoint):
-    bundles, blocker = _snapshot(installer, write, checkpoint)
+    unified = installer.manifest.get('unified_no_root') is True
+    if unified:
+        from .unified_no_root import selected_packages
+        bundles, _, _ = selected_packages(installer)
+    else:
+        bundles, blocker = _snapshot(installer, write, checkpoint)
     checkpoint()
     write.heading('Full No-root package')
     try:
         storage.install_budget(bundles).verify(installer.remote, write)
     except storage.TVStorageShortfall:
-        pass
+        if unified:
+            # The shared pair has no separate compact media variant.
+            return
     else:
         write('No measured shortfall.')
         return
@@ -83,8 +90,8 @@ def run(store, profile, payload, write, stop):
             profile, _ = store.connection_profile(profile, create=False)
             problem = 'Use a complete installer build.'
             manifest = package.verify_payload(payload)
-            if ('single_tile' in manifest or manifest.get('lightweight_media') != 1
-                    or not manifest.get('screensaver')):
+            legacy_media = manifest.get('lightweight_media') == 1 and manifest.get('screensaver')
+            if 'single_tile' in manifest or (manifest.get('unified_no_root') is not True and not legacy_media):
                 raise ValueError
             problem = 'Developer Mode SSH sign-in could not be verified.'
             checkpoint()
@@ -105,6 +112,7 @@ def run(store, profile, payload, write, stop):
             'pairing-required': 'No saved TV remote-control pairing is available.',
             'pairing-rejected': 'No saved TV remote-control pairing is available.',
             'graphics-unverified': 'TV graphics capability could not be verified. Installation has not started.',
+            'invalid-pair-payload': 'Use a complete installer build.',
             'operation-active': 'Another cytv session is using this TV.',
             'pending-operation': 'Previous operation is unresolved.',
         }.get(getattr(error, 'reason_code', None), problem)

@@ -342,7 +342,8 @@ class NativeActivationTests(unittest.TestCase):
                      home_failure_reason='launch-rejected', raw='PRIVATE')
         matched = ['a'*32, 'boot']
         for identity, observation in ((matched, fresh), (['b'*32, 'boot'], fresh), (None, fresh),
-                                      (matched, dict(fresh, original_stop='explicit_off')), (matched, None)):
+                                      (matched, dict(fresh, original_stop='explicit_off')),
+                                      (matched, dict(fresh, original_stop='boot_recovery')), (matched, None)):
             with self.subTest(identity=identity, observation=observation):
                 self.tv.reset_mock()
                 self.tv.root_action.side_effect = [self.stock, self.active, self.active]

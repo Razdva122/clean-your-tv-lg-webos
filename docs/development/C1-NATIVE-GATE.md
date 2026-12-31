@@ -368,14 +368,22 @@ Check the same path under `first_failure` for the saved activation attempt.
 
 If the initial keyfilter launch fails, the installer tries to restore LG Home
 first, then reads the stop record again. It updates only the compositor summary
-for the matching attempt. A stop recorded by Restore itself (`explicit_off`),
-a different attempt or an unavailable read leaves the earlier snapshot intact.
+for the matching attempt. A stop recorded by Restore itself (`explicit_off` or
+`boot_recovery`), a different attempt or an unavailable read leaves the
+earlier snapshot intact.
 The original launch error and recovery result are preserved.
 
-An `explicit_off` latch identifies a Restore operation. On the compositor
-backend, the ordinary boot callback can also request Restore when it cannot
-verify continued routing. If that callback first sets the latch (including
-replacement of `normal_shutdown`), the guard appends a token-bound
+When the compositor boot callback cannot verify continued routing, Restore
+records `boot_recovery` in both `stopped` and `outcome` for a matching enabled,
+active intent. Doctor can report `original_stop=boot_recovery` even without
+the native log when config, intent and current boot agree. This identifies
+the callback, not a power loss. The intent still becomes disabled. Like
+manual `explicit_off`, this stop cannot authorize another boot resume.
+
+Older guards and callbacks without a matching active intent (including
+never-armed setup) can still record `explicit_off`. When a boot callback
+first sets this latch or replaces `normal_shutdown`, guards supporting
+boot attribution append a token-bound
 `boot-restore-off` event to the existing private `native.log`. A matching
 diagnostic reports `restore_origin=boot` alongside `original_stop=explicit_off`.
 The event identifies the caller only. It cannot establish an AC interruption,
@@ -438,7 +446,10 @@ input device. Input watchdog expiry after activation uses `input_timeout_phase`.
 If the launcher cannot verify the controller's initial `WATCH` reply before
 the guardian starts, the report records `controller_startup: watch-unacknowledged`.
 On the generic compositor backend, the controller retries one short
-`configd` filter read before retiring its lease. If both reads time out, the
+`configd` filter read before retiring its lease. In the development build,
+the first read gets 150 ms. The retry reserves at most 150 ms of the remaining
+one-second budget for terminating its Luna process and uses the rest for the
+reply. A missing filter still stops routing immediately. If both reads time out, the
 report adds `controller_timeout_phase: configd-read` to a matching controller
 stop. An optional return-to-Home check skips the return when its filter read
 times out.

@@ -14,7 +14,8 @@
     'M3 5h12M9 3v2M5 5c0 6 4 10 9 12M13 5c0 6-4 10-10 13M14 21l4-10 4 10M16 17h4',
     'M20 8a8 8 0 1 0 0 8M20 3v5h-5M12 8v5l3 2',
     'M4 5h16v12H4zM8 21h8M12 17v4',
-    'M8 5L2 12l6 7M16 5l6 7-6 7M14 3l-4 18'
+    'M8 5L2 12l6 7M16 5l6 7-6 7M14 3l-4 18',
+    'M3 4h18v13H9l-6 4zM12 7v4M12 14h.01'
   ];
   var actionPaths = {
     tv: paths[5],
@@ -86,6 +87,96 @@
     pane.appendChild(choices);
     pane.appendChild(error);
   }
+  function reportUrl(info, isRoot) {
+    // Only these public fields belong in a URL. Never serialize service replies.
+    function field(value, pattern) {
+      return typeof value === 'string' && pattern.test(value)
+        ? value
+        : 'unknown';
+    }
+    function version(value) {
+      return field(
+        value,
+        /^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[a-zA-Z0-9.-]{1,24})?$/
+      );
+    }
+    var manager = root.ThemeManager,
+      theme = manager && manager.current ? manager.current() : {},
+      language = root.HomeI18n && HomeI18n.language && HomeI18n.language(),
+      body = [
+        'Expected / actual:',
+        '',
+        'Steps to reproduce:',
+        '',
+        '- TV: ' + field(info.model, /^(?=.*[a-zA-Z])[a-zA-Z0-9._-]{1,48}$/),
+        '- Firmware: ' + version(info.firmware),
+        '- webOS SDK: ' + version(info.sdk),
+        '- Edition: ' + (isRoot ? 'Root' : 'No-root'),
+        '- Home: ' + version(info.launcher || (isRoot && root.ROOT_VERSION)),
+        '- Helper: ' + (isRoot ? 'N/A' : version(info.helper)),
+        '- Theme: ' +
+          field(
+            theme.title,
+            /^[a-zA-Z0-9 +_()&'\u00c0-\u02af\u0370-\u052f\u0900-\u097f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af-]{1,60}$/
+          ) +
+          ' ' +
+          (theme.id === 'builtin:classic'
+            ? '(built-in)'
+            : version(theme.version)),
+        '- UI: ' + field(language, /^[a-z]{2}(?:-[a-zA-Z]{2,4})?$/)
+      ].join('\n');
+    return (
+      'https://github.com/Razdva122/clean-your-tv-lg-webos/issues/new?body=' +
+      encodeURIComponent(body)
+    );
+  }
+  function mountReport(pane, isRoot) {
+    var button = document.createElement('button'),
+      hint = document.createElement('p'),
+      qr = document.createElement('canvas'),
+      pendingOpen = false,
+      controls = root.HomeAppControls,
+      data =
+        controls && controls.reportInfo
+          ? controls.reportInfo(isRoot)
+          : Promise.resolve({});
+    // Replace the previous draft on re-entry (the user may have changed themes).
+    while (pane.children.length > 1) pane.removeChild(pane.lastChild);
+    button.type = 'button';
+    button.textContent = t('Open form on GitHub') + '…';
+    button.onclick = function () {
+      pendingOpen = true;
+    };
+    button.onblur = function () {
+      pendingOpen = false;
+    };
+    button.setAttribute('aria-busy', 'true');
+    pane.appendChild(button);
+    data.then(function (info) {
+      if (!pane.contains(button)) return;
+      var url = reportUrl(info, isRoot);
+      button.textContent = t('Open form on GitHub');
+      button.removeAttribute('aria-busy');
+      button.onclick = function () {
+        if (controls)
+          controls.launch('com.webos.app.browser', 'GitHub', { target: url });
+        else root.open(url, '_blank', 'noopener');
+      };
+      if (pendingOpen && button.offsetHeight) button.onclick();
+      if (!root.HomeWallpaperPanel || !HomeWallpaperPanel.loadQr) return;
+      hint.textContent = t('Scan the QR code to open the form on your phone.');
+      HomeWallpaperPanel.loadQr()
+        .then(function (renderer) {
+          if (!renderer || !pane.contains(button)) return;
+          renderer.render(qr, url);
+          pane.appendChild(hint);
+          pane.appendChild(qr);
+        })
+        .catch(function () {
+          // The TV browser button remains available without the QR code.
+        });
+    });
+  }
   function attach(panel, card, groups, allowOk) {
     var nav = document.createElement('div'),
       workspace = document.createElement('div'),
@@ -139,6 +230,8 @@
     function select(index) {
       if (current !== index && root.HomeThemePanel)
         HomeThemePanel.activate(false);
+      if (groups[index].id === 'report' && current !== index)
+        mountReport(panes[index], panel.classList.contains('root-settings'));
       current = index;
       tabs.forEach(function (tab, i) {
         tab.setAttribute('aria-selected', String(i === index));
@@ -158,6 +251,7 @@
       : null;
     if (root.HomeScreensaver)
       HomeScreensaver.mountSettings(panel, card, groups);
+    groups.push({ id: 'report', label: 'Report a bug', elements: [] });
     groups.forEach(function (group, i) {
       var tab = document.createElement('button'),
         pane = document.createElement('section'),
@@ -181,7 +275,8 @@
                     'language',
                     'updates',
                     'advanced',
-                    'developer'
+                    'developer',
+                    'report'
                   ].indexOf(group.id)
                 ]
         )

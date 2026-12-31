@@ -1,4 +1,4 @@
-"""Fresh macOS checks for installer PRs and each native desktop build."""
+"""Fresh macOS checks for each native desktop build."""
 import os
 import sys
 import unittest

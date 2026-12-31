@@ -2198,6 +2198,38 @@ function youtubeExit(dwell = 8000) {
   return { c, tv, fg, input, back, reads };
 }
 
+for (const dwell of [323, 1000]) {
+  test('direct Back over LG permits a new player exit after ' + dwell, () => {
+    const tv = modeledTV();
+    let generation;
+    const c = controller({
+      ssap: tv,
+      automatic: false,
+      explicitStart: true,
+      appsConfig: JSON.stringify([app]),
+      luna(uri, params) {
+        if (params.params?.cytvHome)
+          generation = params.params.cytvHome.generation;
+      }
+    });
+    tv.register();
+    const fg = (appId) => tv.reply('foreground', { appId });
+    fg(stock);
+    c.workers[0].stdout.emit('data', Buffer.from('HOME\n'));
+    assert.equal(
+      c.homeRequest('presentationDismissed', { generation, directBack: true })
+        .dismissed,
+      true
+    );
+    fg(stock);
+    assert.deepEqual(c.launches, [cytv], 'no bounce');
+    fg(app);
+    c.advance(dwell);
+    fg(stock);
+    assert.deepEqual(c.launches, [cytv, cytv]);
+  });
+}
+
 test('#1034: a new watched app can exit by short Back during popup dismissal protection', () => {
   const { c, fg, back } = youtubeExit(1200);
   back();
@@ -2529,6 +2561,28 @@ test('a resident fullhome stays behind the CARD until the extended stream report
   tv.reply(stream, { foregroundAppInfo: [homeWindow(full)] });
   assert.deepEqual(c.launches, ['com.gathin.tvhome']);
 });
+for (const dwell of [323, 1000]) {
+  test(
+    'first Media Player Home before catalog availability at ' + dwell,
+    () => {
+      const tv = modeledTV();
+      const c = controller({
+        ssap: tv,
+        automatic: false,
+        explicitStart: true,
+        appsConfig: '[]',
+        inputQuery: () => new Promise(() => {})
+      });
+      tv.register();
+      tv.reply('foreground', { appId: 'com.webos.app.mediadiscovery' });
+      c.advance(dwell);
+      tv.reply('foreground', { appId: stock });
+      tv.reply('foreground', { appId: stock });
+      assert.deepEqual(c.launches, [cytv]);
+    }
+  );
+}
+
 test('a valid stale saved list refreshes once and recognizes a later-installed player', async () => {
   const tv = modeledTV();
   let reads = 0;
@@ -3054,3 +3108,60 @@ test('#1274: no renderer signal belongs only to an uninterrupted recording and p
     if (action === 'silent') assert.equal(samples().length, 3);
   }
 });
+
+// Connect the production C relay's protocol to the production JS controller.
+// Only the evdev, storage, clock and webOS service boundaries are simulated.
+if (process.env.CYTV_REPLAY_MAGIC === '1') {
+  for (const scenario of [
+    'home',
+    'hold',
+    'off',
+    'back',
+    'navigation',
+    'interrupted',
+    'triple'
+  ]) {
+    test('Magic replay through relay and controller: ' + scenario, () => {
+      const c = controller({ homeInitiallyOff: scenario === 'off' });
+      const worker = c.workers[0];
+      const output = require('node:child_process').execFileSync(
+        'build/tests/test-relay-ir',
+        ['replay', scenario],
+        { env: worker.env, encoding: 'utf8', timeout: 5000 }
+      );
+      // The fixture already acknowledged READY during controller startup.
+      const [, stream] = output.split('READY\n');
+      assert.ok(stream);
+      const emergency = scenario === 'triple';
+      assert.ok(
+        stream.endsWith(emergency ? 'EXIT 27 triple-home\n' : 'EXIT 0\n')
+      );
+      if (scenario === 'back')
+        assert.match(stream, /BACK_DOWN\n[\s\S]*BACK_UP\n/);
+      const before = c.launches.length;
+      for (const line of stream.trimEnd().split('\n')) {
+        worker.stdout.emit('data', Buffer.from(line + '\n'));
+      }
+      const opened = c.launches.slice(before);
+      if (['off', 'back', 'navigation'].includes(scenario))
+        assert.deepEqual(opened, []);
+      else {
+        assert.equal(opened[0], 'com.gathin.tvhome');
+        if (['home', 'hold'].includes(scenario)) assert.equal(opened.length, 1);
+      }
+      assert.ok(!opened.includes('com.webos.app.home'));
+      if (emergency) {
+        c.close(27, null, worker, null);
+        assert.equal(
+          c.logs.find((x) => x.event === 'worker-exit').release,
+          'triple-home'
+        );
+        assert.ok(!c.launches.includes('com.webos.app.home'));
+        c.cleanup();
+        assert.ok(blocked(c));
+        assert.equal(c.launches.at(-1), 'com.webos.app.home');
+        assert.equal(c.workers.length, 1);
+      }
+    });
+  }
+}

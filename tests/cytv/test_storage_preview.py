@@ -108,6 +108,38 @@ class StoragePreviewTests(unittest.TestCase):
             self.assertIs(self.ssap.call_args.kwargs['reuse_only'], True)
         return self.w.content.toPlainText()
 
+    def unified_preview(self, free):
+        from tests.cytv.test_unified_packages import member
+        self.free = free
+        self.installer.manifest.clear()
+        self.installer.manifest.update(unified_no_root=True, canonical_root=True)
+        bundles = {'launcher.ipk': member('1920x1080'), 'helper.ipk': member()}
+        with patch('cytv.unified_no_root.packages', return_value=(bundles, {}, {})) as packages:
+            text = self.check()
+        packages.assert_called_once_with(ANY, '1920x1080')
+        self.ssap.assert_not_called()
+        self.device.assert_not_called()
+        self.assertNotIn('1080p package', text)
+        self.assertIn('Full No-root package', text)
+        return text
+
+    def test_unified_pair_fits_without_legacy_media_or_pairing(self):
+        self.assertIn('No measured shortfall.', self.unified_preview(45000))
+
+    def test_unified_shortfall_keeps_estimate_without_compact_offer(self):
+        text = self.unified_preview(1024)
+        self.assertIn('/media/developer', text)
+        self.assertIn('available 1.0 MiB', text)
+        self.assertNotIn('No measured shortfall.', text)
+
+    def test_missing_unified_pair_never_falls_back_to_legacy_media(self):
+        self.installer.manifest.update(unified_no_root=True)
+        text = self.check()
+        self.assertIn('Use a complete installer build.', text)
+        self.assertNotIn('Storage estimate (', text)
+        self.ssap.assert_not_called()
+        self.device.assert_not_called()
+
     def test_fits_without_staging(self):
         self.free = 160000
         text = self.check()

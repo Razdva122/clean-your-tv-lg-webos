@@ -104,6 +104,11 @@ module.exports = function (fs, dir, options) {
       object &&
       payload.browserOnly === true &&
       Object.prototype.hasOwnProperty.call(payload, 'browserOnly');
+    var directBack =
+      method === 'presentationDismissed' &&
+      object &&
+      Object.prototype.hasOwnProperty.call(payload, 'directBack') &&
+      payload.directBack === true;
     var generation =
       (fullscreen || method === 'presentationDismissed') && object
         ? payload.generation
@@ -137,7 +142,7 @@ module.exports = function (fs, dir, options) {
         (!object || Object.keys(payload).length !== 0)) ||
       ((fullscreen || method === 'presentationDismissed') &&
         (!object ||
-          Object.keys(payload).length !== (browserOnly ? 2 : 1) ||
+          Object.keys(payload).length !== (browserOnly || directBack ? 2 : 1) ||
           !Object.prototype.hasOwnProperty.call(payload, 'generation') ||
           typeof generation !== 'number' ||
           !isFinite(generation) ||
@@ -196,6 +201,7 @@ module.exports = function (fs, dir, options) {
         )
           request.mediaUrl = payload.mediaUrl;
         if (method === 'presentationDismissed') request.generation = generation;
+        if (directBack) request.directBack = true;
         if (fullscreen) {
           // A retained Helper knows only pauseGeneration. It must still
           // return context without sending a broad player key.

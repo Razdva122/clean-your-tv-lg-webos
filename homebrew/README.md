@@ -1,6 +1,33 @@
 # CYTV Root Setup and CYTV No-root Setup
 
-See the [Homebrew Channel walkthrough](../README.md#install-with-homebrew-channel) for the two repository addresses. For the Developer Mode route, see [No-root setup](#standalone-no-root-setup).
+## Install with Homebrew Channel
+
+Use these catalogs for clean installation only. For an existing computer installation, use the computer installer for recovery. Do not install standalone Home or Helper over a managed installation.
+
+The two catalogs activate after the release downloads pass verification. If the addresses are unavailable, use the [computer or Android installer](../README.md#download-and-install).
+
+**CYTV No-root Setup requires webOS 4.0 or later.** On older versions, use the [computer installer](../README.md#download-and-install) even if Homebrew shows the card.
+
+1. Open **Homebrew Channel → Settings → Add repository** on your LG TV. Enter the installer catalog URL and confirm. If you already see the Setup cards, skip this step.
+
+   <https://cytv.click/get/apps.json>
+
+2. Install **one** Setup app and open it.
+
+   | Your TV | Choose | Next steps |
+   | --- | --- | --- |
+   | Active LG Developer Mode, no root | **CYTV No-root Setup** (NO ROOT) | Confirm adding the component catalog. Install **1. CYTV Home**, reopen Setup, install **2. CYTV Helper**, then reopen Setup. At **2/2**, open CYTV Helper, choose LG pairing and approve the TV prompt. Keep Developer Mode active. |
+   | Already rooted | **CYTV Root Setup** (ROOT) | Let Setup check the TV. Confirm installation. If Home Chooser is installed, choose **Open Home Chooser** after installation and select **Clean Your TV Home**. Wait for the check mark and **Done** before leaving. Otherwise CYTV handles Home directly. If Setup offers its built-in No-root option, continue in the same installer. No separate components or LG pairing are needed for that option. |
+
+3. Open an app and press **Home** on the remote. Check that CYTV opens and **Back** returns to the app.
+
+## Troubleshooting
+
+**Helper storage unavailable?** Press **Back**. The 2/2 count only confirms that both apps are installed. Helper needs secure storage before it can request LG pairing. [Check how to switch installers](#standalone-pairing).
+
+**Missing Home or Helper?** Press Back from the Setup card to see the list. If the cards are missing, select **Add catalog again** in No-root Setup or add the following URL in Homebrew Channel. This second catalog contains only Home and Helper.
+
+<https://cytv.click/ipk/apps.json>
 
 ## Standalone pairing
 
@@ -16,9 +43,7 @@ cannot confirm this, [ask for help](../docs/FEEDBACK.md) before switching.
 
 ## CYTV Root Setup
 
-Use these catalogs for clean installation only. Check the [catalog status](../README.md#install-with-homebrew-channel)
-before adding them. Testing covered the rooted LG C3 with Home Chooser and
-working Python. For an existing computer installation, recover with the computer.
+Testing covered the rooted LG C3 with Home Chooser and working Python.
 The previous multi-tile edition can deny the TV Setup recovery request.
 See the [hardware limitations](../docs/RELEASE-1.38.1.md).
 

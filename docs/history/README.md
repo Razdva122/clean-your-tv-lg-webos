@@ -1,5 +1,6 @@
 # Release history and device evidence
 
+- [Candidate #1342 verification](qa-1.40.0.md) tracks the v1.40.0 preliminary checks and final C3 plan.
 - [Candidate #1304 verification, 2026-12-29](2026-12-29-candidate-1304-verification.md) covers the Helper transition and selected TV cases.
 - [Standalone No-root pairing, 2026-12-29](2026-12-29-issue1302-standalone-pairing.md) compares factory storage APIs and catalog requirements.
 - [Candidate #1300 verification, 2026-12-29](2026-12-29-candidate-1300-verification.md) covers the clean Homebrew packages.

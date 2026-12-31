@@ -123,6 +123,43 @@ class TransportTests(unittest.TestCase):
             self.assertIs(SSH(client).channel('test', deadline=0.05), opened)
         opened.close.assert_not_called()
 
+    def test_root_upload_shares_startup_budget_between_session_and_exec(self):
+        from unittest.mock import Mock
+        from paramiko import SSHException
+
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'asset'
+            source.write_bytes(b'file')
+            for timeout, ack, budget in ((600, 90, 90), (15, 90, 15), (600, None, 10)):
+                with self.subTest(timeout=timeout, ack=ack):
+                    now = 0
+                    remote = SSH(Mock())
+                    channel = Mock()
+                    channel.send.return_value = 4
+                    remote.chunks = Mock(return_value=[b'CYTV_UPLOAD_OK'])
+
+                    def open_session(timeout):
+                        nonlocal now
+                        now += min(timeout, 12)
+                        if timeout < 12:
+                            raise SSHException('Timeout opening channel.')
+                        return channel
+
+                    opening = remote.client.get_transport.return_value.open_session
+                    opening.side_effect = open_session
+                    with patch('cytv.transport.time.monotonic', side_effect=lambda: now), \
+                            patch('cytv.transport.threading.Timer') as timer:
+                        if ack is None:
+                            with self.assertRaises(SSHException):
+                                remote.upload_file('/tmp/asset', source, timeout=timeout)
+                            timer.assert_not_called()
+                        else:
+                            remote.upload_file('/tmp/asset', source, timeout=timeout, ack_timeout=ack)
+                            self.assertEqual(timer.call_args.args[0], budget - 12)
+                            channel.exec_command.assert_called_once()
+                            channel.close.assert_called_once_with()
+                    opening.assert_called_once_with(timeout=budget)
+
     def test_late_channel_open_does_not_submit_command(self):
         from unittest.mock import Mock
         from cytv.errors import UserError

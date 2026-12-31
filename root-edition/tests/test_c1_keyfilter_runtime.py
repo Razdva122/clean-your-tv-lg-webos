@@ -677,6 +677,20 @@ class RuntimeTests(unittest.TestCase):
                 self.k.native(['--restore'], self.root, self.uid, boot_restore=boot)
                 self.assertEqual(run.call_args.kwargs['env'].get('CYTV_BOOT_RESTORE'), '1' if boot else None)
 
+    def test_only_boot_restore_of_active_intent_identifies_the_old_filter(self):
+        reply = SimpleNamespace(returncode=0, stdout=json.dumps(self.proof()).encode())
+        token = 'a'*32
+        with patch.object(self.k, 'binary'), patch.object(self.k.subprocess, 'run', return_value=reply) as run, \
+                patch.object(self.k, 'read_intent') as read:
+            for boot, phase in ((True, 'active'), (False, 'active'), (True, 'disabled'), (True, 'trial')):
+                read.return_value = dict(enabled=phase == 'active', phase=phase, token=token)
+                self.k.native(['--restore-routing'], self.root, self.uid, boot_restore=boot)
+                self.assertEqual(run.call_args.kwargs['env'].get('CYTV_BOOT_ACTIVE_TOKEN'),
+                                 token if boot and phase == 'active' else None)
+            read.side_effect = ValueError('invalid intent')
+            self.k.native(['--restore'], self.root, self.uid, boot_restore=True)
+            self.assertNotIn('CYTV_BOOT_ACTIVE_TOKEN', run.call_args.kwargs['env'])
+
     def test_restore_failure_preserves_native_reason_without_accepting_refusal(self):
         from types import SimpleNamespace
         failure = dict(self.proof(), returnValue=False, reason='ui_release_failed')
@@ -1893,7 +1907,43 @@ class RuntimeTests(unittest.TestCase):
         self.admission = dict(self.generic(), model='OLED48A19LA', firmware='03.53.45', webos='6.5.3')
         self.check_ui_failure_recovery(lambda: self.k.restore_for_removal(self.root, self.uid))
 
-    def test_webos6_removal_surface_result_only_uses_existing_calls(self):
+    def test_webos6_removal_waits_for_late_stock_surface_after_rejected_close(self):
+        self.admission = dict(self.generic(), model='55UP8100PCB', firmware='03.60.96', webos='6.6.0')
+        self.prepare()
+        chain = [{'file': '/usr/lib/qt5/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}]
+        failure = dict(self.proof(), returnValue=False, reason='ui_release_failed', close_result='rejected-1')
+        home = dict(appId=self.k.STOCK, windowType=self.k.HOME)
+        card = dict(appId='example.content', windowType=self.k.CARD)
+        project = dict(appId=self.k.APP, windowType='_WEBOS_WINDOW_TYPE_OVERLAY')
+        for app, initial, final, last_app, expected in (
+                (self.k.STOCK, [], [home], self.k.STOCK, 'restored'),
+                (card['appId'], [card], [card, home], card['appId'], 'restored'),
+                (self.k.STOCK, [], [home], card['appId'], 'stock-foreground-unverified'),
+                (self.k.STOCK, [], [], None, 'stock-surface-unverified'),
+                (card['appId'], [card], [card, project], None, 'stock-surface-unverified'),
+                (self.k.STOCK, [], None, None, 'stock-surface-unavailable')):
+            replies = [dict(returnValue=True, appId=app),
+                       dict(returnValue=True, foregroundAppInfo=initial),
+                       dict(returnValue=True, foregroundAppInfo=final)]
+            if last_app:
+                replies.append(dict(returnValue=True, appId=last_app))
+            with self.subTest(initial=initial, expected=expected), patch.object(
+                    self.k, 'native', side_effect=[failure, self.proof(), self.proof()]), patch.object(
+                    self.k, 'read_chain', return_value=chain), patch.object(
+                    self.k, 'luna', side_effect=replies) as luna, patch.object(self.k.time, 'sleep'):
+                if expected == 'restored':
+                    self.assertEqual(self.k.restore_for_removal(self.root, self.uid), expected)
+                else:
+                    with self.assertRaises(ValueError) as caught:
+                        self.k.restore_for_removal(self.root, self.uid)
+                    self.assertEqual(caught.exception.restore_check, expected)
+                    if final == [card, project]:
+                        self.assertEqual(caught.exception.surface_result, 'cytv-visible')
+                self.assertEqual(luna.call_count, len(replies))
+                self.assertEqual(luna.call_args_list[2].args, luna.call_args_list[1].args)
+                self.assertLessEqual(luna.call_args_list[2].kwargs['timeout'], 1)
+
+    def test_webos6_removal_does_not_retry_conflicting_or_malformed_surfaces(self):
         self.admission = dict(self.generic(), model='55UP8100PCB', firmware='03.60.96', webos='6.6.0')
         self.prepare()
         chain = [{'file': '/usr/lib/qt5/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}]
@@ -1901,7 +1951,7 @@ class RuntimeTests(unittest.TestCase):
         home = dict(appId=self.k.STOCK, windowType=self.k.HOME)
         project = dict(appId=self.k.APP, windowType=self.k.CARD, visible=True)
         for rows, expected in (
-                ([home, project], 'cytv-visible'), ([], 'home-unconfirmed'),
+                ([home, project], 'cytv-visible'),
                 ([dict(home, visible=False)], 'home-unconfirmed'),
                 ([home, dict(project, appId='private.example')], 'other-visible'),
                 ([project, dict(project, visible=False)], 'unknown'),
@@ -1981,7 +2031,7 @@ class RuntimeTests(unittest.TestCase):
                     'malformed-visible': [card, dict(home, visible=1)],
                 }.get(case, [card, home])
                 sam_reads = []
-                def luna(uri, payload):
+                def luna(uri, payload, **kwargs):
                     if uri == 'luna://com.webos.applicationManager/getForegroundAppInfo':
                         sam_reads.append(uri)
                         if case == 'chain-drift' and len(sam_reads)>1:
@@ -2474,7 +2524,7 @@ class RuntimeTests(unittest.TestCase):
                     surfaces.append(dict(surfaces[0], visible=0))
                 if case == 'explicit-stock':
                     surfaces[0].update(displayId=0, visible=True)
-                def read_foreground(uri, payload):
+                def read_foreground(uri, payload, **kwargs):
                     if uri == 'luna://com.webos.surfacemanager/getForegroundAppInfo':
                         return {'returnValue': True, 'foregroundAppInfo': surfaces}
                     self.assertEqual(uri, 'luna://com.webos.applicationManager/getForegroundAppInfo')
@@ -2738,16 +2788,17 @@ class RuntimeTests(unittest.TestCase):
         self.prepare_schema3()
         token = '1' * 32
         reply = {'returnValue': True, 'configs': {self.k.KEY: [self.k.filter_entry(self.root)]}}
-        # Model a 400 ms getConfigs call on both attempts. The transport
-        # can spend up to another read timeout reaping each child.
-        for cleanup, expected in ((.01, True), (.15, False)):
-            with self.subTest(cleanup=cleanup):
+        # A 520 ms reply exceeded even the fastest v1.39.0 retry.
+        for delay, cleanup, expected in ((.4, .15, True), (.52, .01, True),
+                                         (.52, .15, True), (.6, .15, False),
+                                         (.8, .01, False)):
+            with self.subTest(delay=delay, cleanup=cleanup):
                 elapsed = 0
-                def delayed(uri, payload, timeout):
+                def delayed(uri, payload, timeout, cleanup_timeout=1):
                     nonlocal elapsed
                     self.assertEqual(uri, 'luna://com.webos.service.config/getConfigs')
-                    elapsed += min(.4, timeout) + min(cleanup, timeout)
-                    if timeout < .4:
+                    elapsed += min(delay, timeout) + min(cleanup, timeout, cleanup_timeout)
+                    if timeout < delay:
                         raise TimeoutError(uri)
                     return reply
 
@@ -2761,8 +2812,27 @@ class RuntimeTests(unittest.TestCase):
                             self.k.controller_filter_present(self.root, self.uid, token)
                 first, retry = (call.kwargs['timeout'] for call in luna.call_args_list)
                 self.assertEqual(first, .15)
-                self.assertAlmostEqual(first + cleanup + 2 * retry, 1)
+                grace = luna.call_args_list[1].kwargs['cleanup_timeout']
+                self.assertEqual(grace, .15)
+                self.assertAlmostEqual(first + cleanup + retry + grace, 1)
                 self.assertLessEqual(elapsed, 1)
+
+    def test_controller_configd_stalled_retry_caps_transport_cleanup(self):
+        self.prepare_schema3()
+        first, retry = Mock(), Mock()
+        retry.poll.return_value = None
+        retry.communicate.side_effect = [self.k.subprocess.TimeoutExpired('luna-send', .15), None]
+        with patch.object(self.k.subprocess, 'Popen', side_effect=[first, retry]), \
+                patch.object(self.k.select, 'select', return_value=([], [], [])), \
+                patch.object(self.k.time, 'monotonic', return_value=0), \
+                contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(TimeoutError):
+                self.k.controller_filter_present(self.root, self.uid, '1' * 32)
+        first.communicate.assert_called_once_with(timeout=.15)
+        retry.terminate.assert_called_once_with()
+        self.assertEqual(retry.communicate.call_args_list[0].kwargs, {'timeout': .15})
+        retry.kill.assert_called_once_with()
+        retry.communicate.assert_called_with()
 
     def test_controller_configd_exhausted_budget_skips_retry(self):
         with patch.object(self.k.time, 'monotonic', side_effect=[0, 1]), \

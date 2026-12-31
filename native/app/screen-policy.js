@@ -51,7 +51,14 @@ module.exports = function (apps, canTap) {
     next: function (id, now, onUnknownExit) {
       // webOS briefly reports no foreground app between app exit and LG Home.
       // Keep that origin only for a bounded gap; any real intermediate app resets it.
-      if (id === '') {
+      // A watched tuner can also pass through the LG transition cover.
+      // Share the first gap's deadline even when blank and cover alternate.
+      if (
+        id === '' ||
+        (id === 'com.webos.app.cpcover' &&
+          previous === 'com.webos.app.livetv' &&
+          apps.indexOf(previous) !== -1)
+      ) {
         if (gapSince === null) gapSince = now;
         return false;
       }

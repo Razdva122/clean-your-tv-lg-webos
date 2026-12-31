@@ -30,7 +30,7 @@ class CheckTests(unittest.TestCase):
                         patch.object(inst, '_select_python', return_value='/verified/python') as prepare:
                     if node_ready:
                         inst.preflight(install=True)
-                        prepare.assert_called_once_with(provision=True)
+                        prepare.assert_called_once_with(provision=True, repair_cache=True)
                         self.assertEqual(checks.results['python3']['status'], 'pass')
                         python_statuses = [event['status'] for event in events if event['id'] == 'python-runtime']
                         self.assertEqual(python_statuses, ['pending', 'running', 'pass'])

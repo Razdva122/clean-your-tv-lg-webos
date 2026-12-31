@@ -52,8 +52,9 @@ def validate_run(run,jobs,tag,versions,published,*,preliminary=False,source_sha=
             or type(run.get('run_attempt')) is not int or run['run_attempt']<=0
             or not re.fullmatch('[a-f0-9]{40}',run.get('head_sha',''))):
         raise ValueError('A completed successful origin release/next candidate build is required')
-    if not preliminary and not BUILD_JOBS<={j['name'] for j in jobs if j.get('conclusion')=='success'}:
-        raise ValueError('Required candidate jobs did not all succeed')
+    if not preliminary:
+        try: RELEASE_FLOW['validate_build_jobs'](jobs, run)
+        except ValueError as exc: raise ValueError('Required candidate jobs did not all succeed') from exc
     if not re.fullmatch(r'v\d{1,4}\.\d{1,4}\.\d{1,4}',tag) or tag!='v'+versions.get('release','') or tag in published:
         raise ValueError('Exact unpublished candidate version required')
     runpy.run_path(str(ROOT/'scripts/prepare-release.py'))['validate_versions'](versions)

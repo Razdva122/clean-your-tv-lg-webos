@@ -347,6 +347,8 @@ Choose **Maintenance → Advanced → Clear WAM caches (root required)**. Review
 size, available space and slower-next-launch warning before confirming; the
 default is No. This requests only native WAM `cache` and `codecache` cleanup.
 It does not clear Session Storage or other app data, reboot or resume setup.
+If the TV rejects `codecache` with error 3002 and a second prompt appears,
+choose **Continue** to clear only `cache`. The default is No.
 See [WAM cleanup and manual Session Storage risks](WAM-CLEANUP.md).
 
 <a id="unreleased-optional-wam-cache-cleanup"></a>

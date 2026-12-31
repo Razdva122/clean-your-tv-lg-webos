@@ -181,11 +181,19 @@ before an agent publishes it. Authorized maintainer QA on maintainer/project-own
 test devices does not require per-report confirmation; privacy and task-scope
 limits still apply. See [feedback](FEEDBACK.md).
 
-The README's `release:downloads` and `release:components` sections must match
+The root README's `release:downloads` and [component guide](COMPONENTS.md)'s
+`release:components` sections must match
 `release-versions.json`, including the release tag/notes links and Android
 versionCode. Update these visible sections when selecting versions at freeze;
 do not remove or duplicate their HTML boundary comments. Historical evidence
-outside those sections keeps its original versions. Run:
+outside those sections keeps its original versions.
+
+Until the protected validator on `origin/main` reads `docs/COMPONENTS.md`,
+keep the collapsed component table in the root README identical to the guide.
+Once `origin/main:scripts/release-flow.py` defines `COMPONENTS_DOC`, remove
+the entire component `<details>` block from the root README on `release/next`.
+Keep the guide and the README link. Verify with the following test and
+`python3 -I scripts/check-candidate-readme.py "$(git rev-parse HEAD)"` after committing.
 
 ```sh
 python3 -m unittest discover -s tests/setup -p test_readme_release.py
@@ -194,7 +202,7 @@ python3 -m unittest discover -s tests/setup -p test_readme_release.py
 Required setup checks validate the actual README on Linux. README-only changes
 select these checks. Before starting platform builds, the full candidate workflow
 also runs the validator from the fetched `origin/main` against the frozen
-candidate's `README.md` and `release-versions.json`. The protected Release policy
+candidate's release documents and `release-versions.json`. The protected Release policy
 validates those files again when checking the release PR.
 This detects metadata drift, not whether all explanatory prose is accurate:
 keep the manual documentation pass.
@@ -289,7 +297,79 @@ Before starting a test, build, signing run, installation or rollback:
 When reporting progress, name the completed scope and the concrete remaining
 gaps. Do not reopen completed cases or expand release scope merely to keep testing.
 
+### Reopen reachable cases before a full RC
+
+For releases using this gate, keep the single verification ledger in
+`docs/history/qa-<version>.md` using the version in `release-plan.json`.
+Record the original plan before the first case pass. Keep the dated evidence
+in that file. Include one fenced `cytv-qa` block for the current preliminary
+inventory. The following abbreviated example illustrates a blocked case and
+cannot serve as release evidence.
+
+```cytv-qa
+{
+  "source": "<full reviewed source SHA>",
+  "plan": {
+    "R02": ["Install Desktop Root on a vacant slot", ["@slot"]],
+    "R03": ["Wake, first Home and Back", ["R02"]],
+    "R05": ["First Back after mains cycle", ["R02", "@ac"]],
+    "H03": ["Standalone Setup admission", []]
+  },
+  "results": {
+    "@slot": ["available", "See verified removal in the ledger"],
+    "@ac": ["unavailable", "No access to mains control this session"],
+    "R02": ["passed", "See preliminary Desktop install readback"],
+    "R03": ["blocked", "Earlier Desktop install failed"],
+    "R05": ["blocked", "Requires mains control"],
+    "H03": ["untested", "Independent Setup case"]
+  }
+}
+```
+
+Use stable IDs and list only actual prerequisites. Include device-specific
+cases. The first committed definition of each case remains binding. Add a
+new ID for new scope. An external prerequisite starts with `@` and needs an
+explicit `available` or `unavailable` observation. Update those observations
+when access changes. Use a package-specific prerequisite for a final-only
+case where no preliminary build can supply the observation. Keep preliminary
+coverage separate from final artifact acceptance.
+
+Run `python scripts/check-rc-qa.py` from the committed checkout after changing
+the inventory, before integrating a fix batch, and before dispatch. The
+`source` is the full commit reviewed for this inventory. The later ledger commit
+may differ only by allowed metadata. Reconcile changed product inputs before
+updating that reference. The check reads committed history and never operates
+the TV. It also exercises the packaged Root Back action against simulated
+launch and relaunch frames using the production presentation service.
+
+The report lists unresolved IDs in `required`. In the example R03 reopens
+automatically and H03 remains due. R05 stays blocked until AC is available.
+A missing result, independent `untested`, `failed` or obsolete `blocked` result
+stops the matrix. Enter `passed` or `reused` with a reference to the observation
+and matching inputs. For `blocked`, give the failed prerequisite and why it
+prevents this check. Use `deferred` only with a reason and a third field citing
+the explicit maintainer decision. The coordinator must verify evidence and
+approval references. The gate cannot establish that an external dependency has
+changed without updated observations, authenticate decisions or certify release QA.
+
 ### Mandatory pre-dispatch check for the release coordinator
+
+Before **every full RC dispatch**, run `bash scripts/check-pair-workspace.sh`
+from the committed candidate on Linux or macOS with the project virtualenv,
+Node.js and OpenSSL available. Record the SHA and outcome. Stop on failure.
+The full candidate workflow repeats this gate in `scope` before platform jobs.
+
+The script checks the sibling signing workspace, replays seven synthetic
+[No-root input sequences](development/TV-DEVELOPMENT.md#select-and-run-no-root-checks)
+through the relay and controller, checks host setup recovery,
+then applies the product identity bindings in a disposable checkout. A single
+offline scenario carries the installation journals through Root installation,
+interrupted removal and retry, standalone Home/Helper admission with the
+retained clean record, interrupted supervisor reservation and retry, a signed
+fixture update, offline rollback, Home resume, removal and Root reinstall.
+It checks settings, profile and Engine retention. Package installation, device
+readback and routing are simulated. Ephemeral test signatures and synthetic
+state do not replace signed candidate verification or device acceptance.
 
 Before starting a full candidate, complete and commit every input consumed by
 assembly, signing and publication. A green application test run alone is not this
@@ -352,7 +432,7 @@ Finish all such changes together before starting the replacement candidate.
 Then explicitly start the full candidate:
 
 ```sh
-gh workflow run cytv.yml --ref release/next -f full_candidate=true
+python scripts/check-rc-qa.py && gh workflow run cytv.yml --ref release/next -f full_candidate=true
 ```
 
 This runs the complete shared suite on Linux, native macOS checks on both desktop builders, the browser matrix, ARM Python checks,
@@ -360,15 +440,24 @@ Android and all four desktop builds. Browser validation runs alongside runtime
 tests. Ordinary pushes do not start installer builds or cancel this run. The
 release PR stays draft until actual acceptance is recorded. A new product input
 requires a new full candidate; evidence-only edits can retain the verified pin.
-`test_build=true` produces preliminary feedback artifacts and cannot satisfy the
-full-release validation marker.
+Ordinary PRs and `test_build=true` avoid macOS allocation. The required
+`tests (macos-latest)` summary runs on Linux. It reports selected checks and
+does not certify native Mac behavior. A draft builds Linux, Windows and Android
+and cannot satisfy the full-release validation marker. The full RC requires
+both native desktop jobs and the macOS WebKit/HEIC check.
+
+After the worker workflow reaches `main`, [ARM64 queue failover](development/CI-CHECKS.md#arm64-queue-failover)
+moves an unassigned seven-minute `macos-15` wait to `macos-26` without
+restarting other platforms. Keep the full `cytv.yml` run as the sole
+candidate for pinning, signing and acceptance. Record the selected image,
+child run and queue delay from the receipt and Actions timestamps.
 
 For preliminary device feedback before integration, the same explicit dispatch
 can build a named branch in this repository other than `main`. Select that branch
 and enable `test_build`; pushes to feature branches, tags, PR refs and dispatches
 without this option do not produce installers. The branch still needs prepared
-version metadata and matching release notes. All platform payload, compatibility,
-packaging and signature checks remain enabled, alongside affected validation.
+version metadata and matching release notes. Each selected platform retains its
+payload, compatibility, packaging and signature checks alongside affected validation.
 These are draft test artifacts tied to the dispatched source commit, never a
 release candidate or release acceptance. Stable signing/publication and trusted release
 policy still require their existing `release/next`/`main` provenance; branch test
@@ -387,7 +476,10 @@ workflow run/attempt, artifact digest, package inventory and pinned public key.
 QA artifacts; it cannot satisfy final build or hardware acceptance gates.
 
 Existing Root installations require signed coherent System packages rather than
-reinstallation. The older desktop-artifact path remains available: a maintainer may explicitly dispatch
+reinstallation. For the older desktop-artifact path, explicitly select both
+`test_build=true` and `draft_arm64=true` on the draft branch to produce the
+required ARM64 installer. Only use this option when that artifact is needed.
+A maintainer may then explicitly dispatch
 **Sign and publish release** from protected `release/next` with `publish=false`,
 `preliminary_root_qa=true`, the draft `candidate_build_run`, exact
 `candidate_source_sha` and `candidate_branch`. The macOS ARM64 package job and

@@ -82,6 +82,8 @@ Link z gwiazdką na ekranie wyników otwiera stronę projektu na GitHubie. Może
 
 Jeśli po instalacji No-root przez Developer Mode nie widać Home, podczas sprawdzania wersji na komputerze zaznacz **Home na pełnym ekranie**. Ribbon zasłoni wideo. Aby wrócić do poprzedniego trybu, odznacz tę opcję przy następnej zgodnej aktualizacji.
 
+Dla Home i Helper zobaczysz łączne zapotrzebowanie na miejsce. Opcję 1080p oferują tylko instalatory z osobnym pakietem wygaszacza ekranu.
+
 Jeśli przy pierwszej instalacji No-root przez Developer Mode brakuje miejsca na pełny pakiet, CYTV może pokazać dwa oszacowania. Potwierdź tylko wtedy, gdy chcesz filmy 1080p i obrazy statyczne bez dołączonych filmów 4K. Enter anuluje wybór. Po przerwaniu zachowaj zapisane połączenie i dane odzyskiwania. Zakończenie konfiguracji wymaga weryfikacji wszystkich pakietów. Po przerwaniu może być konieczna osobna deinstalacja. Można usunąć tylko zweryfikowane pakiety z tej instalacji.
 
 Jeśli opcja 1080p jest niedostępna, sprawdź przyczynę pod szacowaną ilością miejsca. Jeśli nie można potwierdzić pierwszej instalacji, zostaw pliki na telewizorze i udostępnij raport diagnostyczny.
@@ -200,6 +202,8 @@ Aby zachować kopię na komputerze, na ekranie wyników wybierz **Zapisz raport 
 
 Prosząc o pomoc, podaj operację, etap i ostatnią pomyślną kontrolę z ekranu wyników. Jeśli po zatrzymaniu instalacji uruchomiono Doctor, ekran pokazuje wynik diagnostyki. Wcześniejszy błąd instalacji znajduje się w osobnym wierszu w szkicu zgłoszenia.
 
+Jeśli podczas [czyszczenia WAM](../WAM-CLEANUP.md) w wersji Root telewizor odrzuci `codecache`, instalator może poprosić o osobne potwierdzenie wyczyszczenia samej pamięci `cache`. Domyślna odpowiedź to **Nie**. Przed ponowną instalacją sprawdź wolne miejsce w `/var/lib`.
+
 [Zgłoś problem](../FEEDBACK.md) · [Odzyskiwanie — angielski](../RECOVERY.md) · [Aktualizacja i usuwanie — angielski](../MAINTENANCE.md) · [Inne języki](../LANGUAGES.md)
 
 ### Proste usuwanie
@@ -220,6 +224,8 @@ Jeśli instalator nie może potwierdzić wymaganego pełnego restartu, zapisz i 
 
 Gdy instalator na komputerze wyświetli **Usunięcie Clean Your TV potwierdzono.**, wybierz **Zamknij**, aby zakończyć, lub **Skonfiguruj telewizor**, aby rozpocząć nową instalację na tym samym telewizorze z tą samą edycją i połączeniem.
 
+Jeśli konfiguracja Root zatrzyma się po odinstalowaniu, wybierz **Sprawdź opcje odzyskiwania** dla tego samego zapisanego połączenia. Jeśli pojawi się opcja całkowitego usunięcia obu edycji, potwierdź ją tylko wtedy, gdy chcesz zacząć od nowa. Poczekaj na potwierdzenie usunięcia.
+
 **Ponowna instalacja Root:** Wybierz **Skonfiguruj telewizor → Root** z zapisanym połączeniem i potwierdź **Zainstalować Root ponownie?**. Instalator przywraca LG Home i całkowicie usuwa Clean Your TV, jego aktualizatory, Home Helper i zapisane ustawienia. Po zweryfikowaniu usunięcia instaluje i aktywuje pakiety oraz środowisko Root dołączone do tego instalatora. Inne aplikacje TV i istniejący dostęp root/SSH zostają zachowane.
 
 Jeśli podczas usuwania połączenie SSH zostanie przerwane, pozostaw instalator na komputerze otwarty. Spróbuje ponownie połączyć się z tym samym telewizorem i sprawdzić, co jeszcze trzeba usunąć. Po potwierdzeniu całkowitego usunięcia poprzedniej wersji instalator automatycznie wznowi instalację.
@@ -236,6 +242,7 @@ W instalatorze na komputerze otwórz **Konserwacja → Zaawansowane → Dostosuj
 
 - [Wznawianie przerwanej konfiguracji Root na LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Przerwana aktualizacja Root](../RECOVERY.md#interrupted-standalone-root-update)
+- [Przerwane wycofywanie aktualizacji po odzyskiwaniu z komputera](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
@@ -275,6 +282,10 @@ W sekcji **Motywy** naciśnij strzałkę w prawo, aby przejść do zainstalowany
 W sekcji **Galeria motywów** strzałka między wersjami oznacza dostępną aktualizację. Przed usunięciem kopii motywu Minimal sprawdź wersję i źródło. **Oryginał** pochodzi od @invrnt, a **Fork** od @razdva122.
 
 W **Ustawienia → Przycisk Home → Format godziny** wybierz **Automatycznie (region telewizora)**, **12-godzinny** lub **24-godzinny**.
+
+**Ustawienia → Zgłoś błąd → Otwórz formularz na GitHubie**
+
+Zeskanuj kod QR, aby otworzyć formularz na telefonie. Obie opcje uzupełniają dostępne dane telewizora, oprogramowania, SDK webOS, edycji, Home, Helpera, motywu i języka. Przed wysłaniem sprawdź dane i opisz problem oraz kroki potrzebne do jego odtworzenia.
 
 W No-root otwórz **Ustawienia → Przycisk Home → Po wybudzeniu pozostań na HDMI lub w telewizji na żywo**.
 

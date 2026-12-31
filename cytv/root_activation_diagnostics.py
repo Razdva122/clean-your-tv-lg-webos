@@ -6,7 +6,7 @@ not report content or proof that another activation cannot run concurrently.
 """
 import json
 
-COMPOSITOR_STOPS = ('broker_expired', 'controller_expired', 'controller_lost', 'escape',
+COMPOSITOR_STOPS = ('boot_recovery', 'broker_expired', 'controller_expired', 'controller_lost', 'escape',
                     'explicit_off', 'external_stop', 'home_changed', 'home_failed',
                     'input_expired', 'input_lost', 'journal_failed', 'lease_expired',
                     'lg_home', 'malformed_input', 'normal_shutdown', 'ready_failed',

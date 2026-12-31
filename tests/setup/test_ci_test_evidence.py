@@ -44,14 +44,31 @@ class EvidenceTests(unittest.TestCase):
             text = (ROOT / '.github/workflows' / file).read_text()
             return text.split('      - name: ' + name + '\n', 1)[1].split('      - ', 1)[0]
 
-        for file, selector in [('tests.yml', 'Select fresh runtime units from authenticated evidence'),
-                               ('cytv.yml', 'Select fresh desktop installer host tests from authenticated evidence')]:
-            self.assertIn("runner.os != 'macOS'", step(file, selector))
-            native = step(file, 'Check native macOS installer behavior')
-            self.assertIn("if: runner.os == 'macOS'", native)
-            self.assertIn('python -m scripts.test_macos', native)
-            self.assertNotIn('continue-on-error', native)
-        self.assertIn("runner.os != 'macOS'", step('cytv.yml', 'Test desktop installer host behavior'))
+        workflows = ROOT / '.github/workflows'
+        validation = (workflows / 'tests.yml').read_text()
+        self.assertIn('include: ${{ fromJSON(needs.scope.outputs.heic_matrix) }}', validation)
+        self.assertIn('CI_FULL_SUITE: ${{ inputs.full_suite }}', validation)
+        self.assertIn('os: [ubuntu-latest, macos-latest]\n    runs-on: ubuntu-latest', validation)
+        self.assertNotIn('scripts.test_macos', validation)
+        self.assertIn('os: [windows-2022]', (workflows / 'cytv-runtime.yml').read_text())
+        build = (workflows / 'cytv.yml').read_text()
+        self.assertIn("full_suite: ${{ needs.scope.outputs.full == 'true' }}", build)
+        self.assertIn('include: ${{ fromJSON(needs.scope.outputs.desktop_matrix) }}', build)
+        self.assertIn('name: build (${{ matrix.os }}, ${{ matrix.asset }}, ${{ matrix.binary }})', build)
+        self.assertIn("runner.os != 'macOS'", step('cytv.yml', 'Select fresh desktop installer host tests from authenticated evidence'))
+        native = step('cytv.yml', 'Check native macOS installer behavior')
+        self.assertIn("if: runner.os == 'macOS'", native)
+        self.assertIn('python -m scripts.test_macos', native)
+        self.assertNotIn('continue-on-error', native)
+        linux = step('cytv.yml', 'Test desktop installer host behavior')
+        windows = step('cytv.yml', 'Test Windows desktop installer host behavior')
+        self.assertIn("runner.os == 'Linux'", linux)
+        self.assertIn('bash scripts/test-parallel.sh desktop', linux)
+        self.assertIn("runner.os == 'Windows'", windows)
+        self.assertIn('python scripts/test-shard.py -s tests/cytv', windows)
+        for host in (linux, windows):
+            self.assertIn("steps.evidence.outputs.fresh == 'true'", host)
+            self.assertNotIn('continue-on-error', host)
         for name in ('Exercise long SSH commands through a local POSIX shell',
                      'Exercise wallpaper preparation, transfer, Qt and binary staging',
                      'Check desktop actions and maintenance layout'):

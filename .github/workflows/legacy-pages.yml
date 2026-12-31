@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Razdva122/cytv-site
-          ref: 61daa4bdc6fc8cd7e6420b2bdd4deea65dc5b1a3
+          ref: b27706f6cd4b6e6d7979c8f830bfe95a84aacf12
           path: build/public-site
           persist-credentials: false
       - run: python3 scripts/legacy-pages.py build/public-site build/legacy-pages

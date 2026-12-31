@@ -74,7 +74,33 @@ def _runtime_inventory(executable):
     return raw, inventory
 
 
-def _runtime(executable, full=True):
+def _cache_identity(path):
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+            or info.st_uid != EXPECTED_UID or info.st_mode & 0o022):
+        raise ValueError('Unsafe Python cache file')
+    return info.st_dev, info.st_ino, info.st_size, info.st_ctime_ns
+
+
+def _remove_generated_cache(slot, extras, files):
+    # A child may have imported a listed module since host verification.
+    # Validate the entire set before unlinking anything. Never import cache data.
+    pending = {}
+    for name in extras:
+        path = slot/name
+        match = re.fullmatch(r'(.+)\.cpython-313(?:\.opt-[12])?\.pyc', path.name)
+        if (path.parent.name != '__pycache__' or not match or
+                str((path.parent.parent/(match[1]+'.py')).relative_to(slot)) not in files):
+            raise ValueError('Unexpected Python runtime inventory')
+        pending[path] = _cache_identity(path)
+    for path, identity in pending.items():
+        for parent in path.parents: _directory(parent)
+        if _cache_identity(path) != identity:
+            raise ValueError('Python cache changed')
+        path.unlink()
+
+
+def _runtime(executable, full=True, *, repair_cache=False):
     raw, inventory = _runtime_inventory(executable)
     files = inventory['files']
     slot = Path(executable).parents[1]
@@ -87,10 +113,20 @@ def _runtime(executable, full=True):
         raise ValueError('Python runtime is not executable')
     if full:
         actual = set()
-        for parent, dirs, names in os.walk(slot, followlinks=False):
+        def scan_failed(error):
+            raise ValueError('Unreadable Python runtime inventory') from error
+        for parent, dirs, names in os.walk(slot, followlinks=False, onerror=scan_failed):
             for directory in dirs: _directory(Path(parent)/directory)
             actual.update(str((Path(parent)/name).relative_to(slot)) for name in names)
-        if actual != set(files)|{'.cytv-runtime.json'}:
+        expected = set(files)|{'.cytv-runtime.json'}
+        if repair_cache and expected < actual:
+            _remove_generated_cache(slot, actual - expected, files)
+            # One repair attempt only. Require an exact, freshly hashed tree.
+            evidence = _runtime(executable)
+            if evidence['inventory_sha256'] != hashlib.sha256(raw).hexdigest():
+                raise ValueError('Python inventory changed during cache repair')
+            return evidence
+        if actual != expected:
             raise ValueError('Unexpected Python runtime inventory')
     return {'schema':1, 'executable':executable, 'archive_sha256':ARCHIVE_SHA256,
             'inventory_sha256':hashlib.sha256(raw).hexdigest()}
@@ -126,16 +162,16 @@ def command(state):
     return str(Path(state)/'python-launcher') if os.path.lexists(Path(state)/'python-launcher') else executable
 
 
-def install_launcher(state, write):
+def install_launcher(state, write, *, repair_cache=False):
     """Persist once; never switch an existing transaction or adopt partial evidence."""
     state = Path(state)
     if any(os.path.lexists(state/name) for name in ('python-launcher','python-runtime.json')):
         return verify_binding(state)
     executable = current_executable()
     if executable == SYSTEM: return SYSTEM  # Preserve legacy system installations.
-    evidence = _runtime(executable)
     _directory(state)
     for parent in state.parents: _directory(parent)
+    evidence = _runtime(executable, repair_cache=repair_cache)
     write(state/'python-runtime.json', (json.dumps(evidence,sort_keys=True)+'\n').encode())
     write(state/'python-launcher', launcher_bytes(executable), mode=0o700)
     return executable

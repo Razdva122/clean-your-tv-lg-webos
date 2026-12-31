@@ -128,18 +128,24 @@ def require_clean(installer):
         return installer._read_root_handoff(fresh_only=False)
 
 
-def install(installer, ask, write, yes):
-    initial = require_clean(installer)
-    installer.preflight(install=True, defer_helper=True)
+def selected_packages(installer):
+    """Select the same verified pair for read-only estimates and fresh installs."""
     resolution = graphics.probe(installer.remote, installer.tv_info)
     if not resolution:
-        raise UserError('TV graphics capability could not be verified. Installation has not started.')
+        raise UserError('TV graphics capability could not be verified. Installation has not started.',
+                        reason_code='graphics-unverified')
     resolution = graphics.popup_resolution(resolution, installer.profile, installer.remote, installer.tv_info)
     installer.tv_info['graphics_resolution'] = resolution
     try:
-        bundles, versions, expected = packages(installer, resolution)
+        return packages(installer, resolution)
     except (OSError, KeyError, TypeError, ValueError):
-        raise UserError('Use a complete installer build.') from None
+        raise UserError('Use a complete installer build.', reason_code='invalid-pair-payload') from None
+
+
+def install(installer, ask, write, yes):
+    initial = require_clean(installer)
+    installer.preflight(install=True, defer_helper=True)
+    bundles, versions, expected = selected_packages(installer)
     write.heading('Versions on the TV → versions in this installer')
     for app, version in versions.items():
         write(app + ' ' + version)

@@ -82,6 +82,8 @@ Developer Mode 让 CYTV 可以在没有 root 的电视上安装应用。
 
 通过 Developer Mode 安装 No-root 后，如果看不到 Home，请在电脑上核对版本时勾选 **全屏 Home**。Ribbon 将遮住视频。要恢复原来的模式，请在下次兼容更新时取消勾选。
 
+Home 和 Helper 共用一份空间估算。只有包含独立屏保软件包的安装程序才提供 1080p 选项。
+
 通过 Developer Mode 首次安装 No-root 时，如果完整软件包空间不足，CYTV 可能显示两种空间估算。仅在接受保留 1080p 视频和静态图片、移除内置 4K 视频时确认。按 Enter 取消。如果安装中断，请保留已保存的连接和恢复数据。只有验证所有软件包后才能完成设置。 安装中断后可能需要单独卸载。只能移除本次安装中已验证的软件包。
 
 如果无法使用 1080p，请查看空间估算下方的原因。如果无法确认是首次安装，请保留电视上的文件并分享诊断报告。
@@ -200,6 +202,8 @@ No-root: 要重新启动 Home 控制，请打开 Home Helper，选择启动 Help
 
 求助时，请提供结果页面上的操作、所处阶段和最后通过的检查项。如果安装中断后运行了 Doctor，此页面显示的是诊断结果。问题草稿会单独列出先前的安装错误。
 
+如果在 Root 版中[清理 WAM 缓存](../WAM-CLEANUP.md)时电视拒绝了 `codecache`，安装程序可能会单独询问是否仅清除 `cache`。默认选项为**否**。再次安装前，请检查 `/var/lib` 的可用空间。
+
 [报告问题](../FEEDBACK.md) · [详细恢复说明（英文）](../RECOVERY.md) · [更新或卸载（英文）](../MAINTENANCE.md) · [其他语言](../LANGUAGES.md)
 
 ### 简单移除
@@ -220,6 +224,8 @@ No-root: 要重新启动 Home 控制，请打开 Home Helper，选择启动 Help
 
 电脑上的安装程序显示「**Clean Your TV 移除已验证。**」后，选择**关闭**结束，或选择**设置我的电视**，使用同一连接和版本在同一台电视上开始新的安装。
 
+如果卸载后 Root 设置中断，请使用原来保存的连接选择**检查恢复选项**。如果系统提示彻底删除两个版本，仅在想要从头开始时确认。请等卸载验证通过后再开始新的设置。
+
 **重新安装 Root：**使用保存的连接，选择**设置我的电视 → Root**，并确认**重新安装 Root？**。安装程序会恢复 LG Home，并完整删除 Clean Your TV，包括其更新程序、Home Helper 和已保存的偏好设置。确认删除完成后，会安装并激活此安装程序内的软件包和 Root 运行环境。电视上的其他应用和现有 root/SSH 访问权限会保留。
 
 如果删除期间 SSH 连接中断，请保持电脑上的安装程序打开。安装程序会尝试重新连接同一台电视，并检查还有哪些项目需要删除。确认删除完成后，重新安装会自动继续。
@@ -236,6 +242,7 @@ No-root: 要重新启动 Home 控制，请打开 Home Helper，选择启动 Help
 
 - [在 LG C3 上继续中断的 Root 设置](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Root 更新中断](../RECOVERY.md#interrupted-standalone-root-update)
+- [通过电脑恢复后回滚中断](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
@@ -272,6 +279,10 @@ No-root: 要重新启动 Home 控制，请打开 Home Helper，选择启动 Help
 在**主题展示**中，两个版本号之间的箭头表示有可用更新。删除 Minimal 前，请核对卡片上的版本和来源。@invrnt 发布的是**原版**，@razdva122 发布的是**分支版**。
 
 在 **设置 → 主页键 → 时间格式** 中选择 **自动（电视区域设置）**、**12 小时制**或 **24 小时制**。
+
+**设置 → 报告错误 → 在 GitHub 上打开表单**
+
+扫描二维码，在手机上打开表单。两种方式都会自动填写可获取的电视型号、固件、webOS SDK、版本类型、Home 和 Helper 版本、主题及语言信息。提交前请核对信息，描述问题并填写复现步骤。
 
 在 No-root 版本中，打开**设置 → 主页键 → 从待机唤醒时保留 HDMI 或电视直播画面**。
 

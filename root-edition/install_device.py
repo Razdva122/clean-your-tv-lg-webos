@@ -851,7 +851,7 @@ class LocalDevice:
     def cleanup(name, *args):
         if name not in ('root_updater','system_updater','legacy_permissions','app_permissions','root_archive'):
             raise ValueError('unsupported_cleanup')
-        result=subprocess.run([sys.executable,str(Path(__file__).parent/('cleanup_'+name+'.py')),*args],
+        result=subprocess.run([sys.executable,'-B',str(Path(__file__).parent/('cleanup_'+name+'.py')),*args],
                               check=True,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=90)
         if name in ('legacy_permissions','app_permissions'):
             expected={'legacy_permissions':b'CYTV_LEGACY_PERMISSIONS_REMOVED','app_permissions':b'CYTV_APP_PERMISSIONS_REMOVED'}[name]
@@ -880,9 +880,11 @@ class LocalDevice:
 
     @staticmethod
     def package_paths(app):
-        service=app+'.renewal' if app=='com.gathin.tvhome' else app+'.service'
+        from clean_removal import PREVIOUS_COMPONENTS
+        component = PREVIOUS_COMPONENTS.get(app, app)
+        service=app+'.renewal' if component=='com.gathin.tvhome' else app+'.service'
         paths = [('applications', app), ('packages', app)]
-        if app not in ('com.cleanyourtv.screensaver', 'com.cleanyourtv.root.ribbon.popup', 'com.gathin.tvhome.ribbon'):
+        if component not in ('com.cleanyourtv.screensaver', 'com.cleanyourtv.root.ribbon.popup', 'com.gathin.tvhome.ribbon'):
             paths.append(('services', service))
         return [INSTALLED/'usr/palm'/folder/name for folder,name in paths]
 
@@ -1881,13 +1883,14 @@ class LocalDevice:
                 and (len(argv)==6 or argv[6]=='--verify-current')):readonly=True
         return readonly and self.current_coordinator_stage(stage)
 
-    def clean_quiescent(self, record, all_processes=False, helpers_only=False, same_boot=False):
+    def clean_quiescent(self, record, all_processes=False, helpers_only=False, same_boot=False, *, checked_apps=None):
         snapshot=Path(self.ownership.store.root)/('request-'+record['original']['operation'])
-        from clean_removal import APPS
+        from clean_removal import APPS, PREVIOUS_COMPONENTS
+        apps = APPS if checked_apps is None else checked_apps
         paths=[ROOT,UPDATER,SUPERVISOR,snapshot,Path('/tmp/clean-your-tv-root-gate')]
         paths.append(Path('/var/lib/clean-your-tv-python'))
-        paths.extend(INSTALLED/'usr/palm'/kind/(app+suffix) for app in APPS
-                     for kind,suffix in (('applications',''),('services','.renewal' if app=='com.gathin.tvhome' else '.service')))
+        paths.extend(INSTALLED/'usr/palm'/kind/(app+suffix) for app in apps
+                     for kind,suffix in (('applications',''),('services','.renewal' if PREVIOUS_COMPONENTS.get(app, app)=='com.gathin.tvhome' else '.service')))
         paths.extend(Path(item['path']) for item in record.get('archives',[]))
         paths.extend(Path(item['path']) for item in record.get('support_stages',[]))
         paths.extend(support_stages(self.ownership.store.uid))
@@ -1903,7 +1906,7 @@ class LocalDevice:
         mutators=(b'deploy.py',b'provision.py',b'install_driver.py',b'setup-updater.py',
                   b'setup-system-updater.py',b'system_setup.py',b'run-updater.py',b'run-system-updater.py',
                   b'engine-entry.py',b'service-entry.py')
-        identities=tuple((app+suffix).encode() for app in APPS for suffix in ('','.service','.renewal'))
+        identities=tuple((app+suffix).encode() for app in apps for suffix in ('','.service','.renewal'))
         for process in PROC.iterdir():
             if not process.name.isdigit() or int(process.name)==os.getpid():continue
             try:args=(process/'cmdline').read_bytes().split(b'\0')
@@ -2335,11 +2338,15 @@ class LocalDevice:
         from clean_removal import verified_restart
         if record.get('cleanup_without_restart') is not True and not verified_restart(record):
             raise ValueError('restart_required')
-        from clean_removal import validate_package_receipts
+        from clean_removal import APPS, PREVIOUS_COMPONENTS, routes, validate_package_receipts
         validate_package_receipts(record)
-        from clean_removal import APPS, routes
-        if self.apps().intersection(APPS):raise ValueError('project_apps_remain')
-        for app in APPS:self.absent(app)
+        # Recheck both the recorded identities and every current package.
+        checked = set(APPS).union(record['packages'])
+        homes = {app for app in checked if PREVIOUS_COMPONENTS.get(app, app) == 'com.gathin.tvhome'}
+        roots = {app for app in checked if PREVIOUS_COMPONENTS.get(app, app) == APP}
+        recovery = {app+'.service.recovery' for app in roots}
+        if self.apps().intersection(checked):raise ValueError('project_apps_remain')
+        for app in checked:self.absent(app)
         if check_routes:
             from provision import completed_stock_cleanup
             previous = record
@@ -2363,8 +2370,9 @@ class LocalDevice:
                     raise ValueError('restored_routes_changed')
         for name in ('50-clean-your-tv-root','51-clean-your-tv-root-updater','52-clean-your-tv-system-updater'):
             if os.path.lexists(INIT/name):raise ValueError('startup_remains')
-        for name in ('/var/luna-service2/manifests.d/com.cleanyourtv.root.preview.recovery.json',
-                     '/var/webos-profile/override/clean-your-tv-root.json'):
+        manifests = ['/var/luna-service2/manifests.d/'+app+'.recovery.json'
+                     for app in roots]
+        for name in manifests + ['/var/webos-profile/override/clean-your-tv-root.json']:
             if os.path.lexists(name):raise ValueError('owned_registration_remains')
         private=self.shared_cleanup('inventory',record)
         if private['present']:raise ValueError('no_root_private_cleanup_required')
@@ -2372,7 +2380,7 @@ class LocalDevice:
             directory=BUS/folder
             if not os.path.lexists(directory):continue
             os.close(self.ownership.store._walk(str(directory)))
-            if any(p.name.startswith(tuple(app+'.' for app in APPS)) for p in directory.iterdir()):
+            if any(p.name.startswith(tuple(app+'.' for app in checked)) for p in directory.iterdir()):
                 raise ValueError('owned_registration_remains')
         for index,root in enumerate((ROOT,UPDATER,SUPERVISOR)):
             if not os.path.lexists(root):continue
@@ -2382,13 +2390,14 @@ class LocalDevice:
         from clean_removal import activities as read_activities
         activities=read_activities(self)
         if (not isinstance(activities,list) or any(not isinstance(item,dict)
-                or item.get('name')=='com.cleanyourtv.root.preview.service.recovery'
-                or str(item.get('callback',{}).get('method','')).startswith(tuple('luna://'+app+('.renewal/' if app=='com.gathin.tvhome' else '.service/') for app in APPS)) for item in activities)):
+                or item.get('name') in recovery
+                or str(item.get('callback',{}).get('method','')).startswith(tuple('luna://'+app+('.renewal/' if app in homes else '.service/') for app in checked)) for item in activities)):
             raise ValueError('owned_activity_remains')
         devices=self.rpc('com.webos.service.eim/getAllInputStatus',{}).get('devices')
-        if not isinstance(devices,list) or any(d.get('id')=='com.gathin.tvhome' or d.get('appId')=='com.gathin.tvhome' for d in devices):
+        if not isinstance(devices,list) or any(d.get('id') in homes or d.get('appId') in homes for d in devices):
             raise ValueError('owned_input_registration_remains')
-        self.clean_quiescent(record,all_processes=True,same_boot=record.get('cleanup_without_restart') is True)
+        self.clean_quiescent(record, all_processes=True, checked_apps=checked,
+                             same_boot=record.get('cleanup_without_restart') is True)
         if check_routes:
             # Inspection uses the current readback. Keep the durable predecessor unchanged.
             record['routes'] = current_routes

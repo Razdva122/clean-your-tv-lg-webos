@@ -277,6 +277,60 @@ state in the verification ledger. Reuse a prior result when the relevant
 inputs, TV state and artifact match. A new branch or release number alone
 does not select a physical case.
 
+Run `scripts/test.sh remote` for focused offline input replay. The same
+checks run in `tv-runtime`. The real C relay consumes simulated evdev input
+and sends its protocol to the JS controller with simulated storage and Luna.
+Cases include Home tap, hold, disabled routing, Back, navigation and volume,
+a broken triple sequence, and emergency triple Home. Verify intact forwarding,
+Stop, key release, cleanup and LG launch order. Separate tests cover IR and
+watchdog handling. The pre-dispatch workspace check runs the seven linked
+cases with the unified Home and Helper identities.
+
+### Select and run No-root checks
+
+Use a clean checkout with the project Python environment. For local execution
+install the JavaScript dependencies with `npm ci` and have Node.js 22, a C
+compiler and OpenSSL available. The default command prints a JSON plan
+without device access. Supply the previous ledger's full
+source SHA to narrow the plan. With no baseline all groups are selected.
+
+```sh
+python scripts/no-root-qa.py
+python scripts/no-root-qa.py --since "$BASE_SHA" --run
+python scripts/no-root-qa.py --since "$BASE_SHA" --artifact "$SIGNED_QA" --prior-catalog "$PREVIOUS_QA" --run
+```
+
+The last form reads GitHub to verify the current pin and signed inventory.
+It compares the previous signed bootstrap catalog in the supplied directory
+with the selected Engine and both Home/Helper resolutions. Check the previous
+catalog digest against the ledger. Differences can only expand the source
+selection. A missing prior catalog with a supplied artifact selects all groups.
+Source-only plans are useful before packaging. Preserve the mandatory RC gates
+and original case IDs. Reuse an observation only after matching the package,
+firmware, starting state and input path. No report grants release acceptance.
+
+During authorized device QA, append either or both flags
+to a run. Explicit device cases run even on a metadata-only diff.
+
+- `--network-home pair` or `--network-home stock` runs the paired SSAP procedure
+  from Media Player once and checks stable foreground. Use the existing
+  `tv-qa.py home` command for another starting app or an HDMI case.
+- `--device-replay` uses Zig 0.14.1 to build a standalone ARM simulation. On
+  the maintainer Mac it requires the matched QA TV and one idle, pinned
+  Developer Mode No-root SSH profile. It runs under the developer account,
+  compares the complete relay output with host results, and removes its
+  temporary files. On interrupted cleanup inspect only this run's private
+  `/tmp/cytv-qa-replay.*` directory. No Root fallback or fresh pairing.
+  The simulated relay never opens input nodes, starts the installed Helper,
+  or dispatches keys to the TV UI. The controller runs on the host.
+
+Keep synthetic ARM results, SSAP routing and physical Magic Remote observations
+separate. A physical case remains open when its specific evidence is missing.
+Collect the JSON report and the associated ledger entry. A failed independent
+check does not suppress the rest of the selected checks.
+
+### Select owner actions
+
 Treat general control lists in acceptance procedures as case libraries.
 Before requesting a manual check, record the changed behavior or observed
 failure, the risk and the specific evidence missing after automated checks.

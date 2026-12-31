@@ -49,6 +49,12 @@ def configure_root_window(files):
         raise ValueError('Root Home entry marker changed')
     files['app.js'] = files['app.js'].replace(b'window.NoRootHomeWindow', b'window.RootHomeWindow').replace(
         entry, entry + b'\n  window.RootHomeWindow = window.installRootWindow(callLuna, cancelHold);')
+    # Only the user's grid/top Back may need to recover a loading cover.
+    # App launches still dismiss by revision and must never open LG Home.
+    back = b'if (!event.repeat) window.RootHomeWindow.dismiss(undefined, true);'
+    if files['app.js'].count(back) != 1:
+        raise ValueError('Root Home Back marker changed')
+    files['app.js'] = files['app.js'].replace(back, b'if (!event.repeat) window.RootHomeWindow.back();')
     # A queued click or hold timer can run after the resident window closes.
     for action in (b'function activateTile(item) {', b'function beginMoving(item) {'):
         if files['app.js'].count(action) != 1:

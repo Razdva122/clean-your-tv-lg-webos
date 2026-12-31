@@ -43,7 +43,7 @@ CLEANUP_ERRORS = (
 )
 
 
-REASONS = ('unknown', 'user-error', 'ssh-command-failed', 'ssh-exit-status-missing',
+REASONS = ('unknown', 'user-error', 'wam-codecache-unsupported', 'ssh-command-failed', 'ssh-exit-status-missing',
            'ssh-unreachable', 'ssh-access-denied', 'ssh-refused', 'ssh-timeout',
            'ssh-authentication', 'ssh-identity-changed', 'ssh-trust-record', 'ssh-identity-unverified', 'ssh-key-file', 'host-runtime',
            'helper-running', 'helper-state-unverified', 'root-requirements', 'no-root-ribbon-reinstall',

@@ -707,6 +707,49 @@ int main(void) {
         self.assertEqual(self.run_guard('--restore-routing')[1], 0)
         self.assertEqual(latch.read_bytes(), saved)
 
+    def test_boot_recovery_of_active_filter_survives_missing_log_and_reused_boot_id(self):
+        for previous in (None, 'normal_shutdown', 'explicit_off', 'escape', 'input_lost'):
+            with self.subTest(previous=previous):
+                latch = self.root/'state/stopped'
+                latch.unlink(missing_ok=True)
+                if previous:
+                    latch.write_text(f'{TOKEN} {previous}\n')
+                    latch.chmod(0o600)
+                with mock.patch.dict(os.environ, CYTV_BOOT_RESTORE='1', CYTV_BOOT_ACTIVE_TOKEN=TOKEN):
+                    reply, rc = self.run_guard('--restore-routing')
+                expected = 'boot_recovery' if previous in (None, 'normal_shutdown') else previous
+                self.assertEqual(rc, 0)
+                self.assertEqual(reply['reason'], expected)
+                self.assertEqual(self.run_guard('--restore')[1], 0)
+                self.assertEqual(self.run_guard('--status')[0]['reason'], expected)
+                for name in ('stopped', 'outcome'):
+                    self.assertEqual((self.root/'state'/name).read_text(), f'{TOKEN} {expected}\n')
+                self.assertEqual(self.run_guard('--retire-boot', TOKEN)[1], 1)
+
+    def test_boot_routing_recovery_after_guard_loss_or_with_live_guard(self):
+        for interrupted in (True, False):
+            with self.subTest(interrupted=interrupted):
+                (self.root/'state/stopped').unlink(missing_ok=True)
+                proc, _, _ = self.armed(resumable=True)
+                if interrupted:
+                    proc.kill()
+                    proc.communicate()
+                with mock.patch.dict(os.environ, CYTV_BOOT_RESTORE='1', CYTV_BOOT_ACTIVE_TOKEN=TOKEN):
+                    reply, rc = self.run_guard('--restore-routing')
+                if not interrupted:
+                    self.finish(proc)
+                self.assertEqual(rc, 0)
+                self.assertEqual(reply['reason'], 'boot_recovery')
+                self.assertTrue(reply['stock_verified'])
+                self.assertFalse((self.root/'luna-calls').exists())
+                self.assertNotEqual(self.run_guard('--home', TOKEN)[1], 0)
+
+    def test_boot_recovery_requires_matching_active_token_and_boot_caller(self):
+        for caller, token in (('1', 'b'*32), ('0', TOKEN)):
+            (self.root/'state/stopped').unlink(missing_ok=True)
+            with mock.patch.dict(os.environ, CYTV_BOOT_RESTORE=caller, CYTV_BOOT_ACTIVE_TOKEN=token):
+                self.assertEqual(self.run_guard('--restore')[0]['reason'], 'explicit_off')
+
     def test_boot_restore_records_only_the_first_off_without_granting_resume(self):
         log = self.root/'state/native.log'
         log.touch(mode=0o600)

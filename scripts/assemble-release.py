@@ -114,7 +114,7 @@ def resolve_build_source(commit, build_run=None):
     validate_build_run(run, commit)
     flow = runpy.run_path(str(Path(__file__).with_name('release-flow.py')))
     jobs=github('actions/runs/' + str(run['id']) + '/jobs?filter=latest&per_page=100', pages=True)
-    flow['validate_build_jobs'](jobs)
+    flow['validate_build_jobs'](jobs, run)
     validate_homebrew_job(jobs, selected_homebrew_approval() is not None)
     return run
 

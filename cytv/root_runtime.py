@@ -71,9 +71,17 @@ def require_beta_request_identity(remote, *, embedded=False):
                         reason_code='root-requirements')
 
 
+def require_beta_support(manifest):
+    # Fresh Desktop packages deliberately omit the old package identities.
+    if manifest.get('canonical_root') is True:
+        raise UserError('This installer lacks Root Beta recovery for Node.js 0.12.2. '
+                        'Keep the saved connection and follow the recovery guide.')
+
+
 def select_payload(payload, manifest):
     from . import package
     outer = manifest or package.verify_payload(payload)
+    require_beta_support(outer)
     if outer.get('legacy_root_beta') != 'legacy-root-beta':
         raise UserError('Root packages are missing or invalid. Use a complete installer build.')
     nested = payload/'legacy-root-beta'

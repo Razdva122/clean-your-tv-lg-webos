@@ -298,7 +298,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         self._selected_python = '/usr/bin/python3'
         return self._selected_python
 
-    def recover_root_update(self):
+    def recover_root_update(self, *, rollback=False):
         if self.profile['edition'] != 'root' or not self.remote.root:
             raise UserError('Root update recovery requires an existing Root connection.')
         if self.store.pending(self.profile):
@@ -309,7 +309,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
 
         reason = 'user-error'
         try:
-            reply = run(self, self._python_command([self._python(UPDATER_STATE), '-I', '-B', '-']))
+            reply = run(self, self._python_command([self._python(UPDATER_STATE), '-I', '-B', '-']), rollback=rollback)
         except TVCommandError as error:
             reason = error.diagnostic_reason if error.reason_code == 'user-error' else error.reason_code
             reply = None
@@ -556,8 +556,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             if action in ('clean-remove','clean-target','native-install'):
                 # Fresh support imports and a host-verified interpreter; no
                 # retained launcher/binding module executes during full cleanup.
-                options = {'repair_cache': True} if action in ('clean-remove', 'clean-target') else {}
-                python=self._select_python(provision=True, **options)
+                python=self._select_python(provision=True, repair_cache=True)
                 self._selected_python=python
                 entry='import runpy,sys;sys.path.insert(0,sys.argv.pop(1));sys.argv.pop(0);runpy.run_path(sys.argv[0],run_name="__main__")'
                 args=[python,'-I','-B','-c',entry,driver.rsplit('/',1)[0],driver,action]
@@ -708,12 +707,12 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                 value = collect(self.remote, python, cursor)
             summary = diagnostics.context.root_diagnostics_summary(value)
             if launch_token is not None:
-                # Restore can itself record explicit_off. Only retain an independent
+                # Restore can itself record a stop. Only retain an independent
                 # stop from this launch and preserve the original enable evidence.
                 identity = value.get('cursor', {}).get('compositor')
                 observed = summary.get('compositor', {})
                 if (isinstance(identity, list) and len(identity) == 2 and identity[0] == launch_token
-                        and observed.get('original_stop') not in (None, 'explicit_off')):
+                        and observed.get('original_stop') not in (None, 'explicit_off', 'boot_recovery')):
                     self.tv_info.setdefault('root_diagnostics', {})['compositor'] = observed
                 return None
             self.tv_info['root_diagnostics'] = summary
@@ -970,7 +969,7 @@ with os.fdopen(f,'rb') as stream:
             if (install and python_result != 'pass'
                     and all(result == 'pass' for name, result in checks.items() if name not in PYTHON_REQUIREMENTS)):
                 try:
-                    python = self._select_python(provision=True)
+                    python = self._select_python(provision=True, repair_cache=True)
                     for name, probe in zip(diagnostics.ROOT_REQUIREMENTS, probes):
                         if name in PYTHON_REQUIREMENTS:
                             check(name, probe)
@@ -2959,7 +2958,8 @@ print('CYTV_ROOT_FILES_OK')
         eim = pending.get('eim_registered', installation.get('eim_registered', 'unknown'))
         # A previous Restore saw this shortcut but never verified its absence.
         # This marker can require readback, never authorize a blind delete.
-        observed_path = receipt.with_name('restore-input-observed.json')
+        from .no_root_cleanup import RESTORE_INPUT_OBSERVED, restore_stock_home
+        observed_path = receipt.with_name(RESTORE_INPUT_OBSERVED)
         observed = observed_path.exists()
         live_eim = self.read_eim(timeout=5)
         if live_eim == 'unknown' and (observed or eim is False):
@@ -2973,7 +2973,6 @@ print('CYTV_ROOT_FILES_OK')
                 self.save_eim(False)
                 if observed or live_eim is True:
                     observed_path.unlink(missing_ok=True)
-        from .no_root_cleanup import restore_stock_home
         stock_evidence = restore_stock_home(self)
         if not input_restored:
             raise UserError('LG Home launch was requested, but input restoration removal is unconfirmed. Keep recovery state and run cytv doctor before uninstalling.')

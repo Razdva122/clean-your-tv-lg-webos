@@ -24,6 +24,10 @@ class InputUnavailable(ValueError):
     """The validated channel is temporarily absent during device recreation."""
 
 
+class GuardianClosed(Exception):
+    """The health pipe has no reader left to supervise this attempt."""
+
+
 def query(fd, nr, size):
     value = bytearray(size)
     fcntl.ioctl(fd, 0x80000000 | (size << 16) | (ord('E') << 8) | nr, value, True)
@@ -177,7 +181,14 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
         guardian.register(health, select.POLLERR | select.POLLHUP | select.POLLNVAL)
     def send(message):
         data = message + b'\n'
-        if os.write(health, data) != len(data): raise RuntimeError('Short health write')
+        try:
+            written = os.write(health, data)
+        except BrokenPipeError as exc:
+            # Only this write proves the guardian pipe closed. Never retry
+            # against a different attempt or send LOST down the same pipe.
+            report('health', 'guardian_closed', exc, event='input-observer-exit')
+            raise GuardianClosed from exc
+        if written != len(data): raise RuntimeError('Short health write')
     transaction = os.environ.get('CYTV_INPUT_TRANSACTION', '')
 
     def report(phase, reason, error=None, *, event='input-observer-fault', channel=None):
@@ -285,8 +296,6 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
     def replace(deadline):
         try:
             result = reconnect(deadline)
-        except BrokenPipeError:
-            return False
         except (OSError, ValueError):
             result = False
         if result is False:
@@ -521,6 +530,8 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
         waiting()
         if replace(None):
             monitor(True)
+    except GuardianClosed:
+        return
     finally:
         if missing_at_start and fd is not None:
             close_remote(fd)

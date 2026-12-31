@@ -53,16 +53,13 @@ boot_identity = legacy.boot_identity
 verify_ready = legacy.verify_ready
 
 
-def luna(uri,payload,timeout=5,allow_failure=False,*,named=False):
+def luna(uri,payload,timeout=5,allow_failure=False,*,named=False,cleanup_timeout=1):
     # The controller runs as a standalone private runtime script, independently
     # of the provisioning process's package search path and working directory.
     try: from .transport import call
     except ImportError: from transport import call
-    if named:
-        return call(uri,payload,timeout=timeout,allow_failure=allow_failure,named=True)
-    if allow_failure:
-        return call(uri,payload,timeout=timeout,allow_failure=True)
-    return call(uri,payload,timeout=timeout)
+    return call(uri,payload,timeout=timeout,allow_failure=allow_failure,
+                named=named,cleanup_timeout=cleanup_timeout)
 
 
 def admission_valid(value):
@@ -331,8 +328,9 @@ def validate_chain(value):
     return value
 
 
-def read_chain(*, allow_missing=False, timeout=5):
-    reply=luna('luna://com.webos.service.config/getConfigs', {'configNames':[KEY]}, timeout=timeout)
+def read_chain(*, allow_missing=False, timeout=5, cleanup_timeout=1):
+    reply=luna('luna://com.webos.service.config/getConfigs', {'configNames':[KEY]},
+               timeout=timeout, cleanup_timeout=cleanup_timeout)
     if not isinstance(reply,dict) or reply.get('returnValue') is not True or not isinstance(reply.get('configs'),dict):
         raise ValueError('Cannot read configd filter chain')
     chain = reply['configs'].get(KEY)
@@ -592,11 +590,11 @@ def ribbon_filter_attached(chain, root):
             and adapter.broker_attached(adapter.RIBBON_ADAPTER))
 
 
-def filter_present(root, uid=0, *, timeout=5):
+def filter_present(root, uid=0, *, timeout=5, cleanup_timeout=1):
     adapter = embedded_adapter(root, uid)
     if adapter:
         return adapter.attached(root)
-    chain=read_chain(timeout=timeout)
+    chain=read_chain(timeout=timeout, cleanup_timeout=cleanup_timeout)
     if selection(root, uid)['schema'] == 5:
         return ribbon_filter_attached(chain, root)
     return reconcile(chain,root,False)!=chain
@@ -613,8 +611,10 @@ def controller_filter_present(root, uid, token):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise
-            # Luna can spend the read timeout again reaping the child.
-            return filter_present(root, uid, timeout=remaining / 2)
+            # Reserve at most the first attempt's termination grace for
+            # the retry. A stalled luna-send is killed after that grace.
+            cleanup = min(.15, remaining / 2)
+            return filter_present(root, uid, timeout=remaining - cleanup, cleanup_timeout=cleanup)
         except TimeoutError:
             try:
                 print(json.dumps({'event':'controller-configd-timeout', 'token':token}), flush=True)
@@ -858,6 +858,12 @@ def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False, boot_
     env={'PATH':'/usr/bin:/bin','LANG':'C'}
     if boot_restore:
         env['CYTV_BOOT_RESTORE']='1'
+        try:
+            intent = read_intent(root, uid)
+            if intent['enabled'] and intent['phase'] == 'active':
+                env['CYTV_BOOT_ACTIVE_TOKEN'] = intent['token']
+        except (OSError, ValueError, RuntimeError):
+            pass  # Missing attribution must never prevent stock recovery.
     reply=subprocess.run([str(helper),*args],stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,timeout=timeout,check=False)
     if len(reply.stdout)>16384:
@@ -1077,6 +1083,13 @@ def stock_surfaces(rows, *, allow_screensaver=False, background=None):
         if app != STOCK or window not in (CARD, HOME):
             return False
     return True
+
+
+def removal_surface_rows(reply):
+    rows = reply.get('foregroundAppInfo') if isinstance(reply, dict) else None
+    if not isinstance(rows, list) or reply.get('returnValue') is not True:
+        raise ValueError('LG compositor foreground unavailable; retain evidence')
+    return rows
 
 
 def removal_surface_result(rows, background):
@@ -1403,7 +1416,8 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             ribbon = webos5_removal and app == LIVE_TV
             # webOS 6 keeps the content card in SAM while stock Home is an
             # independent HOME surface above it (#440).
-            overlay = (for_removal and generic and selected['admission']['webos'].startswith('6.')
+            webos6_removal = for_removal and generic and selected['admission']['webos'].startswith('6.')
+            overlay = (webos6_removal
                        and isinstance(app, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,254}', app)
                        and app != STOCK and not app.startswith('com.cleanyourtv.')
                        and app not in ('com.local.nativehome', 'com.gathin.tvhome', SCREENSAVER[0], LIVE_TV))
@@ -1414,13 +1428,18 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             check = 'stock-surface-unavailable'
             background = app if ribbon or overlay else None
             surface_read = True
-            if ribbon_launch_chain is not None:
-                surfaces = wait_for_webos5_ribbon(background)
-            else:
-                surfaces = luna('luna://com.webos.surfacemanager/getForegroundAppInfo', {})
-            rows = surfaces.get('foregroundAppInfo') if isinstance(surfaces, dict) else None
-            if not isinstance(rows, list) or surfaces.get('returnValue') is not True:
-                raise ValueError('LG compositor foreground unavailable; retain evidence')
+            surface_uri = 'luna://com.webos.surfacemanager/getForegroundAppInfo'
+            surfaces = (wait_for_webos5_ribbon(background) if ribbon_launch_chain is not None
+                        else luna(surface_uri, {}))
+            rows = removal_surface_rows(surfaces)
+            # The guardian requested LG Home, but SAM can lead the compositor.
+            # Only wait on an empty display or the one matching content card.
+            surface_retry = webos6_removal and (not rows or (
+                overlay and len(rows) == 1 and stock_surfaces(rows, background=background)
+                and rows[0]['appId'] == background and rows[0].get('visible', True)))
+            if surface_retry:
+                time.sleep(.25)
+                rows = removal_surface_rows(luna(surface_uri, {}, timeout=.75))
             check = 'stock-surface-unverified'
             require_home_window = ribbon or overlay or ribbon_launch_chain is not None
             if (not 1 <= len(rows) <= 128
@@ -1437,7 +1456,7 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
                 raise ValueError('Stock LG Home routing changed during ribbon recovery')
             if overlay:
                 stock_chain(chain)
-            if ribbon_launch_chain is not None or overlay:
+            if ribbon_launch_chain is not None or overlay or surface_retry:
                 check = 'stock-foreground-unavailable'
                 foreground = luna(foreground_uri, {})
                 if not isinstance(foreground, dict) or foreground.get('returnValue') is not True:
@@ -1446,12 +1465,12 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
                 if foreground.get('appId') != app:
                     if ribbon_launch_chain is not None:
                         raise ValueError('Stock LG Home foreground changed during ribbon recovery')
-                    raise ValueError('Content foreground changed during stock Home verification')
+                    raise ValueError('Foreground changed during stock Home verification')
                 check = 'stock-routing-unverified'
             current = native(['--status'], root, uid)
             if (not stopped_stock(current) or current['token'] != after['token']
                     or reconcile(chain, root, False) != chain
-                    or (ribbon or overlay or ribbon_launch_chain is not None) and read_chain() != chain):
+                    or (ribbon or overlay or surface_retry or ribbon_launch_chain is not None) and read_chain() != chain):
                 raise ValueError('Stock LG Home routing unverified; retain evidence')
         if c3:
             # Only after retirement, including the independent UI check above.
@@ -1469,7 +1488,7 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             error.close_result = ui_failure.get('close_result')
         if ui_failure is not None or not for_removal or check == 'stock-destination-readback-unverified':
             error.restore_check = check
-            if surface_read and for_removal and generic and selected['admission']['webos'].startswith('6.'):
+            if surface_read and webos6_removal:
                 if check == 'stock-surface-unavailable':
                     error.surface_result = 'unreadable'
                 elif check == 'stock-surface-unverified':

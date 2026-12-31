@@ -89,13 +89,13 @@ def boot_uptime():
     return int(match[1] + match[2])
 
 
-def observe_restart(audit, transaction, kernel):
+def observe_restart(audit, transaction, kernel, *, rollback=False):
     # The original Root startup hook may be disabled while the package result
     # is unknown. Establish an independent witness for this recovery instead.
     if not re.fullmatch(SESSION_TOKEN, transaction):
         raise ValueError('Invalid Root recovery transaction')
     require_volatile_directory(RESTART_ROOT, '/run')
-    name = 'restart-' + transaction
+    name = ('rollback-restart-' if rollback else 'restart-') + transaction
     witnesses = type(audit)(RESTART_ROOT / 'clean-your-tv-root-update', uid=audit.uid)
     marker = witnesses.read(name)
     if marker is not None and (not isinstance(marker, dict) or set(marker) != {'token'}
@@ -105,7 +105,8 @@ def observe_restart(audit, transaction, kernel):
     proof = audit.read(name)
     if proof is not None:
         if (not isinstance(proof, dict) or set(proof) != {'kernel', 'token', 'uptime', 'verified', 'armed'}
-                or proof['kernel'] != kernel
+                or not isinstance(proof['kernel'], str) or not re.fullmatch(KERNEL_ID, proof['kernel'])
+                or (not rollback and proof['kernel'] != kernel)
                 or not isinstance(proof['token'], str) or not re.fullmatch(SESSION_TOKEN, proof['token'])
                 or type(proof['uptime']) is not int or proof['uptime'] < 0
                 or type(proof['verified']) is not bool or type(proof['armed']) is not bool
@@ -125,7 +126,7 @@ def observe_restart(audit, transaction, kernel):
             elapsed = HOST_RESTART_ELAPSED[1]  # Centiseconds, bounded by the SSH round trips.
             # Allow for clock drift and uptime sampling granularity.
             limit += max(0, elapsed * 999 // 1000 - 200)
-        if now < limit:
+        if now < limit or (rollback and proof['kernel'] != kernel):
             audit.write(name, dict(proof, verified=True))
             return
     # An absent marker without an uptime reset is ambiguous. Record a fresh
@@ -139,7 +140,7 @@ def observe_restart(audit, transaction, kernel):
     raise RestartRequired(marker['token'])
 
 
-def stopped_before_recovery(device, transaction, current=None, *, audit=None):
+def stopped_before_recovery(device, transaction, current=None, *, audit=None, rollback=False):
     root = device.root_state
     if json.loads(read(root / 'update-block.json')) != {'transaction': transaction}:
         raise ValueError('Matching Home reservation required')
@@ -164,6 +165,15 @@ def stopped_before_recovery(device, transaction, current=None, *, audit=None):
                                   or suspended.get('phase') != 'disabled'
                                   or suspended.get('enabled') is not False):
         raise ValueError('Disabled Home suspension required')
+    if rollback:
+        # Even a different kernel from the Home ticket can predate rollback.
+        try:
+            observe_restart(audit, transaction, current, rollback=True)
+        except RestartRequired:
+            raise
+        except (OSError, ValueError):
+            raise RestartUnverified('Verified restart after rollback submission required') from None
+        return suspended, current
     if current != previous[1]:
         return suspended, current
     if previous[2] is not None:
@@ -255,7 +265,7 @@ def restore_stock_setting(device, store, transaction, suspended, boot, call):
     return recovering
 
 
-def prepare_recovery(device, tx, audit):
+def prepare_recovery(device, tx, audit, *, rollback=False):
     from package_identity import TransitionUnknown
     from updater.luna import call
     from updater.package import inspect_package, safe_bytes, verify_payload
@@ -272,18 +282,21 @@ def prepare_recovery(device, tx, audit):
     device.require_graphics(candidate, device.graphics_resolution())
     before = inspect_package(safe_bytes(device.cached(prior), uid=device.store.uid), prior)
     after = inspect_package(safe_bytes(device.cached(candidate), uid=device.store.uid), candidate)
-    if shutil.disk_usage(device.state).free < candidate['size'] + 64 * 1024 * 1024:
+    if shutil.disk_usage(device.state).free < (prior if rollback else candidate)['size'] + 64 * 1024 * 1024:
         raise ValueError('Insufficient space for Root update recovery')
-    try:
-        verify_payload(device.installed_root, after, uid=device.store.uid)
-    except (OSError, ValueError):
+    if rollback:
         verify_payload(device.installed_root, before, uid=device.store.uid)
+    else:
+        try:
+            verify_payload(device.installed_root, after, uid=device.store.uid)
+        except (OSError, ValueError):
+            verify_payload(device.installed_root, before, uid=device.store.uid)
 
     idle = call('luna://com.webos.appInstallService/status', {'subscribe': True})
     if (idle.get('returnValue') is not True or idle.get('subscribed') is not True
             or idle.get('status', {}).get('apps') != []):
         raise ValueError('Idle webOS package installer required')
-    suspended, boot = stopped_before_recovery(device, tx['id'], audit=audit)
+    suspended, boot = stopped_before_recovery(device, tx['id'], audit=audit, rollback=rollback)
     if restore_stock_setting(device, audit, tx['id'], suspended, boot, call):
         device.restore_route()
     route = device.routing_status()
@@ -291,13 +304,75 @@ def prepare_recovery(device, tx, audit):
         raise ValueError('Verified LG Home routing required')
 
 
-def rollback_outcome_unknown(tx):
+def rollback_outcome_unknown(tx, *, before_reconcile=False):
     rollback = tx['rollbackEvidence']
-    return (tx['phase'] == 'recovery-required' and tx['rollbackAttempted']
+    stopped = tx['phase'] == 'recovery-required' or (before_reconcile and tx['phase'] == 'rolling-back')
+    return (stopped and tx['rollbackAttempted']
             and rollback['submitted'] is not None and rollback['terminal'] is None)
 
 
-def recover_update(manager, device, store, ownership, check, app, observe, close):
+def recover_interrupted_rollback(manager, device, store, ownership, record, tx, audit, app, observe, close):
+    from installation import terminal_install
+    from observed_install import OutcomeUnknown
+
+    prior = tx['prior']
+    package = str(device.cached(prior))
+    submitted = {'package': package, 'version': prior['version']}
+    if (record['terminal'] or record['stage'] != 'recovery-required'
+            or not rollback_outcome_unknown(tx) or 'rollbackRecovery' in tx
+            or tx['rollbackEvidence']['submitted'] != submitted
+            or device.screensaver_pending(tx)
+            or store.read('ready-rollback-' + tx['id']) is not None
+            or not manager._receipt(tx, 'ready') or manager._receipt(tx, 'confirm') is not None):
+        raise ValueError('Interrupted rollback after unconfirmed Root launch required')
+
+    prepare_recovery(device, tx, audit, rollback=True)
+    name = 'rollback-recovery-' + tx['id'] + '-' + digest(encode(tx))
+    saved = audit.read(name)
+    if saved is not None and saved != tx:
+        raise ValueError('Original rollback archive changed')
+    if saved is None:
+        audit.write(name, tx)
+    close()
+
+    def on_ready():
+        nonlocal tx
+        if 'rollbackRecovery' in tx:
+            raise ValueError('Duplicate rollback recovery submission')
+        # Reserve once before dev/install. Leave the old unknown outcome in
+        # the archive and keep the worker stopped until a new receipt exists.
+        tx['rollbackRecovery'] = name
+        tx = manager._save(tx)
+
+    def completed(result):
+        nonlocal tx
+        if (tx.get('rollbackRecovery') != name or not terminal_install(result, app)
+                or result['event']['details']['ipkFile'] ==
+                tx['installEvidence']['terminal']['event']['details']['ipkFile']):
+            raise InstallerOutcomeUnknown(rollback=True)
+        tx['rollbackEvidence']['terminal'] = {'success': True, 'event': result['event']}
+        tx = manager._save(tx, 'rolling-back', '')
+        ownership.stage(record, tx['phase'])
+
+    # Older pinned observers only return the matched event after cleanup.
+    import inspect
+    options = {'on_completed': completed} if 'on_completed' in inspect.signature(observe).parameters else {}
+    try:
+        result = observe(app, package, timeout=180, on_ready=on_ready,
+                         on_accepted=lambda event: audit.write('rollback-accepted-' + tx['id'], event),
+                         **options)
+    except OutcomeUnknown:
+        if 'rollbackRecovery' not in tx:
+            raise
+        raise InstallerOutcomeUnknown(rollback=True) from None
+    if not options:
+        completed(result)
+    if tx['phase'] != 'rolling-back':
+        raise InstallerOutcomeUnknown(rollback=True)
+    return tx
+
+
+def recover_update(manager, device, store, ownership, check, app, observe, close, *, rollback=False):
     from installation import terminal_install
     from observed_install import OutcomeUnknown
 
@@ -315,9 +390,12 @@ def recover_update(manager, device, store, ownership, check, app, observe, close
             evidence = tx['installEvidence']
             archive_name = tx.get('installRecovery')
             audit = type(store)(Path(store.root) / 'install-recovery', uid=store.uid)
+            if rollback and archive_name is None:
+                raise ValueError('Original Root recovery archive required')
             if archive_name is not None:
                 original = audit.read(archive_name)
-                if (not original or archive_name != 'install-recovery-' + tx['id'] + '-' + digest(encode(original))
+                if (not isinstance(original, dict) or original.get('id') != tx['id']
+                        or archive_name != 'install-recovery-' + tx['id'] + '-' + digest(encode(original))
                         or any(original.get(key) != tx[key] for key in ('prior', 'candidate', 'profile', 'profileDigest'))
                         or original.get('installEvidence') != {'submitted': submitted, 'terminal': None}):
                     raise ValueError('Original Root recovery archive changed')
@@ -325,6 +403,9 @@ def recover_update(manager, device, store, ownership, check, app, observe, close
                 if (not terminal or terminal['success'] is not True or evidence['submitted'] != submitted
                         or not terminal_install({'completed': True, 'event': terminal.get('event')}, app)):
                     raise InstallerOutcomeUnknown(rollback=False)
+                if rollback:
+                    return recover_interrupted_rollback(manager, device, store, ownership, record, tx,
+                                                        audit, app, observe, close)
                 if rollback_outcome_unknown(tx):
                     raise InstallerOutcomeUnknown(rollback=True)
                 if tx['phase'] not in ('installing', 'awaiting-launch', 'verifying', 'complete',
@@ -338,7 +419,9 @@ def recover_update(manager, device, store, ownership, check, app, observe, close
                 return tx
             # A normal OTA can lose the rollback receipt without ever having
             # entered desktop recovery. Never submit the candidate again.
-            if rollback_outcome_unknown(tx):
+            # Under the exclusive worker lock the journal can still predate
+            # boot reconciliation. Live polling must wait for the worker.
+            if rollback_outcome_unknown(tx, before_reconcile=True):
                 raise InstallerOutcomeUnknown(rollback=True)
             if (record['terminal'] or tx['rollbackAttempted']
                     or tx['phase'] not in ('installing', 'recovery-required')
@@ -403,7 +486,7 @@ def wait_for_recovery(manager, tx, ownership, lease_id, *, timeout, sleep=time.s
         sleep(.25)
 
 
-def entry():
+def entry(rollback):
     if os.geteuid() != 0:
         raise PermissionError('Root recovery required')
     load_sources(STATE / 'code', original_code(STATE), standalone=True)
@@ -431,7 +514,7 @@ def entry():
     with worker_lock():
         original = ownership.status()
         tx = recover_update(manager, device, store, ownership,
-                            lambda: pending_journals('root-update'), APP, install, close)
+                            lambda: pending_journals('root-update'), APP, install, close, rollback=rollback)
     if tx.get('homeResumePhase') != tx['phase']:
         spawn_worker()
     phase = wait_for_recovery(manager, tx, ownership, original['id'], timeout=2 * HEALTH_SECONDS + 30)
@@ -439,10 +522,10 @@ def entry():
 '''
 
 
-def program(elapsed=None):
-    return SCRIPT + f'\nHOST_RESTART_ELAPSED = {elapsed!r}\n' + r'''
+def program(elapsed=None, *, rollback=False):
+    return SCRIPT + f'\nRECOVER_ROLLBACK = {bool(rollback)!r}\nHOST_RESTART_ELAPSED = {elapsed!r}\n' + r'''
 try:
-    entry()
+    entry(RECOVER_ROLLBACK)
 except RestartRequired as error:
     print(json.dumps({'returnValue': False, 'reason': 'restart-required', 'token': error.args[0]}), flush=True)
 except RestartUnverified:
@@ -508,7 +591,7 @@ def _clock_session():
         return None
 
 
-def run(installer, command):
+def run(installer, command, *, rollback=False):
     session = _clock_session()
     path = None
     if session:
@@ -521,7 +604,7 @@ def run(installer, command):
     elapsed = None
     if observation is not None and before >= observation['observed']:
         elapsed = (observation['token'], (before - observation['observed']) // 10_000_000)
-    reply = json.loads(installer.remote.run(command, data=program(elapsed).encode(), timeout=570))
+    reply = json.loads(installer.remote.run(command, data=program(elapsed, rollback=rollback).encode(), timeout=570))
     after = time.monotonic_ns()
 
     restart = {'returnValue': False, 'reason': 'restart-required'}

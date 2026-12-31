@@ -1557,6 +1557,57 @@
       initialInputFocus = firstInput;
     window.HomeAppControls = {
       launch: launchApp,
+      reportInfo: function (isRoot) {
+        function read(uri, params) {
+          return new Promise(function (resolve) {
+            callLuna(
+              uri,
+              params,
+              function (reply) {
+                resolve(reply && reply.returnValue === true ? reply : {});
+              },
+              2000
+            );
+          });
+        }
+        var helperId = 'com.local.nativehome',
+          launcher = window.ThemeData
+            ? ThemeData.request(
+                'appinfo.json',
+                65536,
+                true,
+                null,
+                Date.now() + 2000
+              )
+                .then(function (bytes) {
+                  return JSON.parse(ThemeData.decode(bytes)).version;
+                })
+                .catch(function () {
+                  return null;
+                })
+            : null;
+        return Promise.all([
+          read('luna://com.webos.service.tv.systemproperty/getSystemInfo', {
+            keys: ['modelName', 'firmwareVersion', 'sdkVersion']
+          }),
+          isRoot
+            ? {}
+            : read('luna://com.webos.applicationManager/getAppInfo', {
+                id: helperId
+              }),
+          launcher
+        ]).then(function (results) {
+          var tv = results[0],
+            helper = results[1].appInfo;
+          return {
+            launcher: results[2],
+            model: tv.modelName,
+            firmware: tv.firmwareVersion,
+            sdk: tv.sdkVersion,
+            helper: helper && helper.id === helperId ? helper.version : null
+          };
+        });
+      },
       refresh: function () {
         var editButton = getElement('homeEditTiles');
         if (editButton) editButton.disabled = !editableTileCount();
@@ -3240,7 +3291,7 @@
       !undoState &&
       !previewDialogOpen()
     ) {
-      if (!event.repeat) window.NoRootHomeWindow.dismiss();
+      if (!event.repeat) window.NoRootHomeWindow.dismiss(undefined, true);
       event.preventDefault();
       return;
     }
