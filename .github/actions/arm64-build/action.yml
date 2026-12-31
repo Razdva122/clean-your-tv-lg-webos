@@ -1,0 +1,59 @@
+name: Build the frozen Apple Silicon desktop and independent references
+description: Shared native steps for the primary and reserve full candidate workers
+inputs:
+  image:
+    description: Expected GitHub-hosted macOS label
+    required: true
+  homebrew:
+    description: Include the single-tile reference
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Require exact candidate and native image
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+      run: |
+        test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+        test "$(uname -m)" = arm64
+        test "macos-$(sw_vers -productVersion | cut -d. -f1)" = "$IMAGE"
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: package-lock.json
+    - shell: bash
+      run: npm ci --ignore-scripts --no-audit --no-fund
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+        cache: pip
+        cache-dependency-path: |
+          cytv/build-requirements.txt
+          cytv/requirements.txt
+          scripts/build-requirements.txt
+    - shell: bash
+      run: python -m pip install -r cytv/build-requirements.txt
+    - shell: bash
+      env:
+        QT_QPA_PLATFORM: offscreen
+      run: python -m scripts.test_macos
+    - shell: bash
+      run: |
+        python scripts/build-cytv.py --desktop --clean-install
+        lipo dist/cytv -verify_arch arm64
+        ditto -x -k dist/cytv-macos-arm64.zip "$RUNNER_TEMP/arm64-verify"
+        bundle="$RUNNER_TEMP/arm64-verify/cytv.app"
+        lipo "$bundle/Contents/MacOS/cytv" -verify_arch arm64
+        codesign --verify --deep --strict "$bundle"
+        mkdir -p build/arm64/cli build/arm64/desktop
+        cp dist/cytv build/arm64/cli/
+        cp dist/cytv-macos-arm64.zip build/arm64/desktop/
+    - if: inputs.homebrew == 'true'
+      shell: bash
+      run: |
+        python scripts/build-cytv.py --single-tile --payload-only
+        cp -R build/cytv/payload build/arm64/homebrew
+    - shell: bash
+      run: python -m homebrew.transition.root --desktop-reference --output build/arm64/catalog

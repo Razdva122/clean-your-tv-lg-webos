@@ -54,7 +54,7 @@ class CIProfiles(unittest.TestCase):
                          'updater-service', 'updater-app', 'tests'):
                 (checkout / name).symlink_to(ROOT / name, target_is_directory=True)
             traces = {}
-            profiles = ['ui', 'tv', 'tv-runtime', 'tv tv-runtime', '']
+            profiles = ['ui', 'tv', 'tv-runtime', 'tv tv-runtime', 'remote', 'tv-runtime remote', '']
             profiles += [f'--shard {index}/{count}' for count in (1, 2, 3, 4)
                          for index in range(1, count + 1)]
             for profile in profiles:
@@ -92,6 +92,11 @@ class CIProfiles(unittest.TestCase):
             self.assertNotIn('python3 -m unittest discover -s tests/system_updates', traces['--shard 1/4'])
             self.assertIn('node tests/root-decoder-ui.cjs', traces['--shard 2/4'])
             self.assertNotIn('node tests/root-decoder-ui.cjs', traces['--shard 1/4'])
+            self.assertEqual(traces['tv-runtime'], traces['tv-runtime remote'])
+            self.assertFalse(Counter(traces['remote']) - Counter(traces['tv-runtime']))
+            for name in ('test_relay_watchdog.c', 'test_relay_ir.c', 'test_filter.c',
+                         'controller-watchdog.cjs', 'controller-ir-home.cjs'):
+                self.assertIn(name, '\n'.join(traces['remote']))
             self.assertEqual(traces['tv'], traces['ui'] + traces['tv-runtime'])
             self.assertEqual(traces['tv'], traces['tv tv-runtime'])
             self.assertNotIn('npm run test:themes', traces['tv-runtime'])
@@ -118,11 +123,11 @@ class CIProfiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             temp = Path(directory)
             (temp / 'scripts').mkdir()
-            runner = temp / 'scripts/test.sh'
+            runner = temp / 'scripts/test-parallel.sh'
             runner.write_text('#!/bin/sh\nprintf "%s" "$*" > selected\n')
             runner.chmod(0o755)
-            for missing, expected in [('tv-runtime', '--shard 2/4 tv-runtime'),
-                                      ('installer setup', '--shard 2/4 installer setup'), ('', None)]:
+            for missing, expected in [('tv-runtime', 'runtime 2/4 tv-runtime'),
+                                      ('installer setup', 'runtime 2/4 installer setup'), ('', None)]:
                 (temp / 'selected').unlink(missing_ok=True)
                 subprocess.run(['bash', '-e', '-c', script], cwd=temp,
                                env={**os.environ, 'MISSING': missing, 'SHARD': '2/4'}, check=True)

@@ -127,7 +127,10 @@ class HostProduct:
         self.place_companions(prior)
         self.mutable = {}
         if self.edition == 'no-root':
-            state = self.adapter.installed_root/'usr/palm/applications/com.local.nativehome/state'
+            helper = next(c['application'] for c in prior['components'] if c['name'] == 'helper')
+            if helper not in ('com.local.nativehome', 'click.cytv.helper'):
+                raise ValueError('Unexpected Helper identity')
+            state = self.adapter.installed_root/'usr/palm/applications'/helper/'state'
             state.mkdir(parents=True, exist_ok=True)
             self.mutable = {state/'screensaver-preference.json': json.dumps(dict(
                 enabled=True, scope='global', mode='video', assetId='ribbon-video', quality='1080p',
@@ -283,7 +286,7 @@ class HostProduct:
         return {'hostSimulation': True}
 
 
-def exercise(directory, latest, key, variant, first, last, old, new, slots, *, check_again=False):
+def exercise(directory, latest, key, variant, first, last, old, new, slots, *, check_again=False, on_rollback=None):
     store = Store(directory / 'journal', uid=os.geteuid())
     host = HostProduct(directory, latest, key, variant, first, last, old, new, store, slots)
     profile = dict(schema=1, inventory=dict(apps=[], inputs=[]),
@@ -333,6 +336,8 @@ def exercise(directory, latest, key, variant, first, last, old, new, slots, *, c
         raise ValueError('Product ran without the offline rollback check')
     if first_companions != inventory(directory / 'companions'):
         raise ValueError('Companion bytes differ after product rollback')
+    if on_rollback:
+        on_rollback(store, host)
     return dict(variant=variant, productPhase=manager.status()['phase'],
                 originalFilesRestored=True, profileRestored=True, offlineRollback=True,
                 helperSettingsRestored=True if host.mutable else None)

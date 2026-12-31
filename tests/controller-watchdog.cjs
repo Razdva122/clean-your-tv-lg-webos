@@ -3054,3 +3054,60 @@ test('#1274: no renderer signal belongs only to an uninterrupted recording and p
     if (action === 'silent') assert.equal(samples().length, 3);
   }
 });
+
+// Connect the production C relay's protocol to the production JS controller.
+// Only the evdev, storage, clock and webOS service boundaries are simulated.
+if (process.env.CYTV_REPLAY_MAGIC === '1') {
+  for (const scenario of [
+    'home',
+    'hold',
+    'off',
+    'back',
+    'navigation',
+    'interrupted',
+    'triple'
+  ]) {
+    test('Magic replay through relay and controller: ' + scenario, () => {
+      const c = controller({ homeInitiallyOff: scenario === 'off' });
+      const worker = c.workers[0];
+      const output = require('node:child_process').execFileSync(
+        'build/tests/test-relay-ir',
+        ['replay', scenario],
+        { env: worker.env, encoding: 'utf8', timeout: 5000 }
+      );
+      // The fixture already acknowledged READY during controller startup.
+      const [, stream] = output.split('READY\n');
+      assert.ok(stream);
+      const emergency = scenario === 'triple';
+      assert.ok(
+        stream.endsWith(emergency ? 'EXIT 27 triple-home\n' : 'EXIT 0\n')
+      );
+      if (scenario === 'back')
+        assert.match(stream, /BACK_DOWN\n[\s\S]*BACK_UP\n/);
+      const before = c.launches.length;
+      for (const line of stream.trimEnd().split('\n')) {
+        worker.stdout.emit('data', Buffer.from(line + '\n'));
+      }
+      const opened = c.launches.slice(before);
+      if (['off', 'back', 'navigation'].includes(scenario))
+        assert.deepEqual(opened, []);
+      else {
+        assert.equal(opened[0], 'com.gathin.tvhome');
+        if (['home', 'hold'].includes(scenario)) assert.equal(opened.length, 1);
+      }
+      assert.ok(!opened.includes('com.webos.app.home'));
+      if (emergency) {
+        c.close(27, null, worker, null);
+        assert.equal(
+          c.logs.find((x) => x.event === 'worker-exit').release,
+          'triple-home'
+        );
+        assert.ok(!c.launches.includes('com.webos.app.home'));
+        c.cleanup();
+        assert.ok(blocked(c));
+        assert.equal(c.launches.at(-1), 'com.webos.app.home');
+        assert.equal(c.workers.length, 1);
+      }
+    });
+  }
+}

@@ -49,7 +49,7 @@ python_suite() {
 # No arguments runs the full suite (local checks and release validation).
 selected=" ${*:-ui tv installer android setup preview} "
 for component in "$@"; do
-  case "$component" in ui|tv|tv-runtime|installer|android|setup|preview) ;; *) echo "Unknown test component: $component" >&2; exit 2 ;; esac
+  case "$component" in ui|tv|tv-runtime|remote|installer|android|setup|preview) ;; *) echo "Unknown test component: $component" >&2; exit 2 ;; esac
 done
 has() { [[ "$selected" == *" $1 "* ]]; }
 
@@ -104,12 +104,13 @@ node tests/home-control-jail.cjs
 node tests/resume.cjs
 node tests/controller-resume.cjs
 node tests/controller-keep-source.cjs
-node --test tests/controller-resume-home.cjs tests/controller-watchdog.cjs
+fi
+fi
+
+# Focused synthetic replay uses the same relay and controller as full CI.
+if on_shard 2 && { has remote || has tv || has tv-runtime; }; then
 node tests/controller-home.cjs
 node tests/controller-ir-home.cjs
-for test in native/prototype/test-*.cjs; do node "$test"; done
-"$PYTHON" -m unittest discover -s tests -p test_stop_fs.py
-"$PYTHON" -m unittest discover -s tests -p 'test_private*.py'
 mkdir -p build/tests
 cc -std=c99 -Wall -Wextra -Werror native/prototype/filter.c native/prototype/test_filter.c -o build/tests/test-filter
 cc -std=c99 -Wall -Wextra -Werror native/prototype/test_startup.c -o build/tests/test-startup
@@ -124,10 +125,18 @@ build/tests/test-relay-watchdog > build/tests/relay-watchdog.log
 tail -1 build/tests/relay-watchdog.log
 cc -std=c99 -Wall -Wextra -Werror native/prototype/test_relay_ir.c native/prototype/filter.c -o build/tests/test-relay-ir
 build/tests/test-relay-ir
+CYTV_REPLAY_MAGIC=1 node --test tests/controller-resume-home.cjs tests/controller-watchdog.cjs
 for scenario in off-on overflow-taps overflow-press overflow-emergency; do
   build/tests/test-relay-ir "$scenario"
 done
 build/tests/test-filter
+fi
+
+if has tv || has tv-runtime; then
+if on_shard 2; then
+for test in native/prototype/test-*.cjs; do node "$test"; done
+"$PYTHON" -m unittest discover -s tests -p test_stop_fs.py
+"$PYTHON" -m unittest discover -s tests -p 'test_private*.py'
 for file in launcher/*.js native/app/*.js native/service/*.js renewal-service/*.js; do node --check "$file"; done
 fi
 

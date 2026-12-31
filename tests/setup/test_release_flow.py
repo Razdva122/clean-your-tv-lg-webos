@@ -57,6 +57,17 @@ class ReleaseFlow(unittest.TestCase):
             with self.subTest(jobs=broken), self.assertRaises(ValueError):
                 self.flow.validate_build_jobs(broken)
 
+    def test_release_requires_both_native_mac_builds_even_with_successful_summaries(self):
+        for name in ('build (macos-15, cytv-macos-arm64, dist/cytv)',
+                     'build (macos-15-intel, cytv-macos-x64, dist/cytv)'):
+            self.assertIn(name, self.flow.BUILD_JOBS)
+            for state in ('skipped', 'cancelled', 'failure'):
+                with self.subTest(name=name, state=state), self.assertRaises(ValueError):
+                    self.flow.validate_build_jobs([
+                        {'name': job, 'conclusion': state if job == name else 'success'}
+                        for job in self.flow.BUILD_JOBS
+                    ])
+
     def test_quick_success_cannot_replace_full_suite_and_browser_evidence(self):
         jobs = [{'name': name, 'conclusion': 'success'} for name in self.flow.BUILD_JOBS]
         for required in ('validation / full-release', 'validation / browser', 'homebrew-catalogs'):

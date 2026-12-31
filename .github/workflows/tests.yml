@@ -24,6 +24,7 @@ jobs:
       linux_image: ${{ steps.linux-image.outputs.image }}
       any: ${{ steps.scope.outputs.any }}
       ui: ${{ steps.scope.outputs.ui }}
+      heic_matrix: ${{ steps.scope.outputs.heic_matrix }}
       runtime_matrix: ${{ steps.scope.outputs.runtime_matrix }}
       runtime: ${{ steps.scope.outputs.runtime }}
       tv: ${{ steps.scope.outputs.tv }}
@@ -91,16 +92,9 @@ jobs:
         if: runner.os == 'Linux' && needs.scope.outputs.any == 'true'
       - run: python -m pip install -r cytv/requirements.txt
         if: runner.os == 'Linux' && needs.scope.outputs.any == 'true'
-      - run: python -m pip install -r cytv/build-requirements.txt
-        if: runner.os == 'macOS'
-      - name: Check native macOS installer behavior
-        if: runner.os == 'macOS'
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: python -m scripts.test_macos
       - name: Select fresh runtime units from authenticated evidence
         id: evidence
-        if: runner.os != 'macOS' && (needs.scope.outputs.runtime == 'true' || needs.scope.outputs.setup == 'true')
+        if: needs.scope.outputs.runtime == 'true' || needs.scope.outputs.setup == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           MATRIX_OS: ${{ matrix.os }}
@@ -170,7 +164,7 @@ jobs:
         run: |
           read -r -a components <<< "$MISSING"
           if [ "${#components[@]}" -gt 0 ]; then
-            scripts/test.sh --shard "$SHARD" "${components[@]}"
+            bash scripts/test-parallel.sh runtime "$SHARD" "${components[@]}"
           fi
       - name: Retain installer test timings and skip reasons
         if: always() && steps.evidence.outputs.fresh == 'true'
@@ -305,13 +299,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-latest
-            browsers: webkit chromium
-            engines: webkit,chromium
-          - os: ubuntu-24.04
-            browsers: chromium firefox
-            engines: chromium,firefox
+        include: ${{ fromJSON(needs.scope.outputs.heic_matrix) }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read

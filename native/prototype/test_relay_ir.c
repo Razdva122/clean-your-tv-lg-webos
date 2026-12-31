@@ -14,6 +14,9 @@
 #include <string.h>
 #include <stdarg.h>
 #include <assert.h>
+#ifdef NDEBUG
+#error "Relay QA requires active assertions"
+#endif
 #ifndef _IOC_READ
 #define _IOC_READ IOC_OUT
 #endif
@@ -27,6 +30,8 @@ static ssize_t fake_read(int,void*,size_t),fake_write(int,const void*,size_t);
 #define flock fake_flock
 #define read fake_read
 #define write fake_write
+/* A replay must never inspect or publish the installed Helper generation. */
+#define CYTV_GENERATION_DIRECTORY "/dev/null/cytv-simulation"
 #define main relay_main
 #include "relay.c"
 #undef main
@@ -34,6 +39,8 @@ static uint64_t now;static int grabbed,ir_grabbed,step,irhome,lost,hangup,polls;
 static int waiting_ir,returned_ir,magic_batch;
 static int home_held,forwarded[8],forward_count;
 static int panel_reports;
+static int replay, blocked_write, emitted, forwarded_keys;
+static struct ev keys[16];
 static size_t passed;
 static const struct ev *batch;
 static size_t batch_size;
@@ -98,6 +105,20 @@ static ssize_t fake_read(int fd,void*b,size_t size){(void)size;if(fd==0){*(char*
  }
  if(fd==(magic_batch?10:12)&&grabbed&&step<steps){struct ev e={0,0,script[step][0]<0?0:1,(uint16_t)(script[step][0]==-2?3:script[step][0]==-3?0:script[step][0]),script[step][1]};step++;memcpy(b,&e,sizeof e);return sizeof e;}errno=EAGAIN;return -1;}
 static ssize_t fake_write(int fd,const void*b,size_t size){
+ if(replay){
+  if(fd==1){
+   if(fwrite(b,1,size,stdout)!=size)abort();
+   if(size==5&&!memcmp(b,"HOME\n",5))emitted++;
+  }
+  if(fd==4&&size==7&&!memcmp(b,"stopped",7))blocked_write++;
+  if(fd==11){
+   const struct ev *events=b;
+   for(size_t i=0;i<size/sizeof *events;i++)if(events[i].type==1){
+    assert(forwarded_keys<LENGTH(keys));
+    keys[forwarded_keys++]=events[i];
+   }
+  }
+ }
  if(fd==1&&size>=6&&!memcmp(b,"PANEL ",6)){
   assert(magic_batch&&batch);
   assert(size==11&&!memcmp(b,"PANEL 5100\n",11));
@@ -184,7 +205,46 @@ static void queued_cases(void){
  queued(wall,sizeof wall,1,0);
  queued(invalid,sizeof invalid,1,0);
 }
+/* Closed, deterministic QA scenarios. Only fake_poll/read supply input.
+ * Feed the real relay output to the controller fixture in a separate process. */
+static int replay_magic(const char *scenario){
+ static const int tap[][2]={{773,1},{773,0}};
+ static const int hold[][2]={{773,1},{773,2},{773,2},{773,2},{773,2},{773,2},{773,0}};
+ static const int triple[][2]={{773,1},{773,0},{773,1},{773,0},{773,1},{773,0}};
+ static const int back[][2]={{412,1},{412,0}};
+ static const int navigation[][2]={
+  {103,1},{103,2},{103,0},{108,1},{108,0},{105,1},{105,0},{106,1},{106,0},
+  {28,1},{28,0},{114,1},{114,0},{115,1},{115,0}};
+ static const int interrupted[][2]={{773,1},{773,0},{773,1},{773,0},{115,1},{115,0},{773,1},{773,0}};
+ int expected=1,reason=0;
+ char *args[]={"relay","--home-off",NULL};
+ int off=!strcmp(scenario,"off");
+ if(off||!strcmp(scenario,"home")){
+  script=tap;steps=LENGTH(tap);
+  if(off)expected=0;
+ }else if(!strcmp(scenario,"hold")){script=hold;steps=LENGTH(hold);}
+ else if(!strcmp(scenario,"triple")){script=triple;steps=LENGTH(triple);expected=3;reason=27;}
+ else if(!strcmp(scenario,"back")){script=back;steps=LENGTH(back);expected=0;}
+ else if(!strcmp(scenario,"navigation")){script=navigation;steps=LENGTH(navigation);expected=0;}
+ else if(!strcmp(scenario,"interrupted")){script=interrupted;steps=LENGTH(interrupted);expected=3;}
+ else return 2;
+ magic_batch=replay=1;
+ int actual=relay_main(off?2:1,args);
+ assert(actual==reason&&step==steps&&emitted==expected);
+ assert(!grabbed&&!ir_grabbed&&!home_held&&!irhome&&blocked_write==1);
+ /* Every non-Home event must survive unchanged and in order. */
+ int sent=0;
+ for(int i=0;i<steps;i++){
+  if(script[i][0]==773&&!off)continue;
+  assert(sent<forwarded_keys);
+  assert(keys[sent].code==script[i][0]&&keys[sent].value==script[i][1]);
+  sent++;
+ }
+ assert(sent==forwarded_keys);
+ return 0;
+}
 int main(int argc,char**argv){
+ if(argc==3&&!strcmp(argv[1],"replay"))return replay_magic(argv[2]);
  char*args[]={"relay",NULL};
  if(argc==2){
   int expected=0,reason=0;
