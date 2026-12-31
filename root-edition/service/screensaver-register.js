@@ -268,7 +268,7 @@ module.exports = function (service, options) {
     } else if (!ready) stop();
     return true;
   }
-  function execute(command, payload, expected) {
+  function execute(command, payload, expected, recheckSharedTimeout) {
     // Share an in-flight check across the monitor, focus refresh and Preview.
     // Recheck if the runtime sampled the foreground before this request.
     if (
@@ -276,11 +276,16 @@ module.exports = function (service, options) {
       pendingStatus &&
       pendingStatus.revision === expected
     ) {
+      // A focus refresh or OK can join a poll already inside Luna. If that
+      // poll times out, give the callers one shared read of their own.
+      // Never replay a launch or retry an explicit loss of authority.
       var requested = now();
-      return pendingStatus.promise.then(function (snapshot) {
+      var shared = pendingStatus;
+      var recheck = recheckSharedTimeout && shared.started;
+      return shared.promise.then(function (snapshot) {
         if (
-          snapshot &&
-          snapshot.observedAtMs < requested &&
+          ((snapshot && snapshot.observedAtMs < requested) ||
+            (recheck && shared.retryable)) &&
           expected === revision &&
           !disposed
         )
@@ -294,6 +299,7 @@ module.exports = function (service, options) {
       .then(function () {
         if (disposed || expected !== revision) return null;
         began = now();
+        if (read) read.started = true;
         return options.execute(command, payload);
       })
       .then(
@@ -305,6 +311,7 @@ module.exports = function (service, options) {
             snapshot.state &&
             snapshot.state.enabled === true &&
             snapshot.state.scope === 'global';
+          if (read) read.retryable = retryable;
           if (snapshot && !retryable) {
             apply(snapshot, began, expected);
             return snapshot;
@@ -436,7 +443,9 @@ module.exports = function (service, options) {
         stop();
         payload = settings.normalize(payload);
       }
-      execute(command, command === 'configure' ? payload : null, expected).then(
+      var data = command === 'configure' ? payload : null;
+      var recheckSharedTimeout = preview || method === 'screensaverStatus';
+      execute(command, data, expected, recheckSharedTimeout).then(
         function (snapshot) {
           if (!snapshot || expected !== revision || disposed) {
             message.respond(response(false, false));
