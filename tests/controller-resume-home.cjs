@@ -14,6 +14,7 @@ function controller({
   automatic = true,
   blocked = false,
   initialControl = null,
+  keepSource = false,
   startedAt = 1000,
   pid = 1,
   startupForeground = (done) => done(LG),
@@ -40,6 +41,8 @@ function controller({
     logs = [];
   const dir =
     '/media/developer/apps/usr/palm/applications/com.local.nativehome/state/';
+  if (keepSource)
+    files.set(dir + 'home-control.json', JSON.stringify({ keepSource }));
   if (homeManifest)
     files.set(
       '/media/developer/apps/usr/palm/applications/com.gathin.tvhome/appinfo.json',
@@ -4354,6 +4357,75 @@ test('early popup Back cancels the matching automatic retry over LG only', () =>
         c.advance(6000);
         assert.equal(c.homeCalls().length, stale ? 3 : 2);
       }
+});
+
+test('#1264: LG Home during startup backoff prompts one immediate fresh read', () => {
+  for (const twoPackage of [false, true]) {
+    for (const target of [LG, LIVE_TV, 'stop', 'sleep', 'input']) {
+      const reads = [];
+      const c = controller({
+        twoPackage,
+        deferStartup: true,
+        startupForeground: (done) => done(null),
+        foregroundRead: (done) => reads.push(done)
+      });
+      c.advance(625);
+      c.fg(LG);
+      assert.equal(reads.length, 1, target);
+      assert.equal(c.homeCalls().length, 0);
+      c.fg(LG);
+      c.advance(200);
+      assert.equal(reads.length, 1, 'no competing timer or duplicate read');
+      if (target === 'stop') {
+        c.files.set(c.dir + 'control.json', JSON.stringify({ cmd: 'stop' }));
+        c.advance(400);
+      }
+      if (target === 'sleep') c.power({ state: 'Standby' });
+      if (target === 'input') c.fg('com.webos.app.hdmi1');
+      reads[0](target === LIVE_TV ? LIVE_TV : LG);
+      assert.equal(c.homeCalls().length, target === LG ? 1 : 0, target);
+      if (target === LG) {
+        c.homeCalls()[0].reply();
+        assert(c.worker());
+      }
+    }
+  }
+});
+
+test('#1264: repeated LG snapshots cannot spin retries on an unavailable screen', () => {
+  let reads = 0;
+  const c = controller({
+    twoPackage: true,
+    deferStartup: true,
+    startupForeground: (done) => done(null),
+    foregroundRead(done) {
+      reads++;
+      done(reads === 1 ? null : LG);
+    }
+  });
+  c.advance(25);
+  c.fg(LG);
+  c.fg(LG);
+  assert.equal(reads, 1);
+  c.advance(199);
+  assert.equal(reads, 1);
+  c.advance(1);
+  assert.equal(c.homeCalls().length, 1);
+});
+
+test('#1264: stay on input retains the normal retry while DTV is restored', () => {
+  const c = controller({
+    twoPackage: true,
+    keepSource: true,
+    deferStartup: true,
+    startupForeground: (done) => done(null)
+  });
+  c.fg(LG);
+  c.advance(100);
+  c.fg(LIVE_TV);
+  c.advance(200);
+  assert.equal(c.homeCalls().length, 0);
+  assert(c.worker());
 });
 
 test('#1179: a retired refusal during the next IR delay leaves the original timer in charge', () => {
