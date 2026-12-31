@@ -2738,16 +2738,17 @@ class RuntimeTests(unittest.TestCase):
         self.prepare_schema3()
         token = '1' * 32
         reply = {'returnValue': True, 'configs': {self.k.KEY: [self.k.filter_entry(self.root)]}}
-        # Model a 400 ms getConfigs call on both attempts. The transport
-        # can spend up to another read timeout reaping each child.
-        for cleanup, expected in ((.01, True), (.15, False)):
-            with self.subTest(cleanup=cleanup):
+        # A 520 ms reply exceeded even the fastest v1.39.0 retry.
+        for delay, cleanup, expected in ((.4, .15, True), (.52, .01, True),
+                                         (.52, .15, True), (.6, .15, False),
+                                         (.8, .01, False)):
+            with self.subTest(delay=delay, cleanup=cleanup):
                 elapsed = 0
-                def delayed(uri, payload, timeout):
+                def delayed(uri, payload, timeout, cleanup_timeout=1):
                     nonlocal elapsed
                     self.assertEqual(uri, 'luna://com.webos.service.config/getConfigs')
-                    elapsed += min(.4, timeout) + min(cleanup, timeout)
-                    if timeout < .4:
+                    elapsed += min(delay, timeout) + min(cleanup, timeout, cleanup_timeout)
+                    if timeout < delay:
                         raise TimeoutError(uri)
                     return reply
 
@@ -2761,8 +2762,27 @@ class RuntimeTests(unittest.TestCase):
                             self.k.controller_filter_present(self.root, self.uid, token)
                 first, retry = (call.kwargs['timeout'] for call in luna.call_args_list)
                 self.assertEqual(first, .15)
-                self.assertAlmostEqual(first + cleanup + 2 * retry, 1)
+                grace = luna.call_args_list[1].kwargs['cleanup_timeout']
+                self.assertEqual(grace, .15)
+                self.assertAlmostEqual(first + cleanup + retry + grace, 1)
                 self.assertLessEqual(elapsed, 1)
+
+    def test_controller_configd_stalled_retry_caps_transport_cleanup(self):
+        self.prepare_schema3()
+        first, retry = Mock(), Mock()
+        retry.poll.return_value = None
+        retry.communicate.side_effect = [self.k.subprocess.TimeoutExpired('luna-send', .15), None]
+        with patch.object(self.k.subprocess, 'Popen', side_effect=[first, retry]), \
+                patch.object(self.k.select, 'select', return_value=([], [], [])), \
+                patch.object(self.k.time, 'monotonic', return_value=0), \
+                contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(TimeoutError):
+                self.k.controller_filter_present(self.root, self.uid, '1' * 32)
+        first.communicate.assert_called_once_with(timeout=.15)
+        retry.terminate.assert_called_once_with()
+        self.assertEqual(retry.communicate.call_args_list[0].kwargs, {'timeout': .15})
+        retry.kill.assert_called_once_with()
+        retry.communicate.assert_called_with()
 
     def test_controller_configd_exhausted_budget_skips_retry(self):
         with patch.object(self.k.time, 'monotonic', side_effect=[0, 1]), \
