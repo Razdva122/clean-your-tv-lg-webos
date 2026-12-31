@@ -88,7 +88,7 @@ service.register('status', function (m) {
       returnValue: true,
       state: read(),
       boot: boot(),
-      blocked: blocked(),
+      blocked: markerStatus(),
       running: running(),
       callback: readDebug('/tmp/nativehome-boot-callback.json'),
       complete: readDebug('/tmp/nativehome-boot-complete.json')
@@ -194,6 +194,31 @@ function readDebug(p) {
   }
 }
 
+// Status is observational. Keep the existing conservative boot policy
+// separate: a service jail can hide both markers as ENOENT (#1232).
+function stateVisible() {
+  try {
+    return fs.lstatSync(appState).isDirectory();
+  } catch (ignore) {
+    return false;
+  }
+}
+
+function markerStatus() {
+  var unknown = false;
+  var found = ['blocked', 'watchdog'].some(function (name) {
+    try {
+      fs.statSync(appState + '/' + name);
+      return true;
+    } catch (e) {
+      if (e.code !== 'ENOENT') unknown = true;
+      return false;
+    }
+  });
+  if (found) return true;
+  return unknown || !stateVisible() ? null : false;
+}
+
 function blocked() {
   return ['blocked', 'watchdog'].some(function (name) {
     try {
@@ -251,10 +276,6 @@ function running() {
     if (pid || error.code !== 'ENOENT') return null;
     // A service jail can hide the entire app directory as ENOENT. Only
     // interpret a missing controller.pid as stopped in a visible directory.
-    try {
-      return fs.lstatSync(appState).isDirectory() ? false : null;
-    } catch (ignore) {
-      return null;
-    }
+    return stateVisible() ? false : null;
   }
 }

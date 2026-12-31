@@ -2529,6 +2529,28 @@ test('a resident fullhome stays behind the CARD until the extended stream report
   tv.reply(stream, { foregroundAppInfo: [homeWindow(full)] });
   assert.deepEqual(c.launches, ['com.gathin.tvhome']);
 });
+for (const dwell of [323, 1000]) {
+  test(
+    'first Media Player Home before catalog availability at ' + dwell,
+    () => {
+      const tv = modeledTV();
+      const c = controller({
+        ssap: tv,
+        automatic: false,
+        explicitStart: true,
+        appsConfig: '[]',
+        inputQuery: () => new Promise(() => {})
+      });
+      tv.register();
+      tv.reply('foreground', { appId: 'com.webos.app.mediadiscovery' });
+      c.advance(dwell);
+      tv.reply('foreground', { appId: stock });
+      tv.reply('foreground', { appId: stock });
+      assert.deepEqual(c.launches, [cytv]);
+    }
+  );
+}
+
 test('a valid stale saved list refreshes once and recognizes a later-installed player', async () => {
   const tv = modeledTV();
   let reads = 0;

@@ -3463,6 +3463,11 @@ try {
   watchedApps = [];
   needsWatchCatalog = retryWatchCatalog = true;
 }
+// The built-in Media Player can reach LG Home before the first catalog
+// reply on a fresh pair. Trust only its exact system ID, in memory. Keep
+// normal Back, dismissal and standby protections for this origin.
+if (watchedApps.indexOf('com.webos.app.mediadiscovery') === -1)
+  watchedApps.push('com.webos.app.mediadiscovery');
 var screenPolicy = createScreenPolicy(watchedApps, function (id) {
   return canWatchApp(id) && !shouldResumeLaunch.source(id);
 });

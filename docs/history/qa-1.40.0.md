@@ -179,3 +179,21 @@ All 36 [selected IDs](#selected-final-cases-and-pre-dispatch-inventory) are acco
 | Blocked (4) | C3-NR-REPORT, C3-ROOT-REPORT, C3-NR-REPORT-QR, C3-ROOT-REPORT-QR | Sign-in prevents editable TV draft inspection. No physical phone for optical checks. Local QR results above. |
 
 Totals: 16 observed passes within the stated scope, 2 failures, 18 blocked with partial evidence where available, 0 additional cases by reuse, 0 approved deferrals and 0 independent untested cases on available inputs. Keep acceptance open for the two routing failures, Helper marker disagreement, unavailable Helper version, first Back without a CARD, progress visibility and outstanding dependencies. No release or fix batch authorized by these counts.
+
+## RC3 fix batch, 2026-12-31 UTC
+
+Handoff 09:01:49 UTC. The RC2 exit reconciliation above permits a batch.
+N06 ran the published 0.11.31, H03 ran 0.11.32. The 323 ms and 1 s
+transitions both missed in an offline replay with an empty saved list and
+pending catalog. This reproduces a failure mode, not proof of the C3 cause.
+The new controller recognizes the built-in Media Player before inventory
+returns. No change to physical Back, emergency Stop or dismissal protection.
+A service unable to inspect the directory must report unknown marker state,
+not verified absence. Preserve boot logic. Both reproductions failed before
+the changes and passed afterwards. 327 controller and panel tests passed.
+
+09:06 UTC. The candidate Helper archive changed to a3ec8efffe024de1164adbd6a53c1b53b02f8c0c296fe7d8a404b1e42eb461d5.
+Repeat P02–P05 because the previous compatibility record binds different bytes.
+C3 has idle Desktop Root, recovery integrity and guardian verified. Use supported
+removal, then the authenticated v1.39.0 baseline. Inspect the old Helper separately
+before attributing any N06 change to the new package.
