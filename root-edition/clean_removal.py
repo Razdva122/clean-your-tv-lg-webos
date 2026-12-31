@@ -19,6 +19,8 @@ from installation import _optional_record, component_locks as locks, terminal_re
 
 STOCK_HOME = 'com.webos.app.home'
 
+# Populated by the fresh build only. Never extend the removal targets.
+PREVIOUS_COMPONENTS = {}
 APPS = ('com.cleanyourtv.root.preview', 'com.cleanyourtv.root.updater',
         'com.cleanyourtv.system.updater', 'com.cleanyourtv.updater',
         'com.local.nativehome', 'com.gathin.tvhome', 'com.cleanyourtv.screensaver',
@@ -598,10 +600,18 @@ def validate_package_receipts(record):
     # Older receipts lack the companion. The caller still checks the current
     # catalogue and filesystem for every known app, including the companion.
     compatible = (set(APPS), set(APPS[:-1]), set(APPS[:-2]), set(APPS[:-3]))
+    # A completed pre-rename removal proves absence under its original
+    # names only. Require the entire generation, including the retired updater.
+    if (PREVIOUS_COMPONENTS and record.get('stage') == 'verified-clean'
+            and record.get('state') == 'complete' and record.get('current') is True
+            and record.get('result', {}).get('private_cleanup_verified') is True):
+        compatible += (set(PREVIOUS_COMPONENTS) | {'com.cleanyourtv.updater'},)
     if not isinstance(packages,dict) or set(packages) not in compatible:
         raise ValueError('incomplete_removal_receipts')
     for app,item in packages.items():
-        if not isinstance(item,dict) or item.get('state')!='absent' or item.get('readback')!={'app':app,'absent':True}:
+        if (not isinstance(item, dict) or item.get('state') != 'absent'
+                or item.get('readback') != {'app': app, 'absent': True}
+                or item['readback']['absent'] is not True):
             raise ValueError('package_absence_unverified')
 
 

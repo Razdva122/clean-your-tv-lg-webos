@@ -62,6 +62,10 @@ def bind_text(path, text):
     text = bind_current(text.encode()).decode()
     if path in PROTECTED:
         text = replace_once(text, '@ORIGINAL@', protected)
+    if path == 'root-edition/clean_removal.py':
+        # Bind after the rewrite so the old receipt keys survive verbatim.
+        text = replace_once(text, 'PREVIOUS_COMPONENTS = {}',
+                            f'PREVIOUS_COMPONENTS = {ids.CURRENT_COMPONENTS!r}')
     if path == 'root-edition/runtime/compositor_home.py':
         text = replace_once(text, "not app.startswith('com.cleanyourtv.')",
                             "not app.startswith(('com.cleanyourtv.', 'click.cytv.'))")
