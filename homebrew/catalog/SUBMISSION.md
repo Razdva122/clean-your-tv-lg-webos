@@ -5,7 +5,7 @@ The installer repository contains **CYTV Root Setup** and **CYTV No-root Setup**
 - Installers — <https://cytv.click/get/apps.json>
 - Components — <https://cytv.click/ipk/apps.json>
 
-Check both direct URLs without redirects. Older Setup packages embed the original Pages address. Keep the approved base URL when reproducing those packages.
+Check both direct URLs without redirects. Older beta Setup packages embed the original Pages address. Keep the approved base URL when reproducing those packages.
 
 ## Catalog previews
 
@@ -110,7 +110,7 @@ the scope of upstream testing claims limited to observed results.
 .venv-cytv/bin/python -m homebrew.pages verify --root build/root-candidate --feed build/no-root --output build/verified/homebrew
 ```
 
-4. Review the diff and commit the verified tree as `homebrew/catalog/published/` with the approval record in the same PR. Run `python -m homebrew.pages stage build/site` in a fresh directory. Review the resulting `get`, `ipk` and `homebrew` trees, then publish them together in [cytv-site](https://github.com/Razdva122/cytv-site). Update the [legacy Pages snapshot](../../.github/workflows/legacy-pages.yml) to the same reviewed revision. After publication check both Pages URLs, all four icons and manifests, IPK downloads and the actual Homebrew UI. Restore the previous reviewed tree and matching approval together for a catalog rollback.
+4. Review the diff and commit the verified tree as `homebrew/catalog/published/` with the approval record in the same PR. Run `python -m homebrew.pages stage build/site` in a fresh directory. Review the resulting `get`, `ipk` and `homebrew` trees, then publish them together in [cytv-site](https://github.com/Razdva122/cytv-site). After publication check both direct cytv.click catalog URLs and their aliases, all four icons and manifests, IPK downloads and the actual Homebrew UI. Restore the previous reviewed tree and matching approval together for a catalog rollback.
 5. For upstream review submit only the two installer YAML files, with real screenshots, license review and AI disclosure. Keep Home and Helper in the components repository. The Root and No-root webOS minimums must be confirmed on the selected builds.
 
 ## Listing and package identity

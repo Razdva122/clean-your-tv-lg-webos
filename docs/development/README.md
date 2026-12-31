@@ -98,15 +98,13 @@ Browser simulations do not establish physical-TV compatibility.
 This repository keeps the installation guides, translations and compatibility
 data. Run `node scripts/update-compatibility.mjs` after catalog edits.
 
-The legacy Pages workflow deploys only on main. It reads a pinned public site
-snapshot, replaces HTML with redirects and keeps Homebrew and demo resources
-available to clients that cannot follow JavaScript redirects. Update the pinned
-commit in [legacy-pages.yml](../../.github/workflows/legacy-pages.yml) when
-publishing catalog updates or adding routes. Preserve old paths and check the
-two catalogs before deployment. For a local check, run
-`python3 scripts/legacy-pages.py path/to/cytv-site build/legacy-pages`.
-GitHub Pages serves static files. Unknown paths use the custom 404 redirect,
-and preserving query strings and fragments requires JavaScript.
+The [legacy Pages workflow](../../.github/workflows/legacy-pages.yml) deploys
+HTML redirects from main for the original browser links. Run
+`python3 scripts/legacy-pages.py build/legacy-pages` with a fresh output path.
+Known pages include a fallback link and refresh for browsers without JavaScript.
+JavaScript preserves query strings and fragments and handles unknown paths
+through the custom 404 page. The redirect list is independent of site releases.
+Publish Homebrew catalogs only on cytv.click.
 
 - [Ribbon presentation](RIBBON-PRESENTATION.md): the single full-screen Home lifecycle, own wallpaper and acceptance scope.
 
