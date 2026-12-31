@@ -2958,7 +2958,8 @@ print('CYTV_ROOT_FILES_OK')
         eim = pending.get('eim_registered', installation.get('eim_registered', 'unknown'))
         # A previous Restore saw this shortcut but never verified its absence.
         # This marker can require readback, never authorize a blind delete.
-        observed_path = receipt.with_name('restore-input-observed.json')
+        from .no_root_cleanup import RESTORE_INPUT_OBSERVED, restore_stock_home
+        observed_path = receipt.with_name(RESTORE_INPUT_OBSERVED)
         observed = observed_path.exists()
         live_eim = self.read_eim(timeout=5)
         if live_eim == 'unknown' and (observed or eim is False):
@@ -2972,7 +2973,6 @@ print('CYTV_ROOT_FILES_OK')
                 self.save_eim(False)
                 if observed or live_eim is True:
                     observed_path.unlink(missing_ok=True)
-        from .no_root_cleanup import restore_stock_home
         stock_evidence = restore_stock_home(self)
         if not input_restored:
             raise UserError('LG Home launch was requested, but input restoration removal is unconfirmed. Keep recovery state and run cytv doctor before uninstalling.')

@@ -19,6 +19,7 @@ from .recovery_state import REMOVAL_COMPONENTS, RETAINED_DIR_FLAGS
 from .tv_sources import node_loader, trusted_source
 
 APPS = ('com.local.nativehome', 'com.gathin.tvhome', 'com.cleanyourtv.updater', SCREENSAVER_APP, RIBBON_APP)
+RESTORE_INPUT_OBSERVED = 'restore-input-observed.json'
 STARTUP_SERVICES = ('com.local.nativehome.service', 'com.gathin.tvhome.renewal')
 RESTART_MESSAGE = 'Restart the TV completely, then choose Try again to finish removal.'
 
@@ -1231,7 +1232,9 @@ def continue_removal(installer, expected_pending):
     store = installer.store
     evidence = getattr(installer, 'tv_info', {})['removal_evidence'] = {'cleanup': 'pending'}
     guard = profile.get('connection') != 'root-ssh'
-    input_observed = pending.get('cleanup_input_observed') is True
+    # Restore and full removal share the same shortcut, even across sessions.
+    restore_marker = store.device_dir(profile) / RESTORE_INPUT_OBSERVED
+    input_observed = pending.get('cleanup_input_observed') is True or restore_marker.exists()
 
     def read_home_input():
         # A restart or retry must not turn a known shortcut into an optional check.
@@ -1240,7 +1243,13 @@ def continue_removal(installer, expected_pending):
         if present != 'unknown' and present != input_observed:
             input_observed = present
             store.checkpoint(profile, cleanup_input_observed=present)
+        if present is False and restore_marker.exists():
+            restore_marker.unlink(missing_ok=True)
         return present
+
+    def can_delete_input(present):
+        # Do not repeat a delete blindly after an observed shortcut.
+        return present is True or (present == 'unknown' and not input_observed)
 
     # Keep the existing durable field for compatibility with saved removals.
     retained_cleanup_reboot = (guard and pending.get('stage') == 'verified-clean'
@@ -1723,7 +1732,9 @@ def continue_removal(installer, expected_pending):
         installer.store.checkpoint(installer.profile, cleanup_startup_unavailable=sorted(unavailable))
     if guard:
         device('inventory')
-    inputs_removed = read_home_input() is False or _delete_input_shortcut(installer)
+    initial_input = read_home_input()
+    inputs_removed = initial_input is False or (
+        can_delete_input(initial_input) and _delete_input_shortcut(installer))
     store.checkpoint(profile, cleanup_inputs_pending=input_observed or not inputs_removed)
     if guard:
         device('inventory')
@@ -1899,7 +1910,7 @@ def continue_removal(installer, expected_pending):
         device('inventory')
         check_surviving_registrations()
     remaining_input = read_home_input()
-    if not inputs_removed and guard and remaining_input is not False:
+    if not inputs_removed and guard and can_delete_input(remaining_input):
         inputs_removed = _delete_input_shortcut(installer)
         if inputs_removed:
             remaining_input = read_home_input()
