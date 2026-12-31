@@ -2,12 +2,14 @@
 """Release branch policy, immutable shipping inventory and retryable notices."""
 import argparse
 import base64
+from contextlib import nullcontext
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import runpy
 
@@ -592,6 +594,33 @@ def ensure_candidate():
     return create_candidate(head, published, plan.get('version'), render_record(plan, versions, previous))
 
 
+def published_schema(tag):
+    # Metadata selects the identities only. The verifier downloads and checks
+    # the complete publication independently, including this same build record.
+    with tempfile.TemporaryDirectory() as folder:
+        subprocess.run(['gh', 'release', 'download', tag, '--repo', REPO,
+                        '--pattern', 'BUILD-INFO.json', '--dir', folder], check=True)
+        build = json.loads((Path(folder) / 'BUILD-INFO.json').read_bytes())
+    schema = build.get('product_schema', 1)
+    if build.get('tag') != tag or type(schema) is not int or schema not in (1, 2):
+        raise ValueError('Unexpected published build tag or product schema')
+    return schema
+
+
+def verify_published_feed(tag):
+    tools = nullcontext(ROOT)
+    if published_schema(tag) == 2:
+        sys.path.insert(0, str(ROOT))
+        try:
+            from homebrew.transition.archives import trusted_tools
+        finally:
+            sys.path.pop(0)
+        tools = trusted_tools()
+    with tools as checkout:
+        subprocess.run(['node', str(checkout / 'scripts/publish-release.cjs'), tag, '--check-only'],
+                       cwd=checkout, check=True)
+
+
 def start_cycle(tag):
     if not re.fullmatch(r'v\d{1,4}\.\d{1,4}\.\d{1,4}', tag):
         raise ValueError('Invalid release tag')
@@ -600,7 +629,7 @@ def start_cycle(tag):
     if (release['draft'] or release['prerelease'] or release['tag_name'] != tag or
             api('commits/' + tag)['sha'] != main['sha']):
         raise ValueError('Start the next cycle only after publication of the current main commit')
-    subprocess.run(['node', str(ROOT / 'scripts/publish-release.cjs'), tag, '--check-only'], check=True)
+    verify_published_feed(tag)
     head = api('commits/release%2Fnext')['sha']
     comparison = api('compare/' + main['sha'] + '...' + head)
     if comparison['ahead_by']:
@@ -673,7 +702,7 @@ def notify(tag):
     release = api('releases/tags/' + tag)
     commit = api('commits/' + tag)['sha']
     # Verification is repeated on retries as well as on the publication path.
-    subprocess.run(['node', str(ROOT / 'scripts/publish-release.cjs'), tag, '--check-only'], check=True)
+    verify_published_feed(tag)
     if not any(a['name'] == 'RELEASE-INVENTORY.json' for a in release['assets']):
         tree = api('git/trees/' + commit)['tree']
         if any(item['path'] == PLAN for item in tree):
