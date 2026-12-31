@@ -708,12 +708,12 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                 value = collect(self.remote, python, cursor)
             summary = diagnostics.context.root_diagnostics_summary(value)
             if launch_token is not None:
-                # Restore can itself record explicit_off. Only retain an independent
+                # Restore can itself record a stop. Only retain an independent
                 # stop from this launch and preserve the original enable evidence.
                 identity = value.get('cursor', {}).get('compositor')
                 observed = summary.get('compositor', {})
                 if (isinstance(identity, list) and len(identity) == 2 and identity[0] == launch_token
-                        and observed.get('original_stop') not in (None, 'explicit_off')):
+                        and observed.get('original_stop') not in (None, 'explicit_off', 'boot_recovery')):
                     self.tv_info.setdefault('root_diagnostics', {})['compositor'] = observed
                 return None
             self.tv_info['root_diagnostics'] = summary

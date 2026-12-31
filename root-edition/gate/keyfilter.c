@@ -1002,8 +1002,8 @@ static int guard(const char *token,int input,int control,int ready,int seconds,i
         active.start!=process_start(getpid())) { close(lock); return reply(0,1,"stale_attempt"); }
   }
   close(input); close(control);
-  /* Explicit restore owns UI release after this process has retired. */
-  int delegated=latch_read(why)>0 && !strcmp(why,"explicit_off");
+  /* Restore owns UI release after this process has retired. */
+  int delegated=latch_read(why)>0 && (!strcmp(why,"explicit_off") || !strcmp(why,"boot_recovery"));
   int ok=stop(reason);
   /* Identity is unchanged and this guardian is retiring. Keep records on error. */
   if (ok) ok=erase("active");
@@ -1018,7 +1018,11 @@ static int guard(const char *token,int input,int control,int ready,int seconds,i
   int rc=reply_with_detail(ok,1,reason,timeout_key,timeout_phase); close(lock); return rc;
 }
 static int restore(int lock, int routing_only) {
-  int latched=stop("explicit_off"); /* Guardian observes this under its state lock. */
+  /* Only classify a previously active attempt. A setup callback can also
+   * restore a never-armed token. Both stops permanently revoke resumption. */
+  const char *boot=getenv("CYTV_BOOT_RESTORE"), *token=getenv("CYTV_BOOT_ACTIVE_TOKEN");
+  int recovering=boot && !strcmp(boot,"1") && token && !strcmp(token,cfg.token);
+  int latched=stop(recovering ? "boot_recovery":"explicit_off");
   int jr=active_read();
   if (!latched || jr<0) { int rc=reply(0,1,"restore_blocked"); close(lock); return rc; }
   if (jr>0 && active_live()) {
@@ -1036,7 +1040,8 @@ static int restore(int lock, int routing_only) {
   }
   int ok=same_config() && active_read()>=0 && !active_live() && erase("active");
   struct close_detail detail={{0}};
-  const char *reason=ok ? "explicit_off":"restore_blocked";
+  /* Let the reply report the actual latch, including an earlier sticky stop. */
+  const char *reason=ok ? "none":"restore_blocked";
   if (ok) {
     close(lock);
     effect_fd=private_lock("effect.lock",3000);

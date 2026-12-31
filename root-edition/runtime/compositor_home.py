@@ -858,6 +858,12 @@ def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False, boot_
     env={'PATH':'/usr/bin:/bin','LANG':'C'}
     if boot_restore:
         env['CYTV_BOOT_RESTORE']='1'
+        try:
+            intent = read_intent(root, uid)
+            if intent['enabled'] and intent['phase'] == 'active':
+                env['CYTV_BOOT_ACTIVE_TOKEN'] = intent['token']
+        except (OSError, ValueError, RuntimeError):
+            pass  # Missing attribution must never prevent stock recovery.
     reply=subprocess.run([str(helper),*args],stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,timeout=timeout,check=False)
     if len(reply.stdout)>16384:

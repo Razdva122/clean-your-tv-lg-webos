@@ -226,7 +226,7 @@ class ActivationSnapshotTests(unittest.TestCase):
         _, token, directory, write = self.compositor_fixture()
         event = {'event':'boot-restore-off', 'token':token}
         for stop, record, accepted in (
-                ('explicit_off', event, True), ('escape', event, False),
+                ('boot_recovery', {}, False), ('explicit_off', event, True), ('escape', event, False),
                 ('explicit_off', dict(event, token='b'*32), False),
                 ('explicit_off', dict(event, extra='PRIVATE'), False)):
             write('stopped', f'{token} {stop}\n')

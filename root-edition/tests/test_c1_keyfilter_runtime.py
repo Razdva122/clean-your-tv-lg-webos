@@ -677,6 +677,20 @@ class RuntimeTests(unittest.TestCase):
                 self.k.native(['--restore'], self.root, self.uid, boot_restore=boot)
                 self.assertEqual(run.call_args.kwargs['env'].get('CYTV_BOOT_RESTORE'), '1' if boot else None)
 
+    def test_only_boot_restore_of_active_intent_identifies_the_old_filter(self):
+        reply = SimpleNamespace(returncode=0, stdout=json.dumps(self.proof()).encode())
+        token = 'a'*32
+        with patch.object(self.k, 'binary'), patch.object(self.k.subprocess, 'run', return_value=reply) as run, \
+                patch.object(self.k, 'read_intent') as read:
+            for boot, phase in ((True, 'active'), (False, 'active'), (True, 'disabled'), (True, 'trial')):
+                read.return_value = dict(enabled=phase == 'active', phase=phase, token=token)
+                self.k.native(['--restore-routing'], self.root, self.uid, boot_restore=boot)
+                self.assertEqual(run.call_args.kwargs['env'].get('CYTV_BOOT_ACTIVE_TOKEN'),
+                                 token if boot and phase == 'active' else None)
+            read.side_effect = ValueError('invalid intent')
+            self.k.native(['--restore'], self.root, self.uid, boot_restore=True)
+            self.assertNotIn('CYTV_BOOT_ACTIVE_TOKEN', run.call_args.kwargs['env'])
+
     def test_restore_failure_preserves_native_reason_without_accepting_refusal(self):
         from types import SimpleNamespace
         failure = dict(self.proof(), returnValue=False, reason='ui_release_failed')
