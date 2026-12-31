@@ -108,6 +108,69 @@ class BindingTests(unittest.TestCase):
             self.b.verify_binding(self.state)
         self.assertTrue(cache[0].is_file())
 
+    def test_first_deploy_repairs_only_generated_slot_cache_before_binding(self):
+        executable = self.managed()
+        slot = executable.parents[1]
+        cache = slot/'lib/__pycache__'
+        cache.mkdir()
+        entries = [cache/('stdlib.cpython-313'+opt+'.pyc') for opt in ('', '.opt-1', '.opt-2')]
+        for path in entries:
+            path.write_bytes(b'generated')
+        for name in ('unknown.cpython-313.pyc', 'stdlib.cpython-312.pyc', 'stdlib.pyc',
+                     'stdlib.cpython-313.opt-3.pyc', '../stdlib.cpython-313.pyc'):
+            with self.subTest(name=name):
+                extra = cache/name
+                extra.write_bytes(b'unknown')
+                with self.assertRaises(ValueError):
+                    self.b.install_launcher(self.state, self.write, repair_cache=True)
+                self.assertTrue(extra.exists())
+                extra.unlink()
+        self.assertTrue(all(path.exists() for path in entries))
+        self.assertEqual(list(self.state.iterdir()), [])
+        self.b.install_launcher(self.state, self.write, repair_cache=True)
+        self.assertFalse(any(path.exists() for path in entries))
+        self.assertEqual(self.b.verify_binding(self.state), str(executable))
+        entries[0].write_bytes(b'late')
+        with self.assertRaises(ValueError):
+            self.b.install_launcher(self.state, self.write, repair_cache=True)
+        self.assertTrue(entries[0].exists())
+
+    def test_reappearing_cache_blocks_binding_without_a_repair_loop(self):
+        slot = self.managed().parents[1]
+        cache = slot/'lib/__pycache__/stdlib.cpython-313.pyc'
+        cache.parent.mkdir()
+        cache.write_bytes(b'generated')
+        remove = self.b._remove_generated_cache
+        def repopulate(*args):
+            remove(*args)
+            cache.write_bytes(b'new')
+        with patch.object(self.b, '_remove_generated_cache', side_effect=repopulate) as repair:
+            with self.assertRaisesRegex(ValueError, 'Unexpected Python runtime inventory'):
+                self.b.install_launcher(self.state, self.write, repair_cache=True)
+            repair.assert_called_once()
+        self.assertEqual(list(self.state.iterdir()), [])
+        self.assertEqual(cache.read_bytes(), b'new')
+
+    @unittest.skipUnless(os.name == 'posix', 'TV file permissions')
+    def test_deploy_cache_repair_refuses_links_unsafe_modes_and_changed_sources(self):
+        slot = self.managed().parents[1]
+        cache = slot/'lib/__pycache__/stdlib.cpython-313.pyc'
+        cache.parent.mkdir()
+        other = self.root/'other'
+        other.write_bytes(b'other')
+        for fault in ('symlink', 'hardlink', 'writable', 'changed'):
+            with self.subTest(fault=fault):
+                if fault == 'symlink': cache.symlink_to(other)
+                elif fault == 'hardlink': os.link(other, cache)
+                else: cache.write_bytes(b'cache')
+                if fault == 'writable': cache.chmod(0o666)
+                if fault == 'changed': (slot/'lib/stdlib.py').write_bytes(b'changed')
+                with self.assertRaises(ValueError):
+                    self.b.install_launcher(self.state, self.write, repair_cache=True)
+                self.assertTrue(cache.exists())
+                self.assertEqual(list(self.state.iterdir()), [])
+                cache.unlink()
+
     def test_foreign_launcher_is_never_adopted(self):
         self.managed(); (self.state/'python-launcher').write_bytes(b'foreign')
         with self.assertRaises(ValueError): self.b.install_launcher(self.state,self.write)

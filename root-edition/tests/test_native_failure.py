@@ -18,6 +18,17 @@ from updater.store import Store
 
 
 class NativeFailureTests(unittest.TestCase):
+    def test_cleanup_child_suppresses_bytecode_without_inherited_environment(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root/'cleanup_root_archive.py').write_text('import json, sys, fixture_module\nprint(json.dumps(sys.dont_write_bytecode))\n')
+            (root/'fixture_module.py').write_text('pass\n')
+            with patch('install_device.__file__', str(root/'install_device.py')), patch.dict(os.environ):
+                for key in list(os.environ):
+                    if key.startswith('PYTHON'): del os.environ[key]
+                self.assertTrue(LocalDevice.cleanup('root_archive'))
+            self.assertFalse(list(root.rglob('*.pyc')))
+
     def test_actual_child_preserves_admission_cause_without_commands_or_prose(self):
         import deploy
         with tempfile.TemporaryDirectory() as folder:

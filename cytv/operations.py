@@ -556,8 +556,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             if action in ('clean-remove','clean-target','native-install'):
                 # Fresh support imports and a host-verified interpreter; no
                 # retained launcher/binding module executes during full cleanup.
-                options = {'repair_cache': True} if action in ('clean-remove', 'clean-target') else {}
-                python=self._select_python(provision=True, **options)
+                python=self._select_python(provision=True, repair_cache=True)
                 self._selected_python=python
                 entry='import runpy,sys;sys.path.insert(0,sys.argv.pop(1));sys.argv.pop(0);runpy.run_path(sys.argv[0],run_name="__main__")'
                 args=[python,'-I','-B','-c',entry,driver.rsplit('/',1)[0],driver,action]
@@ -970,7 +969,7 @@ with os.fdopen(f,'rb') as stream:
             if (install and python_result != 'pass'
                     and all(result == 'pass' for name, result in checks.items() if name not in PYTHON_REQUIREMENTS)):
                 try:
-                    python = self._select_python(provision=True)
+                    python = self._select_python(provision=True, repair_cache=True)
                     for name, probe in zip(diagnostics.ROOT_REQUIREMENTS, probes):
                         if name in PYTHON_REQUIREMENTS:
                             check(name, probe)
