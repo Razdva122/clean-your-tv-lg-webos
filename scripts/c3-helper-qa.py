@@ -33,11 +33,12 @@ def sample(installer):
     pid, stop, watchdog = (v == 'yes' for v in markers)
     running = service.get('running')
     blocked = service.get('blocked')
-    if (running is not None and type(running) is not bool) or type(blocked) is not bool or 'running' not in service:
+    if any(k not in service or (service[k] is not None and type(service[k]) is not bool)
+           for k in ('running', 'blocked')):
         raise ValueError()
     return dict(start=before_time, end=time.time(), installer=[before, after], pid_file=pid,
                 stop=stop, watchdog=watchdog, service_running=running, service_blocked=blocked,
-                marker_disagreement=blocked != (stop or watchdog),
+                marker_disagreement=None if blocked is None else blocked != (stop or watchdog),
                 false_stop=before == after == 'running' and running is False,
                 broker_verified=False, release_acceptance=False)
 

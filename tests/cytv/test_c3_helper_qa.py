@@ -29,3 +29,21 @@ class HelperSamples(unittest.TestCase):
         installer.remote.run.return_value = 'yes no no'
         with self.assertRaises(ValueError):
             QA['sample'](installer)
+
+    def test_hidden_markers_are_not_a_confirmed_match_or_mismatch(self):
+        installer = Mock()
+        installer.helper_state.return_value = 'stopped'
+        installer.remote.run.return_value = 'no yes no'
+        service = dict(returnValue=True, running=None, blocked=None)
+        installer.remote.luna.return_value = service
+        result = QA['sample'](installer)
+        self.assertTrue(result['stop'])
+        self.assertIsNone(result['marker_disagreement'])
+        self.assertIsNone(result['service_blocked'])
+        for bad in [0, 'false', {}]:
+            service['blocked'] = bad
+            with self.assertRaises(ValueError):
+                QA['sample'](installer)
+        del service['blocked']
+        with self.assertRaises(ValueError):
+            QA['sample'](installer)
