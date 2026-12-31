@@ -2019,6 +2019,10 @@ def luna(uri, payload):
     def test_direct_beta_submission_without_product_request_requires_original_upload(self):
         self.interrupted_embedded_install('registered', direct=True)
 
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('cc'), 'POSIX compiler required')
+    def test_direct_beta_submission_without_registration_or_files(self):
+        self.interrupted_embedded_install('absent', direct=True)
+
     def interrupted_embedded_install(self, scenario, *, direct=False):
         import hashlib, json, deploy, install_device, observed_install
         from runtime import c1_gate, c1_keyfilter as backend, embedded_home as embedded
@@ -2110,7 +2114,7 @@ def luna(uri, payload):
         reply=guard.root/'luna-close-reply'
         reply.write_text('{"returnValue":false,"errorText":"app is not running"}')
         residue=device.package_paths(deploy.APP)[0]
-        if scenario=='residue':
+        if scenario in ('residue', 'absent'):
             present.clear()
         if scenario in ('residue','terminal-residue'):
             residue.mkdir(parents=True)
@@ -2193,11 +2197,12 @@ def luna(uri, payload):
                                  'preview_process_unverified' if veto is running else 'installer_not_idle')
                 self.assertFalse(held['packages'])
                 veto.clear()
-            alias.side_effect=TimeoutError()
-            held=retry.clean_remove(identifier)
-            self.assertEqual(held['last_failure']['cleanup_step'],'provision-rollback',held)
-            self.assertFalse(held['packages'])
-            alias.side_effect=None
+            if scenario != 'absent':
+                alias.side_effect=TimeoutError()
+                held=retry.clean_remove(identifier)
+                self.assertEqual(held['last_failure']['cleanup_step'],'provision-rollback',held)
+                self.assertFalse(held['packages'])
+                alias.side_effect=None
             if scenario=='lost-terminal':
                 with patch.object(observed_install,'remove',side_effect=observed_install.OutcomeUnknown('lost terminal')):
                     held=retry.clean_remove(identifier)
@@ -2229,8 +2234,8 @@ def luna(uri, payload):
                     self.assertTrue(residue.is_dir())
                     self.assertTrue(descriptor.exists())
                 result=retry.clean_remove(identifier)
-                self.assertEqual(calls.count('remove-'+deploy.APP),int(scenario!='residue'))
-                self.assertEqual(calls.count('sweep-preview'),int(scenario!='registered'))
+                self.assertEqual(calls.count('remove-'+deploy.APP),int(scenario not in ('residue', 'absent')))
+                self.assertEqual(calls.count('sweep-preview'),int(scenario in ('residue', 'terminal-residue')))
             self.assertEqual(result['stage'],'verified-clean',result)
             self.assertEqual(result['routes'],dict(proof,embedded_qml=True))
             if direct:

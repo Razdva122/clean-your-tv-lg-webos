@@ -492,7 +492,11 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             write.raw('  ' + str(archive))
             return 0
         if args.check_payload:
-            manifest = package.verify_payload(Path(payload_root) if payload_root is not None else payload_dir())
+            payload = Path(payload_root) if payload_root is not None else payload_dir()
+            manifest = package.verify_payload(payload)
+            if args.root_variant == 'node012-beta':
+                from .root_runtime import select_payload
+                _, manifest = select_payload(payload, manifest)
             write(f"Embedded payload verified: {len(manifest['files'])} public files; no TV contacted.")
             return 0
         if args.migrate_home and (args.command != 'install' or args.edition == 'no-root'):
@@ -868,6 +872,11 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     and (store.pending(profile) or {}).get('recovery_protocol') == 'clean-removal-v1')):
                 profile = dict(profile, identity=str(args.identity.expanduser().resolve()))
             if args.command=='uninstall':
+                # Resolve the original profile first. A fresh-ID build cannot
+                # service a legacy Beta goal, even if SSH would succeed.
+                if profile.get('root_variant') == 'node012-beta':
+                    from .root_runtime import require_beta_support
+                    require_beta_support(manifest)
                 if not recovering:store.save(profile)
                 from .lightweight import possible_hd_install
                 # Check the interrupted media installation over the pinned
