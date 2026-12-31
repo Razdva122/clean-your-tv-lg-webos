@@ -464,3 +464,59 @@ when Root starts without an underlying CARD (H01). Leave that behavior
 unchanged until the planned routing rework. It does not block this release.
 The observation stays in the record. No selected case was removed or
 deferred. This decision does not cover the N06 rollback miss or other gaps.
+
+### Desktop Root admission review, 2026-12-31 UTC
+
+12:03:24 handoff. The maintainer accepts N06 for 1.40.0 as an old-version
+limitation. Retain the failed result. The original published pair also
+missed this rapid Home before the upgrade (P03). No rollback bytes changed.
+R01/R06 still need an eligible Desktop offer. Check the actual release
+inventory and trusted signing admission before any change to the C3.
+
+- 12:04–12:05. Rechecked the selected CLI against its audit digest. The
+  protected generation 1 System preparation refused the canonical Root
+  installer with the instruction to use clean_pair_qa. That path signs
+  generation 2 only. The Desktop package needs protocol 3, which the
+  full-build Root-only route cannot sign. The [publication inventory](../../homebrew/transition/public.py)
+  explicitly excludes Desktop Root. No Desktop TV offer, no C3 mutation.
+- 12:06–12:10. [Host rehearsal](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1374)
+  used released 1.39.0 macOS ARM64 CLI SHA-256
+  934b2c33d40724a4544f0c77c4667ab9a55647fefb1e5fa1af90b6a094130813
+  and the pinned RC3 CLI above. The initial generation 2 browser profile
+  was rejected as expected. Used a generation 1 profile and the actual
+  three-component sets for 1080p and 720p. Test-only ephemeral signatures,
+  checked-out coordinator, fixed engine slot and simulated device actions.
+  Both transitions from Root 0.34.2 / Updater 0.6.21 to 0.34.3 / 0.6.22
+  reached complete, then rolled-back with transport disconnected.
+  Original files, companions and profile restored in both cases.
+  These results do not verify production delivery, engine activation or
+  physical R01/R06. The release key and TV were never used in this rehearsal.
+- 12:10–12:13. [RC3 runtime checks](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52941863897/job/163910192104)
+  include evdev recovery, short IR release, held Home, emergency triple Home,
+  explicit Start, watchdog, wake retries, LG/tuner/AirPlay transitions,
+  legacy ribbon retry and C1 lease expiry. [Standalone storage](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52941863897/job/163910040912)
+  passed. No acoustic, physical button or other-model claim.
+  Six offline Chromium checks of packaged Root and No-root at both
+  resolutions matched decoded QR, intercepted browser target and exact
+  field list with simulated replies including unavailable Helper.
+  No browser submission. H02 host simulation used the packaged startup
+  guard, hook, installation, identity and store files matched to Root Setup.
+  All 16 setup-loss cases passed including the recovery case after adding
+  its missing fixture. No destructive launcher deletion on C3.
+
+### RC3 acceptance, 12:13 UTC
+
+The maintainer approved the 14 pinned catalog files and both Setup packages
+and explicitly accepted RC3 52941863897:2 with the disclosed limits.
+The [original inventory](#selected-final-cases-and-pre-dispatch-inventory)
+and [observed outcomes](#rc3-exit-reconciliation) remain unchanged.
+Of 36 cases, 16 passed within scope, one was reused, N06 failed with an
+accepted old-version limitation, and the unavailable portions of all 18
+blocked cases were explicitly deferred. No independent untested case remains.
+
+Deferrals cover N02, N03A, N04, N05, R01, R03, R05, R06, H02, D01–D05
+and all four REPORT cases. Dependencies are listed in the reconciliation.
+Keep the unknown No-root Helper version in the report, service visibility
+limit and empty foreground observation visible. The stable later Home
+after rollback establishes restored routing only. The first press still
+missed. Acceptance covers release preparation, with publication pending.

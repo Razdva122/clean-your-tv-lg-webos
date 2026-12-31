@@ -217,10 +217,49 @@
     }
   ],
   "excluded": [],
-  "acceptance": "",
+  "acceptance": "Maintainer accepted RC3 52941863897:2 on 2026-12-31 with limits in docs/history/qa-1.40.0.md. OLED55C3RLA 43.21.71 SDK 11.2.0, macOS ARM64. Signed No-root upgrade and rollback restored the pair, settings and pairing. N06 first Home missed on the published pair, later Home passed. H03 first Home passed. Desktop Root fresh install and wake verified. Desktop signed transition simulated offline only. 18 partial or blocked cases explicitly deferred. No physical input, mains, sound, phone or other-model certification.",
   "build": {
     "run_id": 52941863897,
     "attempt": 2,
     "source": "78ba8eb7cbdb5b4c1a9b6534f997f07e10bf33c7"
+  },
+  "acceptance_build": "52941863897:2",
+  "clean_pair_acceptance": {
+    "build": "52941863897:2",
+    "helper_sha256": "218724f571a9b8c312f07883ebe97e232286700b6d55953c31bdb7d1d08c7f56",
+    "home_sha256": "d7e6ec9594e67803498a033bb08b48b4c4e8e6d04a8d7d4b6c95430fdc5db2bf",
+    "rollback_home_sha256": "a6122104c332dc6e0093680422c4cfd305752332ed7c68a7eb755f13f0804e9a",
+    "rollback_helper_sha256": "548ef272ab52302669922f2a457009223d97a5b93738ae44084050830b8dbc3b",
+    "signed_update": true,
+    "rollback": true,
+    "layout_preserved": true,
+    "preferences_preserved": true,
+    "pairing_preserved": true,
+    "home_after_update": true,
+    "home_after_rollback": true
+  },
+  "homebrew_acceptance": {
+    "build": "52941863897:2",
+    "approved": true,
+    "root_setup": true,
+    "no_root_setup": true,
+    "sha256": {
+      "get/apps.json": "7222c5f665704e16a46567c6e69fd9f2707f7dbfe53d8dbf5657fd1b125fa8c6",
+      "get/no-root.json": "0f47f15398fd15f9b2f795a75a16d7c8c2279d25cddf66fd4d0dcaf124092d15",
+      "get/no-root.png": "3282142c65852aafedced190f4ff97e89e1f9b08bbffb3870972e0803eb81b3e",
+      "get/root.json": "ff59e7d7fc7e33691d68a0f0a1b4129fc0963c71d7b7a3228dcb98b6aa33e7a8",
+      "get/root.png": "57fe30cd439a2b905ae43a4241fe8859a2a64aebc399add53e8c38560507bcb4",
+      "ipk/apps.json": "ff6642ddd7516a29af73d7087d687f4de9ab8f1bb3d1b3be4e8f107e11ce3262",
+      "ipk/helper.json": "faced5d55a9f500e0123c1a6c2dd5510cc045f1e77c143bd1745318974fa1ee2",
+      "ipk/helper.png": "b72fdc63846a3579222a55c0dfbf1000620762c36d8e3ddf33eeb69692b47bdf",
+      "ipk/home.json": "05b6ec3ea77cb483ff80f8cdfd1d1c1c60a30769b525c8079afc3fa74cbf4398",
+      "ipk/home.png": "3a27a4e07cd7924612d8d95b6afd6e5d504215b2607094f96200571aea57e342",
+      "packages/click.cytv.helper_0.11.32_arm.ipk": "218724f571a9b8c312f07883ebe97e232286700b6d55953c31bdb7d1d08c7f56",
+      "packages/click.cytv.home_1.30.0_all.ipk": "d7e6ec9594e67803498a033bb08b48b4c4e8e6d04a8d7d4b6c95430fdc5db2bf",
+      "packages/click.cytv.installer_1.0.7_all.ipk": "96f6ee0f5ee4d905cff34838314a68fc342fb33193777b819e5529691574ad2b",
+      "packages/click.cytv.setup_1.0.9_all.ipk": "96f5c5763cf69f27f6e3540f587b590aede44ad28aff20d3c4c153c547f9bb6f"
+    },
+    "human_review": "Maintainer explicitly approved the 14 pinned catalog files and both Setup packages for RC3 52941863897:2 on 2026-12-31.",
+    "hardware_acceptance": "Project OLED55C3RLA 43.21.71 SDK 11.2.0, macOS ARM64 and network remote. Root Setup 1.0.7 installed, Chooser, Home, Setup removal and restart verified. Empty foreground after first Back accepted. Supported cleanup passed. No-root Setup 1.0.9 checklist, permissions, pairing, first Home, Stop and Start passed. Active launcher loss simulated only. See docs/history/qa-1.40.0.md."
   }
 }
