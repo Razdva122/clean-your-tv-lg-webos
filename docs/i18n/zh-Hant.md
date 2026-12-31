@@ -200,6 +200,8 @@ No-root: 要重新啟動 Home 控制，請開啟 Home Helper，選擇啟動 Help
 
 求助時，請提供結果畫面上的操作、所處階段和最後通過的檢查項目。如果安裝中斷後執行了 Doctor，這個畫面會顯示診斷結果。問題草稿會另外列出先前的安裝錯誤。
 
+如果在 Root 版中[清理 WAM 快取](../WAM-CLEANUP.md)時電視拒絕了 `codecache`，安裝程式可能會另外詢問是否只清除 `cache`。預設選項為**否**。再次安裝前，請檢查 `/var/lib` 的可用空間。
+
 [回報問題](../FEEDBACK.md) · [詳細復原說明（英文）](../RECOVERY.md) · [更新或移除（英文）](../MAINTENANCE.md) · [其他語言](../LANGUAGES.md)
 
 ### 簡單移除

@@ -200,6 +200,8 @@ Per tenere una copia sul computer, scegli **Salva rapporto diagnostico…** nell
 
 Quando chiedi aiuto, riporta l’operazione, la fase e l’ultimo controllo superato che compaiono nella schermata del risultato. Se hai avviato Doctor dopo l’interruzione dell’installazione, vedrai il risultato della diagnosi. La bozza riporta separatamente l’errore della precedente installazione.
 
+Se il TV rifiuta `codecache` durante la [pulizia di WAM](../WAM-CLEANUP.md) con Root, il programma può chiederti una conferma separata per svuotare solo `cache`. La risposta predefinita è **No**. Controlla lo spazio libero in `/var/lib` prima di riprovare a installare.
+
 [Segnala un problema](../FEEDBACK.md) · [Ripristino — inglese](../RECOVERY.md) · [Aggiornare o rimuovere — inglese](../MAINTENANCE.md) · [Altre lingue](../LANGUAGES.md)
 
 ### Rimozione semplice

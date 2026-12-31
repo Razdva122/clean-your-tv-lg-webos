@@ -39,13 +39,20 @@ cytv calls the TV's own `com.webos.service.webappmanager/clearBrowsingData` API.
 It never deletes WAM files itself, changes ownership, stops/masks services or
 falls back to a shell cleanup when the API is missing, denied or unconfirmed.
 An omitted `types` argument or `all` would clear a much broader set of data; cytv
-always sends the explicit fixed pair above.
+always specifies the exact cache types.
 
 A positive reply means the request was accepted. Recheck actual free space:
 
 ```sh
 df -Pk /var/lib
 ```
+
+If the TV returns error 3002 with `Unknown data: codecache`, builds with
+the **clear only WAM Cache instead?** prompt offer one separate request
+for `cache` alone. Choose **Continue** on desktop or enter `y` in the console
+to send it. The default is **No**, even with `--yes`. Older builds may stop
+after the rejection. The original size estimate includes both caches.
+Check free space in `/var/lib` before starting setup again.
 
 If the connection fails, some cache may already have been cleared. Inspect space
 before deciding to retry; cytv does not retry automatically. No reboot, service

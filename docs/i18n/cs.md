@@ -185,6 +185,8 @@ Chcete-li si zprávu ponechat, na obrazovce s výsledkem na počítači zvolte *
 
 Při žádosti o pomoc uveďte operaci, fázi a poslední úspěšnou kontrolu z obrazovky s výsledkem. Pokud jste po zastavení instalace spustili Doctor, obrazovka ukazuje výsledek diagnostiky. Předchozí chyba instalace je v návrhu hlášení uvedena samostatně.
 
+Pokud TV při [čištění WAM](../WAM-CLEANUP.md) ve verzi Root odmítne `codecache`, instalátor může nabídnout samostatné potvrzení vymazání pouze `cache`. Výchozí volba je **Ne**. Před dalším pokusem o instalaci zkontrolujte volné místo v `/var/lib`.
+
 [Nahlásit problém — anglicky](../FEEDBACK.md) · [Obnovení — anglicky](../RECOVERY.md) · [Aktualizace a odstranění — anglicky](../MAINTENANCE.md) · [Další jazyky](../LANGUAGES.md)
 
 ### Jednoduché odebrání
