@@ -438,7 +438,10 @@ input device. Input watchdog expiry after activation uses `input_timeout_phase`.
 If the launcher cannot verify the controller's initial `WATCH` reply before
 the guardian starts, the report records `controller_startup: watch-unacknowledged`.
 On the generic compositor backend, the controller retries one short
-`configd` filter read before retiring its lease. If both reads time out, the
+`configd` filter read before retiring its lease. In the development build,
+the first read gets 150 ms. The retry reserves at most 150 ms of the remaining
+one-second budget for terminating its Luna process and uses the rest for the
+reply. A missing filter still stops routing immediately. If both reads time out, the
 report adds `controller_timeout_phase: configd-read` to a matching controller
 stop. An optional return-to-Home check skips the return when its filter read
 times out.

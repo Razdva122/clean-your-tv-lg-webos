@@ -137,7 +137,7 @@ def adapter_sender(uri):
  return 'com.webos.lunasend-cytv-adapter-'+str(os.getpid())
 
 
-def call(uri,payload,timeout=5,allow_failure=False,*,named=False):
+def call(uri,payload,timeout=5,allow_failure=False,*,named=False,cleanup_timeout=1):
  # Keep stdin open until a reply. Closing it makes this TV's luna-send exit early.
  command=['/usr/bin/luna-send']
  if named:
@@ -159,7 +159,7 @@ def call(uri,payload,timeout=5,allow_failure=False,*,named=False):
   raise TimeoutError(uri)
  finally:
   if p.poll() is None:p.terminate()
-  try:p.communicate(timeout=min(1,timeout))
+  try:p.communicate(timeout=min(1,timeout,cleanup_timeout))
   except subprocess.TimeoutExpired:p.kill();p.communicate()
 
 def read_defaults():
