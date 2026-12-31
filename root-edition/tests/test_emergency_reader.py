@@ -528,6 +528,46 @@ class ReconnectTests(unittest.TestCase):
         replace.assert_called_once_with(43, 42, inheritable=False)
         self.assertEqual(messages, [b'READY\n', b'PING\n', b'LOST\n'])
 
+    def test_retired_guardian_stops_reader_on_ping_or_wait_without_reopening(self):
+        import contextlib
+        import emergency_reader as reader
+        import errno
+        import io
+        import json
+        from unittest.mock import patch
+
+        for frame in (b'PING', b'WAIT'):
+            with self.subTest(frame=frame), contextlib.ExitStack() as stack:
+                source, writer = os.pipe()
+                health_read, health = os.pipe()
+                for fd in (source, health):
+                    stack.callback(os.close, fd)
+                os.set_blocking(health_read, False)
+                peer = stack.enter_context(os.fdopen(health_read, 'rb', buffering=0))
+                events = stack.enter_context(os.fdopen(writer, 'wb', buffering=0))
+                log = stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
+                reopen = stack.enter_context(patch.object(reader, 'open_remote'))
+                stack.enter_context(patch.object(reader, 'require_emergency_keys'))
+
+                def retire(*args):
+                    self.assertEqual(peer.read(128), b'READY\n')
+                    peer.close()
+                    if frame == b'WAIT':
+                        events.close()
+                    return [], [], []
+
+                stack.enter_context(patch.object(reader.select, 'select', side_effect=retire))
+                reader.observe(source, health, lambda: True, wait_input=True)
+                reopen.assert_not_called()
+                record = json.loads(log.getvalue())
+                self.assertEqual((record['event'], record['phase'], record['reason'], record['errno']),
+                                 ('input-observer-exit', 'health', 'guardian_closed', errno.EPIPE))
+
+    def test_input_side_broken_pipe_during_reopen_still_reports_loss(self):
+        messages, _, _, _ = self.replay(
+            [BlockingIOError(), b''], c1=True, wait_input=True, candidates=[BrokenPipeError()])
+        self.assertEqual([frame.split()[0] for frame in messages], [b'READY', b'WAIT', b'LOST'])
+
     def test_c1_reconnect_abandons_open_descriptor_if_guardian_retires(self):
         import select
         messages, replace, close, opened = self.replay(
