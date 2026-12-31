@@ -753,7 +753,7 @@ function installedFullScreenHome() {
 }
 function expireOpeningGap(opening) {
   if (opening.gapTimer) return;
-  opening.gapTimer = true;
+  opening.gapTimer = expire;
   function expire() {
     if (
       openingHome !== opening ||
@@ -761,6 +761,9 @@ function expireOpeningGap(opening) {
       opening.generation !== presentation.generation()
     )
       return;
+    // A foreground callback may have already extended the wait before
+    // the original timer ran. Leave the final timer in charge.
+    if (opening.cardUntil && monotonic() < opening.cardUntil) return;
     // #1277: SAM accepted the card before the usual 2.5 s cutoff, but
     // webOS 6 still reported an empty foreground at the first WAM lookup.
     // Leave only that physical activation pending up to 10 s from dispatch.
@@ -783,17 +786,17 @@ function expireOpeningGap(opening) {
   setTimeout(expire, Math.max(0, opening.gapUntil - monotonic()));
 }
 // An event-loop stall can deliver a foreground callback before the overdue
-// timer. Never let a late card or context read clear the pending expiry.
-function retireOverdueCard() {
+// timer. Apply the same deadline and manifest checks in either order.
+function checkOpeningDeadline() {
   var opening = openingHome;
   if (
     opening &&
     opening.acceptedMagicApp &&
-    opening.generation === presentation.generation() &&
+    opening.gapTimer &&
     lastForeground === '' &&
     monotonic() >= (opening.cardUntil || opening.gapUntil)
   )
-    invalidatePresentation(false);
+    opening.gapTimer();
 }
 function keepOpeningHome(id) {
   var opening = openingHome;
@@ -2098,7 +2101,7 @@ function handleHomeRequest(channel, request, respond) {
         // A new launch can supersede an in-flight foreground read. Settle
         // the old nonce without granting it the new activation's context.
         // Silence would keep the single-flight broker busy for five seconds.
-        retireOverdueCard();
+        checkOpeningDeadline();
         if (!current || generation !== presentation.generation())
           return respond({ returnValue: false, superseded: true });
         var context = presentation.context();
@@ -3549,7 +3552,7 @@ var screenWatch = require('./screen-watch')(
       pendingHandoff.generation === presentation.generation() &&
       pendingHandoff;
     if (tunerWindow && launching) tunerWindow.tunerExit = stockWindowSequence;
-    retireOverdueCard();
+    checkOpeningDeadline();
     var openingKept = keepOpeningHome(id);
     if (
       !openingKept &&

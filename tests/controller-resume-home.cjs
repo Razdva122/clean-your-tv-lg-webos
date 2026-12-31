@@ -2686,6 +2686,10 @@ test('#1277: a slow full-screen Magic Home survives only its own empty transitio
   };
   for (const mode of [
     'recording',
+    'delayed-cutoff',
+    'delayed-event',
+    'delayed-expired',
+    'delayed-popup',
     'late-home',
     'expired',
     'other',
@@ -2719,7 +2723,7 @@ test('#1277: a slow full-screen Magic Home survives only its own empty transitio
     let pauses = 0;
     const c = controller({
       homeManifest:
-        mode === 'popup'
+        mode === 'popup' || mode === 'delayed-popup'
           ? { ...card, defaultWindowType: 'popup' }
           : mode === 'unknown'
             ? null
@@ -2748,7 +2752,12 @@ test('#1277: a slow full-screen Magic Home survives only its own empty transitio
     c.fg(mode === 'null-subscription' ? null : '');
     at(2065);
     if (mode !== 'unaccepted' && mode !== 'late-ack') launch.reply();
-    at(3300);
+    // The WAM lookup or a subscription callback can run before the first
+    // overdue gap timer after a stall. Keep the original dispatch deadline.
+    if (mode.startsWith('delayed-')) {
+      c.delayTimers(2650 - 2065);
+      if (mode !== 'delayed-cutoff') c.fg('');
+    } else at(3300);
     if (mode === 'late-ack') launch.reply();
     if (mode === 'stop') send('EXIT 27 triple-home');
     if (mode === 'off') c.rpc('setHomeControl', false);
@@ -2763,7 +2772,9 @@ test('#1277: a slow full-screen Magic Home survives only its own empty transitio
     if (mode === 'lg') c.fg(LG);
     if (mode === 'cover') c.fg(COVER);
     if (mode === 'late-home') c.fg(HOME);
-    at(mode === 'expired' || mode === 'duplicate' ? 10613 : 8461);
+    if (mode === 'delayed-expired') at(10200);
+    else if (mode !== 'delayed-cutoff')
+      at(mode === 'expired' || mode === 'duplicate' ? 10613 : 8461);
     function lookup() {
       return c.ribbonControl(
         'presentationContext',
@@ -2779,7 +2790,11 @@ test('#1277: a slow full-screen Magic Home survives only its own empty transitio
     if (mode === 'late-timer' || mode === 'late-event') c.delayTimers(1700);
     if (mode === 'late-event') c.fg(HOME);
     const reply = lookup();
-    if (mode === 'recording' || mode === 'late-home') {
+    if (
+      ['delayed-event', 'delayed-cutoff', 'recording', 'late-home'].includes(
+        mode
+      )
+    ) {
       assert.equal(reply.generation, generation, mode);
       assert.match(reply.session, /^[a-f0-9]{32}$/);
       assert.equal(reply.content, null);
