@@ -364,6 +364,56 @@ retry.tick(400);
 retry.reply(native());
 assert.strictEqual(retry.replies.at(-1).healthy, true);
 
+// #923: a wake-time lease timeout can race an already authorized Home.
+[
+  'timer',
+  'late',
+  'killed',
+  'embedded',
+  'changed',
+  'invalid',
+  'home-timeout'
+].forEach(function (scenario) {
+  var wake = fixture(
+    undefined,
+    scenario === 'embedded' ? embeddedMarker : undefined
+  );
+  var stream = wake.message();
+  stream.cancel = function () {
+    wake.cancel(stream);
+  };
+  wake.subscribe(stream);
+  wake.reply(native());
+  var results = [];
+  wake.home(undefined, undefined, function (result) {
+    results.push(result);
+  });
+  var dispatch = wake.calls[1];
+  wake.tick(400);
+  if (scenario === 'changed') delete wake.files[ROOT + '/home-backend.json'];
+  if (scenario === 'killed') {
+    wake.advance(350);
+    wake.callbacks[2]({ killed: true });
+  } else if (scenario === 'late') {
+    wake.advance(351);
+    wake.reply(native());
+  } else if (scenario === 'invalid') wake.reply({ stopped: true });
+  else if (scenario === 'home-timeout') wake.tick(2500);
+  else wake.tick(350);
+  var recover =
+    scenario === 'timer' || scenario === 'late' || scenario === 'killed';
+  assert.strictEqual(dispatch.killed, !recover, scenario);
+  assert.strictEqual(results.length, 1);
+  assert.strictEqual(results[0].returnValue, false);
+  assert.strictEqual(results[0].reconnecting, recover ? true : undefined);
+  assert.strictEqual(wake.replies.at(-1).healthy, false);
+  var count = wake.replies.length;
+  wake.reply(native(), 1);
+  wake.reply(native(), 2);
+  assert.strictEqual(results.length, 1);
+  assert.strictEqual(wake.replies.length, count);
+});
+
 assert.strictEqual(f.calls.length, 0, 'module load never starts native');
 f.subscribe();
 assert.strictEqual(f.calls.length, 1);
