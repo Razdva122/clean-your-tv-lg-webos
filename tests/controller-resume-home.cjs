@@ -4196,3 +4196,65 @@ test('early popup Back cancels the matching automatic retry over LG only', () =>
         assert.equal(c.homeCalls().length, stale ? 3 : 2);
       }
 });
+
+test('#1179: a retired refusal during the next IR delay leaves the original timer in charge', () => {
+  for (const first of ['HOME', 'IRHOME']) {
+    for (const action of [
+      'fresh',
+      'same',
+      'back',
+      'sleep',
+      'input',
+      'lost',
+      'stop',
+      'popup',
+      'app',
+      'reset',
+      'emergency'
+    ]) {
+      const c = controller({ twoPackage: true });
+      let ends = 0;
+      c.worker().stdin.end = () => ends++;
+      const send = (key) =>
+        c.worker().stdout.emit('data', Buffer.from(key + '\n'));
+      c.fg('com.example.video');
+      send(first);
+      c.advance(750);
+      const old = c.homeCalls()[1];
+      if (action !== 'same') c.fg('com.example.other');
+      irPress(c);
+      c.advance(350);
+      if (action === 'back') send('BACK_DOWN');
+      if (action === 'sleep') c.power({ state: 'Suspend' });
+      if (action === 'input') send('INPUT_WAIT');
+      if (action === 'lost') send('IR_LOST');
+      if (action === 'popup')
+        c.fg('com.example.other', { appId: 'com.example.other' });
+      if (action === 'stop')
+        c.files.set(c.dir + 'control.json', '{"cmd":"stop"}');
+      if (action === 'app') c.fg('com.example.third');
+      if (action === 'reset') c.reset();
+      if (action === 'emergency') send('EXIT 27 triple-home');
+      old.reply(false);
+      c.advance(349);
+      assert.equal(c.homeCalls().length, 2, action);
+      c.advance(1);
+      if (action !== 'fresh') {
+        assert.equal(c.homeCalls().length, 2, action);
+        if (action === 'same') assert.equal(ends, 1);
+        continue;
+      }
+      assert.equal(c.homeCalls().length, 3, first);
+      assert.equal(ends, 0);
+      const next = c.homeCalls()[2];
+      assert.notEqual(
+        next.request.params.cytvHome.generation,
+        old.request.params.cytvHome.generation
+      );
+      next.reply(false);
+      assert.equal(ends, 1);
+      c.advance(3000);
+      assert.equal(c.homeCalls().length, 3);
+    }
+  }
+});
