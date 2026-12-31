@@ -329,6 +329,56 @@ test('a failed Root popup listener can recover on the next Preview', async (t) =
   assert.equal(f.launches().length, 1);
 });
 
+test('repeat OK and focus share one fresh check after an in-flight poll times out', async (t) => {
+  const f = popupFixture(t);
+  const home = f.getSnapshot();
+  await f.api.resume();
+  assert.equal((await f.request('screensaverPreview')).started, true);
+  const [first] = f.launches();
+  assert.equal(f.render(first).close, false);
+  f.operations.length = 0;
+  const release = f.holdStatus();
+  f.setSnapshot({ ...home, owner: null, validForMs: 0, retryable: true });
+  f.monitors[0]();
+  await new Promise((resolve) => setImmediate(resolve));
+  f.setTime(1300);
+  f.render(first, 'closed');
+  const focus = f.request('screensaverStatus');
+  const repeat = f.request('screensaverPreview');
+  f.setSnapshot(home);
+  release();
+  assert.equal((await repeat).started, true);
+  assert.equal((await focus).available, true);
+  assert.deepEqual(f.operations, ['status', 'status']);
+  assert.equal(f.launches().length, 2);
+  assert.equal(f.render(f.launches()[1]).close, false);
+});
+
+test('a shared timeout never replays launch or bypasses a new foreground check', async (t) => {
+  for (const result of ['timeout', 'foreign', 'stop', 'owner-loss']) {
+    const f = popupFixture(t);
+    const home = f.getSnapshot();
+    const timeout = { ...home, owner: null, validForMs: 0, retryable: true };
+    const release = f.holdStatus();
+    f.setSnapshot({ ...timeout, retryable: result !== 'owner-loss' });
+    const poll = f.api.resume();
+    await new Promise((resolve) => setImmediate(resolve));
+    if (result !== 'owner-loss') f.setTime(1100);
+    const preview = f.request('screensaverPreview');
+    if (result === 'stop') await f.request('screensaverStop');
+    if (result !== 'timeout')
+      f.setSnapshot({ ...home, foregroundOwn: result !== 'foreign' });
+    release();
+    await poll;
+    assert.equal((await preview).started, false, result);
+    assert.equal(f.launches().length, 0);
+    assert.equal(
+      f.operations.length,
+      ['stop', 'owner-loss'].includes(result) ? 1 : 2
+    );
+  }
+});
+
 test('one fresh status read serves the Root poll, focus refresh and Preview', async (t) => {
   const f = popupFixture(t);
   await f.api.resume();
