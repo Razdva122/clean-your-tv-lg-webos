@@ -951,6 +951,7 @@
     stopReceiver();
   });
   root.HomeWallpaperPanel = {
+    loadQr: loadQr,
     mount: mount,
     refresh: refresh,
     t: t,

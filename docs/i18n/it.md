@@ -277,6 +277,10 @@ In **Galleria temi**, una freccia tra due versioni indica un aggiornamento dispo
 
 In **Impostazioni → Tasto Home → Formato dell’ora**, scegli **Automatico (regione del TV)**, **12 ore** o **24 ore**.
 
+**Impostazioni → Segnala un errore → Apri il modulo su GitHub**
+
+Scansiona il codice QR per aprire il modulo sul telefono.
+
 Nell’edizione No-root, apri **Impostazioni → Tasto Home → Resta su HDMI o sulla TV in diretta all’uscita dallo standby**.
 
 Se all’uscita dallo standby il televisore mostra già una console, la TV in diretta o un altro ingresso, quella schermata rimane aperta. Il tasto Home funziona come sempre. L’opzione è disattivata per impostazione predefinita.

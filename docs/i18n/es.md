@@ -275,6 +275,10 @@ En **Galería de temas**, una flecha entre versiones indica que hay una actualiz
 
 En **Ajustes → Botón Home → Formato de hora**, elige **Automático (región del TV)**, **12 horas** o **24 horas**.
 
+**Ajustes → Informar de un error → Abrir formulario en GitHub**
+
+Escanea el código QR para abrir el formulario en tu teléfono.
+
 En No-root, abre **Ajustes → Botón Home → Mantener HDMI o TV en directo al salir del modo de espera**.
 
 Si el televisor sale del modo de espera mostrando una consola, la TV en directo u otra entrada, esa pantalla se mantiene abierta. El botón Home funciona como siempre. La opción está desactivada de forma predeterminada.

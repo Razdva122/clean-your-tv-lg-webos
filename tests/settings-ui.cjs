@@ -28,6 +28,36 @@ const assert = require('node:assert/strict');
         1,
         'settings must expose category navigation'
       );
+      const report = nav.locator('[data-category=report]');
+      await report.click();
+      const url =
+        'https://github.com/Razdva122/clean-your-tv-lg-webos/issues/new?template=bug_report.md';
+      const canvas = page.locator('#settings-pane-report canvas');
+      await canvas.waitFor();
+      assert(
+        await canvas.evaluate((el, url) => {
+          const expected = document.createElement('canvas');
+          WallpaperQR.render(expected, url);
+          return el.toDataURL() === expected.toDataURL();
+        }, url)
+      );
+      await page.evaluate(() => {
+        window.originalLaunch = HomeAppControls.launch;
+        HomeAppControls.launch = (...args) => {
+          window.reportLaunch = args;
+        };
+      });
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Enter');
+      assert.deepEqual(
+        await page.evaluate(() => {
+          HomeAppControls.launch = window.originalLaunch;
+          return window.reportLaunch;
+        }),
+        ['com.webos.app.browser', 'GitHub', { target: url }]
+      );
+      await page.keyboard.press('ArrowLeft');
+      assert(await report.evaluate((el) => el === document.activeElement));
       await nav.locator('button').first().focus();
       await page.keyboard.press('ArrowDown');
       assert.equal(

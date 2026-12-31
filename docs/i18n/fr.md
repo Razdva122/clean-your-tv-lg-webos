@@ -275,6 +275,10 @@ Dans la **Galerie de thèmes**, une flèche entre deux versions indique une mise
 
 Dans **Réglages → Touche Home → Format de l’heure**, choisissez **Automatique (région du téléviseur)**, **12 heures** ou **24 heures**.
 
+**Réglages → Signaler un bug → Ouvrir le formulaire sur GitHub**
+
+Scannez le code QR pour ouvrir le formulaire sur votre téléphone.
+
 Dans l’édition No-root, ouvrez **Réglages → Touche Home → Rester sur HDMI ou la TV en direct à la sortie de veille**.
 
 Si le téléviseur affiche déjà une console, la TV en direct ou une autre entrée à la sortie de veille, cet écran reste affiché. Le bouton Home fonctionne comme d’habitude. L’option est désactivée par défaut.

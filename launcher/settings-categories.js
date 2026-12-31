@@ -14,7 +14,8 @@
     'M3 5h12M9 3v2M5 5c0 6 4 10 9 12M13 5c0 6-4 10-10 13M14 21l4-10 4 10M16 17h4',
     'M20 8a8 8 0 1 0 0 8M20 3v5h-5M12 8v5l3 2',
     'M4 5h16v12H4zM8 21h8M12 17v4',
-    'M8 5L2 12l6 7M16 5l6 7-6 7M14 3l-4 18'
+    'M8 5L2 12l6 7M16 5l6 7-6 7M14 3l-4 18',
+    'M3 4h18v13H9l-6 4zM12 7v4M12 14h.01'
   ];
   var actionPaths = {
     tv: paths[5],
@@ -86,6 +87,36 @@
     pane.appendChild(choices);
     pane.appendChild(error);
   }
+  function mountReport(pane) {
+    var url =
+        'https://github.com/Razdva122/clean-your-tv-lg-webos/issues/new?template=bug_report.md',
+      button = document.createElement('button'),
+      hint = document.createElement('p'),
+      qr = document.createElement('canvas');
+    button.type = 'button';
+    button.textContent = t('Open form on GitHub');
+    button.onclick = function () {
+      if (root.HomeAppControls)
+        HomeAppControls.launch('com.webos.app.browser', 'GitHub', {
+          target: url
+        });
+      else root.open(url, '_blank', 'noopener');
+    };
+    pane.appendChild(button);
+    if (!root.HomeWallpaperPanel || !HomeWallpaperPanel.loadQr) return;
+    hint.textContent = t('Scan the QR code to open the form on your phone.');
+    qr.setAttribute('aria-hidden', 'true');
+    HomeWallpaperPanel.loadQr()
+      .then(function (renderer) {
+        if (!renderer) return;
+        renderer.render(qr, url);
+        pane.appendChild(hint);
+        pane.appendChild(qr);
+      })
+      .catch(function () {
+        // The TV browser button remains available without the QR code.
+      });
+  }
   function attach(panel, card, groups, allowOk) {
     var nav = document.createElement('div'),
       workspace = document.createElement('div'),
@@ -151,6 +182,11 @@
         HomeWallpaperPanel.activate(groups[index].id === 'wallpapers');
       if (root.HomeScreensaver)
         HomeScreensaver.activate(groups[index].id === 'screensaver');
+      if (
+        groups[index].id === 'report' &&
+        !panes[index].querySelector('button')
+      )
+        mountReport(panes[index]);
       scrollHint();
     }
     var weatherReady = root.HomeWeather
@@ -158,6 +194,7 @@
       : null;
     if (root.HomeScreensaver)
       HomeScreensaver.mountSettings(panel, card, groups);
+    groups.push({ id: 'report', label: 'Report a bug', elements: [] });
     groups.forEach(function (group, i) {
       var tab = document.createElement('button'),
         pane = document.createElement('section'),
@@ -181,7 +218,8 @@
                     'language',
                     'updates',
                     'advanced',
-                    'developer'
+                    'developer',
+                    'report'
                   ].indexOf(group.id)
                 ]
         )

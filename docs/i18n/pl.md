@@ -276,6 +276,10 @@ W sekcji **Galeria motywów** strzałka między wersjami oznacza dostępną aktu
 
 W **Ustawienia → Przycisk Home → Format godziny** wybierz **Automatycznie (region telewizora)**, **12-godzinny** lub **24-godzinny**.
 
+**Ustawienia → Zgłoś błąd → Otwórz formularz na GitHubie**
+
+Zeskanuj kod QR, aby otworzyć formularz na telefonie.
+
 W No-root otwórz **Ustawienia → Przycisk Home → Po wybudzeniu pozostań na HDMI lub w telewizji na żywo**.
 
 Jeśli po wyjściu z trybu czuwania telewizor wyświetla już obraz z konsoli, telewizję na żywo lub inne wejście, ten ekran pozostanie otwarty. Przycisk Home działa jak zwykle. Ta opcja jest domyślnie wyłączona.
