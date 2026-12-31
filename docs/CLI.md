@@ -780,7 +780,9 @@ not delete files itself. Session Storage and other app state are excluded.
 `--yes` does not authorize cleanup; noninteractive mode and pending local operations
 are refused. Cache rebuilding may slow the next app launch. No reboot, automatic
 retry or setup resume occurs. See [scope, manual maintenance and evidence](WAM-CLEANUP.md).
-This action is included in published v1.11.0.
+The original cleanup action is included in published v1.11.0.
+If the TV rejects `codecache` with error 3002 and a second prompt appears,
+enter `y` to request only `cache`. Enter alone declines the request.
 
 ## Redirected Windows output and POSIX payloads (#107)
 

@@ -16,7 +16,8 @@ VERSIONS = dict(release='2.0.0', cytv='1.0.0', home='1.1.0', helper='0.6.19',
 README = '''<!-- release:downloads -->
 Current stable release: **[v2.0.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v2.0.0)** — [release notes](docs/RELEASE-2.0.0.md).
 <!-- /release:downloads -->
-<!-- release:components -->
+'''
+COMPONENTS = '''<!-- release:components -->
 | Component | Stable version |
 | --- | --- |
 | cytv installer | 1.0.0 |
@@ -33,22 +34,25 @@ Historical evidence: [v1.3.0](docs/RELEASE-1.3.0.md).
 class ReadmeRelease(unittest.TestCase):
     def test_stale_download_notes_components_and_missing_sections_fail(self):
         self.assertTrue(hasattr(FLOW, 'validate_readme'), 'Release gate must validate README metadata')
-        FLOW.validate_readme(README, VERSIONS)
+        FLOW.validate_readme(README, VERSIONS, COMPONENTS)
+        FLOW.validate_readme(README + COMPONENTS, VERSIONS, COMPONENTS)
+        with self.assertRaisesRegex(ValueError, 'README.md'):
+            FLOW.validate_readme(README + COMPONENTS.replace('1.1.0', '1.0.0'), VERSIONS, COMPONENTS)
         for before, after in [('v2.0.0', 'v1.3.0'), ('RELEASE-2.0.0.md', 'RELEASE-1.3.0.md'),
                               ('| 1.1.0 |', '| 1.0.0 |'), ('0.6.0 / 20', '0.6.0-preview / 19'),
                               ('<!-- release:downloads -->', ''),
                               ('<!-- /release:components -->', ''),
                               ('| Home Helper | 0.6.19 |', '')]:
-            with self.subTest(before=before), self.assertRaisesRegex(ValueError, 'README'):
-                FLOW.validate_readme(README.replace(before, after), VERSIONS)
+            with self.subTest(before=before), self.assertRaisesRegex(ValueError, 'README.md|COMPONENTS.md'):
+                FLOW.validate_readme(README.replace(before, after), VERSIONS, COMPONENTS.replace(before, after))
         with self.assertRaisesRegex(ValueError, 'README'):
-            FLOW.validate_readme(README + README, VERSIONS)
+            FLOW.validate_readme(README + README, VERSIONS, COMPONENTS)
 
     def test_final_candidate_rejects_stale_readme_before_build_gate(self):
         from unittest.mock import patch
         plan = dict(schema=1, version='2.0.0', changes=[], excluded=[], acceptance='C3 checked')
         files = {'release-plan.json': json.dumps(plan), 'release-versions.json': json.dumps(VERSIONS),
-                 'docs/RELEASE-2.0.0.md': 'Release notes', 'README.md': README.replace('v2.0.0', 'v1.3.0')}
+                 'docs/COMPONENTS.md': COMPONENTS, 'docs/RELEASE-2.0.0.md': 'Release notes', 'README.md': README.replace('v2.0.0', 'v1.3.0')}
         pr = {'base': {'sha': 'a' * 40}, 'head': {'sha': 'b' * 40, 'ref': 'release/next',
                                                      'repo': {'full_name': FLOW.REPO}}}
         def read(commit, path, root):
@@ -65,7 +69,8 @@ class ReadmeRelease(unittest.TestCase):
     def test_repository_readme_matches_committed_versions(self):
         self.assertTrue(hasattr(FLOW, 'validate_readme'), 'Release gate must validate README metadata')
         FLOW.validate_readme((ROOT / 'README.md').read_text(),
-                             json.loads((ROOT / 'release-versions.json').read_text()))
+                             json.loads((ROOT / 'release-versions.json').read_text()),
+                             (ROOT / 'docs/COMPONENTS.md').read_text())
 
     def test_candidate_preflight_reads_frozen_data_with_policy_from_main(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -99,17 +104,20 @@ class ReadmeRelease(unittest.TestCase):
                 (root / path).write_text('raise RuntimeError("loaded candidate policy")\n')
             readme = root / 'README.md'
             versions = root / 'release-versions.json'
-            readme.write_text(README.replace('Stable version', 'Version'))
+            readme.write_text(README)
+            components = root / 'docs/COMPONENTS.md'
+            components.parent.mkdir()
+            components.write_text(COMPONENTS.replace('Stable version', 'Version'))
             versions.write_text(json.dumps(VERSIONS))
             stale = commit('candidate README disagrees with main')
-            readme.write_text(README)
+            components.write_text(COMPONENTS)
             valid = commit('candidate README matches main')
             readme.write_text('Uncommitted README')
             versions.write_text('{}')
 
             rejected = preflight(stale)
             self.assertNotEqual(rejected.returncode, 0)
-            self.assertIn('README release:components does not match', rejected.stderr)
+            self.assertIn('docs/COMPONENTS.md release:components does not match', rejected.stderr)
             accepted = preflight(valid)
             self.assertEqual(accepted.returncode, 0, accepted.stderr)
 

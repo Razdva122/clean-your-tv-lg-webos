@@ -29,7 +29,7 @@ host suite.
 
 ## Parallel test shards
 
-The runtime matrix runs **four Linux shards and a native macOS job for affected PRs**, with
+The runtime matrix runs **four Linux shards**, with
 `fail-fast: false` so a failing shard does not cancel the other evidence.
 `scripts/test.sh --shard INDEX/COUNT [components...]` partitions the three large
 unittest discoveries (`root-edition/tests`, `tests/setup`, `tests/cytv`) by test
@@ -112,7 +112,7 @@ submission jobs use the same Linux/amd64 image from GHCR. They stay separate and
 download the same layers independently. APT and the Playwright browser downloads
 run when building the image, so ordinary jobs do not depend on the Ubuntu mirrors.
 Combining browser and HEIC would serialize their checks and would still leave the
-ARM Python job with separate dependencies. macOS HEIC keeps its native WebKit and
+ARM Python job with separate dependencies. The full RC keeps its native macOS WebKit and
 Chromium checks.
 
 The image contains the lockfile's exact Playwright Chromium and Firefox builds,
@@ -145,6 +145,28 @@ the pinned Linux x64 Node.js archives. The key includes the SHA-256 manifest.
 The shared action validates cached bytes, downloads missing or damaged archives,
 and checks each archive before extracting it into the job's temporary directory.
 GitHub's usual branch and pull request cache scopes apply.
+
+### Parallel installer checks
+
+For a mixed Linux runtime selection, each shard runs its installer group in a
+detached checkout of the same HEAD while the other selected groups run in the
+original checkout. A single group stays in place. The Linux desktop job splits
+fresh host discovery into two partitions with separate timing files. Both
+workers must finish successfully before recording evidence or packaging.
+Windows retains single-process discovery. Native Mac tests stay separate.
+
+Reproduce from a clean committed checkout with the workflow dependencies and
+an active virtualenv. The second worker sees committed files only. Use the
+ordinary test profiles for uncommitted changes.
+
+```sh
+bash scripts/test-parallel.sh runtime 2/4 installer setup tv-runtime
+QT_QPA_PLATFORM=offscreen bash scripts/test-parallel.sh desktop build/test-timings
+```
+
+Compare the slower worker and total job time with previous fresh executions.
+Shared runner CPU, memory and fixture setup can limit speedup. Preserve both
+desktop timing files when investigating failures.
 
 ### Installer test timings and skips
 
@@ -206,12 +228,21 @@ hits and receipts rejected by keys, without logging raw API responses.
 
 The scope job emits `runtime_matrix` as JSON for the runtime matrix. Linux remains
 present, including for documentation-only changes, so the required summaries
-still receive a successful runtime dependency. Installer PRs and changes to
-the reviewed feedback fixture select the native macOS job. Called workflows
-run those tests directly on their desktop builders, so a full candidate
-requires no separate Mac runtime runner. The Linux shards retain all shared
-components. Native WebKit/HEIC, desktop packaging and frozen executable probes
-stay independent. Both required Linux-hosted summaries keep their names.
+still receive a successful runtime dependency. Both required summary names stay on Linux.
+PR runtime probes for frozen executables use Windows. Linux checks Chromium
+and Firefox HEIC uploads when selected. The reusable validation workflow adds
+macOS WebKit and Chromium only for the full suite.
+
+| Dispatch | Desktop builds | Native Mac evidence |
+| --- | --- | --- |
+| Ordinary PR | Windows runtime probe when selected | None |
+| Draft installer | Linux and Windows | None |
+| Explicit draft installer with `draft_arm64` | Linux, Windows and Apple Silicon | ARM64 feedback only |
+| Full candidate on `release/next` | Linux, Windows, Apple Silicon and Intel | Both desktop builders and Mac HEIC required |
+
+The separate reviewed Mac feedback request still builds its requested ARM64
+artifact. An ordinary PR never depends on it. Keep the desktop job names
+consistent with `scripts/release-flow.py` and the preliminary signing checks.
 
 The frozen desktop runtime workflow cancels superseded runs for the same PR.
 Manual dispatches use independent concurrency groups. Candidate builds, signed
@@ -250,6 +281,42 @@ acceptance hashes and release assets are not deleted or changed by this policy.
 Preliminary builds remain ineligible for final release acceptance. Public release
 assets remain the durable user download destination.
 
+### ARM64 queue failover
+
+GitHub requires the [dispatch target on the default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch).
+Until `main` contains `cytv-arm64.yml`, the full RC retains its direct ARM64
+matrix job. Once deployed, only that row moves to the following path.
+PRs and draft feedback keep their existing routes.
+
+1. **Route frozen ARM64** dispatches a single-job worker on `release/next`.
+   Only the Linux coordinator receives Actions write permission. It checks
+   the [returned run ID](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event),
+   repository, workflow, branch, frozen SHA, parent run and attempt, first
+   child attempt, native job and label. Keep the branch at the frozen SHA
+   through dispatch. A mismatch fails closed.
+2. The coordinator polls every 15 seconds and shortens the last interval
+   to the 420-second boundary from job creation. It rechecks assignment
+   before cancelling the child alone. The reserve requires confirmed
+   cancellation after seven minutes with no runner or steps. Never switch
+   for a build failure, manual cancellation or ambiguous assignment.
+   Actual start time also depends on GitHub cancellation and capacity.
+3. On primary success **Verified ARM64 (macos-15)** runs on Linux. It checks
+   the worker again, downloads the exact transfer by artifact ID, checks
+   size, SHA-256 and archive paths and rechecks the job identity. On queue
+   timeout **Verified ARM64 (macos-26)** builds on the original parent SHA.
+   Both Macs use the same action for architecture checks, fresh tests,
+   packaging and independent references. There is only one fallback.
+4. Delivery verifies the reference inventory and preserves the CLI, desktop
+   ZIP and reference names on the parent. The `arm64-delivery-receipt`
+   records the image, parent and route attempts, primary run and job,
+   transfer identity when applicable and per-file hashes. Inspect it with
+   the first live run of each path and confirm native package verification.
+
+Retry failed parent jobs only. Delivery can reuse the successful route from
+the same run and commit. If the parent is interrupted, check its linked
+worker for remaining work. An orphan worker cannot publish or satisfy
+acceptance. Never substitute a child or retry it independently.
+
 ## TV transport boundary
 
 `tv` runs UI source/build checks followed by all device runtime checks.
@@ -282,10 +349,10 @@ Selecting both `tv` and `tv-runtime` executes their common body once. No-argumen
 artifact receipts. Runtime work uses existing component boundaries: `tv` expands
 to `ui` plus `tv-runtime`; on Linux UI and Android run on shard 1 and preview on
 shard 2. Setup, installer and device runtime retain all four Linux shards.
-The single Mac runs every selected unit. Its 1/1 receipt cannot reuse any
-1/4 result and includes the browser environment. The workflow invokes
-`test.sh` once with **only missing units**, and never with an empty argument list
-(which would run everything). Linux ownership verification is part of the primary
+Native Mac checks run fresh inside the Mac builds. Linux shards pass only
+missing units to the test profiles, splitting mixed installer selections
+across two checkouts. An empty selection never invokes the default suite.
+Linux ownership verification is part of the primary
 `tv-runtime` unit. Pinned legacy Node downloads are needed only for fresh units.
 
 Browser core (legacy build, geometry, settings, development UI and Android UI

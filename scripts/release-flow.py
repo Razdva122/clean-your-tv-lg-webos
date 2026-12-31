@@ -2,12 +2,14 @@
 """Release branch policy, immutable shipping inventory and retryable notices."""
 import argparse
 import base64
+from contextlib import nullcontext
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import runpy
 
@@ -149,7 +151,10 @@ def validate_issues(plan, check_links=False):
             raise ValueError(f'#{issue} is a PR; put it in changes, not issues')
 
 
-def validate_readme(readme, versions):
+COMPONENTS_DOC = 'docs/COMPONENTS.md'
+
+
+def validate_readme(readme, versions, components):
     """Check visible stable metadata without rejecting historical evidence."""
     release = versions['release']
     expected = {
@@ -162,13 +167,18 @@ def validate_readme(readme, versions):
             f"| Android installer / versionCode | {versions['android']} / {versions['android_version_code']} |",
         ]),
     }
-    for name, value in expected.items():
+    sections = [('downloads', readme, 'README.md'), ('components', components, COMPONENTS_DOC)]
+    # During migration the previous main policy still requires a mirror in README.
+    if 'release:components' in readme:
+        sections.append(('components', readme, 'README.md'))
+    for name, document, path in sections:
+        value = expected[name]
         start, end = f'<!-- release:{name} -->', f'<!-- /release:{name} -->'
-        if readme.count(start) != 1 or readme.count(end) != 1:
-            raise ValueError(f'README requires exactly one release:{name} section')
-        actual = readme.split(start, 1)[1].split(end, 1)[0].strip()
+        if document.count(start) != 1 or document.count(end) != 1:
+            raise ValueError(f'{path} requires exactly one release:{name} section')
+        actual = document.split(start, 1)[1].split(end, 1)[0].strip()
         if actual != value:
-            raise ValueError(f'README release:{name} does not match release-versions.json; update visible versions and release links')
+            raise ValueError(f'{path} release:{name} does not match release-versions.json; update visible versions and release links')
 
 
 def validate_candidate(pr, root=ROOT, check_links=False):
@@ -181,15 +191,44 @@ def validate_candidate(pr, root=ROOT, check_links=False):
                   final=True, version=versions['release'], previous_version=old['release'],
                   merged_prs=prs, commits=commits,
                   notes=read_at(head, 'docs/RELEASE-' + versions['release'] + '.md', root))
-    validate_readme(read_at(head, 'README.md', root), versions)
+    validate_readme(read_at(head, 'README.md', root), versions, read_at(head, COMPONENTS_DOC, root))
     validate_issues(plan, check_links=check_links)
     return plan
 
 
-def validate_build_jobs(jobs):
+DIRECT_ARM64 = 'build (macos-15, cytv-macos-arm64, dist/cytv)'
+ARM64_ROUTE = 'Route frozen ARM64'
+ARM64_DELIVERIES = {'Verified ARM64 (macos-15)', 'Verified ARM64 (macos-26)'}
+
+
+def validate_build_jobs(jobs, run=None):
+    # A routed build needs both the trusted dispatch and the verified parent
+    # delivery. A skipped route is normal during bootstrap. No mixed sources.
+    required = BUILD_JOBS
+    native = [j for j in jobs if j['name'] == DIRECT_ARM64 or j['name'] in ARM64_DELIVERIES]
+    routes = [j for j in jobs if j['name'] == ARM64_ROUTE and j['conclusion'] != 'skipped']
+    if len(native) != 1:
+        raise ValueError('Missing successful candidate jobs: expected exactly one ARM64 delivery')
+    if native[0]['name'] in ARM64_DELIVERIES:
+        if len(routes) != 1 or routes[0]['conclusion'] != 'success':
+            raise ValueError('Missing successful candidate jobs: ARM64 route')
+        route, delivery = routes[0], native[0]
+        # Failed-job retries may carry the original successful route forward.
+        # Both jobs must still belong to this exact parent and frozen commit.
+        expected = ['macos-26'] if delivery['name'] == 'Verified ARM64 (macos-26)' else ['ubuntu-latest']
+        if (not run or run.get('event') != 'workflow_dispatch'
+                or route.get('labels') != ['ubuntu-latest'] or delivery.get('labels') != expected
+                or any(job.get('status') != 'completed' or job.get('run_id') != run['id']
+                       or job.get('head_sha') != run['head_sha'] or type(job.get('run_attempt')) is not int
+                       for job in (route, delivery))
+                or not 1 <= route['run_attempt'] <= delivery['run_attempt'] <= run['run_attempt']):
+            raise ValueError('ARM64 delivery does not match the candidate run')
+        required = (BUILD_JOBS - {DIRECT_ARM64}) | {ARM64_ROUTE, delivery['name']}
+    elif routes:
+        raise ValueError('Ambiguous direct and routed ARM64 jobs')
     successful = {j['name'] for j in jobs if j['conclusion'] == 'success'}
-    if not BUILD_JOBS <= successful:
-        raise ValueError('Missing successful candidate jobs: ' + ', '.join(sorted(BUILD_JOBS - successful)))
+    if not required <= successful:
+        raise ValueError('Missing successful candidate jobs: ' + ', '.join(sorted(required - successful)))
 
 
 class PendingBuild(ValueError):
@@ -222,7 +261,7 @@ def resolve_candidate_build(head, root=ROOT, provider=None):
     if run['conclusion'] != 'success':
         raise ValueError('Candidate build failed; rerun failed jobs in run ' + str(run['id']))
     jobs = provider('actions/runs/' + str(run['id']) + '/jobs?filter=latest&per_page=100', pages=True)
-    validate_build_jobs(jobs)
+    validate_build_jobs(jobs, run)
     approval = git('ls-tree', head, 'homebrew/release.json', root=root)
     if approval:
         approval = json.loads(read_at(head, 'homebrew/release.json', root))
@@ -246,7 +285,7 @@ def pin_build(run_id, root=ROOT):
             or run['head_repository']['full_name'] != REPO
             or run['status'] != 'completed' or run['conclusion'] != 'success'):
         raise ValueError('Pin only a completed successful trusted candidate build')
-    validate_build_jobs(api('actions/runs/' + str(run_id) + '/jobs?filter=latest&per_page=100', pages=True))
+    validate_build_jobs(api('actions/runs/' + str(run_id) + '/jobs?filter=latest&per_page=100', pages=True), run)
     if plan.get('build') != pin:
         plan['acceptance'] = ''
         plan.pop('acceptance_build', None)
@@ -555,6 +594,33 @@ def ensure_candidate():
     return create_candidate(head, published, plan.get('version'), render_record(plan, versions, previous))
 
 
+def published_schema(tag):
+    # Metadata selects the identities only. The verifier downloads and checks
+    # the complete publication independently, including this same build record.
+    with tempfile.TemporaryDirectory() as folder:
+        subprocess.run(['gh', 'release', 'download', tag, '--repo', REPO,
+                        '--pattern', 'BUILD-INFO.json', '--dir', folder], check=True)
+        build = json.loads((Path(folder) / 'BUILD-INFO.json').read_bytes())
+    schema = build.get('product_schema', 1)
+    if build.get('tag') != tag or type(schema) is not int or schema not in (1, 2):
+        raise ValueError('Unexpected published build tag or product schema')
+    return schema
+
+
+def verify_published_feed(tag):
+    tools = nullcontext(ROOT)
+    if published_schema(tag) == 2:
+        sys.path.insert(0, str(ROOT))
+        try:
+            from homebrew.transition.archives import trusted_tools
+        finally:
+            sys.path.pop(0)
+        tools = trusted_tools()
+    with tools as checkout:
+        subprocess.run(['node', str(checkout / 'scripts/publish-release.cjs'), tag, '--check-only'],
+                       cwd=checkout, check=True)
+
+
 def start_cycle(tag):
     if not re.fullmatch(r'v\d{1,4}\.\d{1,4}\.\d{1,4}', tag):
         raise ValueError('Invalid release tag')
@@ -563,7 +629,7 @@ def start_cycle(tag):
     if (release['draft'] or release['prerelease'] or release['tag_name'] != tag or
             api('commits/' + tag)['sha'] != main['sha']):
         raise ValueError('Start the next cycle only after publication of the current main commit')
-    subprocess.run(['node', str(ROOT / 'scripts/publish-release.cjs'), tag, '--check-only'], check=True)
+    verify_published_feed(tag)
     head = api('commits/release%2Fnext')['sha']
     comparison = api('compare/' + main['sha'] + '...' + head)
     if comparison['ahead_by']:
@@ -636,7 +702,7 @@ def notify(tag):
     release = api('releases/tags/' + tag)
     commit = api('commits/' + tag)['sha']
     # Verification is repeated on retries as well as on the publication path.
-    subprocess.run(['node', str(ROOT / 'scripts/publish-release.cjs'), tag, '--check-only'], check=True)
+    verify_published_feed(tag)
     if not any(a['name'] == 'RELEASE-INVENTORY.json' for a in release['assets']):
         tree = api('git/trees/' + commit)['tree']
         if any(item['path'] == PLAN for item in tree):

@@ -151,6 +151,11 @@ class TVRejected(UserError):
         self.close_method_missing = (closing_ribbon and reply['errorCode'] == -1
                                      and reply.get('errorText') in ('Unknown method closeByAppId',
                                                                    'Unknown method "closeByAppId" for category "/"'))
+        self.wam_codecache_unsupported = (
+            uri == 'com.webos.service.webappmanager/clearBrowsingData'
+            and reply.get('returnValue') is False
+            and type(reply.get('errorCode')) is int and reply['errorCode'] == 3002
+            and reply.get('errorText') == 'Unknown data: codecache')
         self.systemprofile_missing = (
             uri == 'com.webos.service.systemprofile/getProfiles'
             and reply.get('returnValue') is False

@@ -741,7 +741,9 @@ different partition.
 
 For cache cleanup, use cytv's explicit Root maintenance action and read
 [WAM cleanup](WAM-CLEANUP.md). It only requests native `cache` and `codecache`
-cleanup; it does not clear Session Storage, reboot or resume installation.
+cleanup. If your TV rejects `codecache` and the installer offers to clear
+`cache` alone, confirm that request separately. Cleanup leaves Session Storage
+alone and does not reboot the TV or resume installation.
 **Session Storage contains app session state**: deleting it can lose sessions or
 unsaved work. A safe manual procedure must prevent WAM writers and respawns;
 closing visible apps alone is insufficient. Leave Local Storage, Service Worker,

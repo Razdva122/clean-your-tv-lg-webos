@@ -11,6 +11,17 @@ class LanguageTests(unittest.TestCase):
         self.addCleanup(i18n.set_language, 'en')
         return i18n
 
+    def test_wam_cache_only_confirmation_translates_for_console_and_desktop(self):
+        lang = self.language()
+        title = 'The TV rejected codecache (3002) — clear only WAM Cache instead?'
+        for code in set(lang.LANGUAGES) - {'en', 'auto'}:
+            with self.subTest(language=code):
+                lang.set_language(code)
+                translated = lang.translate(title)
+                self.assertNotEqual(translated, title)
+                self.assertIn('3002', translated)
+                self.assertEqual(lang.translate(title + ' [y/N]: '), translated + ' [y/N]:')
+
     def test_1080p_blocker_reasons_translate_in_all_installer_languages(self):
         from cytv import storage
         lang = self.language()
