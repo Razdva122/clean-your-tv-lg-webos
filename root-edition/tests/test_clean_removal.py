@@ -1520,7 +1520,9 @@ class PartialDeviceRemoval(unittest.TestCase):
 def boot_identity(): return {BOOT!r}
 def read_chain(): return json.loads(Path({str(chain)!r}).read_text())
 def write_chain(value, **kwargs): Path({str(chain)!r}).write_text(json.dumps(value))
-def luna(uri, payload):
+surface_reads = 0
+def luna(uri, payload, **kwargs):
+    global surface_reads
     if uri == 'luna://com.webos.applicationManager/getForegroundAppInfo':
         if Path({str(sam_refusal)!r}).exists():
             raise RuntimeError('PRIVATE SAM client error')
@@ -1528,7 +1530,12 @@ def luna(uri, payload):
     if uri == 'luna://com.webos.surfacemanager/getForegroundAppInfo':
         if Path({str(surface_refusal)!r}).exists():
             raise TimeoutError('PRIVATE compositor client error')
-        return dict(returnValue=True, foregroundAppInfo=json.loads(Path({str(rows)!r}).read_text()))
+        windows = json.loads(Path({str(rows)!r}).read_text())
+        surface_reads += 1
+        # The content card precedes the LG Home surface on the first read.
+        if {content_home!r} and surface_reads == 1 and len(windows) == 2 and windows[1].get('windowType') == HOME:
+            windows = windows[:1]
+        return dict(returnValue=True, foregroundAppInfo=windows)
     raise AssertionError(uri)
 """)
         # Keep current-bundle digest and executable checks real.
