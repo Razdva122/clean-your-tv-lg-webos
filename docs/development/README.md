@@ -96,7 +96,7 @@ Browser simulations do not establish physical-TV compatibility.
 
 [cytv.click](https://cytv.click/) is published from a [separate repository](https://github.com/Razdva122/cytv-site).
 This repository keeps the installation guides, translations and compatibility
-data. Run `node scripts/update-readme-compatibility.mjs` after catalog edits.
+data. Run `node scripts/update-compatibility.mjs` after catalog edits.
 
 The legacy Pages workflow deploys only on main. It reads a pinned public site
 snapshot, replaces HTML with redirects and keeps Homebrew and demo resources

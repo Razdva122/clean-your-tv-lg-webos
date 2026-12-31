@@ -85,7 +85,7 @@ Use timestamps with a UTC offset and include failed and cancelled attempts. -->
 - [ ] This description matches the inventory and states proposed versus committed component versions.
 - [ ] Final version matches `release-versions.json` and release notes.
 - [ ] Changed component manifests and versions agree.
-- [ ] README stable release links and component versions pass automated metadata validation.
+- [ ] README stable release links and `docs/COMPONENTS.md` versions pass automated metadata validation.
 - [ ] Candidate documentation pass is complete; affected guides/translations match the release and remaining limitations are recorded above.
 - [ ] Rebuilt packages contain the intended changes; pinned baselines and delivery limitations are recorded.
 - [ ] TV acceptance rows include artifact hashes, device/state preconditions and untested paths.

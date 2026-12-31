@@ -25,10 +25,13 @@ def main():
             ))
         policy = runpy.run_path(str(export / 'release-flow.py'))
         read_at = policy['read_at']
-        policy['validate_readme'](
-            read_at(candidate, 'README.md', root),
-            json.loads(read_at(candidate, 'release-versions.json', root)),
-        )
+        readme = read_at(candidate, 'README.md', root)
+        versions = json.loads(read_at(candidate, 'release-versions.json', root))
+        if 'COMPONENTS_DOC' in policy:
+            policy['validate_readme'](readme, versions, read_at(candidate, policy['COMPONENTS_DOC'], root))
+        else:
+            # Until the first release with split metadata, main checks the README mirror.
+            policy['validate_readme'](readme, versions)
     print(f'Candidate README at {candidate} matches release policy at {trusted}.')
 
 

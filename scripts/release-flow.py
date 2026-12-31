@@ -149,7 +149,10 @@ def validate_issues(plan, check_links=False):
             raise ValueError(f'#{issue} is a PR; put it in changes, not issues')
 
 
-def validate_readme(readme, versions):
+COMPONENTS_DOC = 'docs/COMPONENTS.md'
+
+
+def validate_readme(readme, versions, components):
     """Check visible stable metadata without rejecting historical evidence."""
     release = versions['release']
     expected = {
@@ -162,13 +165,18 @@ def validate_readme(readme, versions):
             f"| Android installer / versionCode | {versions['android']} / {versions['android_version_code']} |",
         ]),
     }
-    for name, value in expected.items():
+    sections = [('downloads', readme, 'README.md'), ('components', components, COMPONENTS_DOC)]
+    # During migration the previous main policy still requires a mirror in README.
+    if 'release:components' in readme:
+        sections.append(('components', readme, 'README.md'))
+    for name, document, path in sections:
+        value = expected[name]
         start, end = f'<!-- release:{name} -->', f'<!-- /release:{name} -->'
-        if readme.count(start) != 1 or readme.count(end) != 1:
-            raise ValueError(f'README requires exactly one release:{name} section')
-        actual = readme.split(start, 1)[1].split(end, 1)[0].strip()
+        if document.count(start) != 1 or document.count(end) != 1:
+            raise ValueError(f'{path} requires exactly one release:{name} section')
+        actual = document.split(start, 1)[1].split(end, 1)[0].strip()
         if actual != value:
-            raise ValueError(f'README release:{name} does not match release-versions.json; update visible versions and release links')
+            raise ValueError(f'{path} release:{name} does not match release-versions.json; update visible versions and release links')
 
 
 def validate_candidate(pr, root=ROOT, check_links=False):
@@ -181,7 +189,7 @@ def validate_candidate(pr, root=ROOT, check_links=False):
                   final=True, version=versions['release'], previous_version=old['release'],
                   merged_prs=prs, commits=commits,
                   notes=read_at(head, 'docs/RELEASE-' + versions['release'] + '.md', root))
-    validate_readme(read_at(head, 'README.md', root), versions)
+    validate_readme(read_at(head, 'README.md', root), versions, read_at(head, COMPONENTS_DOC, root))
     validate_issues(plan, check_links=check_links)
     return plan
 

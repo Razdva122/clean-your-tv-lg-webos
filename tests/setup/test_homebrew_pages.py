@@ -69,12 +69,16 @@ class HomebrewPages(unittest.TestCase):
 
     def test_setup_route_and_public_instructions(self):
         readme = (pages.ROOT / 'README.md').read_text()
+        guide = (pages.ROOT / 'homebrew/README.md').read_text()
+        self.assertIn('](homebrew/README.md)', readme)
+        self.assertIn('https://cytv.click/get/apps.json', readme)
+        self.assertNotIn('https://cytv.click/ipk/apps.json', readme)
         self.assertEqual(list(pages.ROUTES), ['installers', 'components'])
         self.assertEqual([app for row in pages.ROUTES.values() for app, *_ in row],
                          [pages.APP_ID, pages.SETUP, pages.HOME, pages.HELPER])
         for route, row in pages.ROUTES.items():
             short = 'get' if route == 'installers' else 'ipk'
-            self.assertIn(f'https://cytv.click/{short}/apps.json', readme)
+            self.assertIn(f'https://cytv.click/{short}/apps.json', guide)
             for app, slug, title in row:
                 if route == 'installers':
                     entry = (pages.CATALOG / (app + '.yml')).read_text()

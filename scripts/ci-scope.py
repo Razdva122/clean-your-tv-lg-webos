@@ -63,7 +63,7 @@ def components(paths):
                             'assets/brand/symbol-color.svg')):
             selected.add('preview')
             continue
-        if path == 'release-plan.json':
+        if path in ('release-plan.json', 'docs/COMPONENTS.md', 'homebrew/README.md'):
             selected.add('setup')
             continue
         if path in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):

@@ -181,11 +181,19 @@ before an agent publishes it. Authorized maintainer QA on maintainer/project-own
 test devices does not require per-report confirmation; privacy and task-scope
 limits still apply. See [feedback](FEEDBACK.md).
 
-The README's `release:downloads` and `release:components` sections must match
+The root README's `release:downloads` and [component guide](COMPONENTS.md)'s
+`release:components` sections must match
 `release-versions.json`, including the release tag/notes links and Android
 versionCode. Update these visible sections when selecting versions at freeze;
 do not remove or duplicate their HTML boundary comments. Historical evidence
-outside those sections keeps its original versions. Run:
+outside those sections keeps its original versions.
+
+Until the protected validator on `origin/main` reads `docs/COMPONENTS.md`,
+keep the collapsed component table in the root README identical to the guide.
+Once `origin/main:scripts/release-flow.py` defines `COMPONENTS_DOC`, remove
+the entire component `<details>` block from the root README on `release/next`.
+Keep the guide and the README link. Verify with the following test and
+`python3 -I scripts/check-candidate-readme.py "$(git rev-parse HEAD)"` after committing.
 
 ```sh
 python3 -m unittest discover -s tests/setup -p test_readme_release.py
@@ -194,7 +202,7 @@ python3 -m unittest discover -s tests/setup -p test_readme_release.py
 Required setup checks validate the actual README on Linux. README-only changes
 select these checks. Before starting platform builds, the full candidate workflow
 also runs the validator from the fetched `origin/main` against the frozen
-candidate's `README.md` and `release-versions.json`. The protected Release policy
+candidate's release documents and `release-versions.json`. The protected Release policy
 validates those files again when checking the release PR.
 This detects metadata drift, not whether all explanatory prose is accurate:
 keep the manual documentation pass.
