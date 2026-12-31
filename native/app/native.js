@@ -2240,7 +2240,13 @@ function handleHomeRequest(channel, request, respond) {
         cancelIrHome();
         cancelResume();
         screenPolicy.reset();
-        dismissedUntil = monotonic() + 7000;
+        // Explicit Back over stock Home has no pending tile launch. Reset
+        // above consumes the old origin, so another LG notification alone
+        // cannot reopen Home. A later watched app can exit immediately.
+        dismissedUntil =
+          request.directBack === true && isStockHome(lastForeground)
+            ? 0
+            : monotonic() + 7000;
       }
       respond({
         returnValue: dismissed,

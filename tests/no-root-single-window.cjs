@@ -276,13 +276,14 @@ test('ordinary launch renders once after appearance is ready; physical relaunch 
   );
   h.calls[0].reply(h.context(4));
   assert.equal(h.mode(), 'overlay');
-  assert.equal(h.controller.dismiss(), true);
+  assert.equal(h.controller.dismiss(undefined, true), true);
   assert.equal(h.mode(), 'closed');
   assert.equal(
     h.calls[1].uri,
     'luna://com.gathin.tvhome.renewal/presentationDismissed'
   );
   assert.equal(h.calls[1].args.generation, 4);
+  assert.equal(h.calls[1].args.directBack, true);
   assert.deepEqual(h.events, ['show', 'show', 'hide']);
 });
 test('a late cold launch and a superseded reply cannot reopen Home', () => {

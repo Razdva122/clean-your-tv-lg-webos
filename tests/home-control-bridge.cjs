@@ -492,12 +492,16 @@ if ((fs.statSync(dir).mode & 0o7777) !== 0o2770) {
     // On C3 the idle status read can still own the channel when Back arrives.
     const status = send('screensaverStatus', {});
     assert.equal((await send('openLGHome', {})).returnValue, false);
-    pending = send('presentationDismissed', { generation: 42 });
+    pending = send('presentationDismissed', {
+      generation: 42,
+      directBack: true
+    });
     req = JSON.parse(
       fs.readFileSync(path.join(dir, 'home-request.json'), 'utf8')
     );
     assert.equal(req.method, 'presentationDismissed');
     assert.equal(req.generation, 42);
+    assert.equal(req.directBack, true);
     queue.shift()();
     assert.equal((await status).superseded, true);
     fs.writeFileSync(

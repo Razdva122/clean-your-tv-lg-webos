@@ -2198,6 +2198,38 @@ function youtubeExit(dwell = 8000) {
   return { c, tv, fg, input, back, reads };
 }
 
+for (const dwell of [323, 1000]) {
+  test('direct Back over LG permits a new player exit after ' + dwell, () => {
+    const tv = modeledTV();
+    let generation;
+    const c = controller({
+      ssap: tv,
+      automatic: false,
+      explicitStart: true,
+      appsConfig: JSON.stringify([app]),
+      luna(uri, params) {
+        if (params.params?.cytvHome)
+          generation = params.params.cytvHome.generation;
+      }
+    });
+    tv.register();
+    const fg = (appId) => tv.reply('foreground', { appId });
+    fg(stock);
+    c.workers[0].stdout.emit('data', Buffer.from('HOME\n'));
+    assert.equal(
+      c.homeRequest('presentationDismissed', { generation, directBack: true })
+        .dismissed,
+      true
+    );
+    fg(stock);
+    assert.deepEqual(c.launches, [cytv], 'no bounce');
+    fg(app);
+    c.advance(dwell);
+    fg(stock);
+    assert.deepEqual(c.launches, [cytv, cytv]);
+  });
+}
+
 test('#1034: a new watched app can exit by short Back during popup dismissal protection', () => {
   const { c, fg, back } = youtubeExit(1200);
   back();

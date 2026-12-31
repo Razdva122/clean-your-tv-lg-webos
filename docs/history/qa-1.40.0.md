@@ -197,3 +197,23 @@ Repeat P02–P05 because the previous compatibility record binds different bytes
 C3 has idle Desktop Root, recovery integrity and guardian verified. Use supported
 removal, then the authenticated v1.39.0 baseline. Inspect the old Helper separately
 before attributing any N06 change to the new package.
+
+- 09:06–09:11 P02. Same C3, firmware, SDK, macOS and remote as RC2.
+  Root uninstall, restart-required, software restart 883.81 → 32.12 s,
+  marker gone. Noninteractive Recover refused confirmation. Interactively
+  continued the existing request to matching current verified-clean and
+  private cleanup. No conflicting packages or hooks, both profiles idle.
+  Media Player → LG in 270 ms, stable at 1530 ms.
+- 09:11–09:15 P03 baseline with published CLI 0.33.0. Installed the original
+  pair, approved the verified Helper request with the paired network remote.
+  No apps.json. Observed the first miss even 30 s after startup. Network Back
+  closed the popup, Media Player alone for one second, HOME 1.578 s after
+  Back reached only LG in 12 s. Controller saw player then LG 1310 ms later.
+  Outside the seven-second dismissal guard, an even faster 351 ms transition
+  generated return-after-exit and stable Home. Catalog latency alone cannot
+  explain this. Separate direct Back over LG from tile dismissal in the new
+  pair. Two new direct Back regressions failed before the change, then all
+  392 routing, window and bridge tests passed. The published pair remains
+  immutable. Check its first Home independently of deliberate rapid reentry.
+  The intermediate Helper archive above was never installed. The new
+  dismissal handling supersedes it before the mixed compatibility probe.
