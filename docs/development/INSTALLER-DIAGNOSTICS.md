@@ -6,7 +6,17 @@ The shared desktop, console and Android installer now exports diagnostic context
 without treating it as recovery authority. Use current released installers; older releases such as v1.5.4 lack this context. No TV compatibility or completed recovery follows
 from a diagnostic report.
 
-## No-root 1080p eligibility
+## No-root storage preview
+
+For the shared Home and Helper pair, **Maintenance → Check storage only**
+uses the saved Developer Mode SSH connection, the installer's graphics
+selection and both verified IPKs. It reports one budget across the relevant
+filesystems. It does not pair, stage packages or establish installation
+eligibility. There is no separate compact variant of this pair.
+
+### No-root 1080p eligibility
+
+The following checks apply to installers with a separate screensaver IPK.
 
 For a measured `tv-storage-full` failure, read `storage_shortfalls` together
 with `media_blocker`. Only `compact-shortfall` gives the smaller package's

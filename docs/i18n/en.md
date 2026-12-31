@@ -82,6 +82,8 @@ The star link on the results screen opens the project on GitHub. You can close t
 
 If Home stays invisible after a No-root installation with Developer Mode, select **Full-screen Home** when reviewing versions on your computer. Ribbon will cover the video. To switch back, clear the checkbox at the next supported update.
 
+Home and Helper share one storage estimate. Only installers with a separate screensaver package offer a 1080p option.
+
 For a first No-root installation in Developer Mode, CYTV may show two storage estimates if the full package does not fit. Confirm only if you want 1080p videos and still images without bundled 4K videos. Enter cancels. If interrupted, keep the saved connection and recovery data. Recovery can finish setup only if every package is verified. An interruption may require a separate uninstall. Only verified packages from this setup can be removed.
 
 If 1080p is unavailable, check the reason below the storage estimate. If the check cannot confirm a fresh installation, keep the files on the TV and share the diagnostic report.
