@@ -245,3 +245,15 @@ before attributing any N06 change to the new package.
   Final cases require the new pinned build. N06 must distinguish the first
   post-rollback Home from rapid reentry on the old pair. Its seven-second
   protection cannot be changed by installing a newer package and removing it.
+- 09:23–09:39:27 [#1375](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1375)
+  CI passed and the batch merged. The automated candidate refresh correctly
+  rejected the prior RC2 pin on 120333aa. Recollected 33 PRs and 24 issues.
+  At 09:41–09:43 the frozen source 78ba8eb7cbdb5b4c1a9b6534f997f07e10bf33c7
+  removed that pin. README against main and four setup tests, two guardian
+  checks, offline pair workspace and all 36 inventory dispositions passed.
+  Candidate refresh and integration checks succeeded on that source.
+- 09:43:34–10:02 UTC [RC3 attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52941863897/attempts/1).
+  GitHub cancelled the unassigned macOS ARM64 job after 15 min. The other
+  selected jobs succeeded. 10:02:51–10:19:45 UTC [attempt 2](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/52941863897/attempts/2)
+  retried ARM64 only and passed. Verified pin 52941863897:2 at 10:21.
+  Device work paused by maintainer. Prepare offline only until resumed.
