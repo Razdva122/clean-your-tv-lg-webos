@@ -2,7 +2,7 @@
 
 [Draft #1342](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1342) · [Inventory](../../release-plan.json) · [Notes](../RELEASE-1.40.0.md) · [Catalog pins](../../homebrew/catalog-candidate.json)
 
-Handoff 2026-12-31 05:39:08 UTC. All times below are UTC. Product cutoff 987afe6a including the catalog gallery. Selected [RC2 52920096809:1](#rc2-2026-12-31-utc) for QA. Acceptance open. This is the single ledger for preliminary and pinned checks. The C3 has a paired published No-root baseline. Keep it until signed update, all forward cases and rollback are recorded.
+Handoff 2026-12-31 05:39:08 UTC. All times below are UTC. Product cutoff 987afe6a including the catalog gallery. [RC2](#rc2-2026-12-31-utc) superseded by [RC3 52941863897:2](#rc3-live-qa-2026-12-31-utc). [Current reconciliation](#rc3-exit-reconciliation). Acceptance open. This is the single ledger for preliminary and pinned checks. The initial baseline was paired published No-root.
 
 ## Preliminary plan and evidence
 
@@ -287,3 +287,172 @@ before attributing any N06 change to the new package.
   service, broker and markers for [#1232](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1232#issuecomment-8251272068).
   Unknown is distinct from verified marker absence. Physical actions and
   generation 1 feed requirements remain separate.
+
+## RC3 live QA, 2026-12-31 UTC
+
+11:01:17 handoff. [Selected cases](#selected-final-cases-and-pre-dispatch-inventory)
+and [offline proof](#rc3-offline-audit-and-device-hold). Use 52941863897:2.
+RC2 had different Home, Helper, and Root installer bytes. Recheck N01, #1232,
+rapid reentry, N06 and H03 on the selected pair. No Supervisor on the restored
+Home 1.29.6 / Helper 0.11.31. Controller running on both samples, no markers.
+Provision only the missing Supervisor from RC3 for the signed transition.
+- LG OLED55C3RLA, 43.21.71, SDK 11.2.0, macOS ARM64 CLI 0.34.0,
+  saved Root SSH, paired network remote. Physical remote not used.
+  11:02–11:07 N01. Supervisor 1.2.13 provisioned through enable-system-updates.
+  Baseline Media Player Home reached CYTV at 4.329 s. Matched RC3 source and run
+  in the five-minute signed offer. Confirmed update on TV. Engine completion
+  preceded package replacement, so discarded the early file comparison.
+  Observed preparing, backed-up, verifying and complete on the package
+  transaction at 11:06:39. All 191 Home and 96 Helper static files matched
+  the signed FHD pair. Offer closed. Same Russian five-column layout, order,
+  clock, Home enabled and retain source off. Controller running. Direct Back
+  to Media Player then HOME 1.013 s and 1.487 s after Back reached popup at
+  0.832 s and 0.850 s, stable after another second each. Both launches logged.
+- 11:08 C3-NR-REPORT and QR. Local QR matched model, firmware, SDK, edition,
+  Home, Classic built-in and ru. Helper unknown despite 0.11.32 installed.
+  Verified exact fallback, no extra fields. GitHub sign-in blocked TV draft.
+  No submission. No phone for optical confirmation.
+- 11:09 N03. First tuner attempt stopped before input while layers changed.
+  Once tuner alone, one network Home reached LG at 0.275 s and a stable
+  popup at 0.804 s. Returned to Report settings. Back restored grid/settings
+  focus, next Back dismissed the popup in 0.279 s. LG remained in front
+  of tuner, no stale reopen for 12 s. No tuned channels for listening.
+- 11:10–11:13 C3-NR-1232. Ordinary Stop, PID absent and Stop marker only.
+  Software restart verified by uptime 7373.66 → 32.63 s and unique marker
+  gone. Stop persisted with the same markers, installer stopped both sides
+  of the service call. Helper panel showed stopped. Explicit Start with
+  saved choice succeeded without new pairing. At 11:12:38.071 installer
+  running. Panel refresh at 11:12:38.108 UTC. Sample from 11:12:38.108 to
+  11:12:39.087 confirmed installer running twice, PID present and neither
+  marker. Direct service returned running=null and blocked=null on both
+  sides of restart and after Start. Panel reported Helper call rejected
+  (-1), start_request success, independent Home enabled=true, control
+  active. No false stopped or unblocked claim. No claim of marker visibility.
+- 11:14 N02 supplemental. Verified browser tile focus before selecting.
+  Browser alone after handoff. New network HOME reached popup at 1.413 s,
+  stable at 2.670 s. Physical playback/hold/triple press remain distinct.
+  No mechanical actuator, listener, sender, phone scan or mains control.
+  Run N04 network observation before rollback as wake behavior can change
+  when entering Home via the new dismissal path.
+- 11:15–11:16 N04 network. Verified Media Player, no cleaning warning,
+  idle profiles. Network Off → Active Standby → directed Wake-on-LAN.
+  Same boot (276.65 → 348.64 s). Popup and active Helper after wake.
+  First network HOME 762 ms after Back with Media Player alone reached
+  stable popup at 810 ms. No physical key release evidence.
+- Forward-state exit review. N01, N03, C3-NR-1232 observed. N02/N04 network
+  observations above, physical actions unavailable. N03A lacks listener,
+  sender and tuned channels. N05 lacks AC control. Report TV and phone
+  blockers above. No other accessible signed forward checks before N06.
+  RC2 failure requires first press on the actual RC3 rollback path.
+- 11:17–11:20 N06 FAILED. Update center showed completion but public
+  update information unavailable. Selected Recovery and confirmed previous
+  system. Rolling-back → verifying-rollback → rolled-back at 11:19:12.
+  Published Home 1.29.6 and Helper 0.11.31 matched 191 + 96 original files.
+  Same layout, settings, language and switches, both profiles idle. First
+  network Home from verified Media Player (one second dwell, 1.546 s after
+  Back) reached LG at 0.279 s and timed out at 12 s. Live controller saw
+  player then LG 1321 ms later with no return event. Later control from Media
+  Player reached CYTV at 1.075 s, stable at 2.297 s without pairing again.
+  Consistent with prior dismissal guard. Do not patch the rollback archive
+  or count a later retry as a first-press pass.
+- N07 requires the RC3 installer Restore and removal to clear the managed pair
+  before the independent H03 standalone case. No further reachable checks
+  require the rolled-back state. Keep signed rollback failure open.
+- 11:20–11:25 N07. CLI Restore succeeded, registered input 1 → 0, stock
+  Home from player stable at 269 ms plus dwell. No-root uninstall required
+  Root access (exit 2). Supported Root removal, restart-required, uptime
+  727.54 → 31.93 s, unique marker gone, interactive Recovery completed.
+  Both profiles idle, current verified-clean and private cleanup confirmed,
+  no packages or hooks. Stable LG Home again (272 ms plus dwell).
+- 11:25–11:31 H03. Private Setup 1.0.9, Home 1.30.0 and Helper 0.11.32,
+  terminal 30 each, 9/9, 191/191 and 96/96 files matched. Home read channel
+  closed after install, verified separately without reinstall. Checklist
+  0/2 → 1/2 → 2/2. Open Helper, confirmed fresh LG pairing via existing
+  network remote, worker ready. First HOME 617 ms after Back with Media
+  Player alone, LG at 321 ms then CYTV at 921 ms stable another second.
+  Controller saw player then LG 289 ms later, return-after-exit after 1 ms
+  then launch. RC2 missed at 323 ms between apps. native.js/relay/state
+  modes 644/755/770. Stop removed input, stock Home from player 266 ms.
+  Panel Start reused choice, both installer samples running, PID, no
+  markers and one registered input. Final Stop confirmed twice, input gone.
+  Removed only standalone test packages (31 each), no hooks or pending
+  profiles, clean receipt preserved. H01 requires changed Root Setup 1.0.7
+  and bundled Home. Check Setup removal and persistent startup before H02.
+- 11:31–11:36 H01. LG stable at 289 ms plus dwell after H03.
+  Installed catalog-pinned Root Setup 1.0.7 (terminal 30). Generic reader
+  rejected a nested member after install. Independent archive comparison
+  matched 214 files without reinstall. Installer and bootstrap complete,
+  links 50 and 52 executable, profiles idle. Selected Clean Your TV Home
+  in Home Chooser. Media Player → stable Root popup at 4.588 s plus dwell,
+  no cpcover. Back left Media Player alone. Removed only Setup (31).
+- 11:37–11:39 H01 restart 848.29 → 37.69 s, unique marker gone. Home and
+  Ribbon 0.34.3, screensaver 0.0.8, updater 1.2.13, links 50/52 and complete
+  bootstrap retained. First popup alone without CARD. First Back reproduced
+  RC2 empty foreground in two APIs, no cpcover, two black GRAPHIC frames.
+  Panel and video unknown. Opened Media Player to restore a CARD. HOME
+  reached stable Root popup at 291 ms plus dwell. Recovery integrity true,
+  idle. H02 requires supported cleanup of this install before Desktop tests.
+  No separate removal of active managed launcher outside supported workflow.
+- 11:39–11:43 H02 supported removal. Chooser switched to LG, stable stock
+  Home at 626 ms plus dwell. CLI requested restart. Uptime 232.08 → 32.68 s,
+  marker gone. Interactive Recovery verified complete cleanup. Current
+  verified-clean, private cleanup confirmed, idle profiles, Chooser retained,
+  no project apps or startup hooks, LG at 270 ms plus dwell.
+- Desktop Root uses different startup links and Updater. RC3 differs from
+  RC2 in the embedded Root Home ribbon companion app.js. Exercise the new
+  pinned Desktop Root package for Home, Preview, routing switch and wake.
+  Same missing generation 1 three-component signed offer as RC2 prevents
+  R01/R06. Do not mix catalog generations or claim upgrade coverage.
+- 11:43–11:45 R01 partial. Frozen Desktop CLI fresh Root install exit 0.
+  Home and Ribbon 0.34.3, screensaver 0.0.8, Updater 0.6.22, hooks 50/51.
+  Controller active, journal, recovery integrity and Home true, idle.
+- 11:45–11:46 R02. From full-screen Media Player, network Home reached Root
+  popup in 1.074 s, stable at 2.295 s. Opened Preview twice. Early GRAPHIC
+  captures confirmed the opening progress text on C3 both times. Full-screen
+  clock twice and one Back each restored focus to Preview.
+- 11:46–11:47 C3-ROOT-REPORT and QR. Local QR matched model, firmware, SDK,
+  Root, Home version, Helper N/A, theme and language. Open form reached
+  GitHub sign-in. No submission. No phone for independent optical scan.
+- 11:47 R04. Explicit Off opened LG and CLI confirmed guardian inactive,
+  Home disabled, journal and recovery integrity true and no pending operation.
+  Restart 451.21 → 32.36 s, marker gone. Same inactive flags persisted.
+  LG from player at 266 ms plus dwell. Re-enabled through Root Home settings,
+  CLI confirmed both active, journal, recovery integrity and idle operation.
+  Player → stable Root popup at 1.323 s plus dwell, Back returned to player.
+  R03/R05 need first Back and Home on wake with the new Root package.
+- 11:51–11:53 R03 and R05 supplemental. Media Player, idle profiles and
+  no cleaning warning. Network Off, Active Standby, directed Wake-on-LAN,
+  same boot (152.28 → 214.73 s). LG cpcover then Root popup over cpcover.
+  First network Back removed both and left LG Home alone. First network
+  HOME from player reached Root at 562 ms, stable at 1780 ms, no cpcover.
+  Right moved focus, Left and Back restored player. Settled CLI confirmed
+  guardian, Home, journal, recovery integrity and idle operation. Both
+  profiles idle. Left Desktop Root active on C3. No physical input inferred.
+- Live window 11:01:17–11:53 UTC, about 52 minutes, including restart waits.
+  [#1232 evidence](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1232#issuecomment-8252806517)
+  remains awaiting release. Live test about three minutes within this window.
+  Separate analysis and implementation durations unknown. No user wait in
+  the live window.
+
+### RC3 exit reconciliation
+
+All 36 [selected cases](#selected-final-cases-and-pre-dispatch-inventory)
+retain their original scope. The historical JSON is the pre-dispatch record.
+The following results apply to 52941863897:2. Acceptance remains open.
+
+| Result | IDs | Scope and dependencies |
+| --- | --- | --- |
+| Observed pass (8) | P01–P05, A01–A03 | RC3 preliminary work and pinned artifact audit above. |
+| Reused (1) | P06 | Unchanged preliminary settings evidence as recorded above. |
+| Observed pass (8) | N01, N03, C3-NR-1232, N07, H01, H03, R02, R04 | Signed No-root, standalone lifecycle and fresh Desktop checks above. H01 covers persistence. First Back without an underlying CARD remains a separate finding. R02 and R04 do not establish upgrade behavior. |
+| Failed (1) | N06 | Original pair restored, first Home missed. Later success does not resolve it. |
+| Blocked (4) | N02, N03A, N04, N05 | No physical playback keys, triple press or release, listener, tuned channels, AirPlay sender or mains control. Network checks above. |
+| Blocked (4) | R01, R03, R05, R06 | Missing signed generation 1 baseline transition and rollback. Physical release, volume and mains unavailable. Wake observations above. |
+| Blocked (1) | H02 | Supported cleanup passed. Isolated loss requires removing the active managed launcher outside supported cleanup. |
+| Blocked (5) | D01–D05 | No matching legacy receipt, affected webOS 6 cache state, old webOS 4/5 device, C1 or G6 respectively. |
+| Blocked (4) | C3-NR-REPORT, C3-ROOT-REPORT, C3-NR-REPORT-QR, C3-ROOT-REPORT-QR | Sign-in prevents editable TV draft checks. No phone for optical scans. Local decoding above. |
+
+16 observed passes, one reused, one failure, 18 blocked, zero approved
+deferrals and zero independent untested cases on available inputs. Do not
+publish on this evidence. Preserve the rollback miss, unknown Helper version,
+service visibility limit and empty foreground observation for follow-up.
