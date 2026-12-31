@@ -2855,6 +2855,55 @@ function cancelIrHome() {
   irHomeTimer = null;
   irHomeGuard = null;
 }
+// An accepted cold launch may leave LG's ribbon over the original card
+// without any scalar transition (#687). Require two independent snapshots.
+// A missing reply or a renderer that has already asked for context vetoes it.
+function checkIrRibbon(guard, now) {
+  function current() {
+    return (
+      guard === irHomeGuard &&
+      monotonic() < guard.until &&
+      !launching &&
+      guard.acceptedLaunches === 1 &&
+      !guard.retries &&
+      !guard.homeObserved &&
+      !guard.presentationContextRequested &&
+      guard.generation === presentation.generation() &&
+      guard.source === lastForeground
+    );
+  }
+  if (
+    !screenWatch ||
+    !screenWatch.homePopup ||
+    guard.ribbonDone ||
+    !canWatchApp(guard.source) ||
+    guard.source === 'com.webos.app.livetv' ||
+    now - guard.lastLaunch < (guard.ribbonAt ? 6000 : 800) ||
+    (guard.ribbonAt && now - guard.ribbonAt < 600) ||
+    !current()
+  )
+    return;
+  guard.checking = true;
+  guard.ribbonDone = true;
+  var sequence = stockWindowSequence;
+  screenWatch.homePopup(
+    function (result) {
+      guard.checking = false;
+      if (result !== 'ribbon' || sequence !== stockWindowSequence || !current())
+        return;
+      if (!guard.ribbonAt) {
+        guard.ribbonAt = monotonic();
+        guard.ribbonDone = false;
+        return;
+      }
+      guard.retries++;
+      log({ event: 'ir-home-retry', attempt: guard.retries });
+      openHome(guard.worker);
+    },
+    guard.generation,
+    guard.source
+  );
+}
 function irProbeDue(guard, now) {
   var elapsed = now - guard.lastLaunch;
   // A popup can appear and disappear before the cold fallback (#1084).
@@ -3229,6 +3278,8 @@ var timer = setInterval(function () {
   }
   if (irHomeGuard && !irHomeGuard.checking && irProbeDue(irHomeGuard, now))
     checkIrRetry(irHomeGuard);
+  else if (irHomeGuard && !irHomeGuard.checking)
+    checkIrRibbon(irHomeGuard, now);
   if (resumeGuardUntil && now >= resumeGuardUntil) cancelResume();
   if (!resumeProbe && resumeRetryDue(now)) checkResumeRetry();
   if (

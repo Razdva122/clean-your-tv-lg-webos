@@ -1848,6 +1848,59 @@ test('switching to Live TV through a cover cancels a different source’s IR Hom
   c.advance(3000);
   assert.equal(c.homeCalls().length, 1);
 });
+test('#687: retry once only for a persistent LG ribbon over the original YouTube card', () => {
+  const source = 'youtube.leanback.v4';
+  for (const twoPackage of [false, true])
+    for (const scenario of [
+      'persistent',
+      'context',
+      'missing',
+      'disappeared',
+      'navigate',
+      'back',
+      'late'
+    ]) {
+      const reads = [];
+      const c = controller({
+        twoPackage,
+        homePopup(done, generation, origin) {
+          assert.equal(origin, source);
+          reads.push(c.clock.Date.now() - start);
+          if (reads.length === 1 && scenario === 'missing') return done(null);
+          if (reads.length === 2) {
+            if (scenario === 'disappeared') return done(false);
+            if (scenario === 'navigate') c.fg('com.example.other');
+            if (scenario === 'back')
+              c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+            if (scenario === 'late')
+              return c.clock.setTimeout(() => done('ribbon'), 4000);
+          }
+          done('ribbon');
+        }
+      });
+      c.fg(source);
+      const start = c.clock.Date.now();
+      irPress(c);
+      // LG HOME appears at +488 ms without a scalar foreground change.
+      c.advance(1022);
+      assert.equal(c.homeCalls()[1].at - start, 700);
+      c.homeCalls()[1].reply();
+      c.advance(2500);
+      if (scenario === 'context') c.ribbonControl('presentationContext');
+      c.advance(7500);
+      assert.equal(
+        c.homeCalls().length,
+        scenario === 'persistent' ? 3 : 2,
+        scenario
+      );
+      if (scenario === 'persistent') {
+        assert.equal(reads.length, 2);
+        assert.ok(reads[1] >= 6700 && reads[1] < 10000);
+        assert.ok(reads[1] - reads[0] >= 600);
+      }
+    }
+});
+
 test('IR Home recovers the reported late LG takeover with bounded retries', () => {
   const c = controller();
   c.fg('youtube.leanback.v4');
