@@ -1535,10 +1535,69 @@ test('#1229: one Live TV Home survives a brief LG and tuner transition', () => {
         (r) => r.trigger === 'foreground' && r.foreground === LG
       );
       assert.equal(record.openingKept, true);
-      assert.equal(record.watchedExit, watched && gap !== COVER);
+      assert.equal(record.watchedExit, watched);
     }
   }
 });
+test('#1229: a brief tuner cover preserves one watched exit without a relay key', () => {
+  for (const gap of [[COVER], ['', COVER], [COVER, '', COVER]]) {
+    const c = controller({ apps: [LIVE_TV] });
+    c.fg(LIVE_TV);
+    c.advance(37000);
+    c.command('diagnostics-start');
+    for (const id of gap) {
+      c.fg(id);
+      c.advance(150);
+    }
+    assert.equal(c.homeCalls().length, 1, 'cover alone does not launch');
+    c.fg(LG);
+    const launch = c.homeCalls()[1];
+    assert.equal(launch?.request.params.reason, 'return');
+    launch.reply();
+    c.fg(LG);
+    c.advance(150);
+    c.fg(LIVE_TV);
+    c.advance(12000);
+    assert.equal(c.homeCalls().length, 2);
+    assert.equal(c.logs.filter((r) => r.watchedExit).length, 1);
+  }
+});
+
+test('#1229: a tuner cover cannot extend the exit window or override LG selection', () => {
+  for (const mode of [
+    'expired',
+    'other app',
+    'reset',
+    'long Back',
+    'unwatched',
+    'video',
+    'no LG'
+  ]) {
+    const c = controller({
+      apps: mode === 'unwatched' ? [] : [LIVE_TV, 'com.example.video']
+    });
+    c.fg(mode === 'video' ? 'com.example.video' : LIVE_TV);
+    c.advance(7000);
+    if (mode === 'long Back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    c.fg(COVER);
+    c.advance(1000);
+    if (mode === 'long Back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_UP\n'));
+    if (mode === 'expired') {
+      c.fg('');
+      c.advance(1501);
+      c.fg(COVER);
+    }
+    if (mode === 'other app') c.fg('other.app');
+    if (mode === 'reset') c.reset();
+    if (mode !== 'no LG') c.fg(LG);
+    c.fg(LIVE_TV);
+    c.advance(12000);
+    assert.equal(c.homeCalls().length, 1, mode);
+  }
+});
+
 test('#1229: LG and tuner cards cannot create or renew an opening', () => {
   for (const reason of [
     'no key',
