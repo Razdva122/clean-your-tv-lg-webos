@@ -3093,6 +3093,53 @@ test('#1084: repeated LG Home snapshots cannot exhaust the first IR recovery win
   }
 });
 
+test('#1084: recheck IR popup loss when the first context reply overtakes the window read', () => {
+  for (const result of ['visible', 'lost', 'other', 'back']) {
+    let start,
+      staleRead = false;
+    const c = controller({
+      twoPackage: true,
+      foregroundRead(done) {
+        c.clock.setTimeout(() => done(LG), 117);
+      },
+      homePopup(done) {
+        const elapsed = c.clock.Date.now() - start;
+        if (elapsed < 2787) return done(false);
+        if (elapsed < 6947) return done(true);
+        if (elapsed < 8800) return done(false);
+        // Model the recorded 24 ms gap between the first context reply
+        // and the retry. SSAP read start times were not recorded.
+        if (elapsed === 8800) {
+          staleRead = true;
+          return c.clock.setTimeout(
+            () => done(result === 'other' ? 'other' : false),
+            141
+          );
+        }
+        done(result === 'visible');
+      }
+    });
+    c.fg('com.example.video');
+    start = c.clock.Date.now();
+    irPress(c);
+    c.advance(1260);
+    const first = c.homeCalls()[1];
+    first.reply();
+    c.advance(1542 - 1260);
+    c.fg(LG);
+    c.advance(8799 - 1542);
+    const reply = c.ribbonControl('presentationContext');
+    assert.equal(reply.generation, first.request.params.cytvHome.generation);
+    assert.ok(reply.session);
+    assert.ok(staleRead, 'window read overlaps the context reply');
+    assert.equal(c.homeCalls().length, 2, result + ': discard stale absence');
+    if (result === 'back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    c.advance(1300);
+    assert.equal(c.homeCalls().length, result === 'lost' ? 3 : 2, result);
+  }
+});
+
 test('#1084: sustained early popup loss recovers before the cold retry', () => {
   let visible = false;
   const c = controller({ homePopup: (done) => done(visible) });
