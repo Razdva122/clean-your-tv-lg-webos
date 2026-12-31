@@ -203,18 +203,26 @@ If status shows `install-submitting` or `install-accepted`, the installer cannot
 verify the package result. A report with `pending: null` means the computer
 has no pending operation for this connection. The TV can still have an
 unfinished installation record. Keep the saved connection and recovery data.
-Use `cytv status --read-only` on that connection to check the record.
-Do not delete it or retry installation in either edition.
+Keep LG Home working. Do not delete the record or retry either installation.
+Restore changes Home routing and cannot settle a package request.
 
-**Next installer build.** Returning to LG Home does not clear a package
-request. If you want to remove the project entirely, back up your preferences
-and use **Maintenance → Uninstall Clean Your TV** with the original Root
-connection. This also removes any No-root installation. For a first Root Beta
-setup stopped at `install-submitting` on embedded Home, removal can check the
-original upload even without a saved operation on the computer. Follow any
-restart and continuation prompts. Start No-root separately only after verified
-removal. If the check stops, keep the recovery data and save the diagnostic
-report.
+**Check the installer first.** The installer for fresh `click.cytv.*`
+installations omits recovery for the earlier Root Beta package IDs. Downloading
+another copy of that installer will not help. Keep the saved Root connection
+and ask the project for a matching recovery build if you do not have one.
+The original installer may also predate the interrupted upload check.
+[Maintainer build instructions](CLI.md#legacy-root-beta-recovery-build).
+
+With a matching build, check `cytv status --read-only --edition root` on the
+original connection. For a first Root Beta setup stopped at `install-submitting`
+on embedded Home, full removal can verify the original upload even without
+a pending operation on the computer. This check requires intact evidence.
+It does not cover `install-accepted`.
+
+Only if you want to remove **all** Clean Your TV components, including No-root,
+back up your preferences and follow the [full removal steps](#finish-a-saved-root-beta-removal).
+Start No-root separately only after verified removal. If the check stops,
+keep the recovery data and save the diagnostic report.
 
 ### Continue interrupted Root setup on LG C3
 
@@ -539,6 +547,33 @@ are ready to select Root again.
 If recovery stops, choose **Save diagnostic report**. Keep the retained records
 and packages. If the recovery installation itself loses its result, another
 invocation keeps it blocked for investigation.
+
+### Interrupted rollback after computer recovery
+
+This advanced option applies only if **Recover interrupted Root update**
+installed the update, Home reported ready without confirming the update,
+and the automatic rollback lost its installer result. Keep the original
+connection, journal, profile and both cached packages. This procedure can
+install the previous package once more. A TV that restarted during package
+replacement may restart again.
+
+On the same computer, select the same TV with its existing Root connection.
+
+```sh
+cytv recover-root-update --edition root --recover-interrupted-rollback
+```
+
+Confirm only if you intend to install the saved previous package. When
+prompted for a full restart, disconnect the TV from power, reconnect it,
+return to LG Home and run that same command again. Keep the computer on.
+The earlier restart during the update cannot serve as this check.
+
+Recovery checks the installed files against the previous package, verifies
+that the installer is idle and checks LG Home routing. It archives the
+interrupted rollback and waits for a new installer result and the restored
+launcher's readiness. If the command fails, the TV restarts unexpectedly or
+the result is unclear, stop and save the diagnostic report. Do not clear the
+journal or repeat the installation.
 
 ## Standalone Root Updater rollback readiness
 

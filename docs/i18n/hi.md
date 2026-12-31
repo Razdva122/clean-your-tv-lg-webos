@@ -242,6 +242,7 @@ Root में [WAM की सफ़ाई](../WAM-CLEANUP.md) के दौर�
 
 - [LG C3 पर बीच में रुका Root सेटअप जारी रखें](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [बीच में रुका Root अपडेट](../RECOVERY.md#interrupted-standalone-root-update)
+- [कंप्यूटर से रिकवरी के बाद बीच में रुका रोलबैक](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
@@ -294,6 +295,10 @@ Root में [WAM की सफ़ाई](../WAM-CLEANUP.md) के दौर�
 **थीम गैलरी** में दो संस्करणों के बीच तीर का मतलब है कि अपडेट उपलब्ध है। Minimal हटाने से पहले उसका संस्करण और स्रोत जाँचें। **मूल** थीम @invrnt की है और **फ़ोर्क** @razdva122 का है।
 
 **सेटिंग → होम बटन → समय का प्रारूप** में **अपने आप (TV की क्षेत्रीय सेटिंग)**, **12 घंटे** या **24 घंटे** चुनें।
+
+**सेटिंग → गड़बड़ी की रिपोर्ट करें → GitHub पर फ़ॉर्म खोलें**
+
+फ़ोन पर फ़ॉर्म खोलने के लिए QR कोड स्कैन करें। दोनों विकल्पों में टीवी, फ़र्मवेयर, webOS SDK, संस्करण, Home, Helper, थीम और भाषा की उपलब्ध जानकारी अपने आप भर जाती है। भेजने से पहले जानकारी जाँचें और समस्या के साथ उसे दोहराने के चरण लिखें।
 
 No-root में यह विकल्प खोलें **सेटिंग → होम बटन → टीवी के जागने पर HDMI या लाइव टीवी पर बने रहें**।
 

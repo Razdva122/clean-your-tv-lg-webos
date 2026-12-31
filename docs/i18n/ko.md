@@ -242,6 +242,7 @@ Root 설정에서 이전 No-root 제거의 복구가 표시되고 Developer Mode
 
 - [LG C3에서 중단된 Root 설정 계속하기](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [중단된 Root 업데이트](../RECOVERY.md#interrupted-standalone-root-update)
+- [컴퓨터에서 복구한 후 중단된 롤백](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
@@ -281,6 +282,10 @@ Root 설정에서 이전 No-root 제거의 복구가 표시되고 Developer Mode
 **테마 갤러리**에서 두 버전 사이에 화살표가 있으면 업데이트할 수 있습니다. Minimal을 삭제하기 전에 버전과 출처를 확인하세요. @invrnt의 테마에는 **원본**, @razdva122의 테마에는 **포크**라고 표시됩니다.
 
 **설정 → 홈 버튼 → 시간 형식**에서 **자동 (TV 지역 설정)**, **12시간제**, **24시간제** 중 하나를 선택하세요.
+
+**설정 → 오류 신고 → GitHub에서 양식 열기**
+
+QR 코드를 스캔하여 휴대전화에서 양식을 여세요. 두 방법 모두 TV, 펌웨어, webOS SDK, 에디션, Home, Helper, 테마 및 언어 정보를 확인할 수 있는 범위에서 자동으로 입력합니다. 제출하기 전에 내용을 확인하고 문제와 재현 단계를 적으세요.
 
 No-root에서는 **설정 → 홈 버튼 → 대기 모드 해제 시 HDMI 또는 실시간 TV 유지**에서 이 설정을 켤 수 있습니다.
 

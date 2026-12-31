@@ -242,6 +242,7 @@ W instalatorze na komputerze otwórz **Konserwacja → Zaawansowane → Dostosuj
 
 - [Wznawianie przerwanej konfiguracji Root na LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Przerwana aktualizacja Root](../RECOVERY.md#interrupted-standalone-root-update)
+- [Przerwane wycofywanie aktualizacji po odzyskiwaniu z komputera](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
@@ -281,6 +282,10 @@ W sekcji **Motywy** naciśnij strzałkę w prawo, aby przejść do zainstalowany
 W sekcji **Galeria motywów** strzałka między wersjami oznacza dostępną aktualizację. Przed usunięciem kopii motywu Minimal sprawdź wersję i źródło. **Oryginał** pochodzi od @invrnt, a **Fork** od @razdva122.
 
 W **Ustawienia → Przycisk Home → Format godziny** wybierz **Automatycznie (region telewizora)**, **12-godzinny** lub **24-godzinny**.
+
+**Ustawienia → Zgłoś błąd → Otwórz formularz na GitHubie**
+
+Zeskanuj kod QR, aby otworzyć formularz na telefonie. Obie opcje uzupełniają dostępne dane telewizora, oprogramowania, SDK webOS, edycji, Home, Helpera, motywu i języka. Przed wysłaniem sprawdź dane i opisz problem oraz kroki potrzebne do jego odtworzenia.
 
 W No-root otwórz **Ustawienia → Przycisk Home → Po wybudzeniu pozostań na HDMI lub w telewizji na żywo**.
 

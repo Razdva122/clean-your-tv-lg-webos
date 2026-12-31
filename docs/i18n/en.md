@@ -246,6 +246,7 @@ In the desktop installer, open **Maintenance → Advanced → Adjust LG settings
 
 - [Continue interrupted Root setup on LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Interrupted Root update](../RECOVERY.md#interrupted-standalone-root-update)
+- [Interrupted rollback after computer recovery](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
@@ -284,6 +285,10 @@ In **Themes**, press Right to enter the installed theme cards. Press OK on a car
 In **Theme showcase**, an arrow between versions marks an update. Before removing a copy of Minimal, check its version and source. **Original** is from @invrnt and **Fork** is from @razdva122.
 
 In **Settings → Home button → Clock format**, choose **Automatic (TV locale)**, **12-hour**, or **24-hour**.
+
+**Settings → Report a bug → Open form on GitHub**
+
+Scan the QR code to open the form on your phone. Both options fill in the available TV, firmware, webOS SDK, edition, Home, Helper, theme and language details. Review the draft, describe the problem and add steps to reproduce it before submitting.
 
 In No-root, open **Settings → Home button → Stay on HDMI or Live TV when the TV wakes**.
 

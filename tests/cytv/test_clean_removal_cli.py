@@ -21,6 +21,48 @@ class Capture(Console):
 
 
 class CleanupConnectionWire(unittest.TestCase):
+    def test_offline_beta_check_requires_a_matching_nested_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            args = ['--check-payload', '--root-variant', 'node012-beta', '--data-dir', tmp]
+            connect = Mock()
+            outer = dict(canonical_root=True, files={})
+            nested = dict(runtime_variant='node012-beta', files={'fixture': 'a'*64})
+            with patch('cytv.package.verify_payload', side_effect=lambda path: outer if path == root else nested):
+                def check():
+                    return cli.main(args, payload_root=root, connect=connect, write=lambda _: None)
+                self.assertEqual(check(), 2)
+                outer.pop('canonical_root')
+                outer['legacy_root_beta'] = 'legacy-root-beta'
+                self.assertEqual(check(), 2)
+                outer['files']['legacy-root-beta/fixture'] = 'a'*64
+                self.assertEqual(check(), 0)
+            connect.assert_not_called()
+
+    def test_clean_build_cannot_start_or_replace_legacy_beta_removal(self):
+        for prior in (None, 'install', 'uninstall'):
+            with self.subTest(prior=prior), tempfile.TemporaryDirectory() as tmp:
+                store = state.Store(tmp)
+                profile = state.target('192.0.2.50', 'root', root_variant='node012-beta')
+                store.save(profile)
+                directory = store.device_dir(profile)
+                (directory / 'known_hosts').write_bytes(b'original pin')
+                if prior == 'install':
+                    store.begin(profile, 'install', stage='setup')
+                elif prior == 'uninstall':
+                    store.request_clean_removal(profile)
+                before = store.pending(profile)
+                lines = []
+                connect = Mock(side_effect=AuthenticationException('unexpected connection'))
+                with patch('cytv.package.verify_payload', return_value=dict(canonical_root=True, unified_no_root=True)):
+                    code = cli.main(['uninstall', '--language', 'en', '--yes', '--data-dir', tmp,
+                                     '--edition', 'root'],
+                                    write=lines.append, connect=connect, ask=lambda _: 'y')
+                self.assertEqual(code, 2, lines)
+                self.assertEqual(store.pending(profile), before)
+                connect.assert_not_called()
+                self.assertIn('Root Beta recovery', str(lines))
+
     def test_read_only_beta_status_distinguishes_saved_tv_progress_without_resuming(self):
         with tempfile.TemporaryDirectory() as tmp:
             store=state.Store(tmp)

@@ -242,6 +242,7 @@ No-root: 要重新啟動 Home 控制，請開啟 Home Helper，選擇啟動 Help
 
 - [在 LG C3 上繼續中斷的 Root 設定](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Root 更新中斷](../RECOVERY.md#interrupted-standalone-root-update)
+- [透過電腦復原後回復舊版時中斷](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
@@ -278,6 +279,10 @@ No-root: 要重新啟動 Home 控制，請開啟 Home Helper，選擇啟動 Help
 在**主題展示**中，兩個版本號碼之間的箭頭表示有可用的更新。刪除 Minimal 前，請確認卡片上的版本和來源。@invrnt 發布的是**原版**，@razdva122 發布的是**分支版**。
 
 在 **設定 → 首頁鍵 → 時間格式** 中選擇 **自動（電視地區設定）**、**12 小時制**或 **24 小時制**。
+
+**設定 → 回報錯誤 → 在 GitHub 上開啟表單**
+
+掃描 QR 碼，在手機上開啟表單。兩種方式都會自動填入可取得的電視型號、韌體、webOS SDK、版本類型、Home 和 Helper 版本、主題及語言資訊。送出前請核對資訊，描述問題並填寫重現步驟。
 
 在 No-root 版本中，開啟**設定 → 首頁鍵 → 從待機喚醒時保留 HDMI 或電視直播畫面**。
 

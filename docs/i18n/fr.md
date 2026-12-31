@@ -242,6 +242,7 @@ Dans l’installateur de bureau, ouvrez **Maintenance → Options avancées → 
 
 - [Reprendre la configuration de Root sur un LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Mise à jour Root interrompue](../RECOVERY.md#interrupted-standalone-root-update)
+- [Retour à la version précédente interrompu après récupération sur ordinateur](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
@@ -280,6 +281,10 @@ Dans **Thèmes**, appuyez sur la flèche droite pour accéder aux thèmes instal
 Dans la **Galerie de thèmes**, une flèche entre deux versions indique une mise à jour disponible. Avant de supprimer une copie de Minimal, vérifiez sa version et sa source. La mention **Original** désigne la version de @invrnt et **Fork** celle de @razdva122.
 
 Dans **Réglages → Touche Home → Format de l’heure**, choisissez **Automatique (région du téléviseur)**, **12 heures** ou **24 heures**.
+
+**Réglages → Signaler un bug → Ouvrir le formulaire sur GitHub**
+
+Scannez le code QR pour ouvrir le formulaire sur votre téléphone. Les deux options préremplissent les informations disponibles sur le téléviseur, le micrologiciel, le SDK webOS, l’édition, Home, Helper, le thème et la langue. Vérifiez-les et décrivez le problème et les étapes pour le reproduire avant l’envoi.
 
 Dans l’édition No-root, ouvrez **Réglages → Touche Home → Rester sur HDMI ou la TV en direct à la sortie de veille**.
 

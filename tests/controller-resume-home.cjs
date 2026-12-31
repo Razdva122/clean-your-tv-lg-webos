@@ -1851,6 +1851,59 @@ test('switching to Live TV through a cover cancels a different source’s IR Hom
   c.advance(3000);
   assert.equal(c.homeCalls().length, 1);
 });
+test('#687: retry once only for a persistent LG ribbon over the original YouTube card', () => {
+  const source = 'youtube.leanback.v4';
+  for (const twoPackage of [false, true])
+    for (const scenario of [
+      'persistent',
+      'context',
+      'missing',
+      'disappeared',
+      'navigate',
+      'back',
+      'late'
+    ]) {
+      const reads = [];
+      const c = controller({
+        twoPackage,
+        homePopup(done, generation, origin) {
+          assert.equal(origin, source);
+          reads.push(c.clock.Date.now() - start);
+          if (reads.length === 1 && scenario === 'missing') return done(null);
+          if (reads.length === 2) {
+            if (scenario === 'disappeared') return done(false);
+            if (scenario === 'navigate') c.fg('com.example.other');
+            if (scenario === 'back')
+              c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+            if (scenario === 'late')
+              return c.clock.setTimeout(() => done('ribbon'), 4000);
+          }
+          done('ribbon');
+        }
+      });
+      c.fg(source);
+      const start = c.clock.Date.now();
+      irPress(c);
+      // LG HOME appears at +488 ms without a scalar foreground change.
+      c.advance(1022);
+      assert.equal(c.homeCalls()[1].at - start, 700);
+      c.homeCalls()[1].reply();
+      c.advance(2500);
+      if (scenario === 'context') c.ribbonControl('presentationContext');
+      c.advance(7500);
+      assert.equal(
+        c.homeCalls().length,
+        scenario === 'persistent' ? 3 : 2,
+        scenario
+      );
+      if (scenario === 'persistent') {
+        assert.equal(reads.length, 2);
+        assert.ok(reads[1] >= 6700 && reads[1] < 10000);
+        assert.ok(reads[1] - reads[0] >= 600);
+      }
+    }
+});
+
 test('IR Home recovers the reported late LG takeover with bounded retries', () => {
   const c = controller();
   c.fg('youtube.leanback.v4');
@@ -3291,6 +3344,53 @@ test('#1084: repeated LG Home snapshots cannot exhaust the first IR recovery win
     retry.reply();
     c.advance(10000);
     assert.equal(c.homeCalls().length, 3);
+  }
+});
+
+test('#1084: recheck IR popup loss when the first context reply overtakes the window read', () => {
+  for (const result of ['visible', 'lost', 'other', 'back']) {
+    let start,
+      staleRead = false;
+    const c = controller({
+      twoPackage: true,
+      foregroundRead(done) {
+        c.clock.setTimeout(() => done(LG), 117);
+      },
+      homePopup(done) {
+        const elapsed = c.clock.Date.now() - start;
+        if (elapsed < 2787) return done(false);
+        if (elapsed < 6947) return done(true);
+        if (elapsed < 8800) return done(false);
+        // Model the recorded 24 ms gap between the first context reply
+        // and the retry. SSAP read start times were not recorded.
+        if (elapsed === 8800) {
+          staleRead = true;
+          return c.clock.setTimeout(
+            () => done(result === 'other' ? 'other' : false),
+            141
+          );
+        }
+        done(result === 'visible');
+      }
+    });
+    c.fg('com.example.video');
+    start = c.clock.Date.now();
+    irPress(c);
+    c.advance(1260);
+    const first = c.homeCalls()[1];
+    first.reply();
+    c.advance(1542 - 1260);
+    c.fg(LG);
+    c.advance(8799 - 1542);
+    const reply = c.ribbonControl('presentationContext');
+    assert.equal(reply.generation, first.request.params.cytvHome.generation);
+    assert.ok(reply.session);
+    assert.ok(staleRead, 'window read overlaps the context reply');
+    assert.equal(c.homeCalls().length, 2, result + ': discard stale absence');
+    if (result === 'back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    c.advance(1300);
+    assert.equal(c.homeCalls().length, result === 'lost' ? 3 : 2, result);
   }
 });
 

@@ -242,6 +242,7 @@ Wenn der Assistent bei der Bereinigung einen vollständigen Neustart verlangt, t
 
 - [Unterbrochene Root-Einrichtung auf dem LG C3 fortsetzen](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Unterbrochenes Root-Update](../RECOVERY.md#interrupted-standalone-root-update)
+- [Unterbrochenes Rollback nach der Wiederherstellung am Computer](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
@@ -280,6 +281,10 @@ Im Bereich **Themen** gelangen Sie mit der rechten Pfeiltaste zu den installiert
 In der **Design-Galerie** zeigt ein Pfeil zwischen zwei Versionen ein verfügbares Update an. Prüfen Sie vor dem Löschen von Minimal die Version und die Quelle. Das **Original** stammt von @invrnt, der **Fork** von @razdva122.
 
 Wählen Sie unter **Einstellungen → Home-Taste → Uhrzeitformat** zwischen **Automatisch (TV-Region)**, **12 Stunden** und **24 Stunden**.
+
+**Einstellungen → Fehler melden → Formular auf GitHub öffnen**
+
+Scannen Sie den QR-Code, um das Formular auf Ihrem Smartphone zu öffnen. Beide Wege füllen die verfügbaren Angaben zu TV, Firmware, webOS SDK, Edition, Home, Helper, Design und Sprache aus. Prüfen Sie die Angaben und beschreiben Sie vor dem Absenden das Problem und die Schritte zum Nachstellen.
 
 Öffnen Sie in der No-root-Edition **Einstellungen → Home-Taste → Nach dem Aufwachen auf HDMI oder Live-TV bleiben**.
 

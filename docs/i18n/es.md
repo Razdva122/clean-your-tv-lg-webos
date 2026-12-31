@@ -242,6 +242,7 @@ En el instalador de escritorio, abre **Mantenimiento → Avanzado → Ajustar la
 
 - [Continuar la configuración de Root interrumpida en LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Actualización de Root interrumpida](../RECOVERY.md#interrupted-standalone-root-update)
+- [Reversión interrumpida tras la recuperación desde el ordenador](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
@@ -280,6 +281,10 @@ En **Temas**, pulsa la flecha derecha para ir a los temas instalados. Pulsa OK e
 En **Galería de temas**, una flecha entre versiones indica que hay una actualización. Antes de eliminar una copia de Minimal, comprueba la versión y el origen. El **Original** es de @invrnt y el **Fork** es de @razdva122.
 
 En **Ajustes → Botón Home → Formato de hora**, elige **Automático (región del TV)**, **12 horas** o **24 horas**.
+
+**Ajustes → Informar de un error → Abrir formulario en GitHub**
+
+Escanea el código QR para abrir el formulario en tu teléfono. Ambas opciones rellenan los datos disponibles del televisor, firmware, SDK de webOS, edición, Home, Helper, tema e idioma. Revísalos y describe el problema y los pasos para reproducirlo antes de enviar el informe.
 
 En No-root, abre **Ajustes → Botón Home → Mantener HDMI o TV en directo al salir del modo de espera**.
 

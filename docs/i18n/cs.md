@@ -227,6 +227,7 @@ V desktopovém instalátoru otevřete **Údržba → Pokročilé → Upravit nas
 
 - [Pokračovat v přerušeném nastavení Root na LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Přerušená aktualizace Root](../RECOVERY.md#interrupted-standalone-root-update)
+- [Přerušený návrat k předchozí verzi po obnovení z počítače](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
@@ -256,6 +257,10 @@ V části **Motivy** přejděte šipkou doprava na nainstalované motivy. Vybran
 V nabídce **Přehlídka motivů** označuje šipka mezi verzemi dostupnou aktualizaci. Před odstraněním motivu Minimal zkontrolujte verzi a zdroj. **Originál** je od @invrnt, **Fork** od @razdva122.
 
 V **Nastavení → Tlačítko Home → Formát času** vyberte **Automaticky (podle nastavení TV)**, **12hodinový** nebo **24hodinový** formát.
+
+**Nastavení → Nahlásit chybu → Otevřít formulář na GitHubu**
+
+Naskenujte QR kód a otevřete formulář v telefonu. Obě možnosti předvyplní dostupné údaje o televizoru, firmwaru, webOS SDK, edici, Home, Helperu, motivu a jazyce. Před odesláním údaje zkontrolujte a popište problém i postup, jak ho zopakovat.
 
 V edici No-root otevřete **Nastavení → Tlačítko Home → Po probuzení zůstat na HDMI nebo živém vysílání**.
 

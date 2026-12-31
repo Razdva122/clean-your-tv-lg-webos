@@ -27,6 +27,7 @@
     return {
       id: active.id,
       title: active.title,
+      version: active.version || null,
       digest: active.digest || null,
       notice: notice,
       trial: !!trial
@@ -328,6 +329,7 @@
       active = {
         id: selection.id,
         title: input.manifest.title,
+        version: input.manifest.themeVersion,
         digest: digest
       };
       emit();

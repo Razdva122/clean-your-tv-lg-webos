@@ -1520,7 +1520,9 @@ class PartialDeviceRemoval(unittest.TestCase):
 def boot_identity(): return {BOOT!r}
 def read_chain(): return json.loads(Path({str(chain)!r}).read_text())
 def write_chain(value, **kwargs): Path({str(chain)!r}).write_text(json.dumps(value))
-def luna(uri, payload):
+surface_reads = 0
+def luna(uri, payload, **kwargs):
+    global surface_reads
     if uri == 'luna://com.webos.applicationManager/getForegroundAppInfo':
         if Path({str(sam_refusal)!r}).exists():
             raise RuntimeError('PRIVATE SAM client error')
@@ -1528,7 +1530,12 @@ def luna(uri, payload):
     if uri == 'luna://com.webos.surfacemanager/getForegroundAppInfo':
         if Path({str(surface_refusal)!r}).exists():
             raise TimeoutError('PRIVATE compositor client error')
-        return dict(returnValue=True, foregroundAppInfo=json.loads(Path({str(rows)!r}).read_text()))
+        windows = json.loads(Path({str(rows)!r}).read_text())
+        surface_reads += 1
+        # The content card precedes the LG Home surface on the first read.
+        if {content_home!r} and surface_reads == 1 and len(windows) == 2 and windows[1].get('windowType') == HOME:
+            windows = windows[:1]
+        return dict(returnValue=True, foregroundAppInfo=windows)
     raise AssertionError(uri)
 """)
         # Keep current-bundle digest and executable checks real.
@@ -2019,6 +2026,10 @@ def luna(uri, payload):
     def test_direct_beta_submission_without_product_request_requires_original_upload(self):
         self.interrupted_embedded_install('registered', direct=True)
 
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('cc'), 'POSIX compiler required')
+    def test_direct_beta_submission_without_registration_or_files(self):
+        self.interrupted_embedded_install('absent', direct=True)
+
     def interrupted_embedded_install(self, scenario, *, direct=False):
         import hashlib, json, deploy, install_device, observed_install
         from runtime import c1_gate, c1_keyfilter as backend, embedded_home as embedded
@@ -2110,7 +2121,7 @@ def luna(uri, payload):
         reply=guard.root/'luna-close-reply'
         reply.write_text('{"returnValue":false,"errorText":"app is not running"}')
         residue=device.package_paths(deploy.APP)[0]
-        if scenario=='residue':
+        if scenario in ('residue', 'absent'):
             present.clear()
         if scenario in ('residue','terminal-residue'):
             residue.mkdir(parents=True)
@@ -2193,11 +2204,12 @@ def luna(uri, payload):
                                  'preview_process_unverified' if veto is running else 'installer_not_idle')
                 self.assertFalse(held['packages'])
                 veto.clear()
-            alias.side_effect=TimeoutError()
-            held=retry.clean_remove(identifier)
-            self.assertEqual(held['last_failure']['cleanup_step'],'provision-rollback',held)
-            self.assertFalse(held['packages'])
-            alias.side_effect=None
+            if scenario != 'absent':
+                alias.side_effect=TimeoutError()
+                held=retry.clean_remove(identifier)
+                self.assertEqual(held['last_failure']['cleanup_step'],'provision-rollback',held)
+                self.assertFalse(held['packages'])
+                alias.side_effect=None
             if scenario=='lost-terminal':
                 with patch.object(observed_install,'remove',side_effect=observed_install.OutcomeUnknown('lost terminal')):
                     held=retry.clean_remove(identifier)
@@ -2229,8 +2241,8 @@ def luna(uri, payload):
                     self.assertTrue(residue.is_dir())
                     self.assertTrue(descriptor.exists())
                 result=retry.clean_remove(identifier)
-                self.assertEqual(calls.count('remove-'+deploy.APP),int(scenario!='residue'))
-                self.assertEqual(calls.count('sweep-preview'),int(scenario!='registered'))
+                self.assertEqual(calls.count('remove-'+deploy.APP),int(scenario not in ('residue', 'absent')))
+                self.assertEqual(calls.count('sweep-preview'),int(scenario in ('residue', 'terminal-residue')))
             self.assertEqual(result['stage'],'verified-clean',result)
             self.assertEqual(result['routes'],dict(proof,embedded_qml=True))
             if direct:
