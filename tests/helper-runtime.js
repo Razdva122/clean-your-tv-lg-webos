@@ -251,6 +251,13 @@ function checkService(port, done) {
   var serviceRoot = path.join(root, 'service'),
     methods = {};
   var serviceFs = {
+    lstatSync: function () {
+      return {
+        isDirectory: function () {
+          return true;
+        }
+      };
+    },
     readFileSync: function (file) {
       if (file === '/proc/sys/kernel/random/boot_id') return 'boot-id';
       if (file === '/proc/stat') return 'btime 123\n';

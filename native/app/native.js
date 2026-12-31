@@ -2240,7 +2240,13 @@ function handleHomeRequest(channel, request, respond) {
         cancelIrHome();
         cancelResume();
         screenPolicy.reset();
-        dismissedUntil = monotonic() + 7000;
+        // Explicit Back over stock Home has no pending tile launch. Reset
+        // above consumes the old origin, so another LG notification alone
+        // cannot reopen Home. A later watched app can exit immediately.
+        dismissedUntil =
+          request.directBack === true && isStockHome(lastForeground)
+            ? 0
+            : monotonic() + 7000;
       }
       respond({
         returnValue: dismissed,
@@ -3463,6 +3469,11 @@ try {
   watchedApps = [];
   needsWatchCatalog = retryWatchCatalog = true;
 }
+// The built-in Media Player can reach LG Home before the first catalog
+// reply on a fresh pair. Trust only its exact system ID, in memory. Keep
+// normal Back, dismissal and standby protections for this origin.
+if (watchedApps.indexOf('com.webos.app.mediadiscovery') === -1)
+  watchedApps.push('com.webos.app.mediadiscovery');
 var screenPolicy = createScreenPolicy(watchedApps, function (id) {
   return canWatchApp(id) && !shouldResumeLaunch.source(id);
 });

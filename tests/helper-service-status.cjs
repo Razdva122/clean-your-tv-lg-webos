@@ -93,7 +93,7 @@ for (stateDirectory of ['ENOENT', 'EACCES', 'not a directory']) {
     null,
     'the service cannot inspect the state directory'
   );
-  assert.equal(reply.blocked, false);
+  assert.equal(reply.blocked, null, 'hidden marker directory is unknown');
 }
 stateDirectory = 'visible';
 assert.equal(
@@ -152,3 +152,8 @@ for (const name of ['blocked', 'watchdog']) {
   );
   inaccessible = null;
 }
+
+fakefs.statSync = () => {
+  throw Object.assign(Error('denied'), { code: 'EACCES' });
+};
+assert.equal(status().blocked, null, 'access denial is not a confirmed Stop');

@@ -21,13 +21,13 @@ For every case record run, attempt, applicable hashes, state, time, expected and
 
 06:06. The first settings harness lacked a preview server. With the workflow preview server, both browser groups passed including 52 localized layouts, remote navigation, recovery and loading. Release parallel workspace test passed. The report checks in [#1342](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1342) apply separately to browser and phone. No draft may be submitted.
 
-The machine-readable snapshot below records prerequisites at the RC2 dispatch gate. See the [RC2 handoff](#rc2-2026-12-31-utc) for subsequent results and reopened cases. Refresh availability before any fix batch or further dispatch.
+The machine-readable snapshot below records RC3 prerequisites. The RC2 snapshot is preserved at 474c9760. See the [RC2 handoff](#rc2-2026-12-31-utc) for subsequent results and reopened cases. Refresh availability before any fix batch or further dispatch.
 
-Pre-dispatch inventory at 06:07 against the plan below covers 36 cases. Six preliminary passes, zero observed failures, zero reused rows, 30 blocked, zero approved deferrals and zero independent untested rows. Pending artifact acceptance remains open. Use the packaged replay in check-rc-qa and the clean workspace rehearsal again because the compatibility manifest changed after 31d30dfb.
+RC3 pre-dispatch inventory covers 36 cases. Five preliminary passes, zero current preliminary failures, one reused row, 30 blocked, zero approved deferrals and zero independent untested rows. Pending artifact acceptance remains open. Use the packaged replay in check-rc-qa and the clean workspace rehearsal again because the compatibility manifest changed after 31d30dfb.
 
 ```cytv-qa
 {
-  "source": "1055eed2e73f1853a19f5facef6d57d1207a20b2",
+  "source": "be85b8ae3ca6374f54d9f0bb3165dc8c5e3d0fa0",
   "plan": {
     "P01": ["Validate catalog and authenticated engine transition", []],
     "P02": ["Verify removal and LG routing", []],
@@ -67,13 +67,13 @@ Pre-dispatch inventory at 06:07 against the plan below covers 36 cases. Six prel
     "C3-ROOT-REPORT-QR": ["Phone scan and same draft checks without submission", ["R01","@phone"]]
   },
   "results": {
-    "P01": ["passed", "Catalog and Engine preflight above"],
-    "P02": ["passed", "05:43–05:50 removal"],
-    "P03": ["passed", "05:50–05:56 package readback"],
-    "P04": ["passed", "06:01 synchronized panel observation on the mixed pair"],
-    "P05": ["passed", "06:02–06:03 readback and stable Home"],
-    "P06": ["passed", "06:06 browser evidence below"],
-    "@build": ["unavailable", "RC1 failed browser validation. No successful full run eligible for pinning."],
+    "P01": ["passed", "RC3 catalog validation and authenticated Engine transition"],
+    "P02": ["passed", "09:06–09:11 verified removal and stock Home"],
+    "P03": ["passed", "09:17–09:19 mixed-pair compatibility"],
+    "P04": ["passed", "09:17–09:19 marker status, installer and routing. Repeat synchronized broker on final pair"],
+    "P05": ["passed", "09:21–09:22 published package hashes and Home"],
+    "P06": ["reused", "06:06 browser evidence. Settings flow unchanged"],
+    "@build": ["unavailable", "RC2 predates the new Home, Helper and catalog hashes. No matching full RC3 build yet."],
     "@feed": ["unavailable", "Private signed update and rollback feeds require verified candidate artifacts."],
     "@physical": ["unavailable", "Maintainer away. Network input cannot establish physical key or mains behavior."],
     "@audio": ["unavailable", "No local listener or AirPlay sender available."],
@@ -179,3 +179,69 @@ All 36 [selected IDs](#selected-final-cases-and-pre-dispatch-inventory) are acco
 | Blocked (4) | C3-NR-REPORT, C3-ROOT-REPORT, C3-NR-REPORT-QR, C3-ROOT-REPORT-QR | Sign-in prevents editable TV draft inspection. No physical phone for optical checks. Local QR results above. |
 
 Totals: 16 observed passes within the stated scope, 2 failures, 18 blocked with partial evidence where available, 0 additional cases by reuse, 0 approved deferrals and 0 independent untested cases on available inputs. Keep acceptance open for the two routing failures, Helper marker disagreement, unavailable Helper version, first Back without a CARD, progress visibility and outstanding dependencies. No release or fix batch authorized by these counts.
+
+## RC3 fix batch, 2026-12-31 UTC
+
+Handoff 09:01:49 UTC. The RC2 exit reconciliation above permits a batch.
+N06 ran the published 0.11.31, H03 ran 0.11.32. The 323 ms and 1 s
+transitions both missed in an offline replay with an empty saved list and
+pending catalog. This reproduces a failure mode, not proof of the C3 cause.
+The new controller recognizes the built-in Media Player before inventory
+returns. No change to physical Back, emergency Stop or dismissal protection.
+A service unable to inspect the directory must report unknown marker state,
+not verified absence. Preserve boot logic. Both reproductions failed before
+the changes and passed afterwards. 327 controller and panel tests passed.
+
+09:06 UTC. The candidate Helper archive changed to a3ec8efffe024de1164adbd6a53c1b53b02f8c0c296fe7d8a404b1e42eb461d5.
+Repeat P02–P05 because the previous compatibility record binds different bytes.
+C3 has idle Desktop Root, recovery integrity and guardian verified. Use supported
+removal, then the authenticated v1.39.0 baseline. Inspect the old Helper separately
+before attributing any N06 change to the new package.
+
+- 09:06–09:11 P02. Same C3, firmware, SDK, macOS and remote as RC2.
+  Root uninstall, restart-required, software restart 883.81 → 32.12 s,
+  marker gone. Noninteractive Recover refused confirmation. Interactively
+  continued the existing request to matching current verified-clean and
+  private cleanup. No conflicting packages or hooks, both profiles idle.
+  Media Player → LG in 270 ms, stable at 1530 ms.
+- 09:11–09:15 P03 baseline with published CLI 0.33.0. Installed the original
+  pair, approved the verified Helper request with the paired network remote.
+  No apps.json. Observed the first miss even 30 s after startup. Network Back
+  closed the popup, Media Player alone for one second, HOME 1.578 s after
+  Back reached only LG in 12 s. Controller saw player then LG 1310 ms later.
+  Outside the seven-second dismissal guard, an even faster 351 ms transition
+  generated return-after-exit and stable Home. Catalog latency alone cannot
+  explain this. Separate direct Back over LG from tile dismissal in the new
+  pair. Two new direct Back regressions failed before the change, then all
+  392 routing, window and bridge tests passed. The published pair remains
+  immutable. Check its first Home independently of deliberate rapid reentry.
+  The intermediate Helper archive above was never installed. The new
+  dismissal handling supersedes it before the mixed compatibility probe.
+- 09:17–09:19 P03/P04. Verified 191 and 96 static files on the old pair.
+  Ordinary Stop reproduced the marker discrepancy. Helper-only installation
+  terminal 30, same file counts matched. Archive 185293cd894cc15c0b50f76aa37df0202405ea28f03e7935fff73d351e562ad6.
+  Start retained pairing, network Home from Media Player stable at 2.081 s
+  (first 1.050 s). Stop returned LG in 291 ms. Both stopped samples had a
+  Stop marker and no PID, running sample had PID alone. Service returned
+  null for both fields. Installer confirmed each state before and after.
+  Before full dispatch test rapid reentry with both new packages because
+  the new direct Back signal requires the new Home. Restore published pair
+  for P05 and the selected signed transition.
+
+- 09:19–09:21 rapid reentry. Root packaging rejected a changed Back marker.
+  Updated the substitution to retain the same Root back() call. Preliminary
+  Home d7e6ec9594e67803498a033bb08b48b4c4e8e6d04a8d7d4b6c95430fdc5db2bf and
+  Helper 218724f571a9b8c312f07883ebe97e232286700b6d55953c31bdb7d1d08c7f56,
+  287 static files matched. First network Home from Media Player reached
+  popup in 2.330 s. Next Home presses 915 and 1529 ms after direct Back
+  both reached stable CYTV in 829 and 917 ms. Controller logged both returns.
+- 09:21–09:22 P05. Stopped the probe and restored original packages (30 each).
+  All static files matched, Start retained pairing, Home reached CYTV at
+  2.295 s and stable at 3.324 s. No signed acceptance implied.
+- 09:22–09:23 P01. Both Helper transition checks, both catalogs, all four
+  packages and authenticated Engine transition passed. Both engine digests
+  match RC2. Reviewed Home and recovery instructions. No new controls or
+  prerequisites, localized guides unchanged. Updated English release notes.
+  Final cases require the new pinned build. N06 must distinguish the first
+  post-rollback Home from rapid reentry on the old pair. Its seven-second
+  protection cannot be changed by installing a newer package and removing it.

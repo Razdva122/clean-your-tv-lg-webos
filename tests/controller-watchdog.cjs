@@ -2198,6 +2198,38 @@ function youtubeExit(dwell = 8000) {
   return { c, tv, fg, input, back, reads };
 }
 
+for (const dwell of [323, 1000]) {
+  test('direct Back over LG permits a new player exit after ' + dwell, () => {
+    const tv = modeledTV();
+    let generation;
+    const c = controller({
+      ssap: tv,
+      automatic: false,
+      explicitStart: true,
+      appsConfig: JSON.stringify([app]),
+      luna(uri, params) {
+        if (params.params?.cytvHome)
+          generation = params.params.cytvHome.generation;
+      }
+    });
+    tv.register();
+    const fg = (appId) => tv.reply('foreground', { appId });
+    fg(stock);
+    c.workers[0].stdout.emit('data', Buffer.from('HOME\n'));
+    assert.equal(
+      c.homeRequest('presentationDismissed', { generation, directBack: true })
+        .dismissed,
+      true
+    );
+    fg(stock);
+    assert.deepEqual(c.launches, [cytv], 'no bounce');
+    fg(app);
+    c.advance(dwell);
+    fg(stock);
+    assert.deepEqual(c.launches, [cytv, cytv]);
+  });
+}
+
 test('#1034: a new watched app can exit by short Back during popup dismissal protection', () => {
   const { c, fg, back } = youtubeExit(1200);
   back();
@@ -2529,6 +2561,28 @@ test('a resident fullhome stays behind the CARD until the extended stream report
   tv.reply(stream, { foregroundAppInfo: [homeWindow(full)] });
   assert.deepEqual(c.launches, ['com.gathin.tvhome']);
 });
+for (const dwell of [323, 1000]) {
+  test(
+    'first Media Player Home before catalog availability at ' + dwell,
+    () => {
+      const tv = modeledTV();
+      const c = controller({
+        ssap: tv,
+        automatic: false,
+        explicitStart: true,
+        appsConfig: '[]',
+        inputQuery: () => new Promise(() => {})
+      });
+      tv.register();
+      tv.reply('foreground', { appId: 'com.webos.app.mediadiscovery' });
+      c.advance(dwell);
+      tv.reply('foreground', { appId: stock });
+      tv.reply('foreground', { appId: stock });
+      assert.deepEqual(c.launches, [cytv]);
+    }
+  );
+}
+
 test('a valid stale saved list refreshes once and recognizes a later-installed player', async () => {
   const tv = modeledTV();
   let reads = 0;

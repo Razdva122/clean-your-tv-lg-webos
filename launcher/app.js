@@ -3291,7 +3291,7 @@
       !undoState &&
       !previewDialogOpen()
     ) {
-      if (!event.repeat) window.NoRootHomeWindow.dismiss();
+      if (!event.repeat) window.NoRootHomeWindow.dismiss(undefined, true);
       event.preventDefault();
       return;
     }

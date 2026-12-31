@@ -8,6 +8,6 @@
   "from_helper": "0.11.31",
   "prior_helper_sha256": "548ef272ab52302669922f2a457009223d97a5b93738ae44084050830b8dbc3b",
   "to_helper": "0.11.32",
-  "candidate_archive_sha256": "31517a32a009803337d577f023c8677d75a90be300325d6d90a77a1e5c744827",
-  "acceptance": "2026-12-31, project OLED55C3RLA, 43.21.71, SDK 11.2.0, macOS arm64. Verified all 191 Home and 96 Helper static files on each side of the Helper-only replacement. Panel Start parameters resumed the controller without new pairing. Network Home from Media Player opened the popup at 0.913 s. Stop restored LG Home at 0.273 s. See docs/history/qa-1.40.0.md. Signed OTA and rollback remain separate."
+  "candidate_archive_sha256": "185293cd894cc15c0b50f76aa37df0202405ea28f03e7935fff73d351e562ad6",
+  "acceptance": "2026-12-31 09:17–09:19 UTC on project OLED55C3RLA, 43.21.71, SDK 11.2.0, macOS arm64. Verified all 191 Home and 96 Helper static files before and after the Helper-only replacement. Explicit Start retained pairing. Media Player network Home reached a stable popup in 1.050 s plus stability observation. Stop restored LG Home in 0.291 s. See docs/history/qa-1.40.0.md. Signed OTA and rollback remain separate."
 }
