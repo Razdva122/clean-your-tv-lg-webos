@@ -909,12 +909,12 @@ test('#1121: only diagnostic launches report the renderer outcome', () => {
   }
 });
 
-function coldHome(userAgent) {
+function coldHome(userAgent, theme) {
   let now = 0,
     timer;
   const h = host(
     '{"cytvHome":{"reason":"home","generation":7}}',
-    undefined,
+    theme,
     null,
     {
       Date: { now: () => now },
@@ -1559,6 +1559,58 @@ test('#1277: only fresh context after a timed-out, busy channel can reveal Home'
     assert.equal(
       h.mode(),
       ['show', 'replace'].includes(action) ? 'overlay' : 'closed'
+    );
+  }
+});
+
+test('#1079: a late BX fullscreen refusal must not close the next physical Home', () => {
+  for (const action of [
+    'relaunch',
+    'expiry',
+    'back',
+    'hidden',
+    'generic',
+    'older',
+    'invalid',
+    'late'
+  ]) {
+    const h = coldHome('Web0S Chrome/68.0 WebAppManager', 'builtin:classic');
+    assert.match(h.calls[0].uri, /\/fullscreenHomeContext$/);
+    h.advance(action === 'late' ? 1901 : 125);
+    const reply = {
+      returnValue: false,
+      superseded: true,
+      pendingGeneration: 8
+    };
+    if (action === 'generic') delete reply.pendingGeneration;
+    if (action === 'older') reply.pendingGeneration = 6;
+    if (action === 'invalid') reply.pendingGeneration = '8';
+    h.calls[0].reply(reply);
+    if (['generic', 'older', 'invalid', 'late'].includes(action)) {
+      assert.deepEqual(h.events, ['close'], action);
+      continue;
+    }
+    assert.deepEqual(h.events, [], action);
+    assert.equal(h.mode(), 'closed');
+    assert.equal(h.controller.acceptsInput(13), false);
+    if (action === 'relaunch') {
+      h.send('webOSRelaunch', h.physical(8));
+      assert.equal(h.calls[1].args.generation, 8);
+      assert.deepEqual(h.events, []);
+      h.calls[1].reply(h.context(8));
+    } else if (action === 'back') h.controller.dismiss();
+    else if (action === 'hidden') {
+      h.doc.hidden = true;
+      h.send('visibilitychange');
+    } else {
+      h.advance(3674);
+      assert.deepEqual(h.events, []);
+    }
+    h.advance(3800);
+    assert.deepEqual(
+      h.events,
+      action === 'relaunch' ? ['show'] : action === 'hidden' ? [] : ['close'],
+      action
     );
   }
 });
