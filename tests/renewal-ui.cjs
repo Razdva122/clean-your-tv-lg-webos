@@ -521,6 +521,11 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8876';
       await page.locator('#btnSettings').click();
       await page.locator('[data-category=advanced]').focus();
       await page.keyboard.press('ArrowDown');
+      assert.equal(
+        await page.evaluate(() => document.activeElement.id),
+        'settings-tab-report'
+      );
+      await page.keyboard.press('ArrowDown');
       assert.equal(await page.locator('[data-category=developer]').count(), 0);
       assert.equal(await page.locator('#developerOpen').isVisible(), false);
       assert.equal(
