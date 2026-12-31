@@ -148,12 +148,35 @@ function handoffWindow(payload) {
   return popupCard(payload);
 }
 // Return only a routing fact. Do not retain the list or log other apps.
-function currentHomePopup(payload, generation) {
+function currentHomePopup(payload, generation, ribbonSource) {
   if (
     !payload ||
     (payload.returnValue !== undefined && payload.returnValue !== true)
   )
     return null;
+  // webOS 5 can leave the player as the scalar foreground while showing
+  // LG's HOME ribbon. Only an IR check for that same player may use it.
+  if (ribbonSource) {
+    var layout = payload.foregroundAppInfo;
+    return (payload.appId === undefined ||
+      payload.appId === ribbonSource ||
+      payload.appId === stockHome) &&
+      windowForeground(layout) === ribbonSource &&
+      layout.length === 2 &&
+      layout.every(function (item) {
+        return (
+          (item.displayId === undefined || item.displayId === 0) &&
+          (item.viewType === undefined || item.viewType === 'normal') &&
+          !item.pip &&
+          !item.multiview &&
+          (item.windowType === '_WEBOS_WINDOW_TYPE_CARD'
+            ? item.appId === ribbonSource
+            : item.appId === stockHome)
+        );
+      })
+      ? 'ribbon'
+      : null;
+  }
   if (
     typeof payload.appId === 'string' &&
     payload.appId &&
@@ -325,7 +348,7 @@ module.exports = function (
     clearTimeout(request.timer);
     request.done(value);
   }
-  function homePopup(done, generation) {
+  function homePopup(done, generation, ribbonSource) {
     if (
       !registered ||
       !socket ||
@@ -336,6 +359,7 @@ module.exports = function (
       return done(null);
     var request = {
       id: popupPrefix + ++requestSequence,
+      ribbonSource: ribbonSource,
       done: done,
       generation: generation
     };
@@ -684,7 +708,11 @@ module.exports = function (
         if (registered && popupRequest && m.id === popupRequest.id)
           settlePopup(
             m.type === 'response'
-              ? currentHomePopup(m.payload, popupRequest.generation)
+              ? currentHomePopup(
+                  m.payload,
+                  popupRequest.generation,
+                  popupRequest.ribbonSource
+                )
               : null
           );
         return;
