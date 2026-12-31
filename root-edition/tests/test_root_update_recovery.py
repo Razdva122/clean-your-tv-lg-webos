@@ -206,8 +206,22 @@ class RootUpdateRecoveryTests(unittest.TestCase):
         self.assertEqual({'phase': 'awaiting-launch', 'reason': 'permission-denied'},
                          rejected['candidateStatusFailure'])
         self.assertNotIn('PRIVATE', json.dumps(rejected))
+        # A rejected launch alone does not establish a submitted rollback.
+        with self.assertRaisesRegex(ValueError, 'Missing original interrupted'):
+            self.recover()
         with self.assertRaises(KeyboardInterrupt):
             self.manager.run()
+        # Desktop recovery may acquire the worker lock before boot reconciliation.
+        interrupted = self.manager.status()
+        self.assertEqual('rolling-back', interrupted['phase'])
+        self.assertIsNotNone(interrupted['rollbackEvidence']['submitted'])
+        self.assertIsNone(interrupted['rollbackEvidence']['terminal'])
+        with self.assertRaisesRegex(ValueError, 'outcome unknown') as error:
+            self.recover()
+        self.assertEqual('root-update-rollback-outcome-unknown', error.exception.reason)
+        self.assertEqual(interrupted, self.manager.status())
+        self.assertEqual(0, self.submissions)
+
         pending = self.manager.reconcile()
         self.assertEqual('recovery-required', pending['phase'])
         self.assertNotIn('installRecovery', pending)
@@ -231,7 +245,13 @@ class RootUpdateRecoveryTests(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             self.manager.run()
         self.manager = Manager(self.store, self.device)
-        pending = self.manager.reconcile()
+        wait = self.load_program()['wait_for_recovery']
+        with self.assertRaisesRegex(ValueError, 'requires inspection') as error:
+            wait(self.manager, resumed, self.owner, self.owner.status()['id'], timeout=5,
+                 sleep=lambda _: self.manager.reconcile())
+        self.assertEqual('root-update-rollback-outcome-unknown', error.exception.reason)
+        pending = self.manager.status()
+        self.assertEqual('recovery-required', pending['phase'])
         self.assertEqual('0.24.2', self.device.version)
         self.assertTrue(pending['rollbackAttempted'])
         self.assertIsNone(pending['rollbackEvidence']['terminal'])

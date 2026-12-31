@@ -291,9 +291,10 @@ def prepare_recovery(device, tx, audit):
         raise ValueError('Verified LG Home routing required')
 
 
-def rollback_outcome_unknown(tx):
+def rollback_outcome_unknown(tx, *, before_reconcile=False):
     rollback = tx['rollbackEvidence']
-    return (tx['phase'] == 'recovery-required' and tx['rollbackAttempted']
+    stopped = tx['phase'] == 'recovery-required' or (before_reconcile and tx['phase'] == 'rolling-back')
+    return (stopped and tx['rollbackAttempted']
             and rollback['submitted'] is not None and rollback['terminal'] is None)
 
 
@@ -338,7 +339,9 @@ def recover_update(manager, device, store, ownership, check, app, observe, close
                 return tx
             # A normal OTA can lose the rollback receipt without ever having
             # entered desktop recovery. Never submit the candidate again.
-            if rollback_outcome_unknown(tx):
+            # Under the exclusive worker lock the journal can still predate
+            # boot reconciliation. Live polling must wait for the worker.
+            if rollback_outcome_unknown(tx, before_reconcile=True):
                 raise InstallerOutcomeUnknown(rollback=True)
             if (record['terminal'] or tx['rollbackAttempted']
                     or tx['phase'] not in ('installing', 'recovery-required')
