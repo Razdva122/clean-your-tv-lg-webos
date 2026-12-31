@@ -105,7 +105,7 @@ class FileUploadTests(unittest.TestCase):
                     channel = Mock()
                     captured = bytearray()
                     channel.send.side_effect = lambda data: captured.extend(data) or len(data)
-                    def channel_for(command, *args):
+                    def channel_for(command, deadline, *, session_timeout):
                         def finish():
                             result = subprocess.run(['sh', '-c', command], input=captured, capture_output=True)
                             if result.returncode:

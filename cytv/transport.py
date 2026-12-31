@@ -421,14 +421,14 @@ class SSH:
     def close(self):
         self.client.close()
 
-    def channel(self, command, deadline=None):
+    def channel(self, command, deadline=None, *, session_timeout=10):
         if deadline is None:
             deadline = time.monotonic() + 30
         transport = self.client.get_transport()
         if transport is None or not transport.is_active():
             raise UserError('TV SSH connection closed. Run cytv status before retrying.',reason_code='connection-interrupted')
         try:
-            channel = transport.open_session(timeout=min(10, _remaining(deadline)))
+            channel = transport.open_session(timeout=min(session_timeout, _remaining(deadline)))
         except Exception:
             _remaining(deadline)
             raise
@@ -689,7 +689,11 @@ class SSH:
             channel = None
             boundary = 'upload-open'
             try:
-                channel = self.channel(command, ack_deadline())
+                # Root session setup and exec acknowledgement share one startup deadline.
+                if ack_timeout is None:
+                    channel = self.channel(command, deadline)
+                else:
+                    channel = self.channel(command, ack_deadline(), session_timeout=ack_timeout)
                 boundary = 'upload-deadline'
                 # _send_input limits each wait for progress to 30 seconds.
                 # Partial writes never restart the absolute file deadline.
