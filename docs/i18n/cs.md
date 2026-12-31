@@ -71,6 +71,8 @@ Odkaz s hvězdičkou na obrazovce výsledků otevře projekt na GitHubu. Průvod
 
 Pokud se po instalaci No-root přes Developer Mode nezobrazí Home, při kontrole verzí v počítači zaškrtněte **Home na celou obrazovku**. Ribbon zakryje video. K původnímu režimu se vrátíte zrušením zaškrtnutí při příští kompatibilní aktualizaci.
 
+Pro Home a Helper se zobrazí jeden společný odhad. Samostatnou variantu 1080p nabízejí jen instalátory se samostatným balíčkem spořiče obrazovky.
+
 Pokud při první instalaci No-root přes Developer Mode chybí místo na celý balíček, CYTV může zobrazit dva odhady. Potvrďte pouze tehdy, pokud chcete videa v rozlišení 1080p a statické obrázky bez přibalených videí 4K. Enter volbu zruší. Při přerušení ponechte uložené připojení a data pro obnovení. Dokončení vyžaduje ověření všech balíčků. Po přerušení může být nutné samostatné odinstalování. Odebrat lze pouze ověřené balíčky z této instalace.
 
 Pokud není možnost 1080p dostupná, přečtěte si důvod pod odhadem místa. Pokud nelze potvrdit první instalaci, ponechte soubory v televizoru a sdílejte diagnostickou zprávu.
