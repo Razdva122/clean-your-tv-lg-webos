@@ -217,3 +217,13 @@ before attributing any N06 change to the new package.
   immutable. Check its first Home independently of deliberate rapid reentry.
   The intermediate Helper archive above was never installed. The new
   dismissal handling supersedes it before the mixed compatibility probe.
+- 09:17–09:19 P03/P04. Verified 191 and 96 static files on the old pair.
+  Ordinary Stop reproduced the marker discrepancy. Helper-only installation
+  terminal 30, same file counts matched. Archive 185293cd894cc15c0b50f76aa37df0202405ea28f03e7935fff73d351e562ad6.
+  Start retained pairing, network Home from Media Player stable at 2.081 s
+  (first 1.050 s). Stop returned LG in 291 ms. Both stopped samples had a
+  Stop marker and no PID, running sample had PID alone. Service returned
+  null for both fields. Installer confirmed each state before and after.
+  Before full dispatch test rapid reentry with both new packages because
+  the new direct Back signal requires the new Home. Restore published pair
+  for P05 and the selected signed transition.
