@@ -190,6 +190,10 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
         if SERVICE_SOURCE.is_symlink() or path.is_symlink() or not path.is_file():
             raise ValueError('Missing or indirect service source: ' + service_file)
         payload[service_prefix + service_file] = path.read_bytes()
+    if split_overlay:
+        # Keep the fixed service inventory for recovery. No presentation
+        # observer or retirement endpoint is needed for an independent Overlay.
+        payload[service_prefix + 'presentation-context.js'] = b'module.exports = function () { return null; };\n'
     from startup_hook import packaged_content
     payload['usr/palm/applications/'+app_id+'/startup.sh']=packaged_content(app_id)
     from scripts.theme_receiver import inject

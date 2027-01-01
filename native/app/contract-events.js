@@ -422,7 +422,7 @@ function presentationRecord(value) {
         'activation-error'
       ])
       .indexOf(value.outcome) < 0 ||
-    ['popup', 'card'].indexOf(value.host) < 0 ||
+    ['overlay', 'card'].indexOf(value.host) < 0 ||
     ['initial', 'launch', 'relaunch'].indexOf(value.entry) < 0 ||
     !integer(value.elapsedMs, 0, 60000) ||
     typeof value.visible !== 'boolean' ||

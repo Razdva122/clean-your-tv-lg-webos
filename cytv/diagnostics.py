@@ -582,7 +582,7 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                         'received', 'ready', 'blur', 'hidden', 'pagehide', 'back', 'frame', 'startup-timeout',
                         'activation-error', 'no-signal'):
                     clean['outcome'] = item['outcome']
-                    for name, choices in (('host', ('popup', 'card')), ('entry', ('initial', 'launch', 'relaunch')),
+                    for name, choices in (('host', ('overlay', 'card')), ('entry', ('initial', 'launch', 'relaunch')),
                                           ('mode', ('full', 'overlay'))):
                         if item.get(name) in choices:
                             clean[name] = item[name]

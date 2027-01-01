@@ -23,7 +23,7 @@ SOURCES = {
         intent_runtime.py profile_plan.py''',
     'root-edition/service': '''activity.json app-inventory.js package.json presentation-context.js
         screensaver-register.js screensaver.js service.js services.json''',
-    'root-edition/ribbon': 'card.js no-root-entry.js package_home.py popup.js root-window.js',
+    'root-edition/ribbon': 'package_home.py root-window.js',
     'root-edition/ui': 'root-audio.js root-post-install.js root-settings.js root-updates.js',
     'root-edition/updater': 'bootstrap.py bridge.js fetch.js luna.py package.py service.js',
     'system-updater': 'build.py core.py device.py local-data.js policy.js service.js setup.py supervisor_io.py',
