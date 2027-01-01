@@ -2349,6 +2349,12 @@ else:
         if pending is None and not any(app['id'] == HOME for app in device['apps']):
             eim = self.read_eim(timeout=5)
             device['home_input'] = {True: 'orphaned', False: 'absent'}.get(eim, 'unknown')
+            # Registration and the remembered source can diverge after Dev Mode cleanup.
+            device['eim_last_input'] = self._last_input_target(
+                'com.webos.service.eim/getLastInput', {}, 'lastSourceAppId')
+            device['settings_last_input'] = self._last_input_target(
+                'com.webos.settingsservice/getSystemSettings',
+                {'category': 'general', 'keys': ['lastInputApp']}, 'settings', 'lastInputApp')
         # App inventory and files describe a snapshot, not the outcome of an
         # interrupted installer transaction. No supported terminal readback
         # is established for these legacy receipts; retain them unchanged.
@@ -2850,6 +2856,20 @@ print('CYTV_BOOTSTRAP_IDLE')
     def verify_absent(self, app):
         if not self.app_paths_absent(app):
             raise UserError('Application, service or package files remain on the TV. Keep recovery evidence; removal is not complete.')
+
+    def _last_input_target(self, uri, payload, *fields):
+        """Classify optional observations before they reach CLI output or reports."""
+        try:
+            value = self.remote.luna(uri, payload, timeout=3)
+        except (OSError, RuntimeError, ValueError):
+            return 'unknown'
+        if not isinstance(value, dict) or value.get('returnValue') is not True:
+            return 'unknown'
+        for field in fields:
+            value = value.get(field) if isinstance(value, dict) else None
+        if not isinstance(value, str) or not re.fullmatch(r'[a-zA-Z0-9_.-]{1,128}', value):
+            return 'unknown'
+        return {HOME: 'cytv-home', 'com.webos.app.home': 'lg-home'}.get(value, 'other')
 
     def read_eim(self, *, timeout=30):
         from .no_root_cleanup import home_input_state

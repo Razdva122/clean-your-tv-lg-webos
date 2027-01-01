@@ -6,6 +6,25 @@ The shared desktop, console and Android installer now exports diagnostic context
 without treating it as recovery authority. Use current released installers; older releases such as v1.5.4 lack this context. No TV compatibility or completed recovery follows
 from a diagnostic report.
 
+## No-root startup after Developer Mode logout
+
+For LG Apps error A2.46.SA, use **Check TV status** and **Save diagnostic
+report** before **Return to LG Home**. With no pending operation and the
+No-root Home package missing, compare these fields in the saved `status` object.
+
+- `home_input` describes the CYTV shortcut in the input list (`orphaned`,
+  `absent` or `unknown`).
+- `eim_last_input` classifies EIM's `getLastInput` response (`lastSourceAppId`).
+- `settings_last_input` independently classifies the general `lastInputApp` setting.
+
+Either last-input field can show `cytv-home` even if the shortcut is absent.
+That indicates a retained reference to the missing package. `lg-home` identifies
+stock Home and `other` hides the source identity. A denied, missing or malformed
+value is `unknown`. Developer Mode access to each read can vary. Preserve
+disagreements between the two observations. Reconnecting or switching apps
+may already have changed the source. These snapshots cannot establish the
+actual launch at power-on or explain the logout. They never authorize cleanup.
+
 ## No-root storage preview
 
 For the shared Home and Helper pair, **Maintenance → Check storage only**

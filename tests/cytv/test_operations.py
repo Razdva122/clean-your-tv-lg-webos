@@ -968,6 +968,76 @@ class OperationTests(unittest.TestCase):
                 result = installer.status(read_only=True)
                 self.assertEqual(result['device'].get('home_input'), expected)
 
+    def test_missing_home_report_separates_registration_from_last_input(self):
+        from cytv import diagnostics
+
+        remote = Remote()
+        installer = self.installer(remote)
+        replies = {
+            'com.webos.service.eim/getAllInputStatus': {'returnValue': True, 'devices': []},
+            'com.webos.service.eim/getLastInput': {'returnValue': True, 'lastSourceAppId': operations.HOME,
+                                                 'lastSourceId': 'PRIVATE'},
+            'com.webos.settingsservice/getSystemSettings': {
+                'returnValue': True, 'settings': {'lastInputApp': 'com.webos.app.home'}}
+        }
+
+        def luna(uri, payload, **kwargs):
+            if uri.endswith('/dev/listApps'):
+                return {'returnValue': True, 'apps': []}
+            if uri.endswith('/getSystemSettings'):
+                self.assertEqual(payload, {'category': 'general', 'keys': ['lastInputApp']})
+            else:
+                self.assertEqual(payload, {})
+            return replies[uri]
+
+        remote.luna = luna
+        result = installer.status(read_only=True)
+        path = diagnostics.create_report(self.store, 'status', installer.profile, 'status', status=result)
+        saved = json.loads(path.read_text())['status']
+        self.assertEqual(saved['home_input'], 'absent')
+        self.assertEqual(saved['eim_last_input'], 'cytv-home')
+        self.assertEqual(saved['settings_last_input'], 'lg-home')
+        self.assertNotIn('PRIVATE', path.read_text())
+        self.assertIsNone(self.store.pending(installer.profile))
+
+    def test_last_input_probes_fail_independently_and_redact_app_ids(self):
+        from cytv.diagnostic_context import status_summary
+
+        for eim, setting, expected in (
+                (TimeoutError(), operations.HOME, ('unknown', 'cytv-home')),
+                ('private.app', UserError('unavailable'), ('other', 'unknown')),
+                (['private.app'], '   ', ('unknown', 'unknown')),
+                (operations.HOME, 'private.app', ('cytv-home', 'other'))):
+            with self.subTest(expected=expected):
+                remote = Remote()
+                original = remote.luna
+
+                def luna(uri, payload, **kwargs):
+                    if uri.endswith('/getLastInput'):
+                        if isinstance(eim, Exception):
+                            raise eim
+                        return {'returnValue': True, 'lastSourceAppId': eim}
+                    if uri.endswith('/getSystemSettings'):
+                        if isinstance(setting, Exception):
+                            raise setting
+                        return {'returnValue': True, 'settings': {'lastInputApp': setting}}
+                    return original(uri, payload, **kwargs)
+
+                remote.luna = luna
+                result = self.installer(remote).status()
+                self.assertNotIn('private.app', json.dumps(result))
+                summary = status_summary(result)
+                self.assertEqual((summary['eim_last_input'], summary['settings_last_input']), expected)
+        self.assertEqual(status_summary({'eim_last_input': 'private.app'})['eim_last_input'], 'unknown')
+
+    def test_installed_home_skips_missing_home_probes(self):
+        remote = Remote()
+        remote.installed.append({'id': operations.HOME, 'version': '1.0.0'})
+        result = self.installer(remote).status()
+        self.assertNotIn('eim_last_input', result['device'])
+        self.assertFalse(any(call[0] == 'luna' and call[1].endswith(
+            ('/getLastInput', '/getAllInputStatus', '/getSystemSettings')) for call in remote.calls))
+
     def test_restore_cleans_orphaned_home_input_despite_stale_local_receipt(self):
         from cytv.state import private_write
 
