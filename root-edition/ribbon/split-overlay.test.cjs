@@ -86,6 +86,23 @@ test('Split overlay preloads silently, acknowledges a visible layout, and works 
   );
   await page.keyboard.press('ArrowLeft');
   for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowRight');
+  const refresh = () => relaunch({ ...input, ribbonUpdate: true });
+  await page.keyboard.press('ArrowLeft');
+  await refresh();
+  assert.equal(
+    await page.locator('.item.focused').getAttribute('data-ribbon-slot'),
+    '6'
+  );
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await refresh();
+  assert.equal(await page.locator('.item.focused .name').textContent(), '+');
+  await page.keyboard.press('ArrowRight');
+  for (const id of ['btnSettings', 'btnWifi']) {
+    await page.keyboard.press('ArrowLeft');
+    await refresh();
+    assert.equal(await page.locator('#' + id + '.focused').count(), 1);
+  }
+  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight');
   await page.keyboard.down('Enter');
   await page.waitForFunction(() => calls.length === 2);
   await page.keyboard.up('Enter');

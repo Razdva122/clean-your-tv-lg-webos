@@ -430,7 +430,9 @@
       }
       return;
     }
-    var focused = p.ribbonUpdate && items[index] && items[index][0];
+    var focused = p.ribbonUpdate && items[index];
+    var shortcut = p.ribbonUpdate && index < 0 ? index : 0;
+    var previousSlot = index - start;
     cancelPress();
     generation++;
     pending = null;
@@ -439,10 +441,18 @@
     items = layout.cards.slice();
     if (layout.showAddApp || !items.length) items.push([null, '+']);
     start = index = 0;
-    if (focused) {
-      for (var n = 0; n < items.length; n++)
-        if (items[n][0] === focused) index = n;
-      start = Math.max(0, index - 7);
+    if (shortcut) {
+      index = Math.max(inputs.length ? -3 : -2, shortcut);
+    } else if (focused) {
+      // The Add tile has a null ID. Preserve it and the visible slot just
+      // like an application when discovery finishes after navigation.
+      for (var n = 0; n < items.length; n++) {
+        if (items[n][0] === focused[0]) {
+          index = n;
+          start = Math.max(0, index - previousSlot);
+          break;
+        }
+      }
     }
     if (!reuse) render();
     else select(0);
