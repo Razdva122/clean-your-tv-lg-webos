@@ -119,6 +119,11 @@
       "pr": 1399,
       "issues": [],
       "summary": "Retire old Home and Ribbon UI from CARD and Overlay delivery"
+    },
+    {
+      "pr": 1400,
+      "issues": [],
+      "summary": "Verify the Root Overlay and signed No-root topology in RC preflight tests"
     }
   ],
   "excluded": [],

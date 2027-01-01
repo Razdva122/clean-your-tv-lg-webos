@@ -2,7 +2,7 @@
 
 [Release draft #1377](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1377) · [Inventory](../../release-plan.json) · [Notes](../RELEASE-1.41.0.md) · [Catalog pins](../../homebrew/catalog-candidate.json)
 
-Handoff 2027-01-01 11:23:36 UTC. Product cutoff cf0940d6. Offline preparation only. No TV access, signed matrix, physical acceptance, public feed change or publication. This ledger tracks preliminary and final cases separately. Complete independent forward checks before rollback or removal.
+Handoff 2027-01-01 11:23:36 UTC. Product cutoff cf0940d6. Preliminary C3 window opened after offline preparation. No signed matrix, physical acceptance, public feed change or publication. This ledger tracks preliminary and final cases separately. Complete independent forward checks before rollback or removal.
 
 ## Preliminary pass on 2027-01-01 UTC
 
@@ -23,9 +23,24 @@ Initial reconciliation before corrections: 25 selected, 4 passed, 2 failed, 0 re
 
 25 selected, 6 preliminary passes, 0 current failures, 0 reused, 19 blocked, 0 deferred, 0 independent untested. No final acceptance. The device compatibility record remains at the last release pending P07–P09. Run the required pre-dispatch checks again against the eventual committed compatibility input.
 
+### Preliminary C3 session on 2027-01-01 UTC
+
+Project OLED55C3RLA, firmware 43.21.71, SDK 11.2.0. Published macOS arm64 CLI v1.40.0 over Root SSH. All inputs below were from the paired network remote. No physical input, mains cycle, first paint or final candidate acceptance inferred.
+
+- 11:38:50–11:39:25. Supplementary #1189 observation on Desktop Root 0.34.3 before changing editions. Media Player → Settings → Screensaver → Clock only → Preview. All seven registrations and dismissals observed. In order, actual gaps in ms after Back and OK were 260/260, 1019/1032 and 6010/6016. Including the first open, OK to registration took 1672, 1429, 984, 1550, 1568, 844 and 919 ms. Alternating Back and OK to dismissal took 349, 169, 142, 135, 141, 135 and 159 ms. Final focus returned to Preview. Restored Soft glow. Repeat C3-ROOT-1189 only on the new Root artifact.
+- 11:42:00–11:46:27. Verified Root recovery before supported removal. The installer required a restart. Confirmed software reboot by uptime and marker, then completed removal and kept ownership and completion records. Both profiles idle, no conflicting packages, startup hooks or profile override. From Media Player, network Home reached LG Home at 295 ms and remained there at 1517 ms.
+- 11:46:27–11:47:57. Installed published Home 1.30.0 and Helper 0.11.32 via the ordinary No-root installer. Verified both versions and all 191 and 96 static files respectively. Helper initially stopped. An early manual Start without pairing left the app catalog empty. The pairing screen opened after Stop.
+- 11:50–11:54:34. The initial pairing action was denied by platform review. On the verified C3 the guarded remote checked Helper foreground and an exact match to the selected frame before requesting and confirming LG pairing. The setup log showed ready then paired. The Stop latch remained set. A mistaken local-file assumption and a failed log filter stopped two host probes before Start. This TV had no fallback pairing file. After explicit Start, network Home from Media Player reached the published Home at 1083 ms, stable at 2093 ms. Stop returned to LG at 289 ms, stable at 1516 ms.
+- 11:54:34–11:55:20. Replaced only Helper through the package manager. Terminal status 30 at 945 ms. All 191 Home and 97 candidate Helper static files matched. Helper remained stopped until explicit Start. Controller running and worker ready without another pairing request. Media Player network Home reached the published Home surface at 1293 ms, stable at 2534 ms. This uses the observer from 0563dcc8 for the original surface. Platform review refused a separate optional app-picker input. No app inventory or credential contents inspected as proof of pairing.
+- 11:56:09–11:57:10. Stop returned network Home to LG at 301 ms, stable at 1541 ms. Restored Helper 0.11.32, terminal status 30 at 882 ms. Verified all original static files. Explicit Start worked without another LG prompt. Network Home reached the published Home at 1285 ms, stable at 2295 ms. The clean baseline validator accepted both original IPKs and the replacement against the compatibility record. Signed update and rollback remain separate.
+
+At 9e0e7a98 the candidate staging tool accepted the triple payload count and rejected duplicated hashes before transfer. Eight staging tests passed. No product bytes changed.
+
+Exit reconciliation before full dispatch. All 25 original cases retained plus P10. 26 selected, 10 preliminary passes, 0 current failures, 0 reused, 16 blocked on the signed build or subsequent dependencies, 0 deferred, 0 independent untested. Final acceptance remains open.
+
 ```cytv-qa
 {
-  "source": "edd94190a1cec6e766e3d4e4f08770c5ef988739",
+  "source": "41b95051deee7ccbbb06cce091ad7178710cf203",
   "plan": {
     "P01": [
       "Check published package identities and authenticated Engine transition",
@@ -176,6 +191,10 @@ Initial reconciliation before corrections: 25 selected, 4 passed, 2 failed, 0 re
         "A01",
         "@c3"
       ]
+    ],
+    "P10": [
+      "Check signed QA staging counts and duplicate rejection before transfer",
+      []
     ]
   },
   "results": {
@@ -204,16 +223,16 @@ Initial reconciliation before corrections: 25 selected, 4 passed, 2 failed, 0 re
       "Policy and focused gates below"
     ],
     "P07": [
-      "blocked",
-      "Requires @c3"
+      "passed",
+      "Published baseline installed after verified removal, both profiles idle and LG routing confirmed"
     ],
     "P08": [
-      "blocked",
-      "Requires P07"
+      "passed",
+      "Verified mixed-pair files, explicit Start without a pairing prompt, stable network Home and Stop to LG"
     ],
     "P09": [
-      "blocked",
-      "Requires P08"
+      "passed",
+      "Verified restored files, Start, network Home and clean compatibility record"
     ],
     "A01": [
       "blocked",
@@ -249,11 +268,11 @@ Initial reconciliation before corrections: 25 selected, 4 passed, 2 failed, 0 re
     ],
     "N06": [
       "blocked",
-      "Requires A01 @c3"
+      "Requires A01"
     ],
     "R02": [
       "blocked",
-      "Requires A01 @c3"
+      "Requires A01"
     ],
     "C3-ROOT-1189": [
       "blocked",
@@ -273,19 +292,19 @@ Initial reconciliation before corrections: 25 selected, 4 passed, 2 failed, 0 re
     ],
     "H01": [
       "blocked",
-      "Requires A01 @c3 @feed"
+      "Requires A01 @feed"
     ],
     "H02": [
       "blocked",
-      "Requires A01 @c3"
+      "Requires A01"
     ],
     "@c3": [
-      "unavailable",
-      "Maintainer requested offline preparation only. No C3 access."
+      "available",
+      "Maintainer authorized the project C3 QA window"
     ],
     "@build": [
       "unavailable",
-      "Full RC waits for the TV Helper baseline. No signed run selected."
+      "No signed candidate artifacts yet"
     ],
     "@feed": [
       "unavailable",
@@ -293,19 +312,23 @@ Initial reconciliation before corrections: 25 selected, 4 passed, 2 failed, 0 re
     ],
     "@physical": [
       "unavailable",
-      "No physical input session in offline scope."
+      "No physical remote observations on the selected build yet"
     ],
     "@ac": [
       "unavailable",
-      "No authorized mains cycle in offline scope."
+      "Mains cycle requires a prepared Root session and owner action"
     ],
     "@devmode": [
       "unavailable",
-      "No device operations in offline scope."
+      "No verified Developer Mode session on a test device"
     ],
     "@c1": [
       "unavailable",
-      "No C1 device session in offline scope."
+      "No C1 test device available in this session"
+    ],
+    "P10": [
+      "passed",
+      "Eight staging tests on 9e0e7a98"
     ]
   }
 }
