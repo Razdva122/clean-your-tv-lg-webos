@@ -140,6 +140,21 @@ class Compensation(unittest.TestCase):
         self.assertEqual(self.requests(),[ids.HOME_OVERLAY,ids.HOME])
         self.i.store.finish.assert_not_called()
 
+    def test_progress_with_zero_code_cannot_trigger_downgrade(self):
+        self.fail_slot(2, {'returnValue':True, 'errorCode':0, 'details':{'state':'installing'}})
+        with self.assertRaises(UserError):
+            self.resume()
+        self.assertIn('terminal-unverified', self.h.call('start',3,ok=False))
+        self.assertEqual(self.requests(), [ids.HOME_OVERLAY,ids.HOME,ids.HELPER])
+        self.i.store.finish.assert_not_called()
+
+    def test_conflicting_success_and_error_cannot_remove_overlay(self):
+        self.fail_slot(1, {'returnValue':False, 'details':{'state':'installed','errorCode':-1}})
+        with self.assertRaises(UserError):
+            self.resume()
+        self.assertIn('terminal-unverified', self.h.call('start',4,ok=False))
+        self.assertEqual(self.requests(), [ids.HOME_OVERLAY,ids.HOME])
+
     def test_changed_ownership_blocks_before_reverse_request(self):
         self.fail_slot(2)
         self.verify.side_effect=UserError('owner changed')

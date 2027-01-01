@@ -86,8 +86,13 @@ function rejection(){
   if(failed>=0){
    if(s.submission!=='prepared')fail('predecessor-unverified');
   }else if(s.terminal==='failure'){
-   if(r.returnValue!==false&&typeof r.errorCode!=='number'&&typeof d.errorCode!=='number'&&
-      ['failed','error','install failed'].indexOf(d.state)<0)fail('terminal-unverified');
+   // The observer records malformed and contradictory replies as failures
+   // too. Only an unambiguous rejection authorizes a reverse request.
+   if(['installing','installed','removing','removed','success'].indexOf(d.state)>=0||
+      [r.errorCode,d.errorCode].some(function(code){
+       return code!==undefined&&(typeof code!=='number'||code===0);
+      })||(r.returnValue!==false&&r.errorCode===undefined&&d.errorCode===undefined&&
+      ['failed','error','install failed'].indexOf(d.state)<0))fail('terminal-unverified');
    failed=j;stabilize(j);
   }else{
    if(!accepted(j))fail('predecessor-unverified');
@@ -148,9 +153,14 @@ def rejected(result):
         if slot['terminal'] != 'failure':
             continue
         reply = slot.get('reply') or {}
-        detail = reply.get('details') or {}
-        require(failed is None and (reply.get('returnValue') is False or type(reply.get('errorCode')) is int
-                or type(detail.get('errorCode')) is int or detail.get('state') in ('failed','error','install failed')))
+        require(isinstance(reply, dict))
+        detail = reply.get('details', {})
+        require(isinstance(detail, dict))
+        state = detail.get('state')
+        codes = [item['errorCode'] for item in (reply, detail) if 'errorCode' in item]
+        require(failed is None and state not in ('installing','installed','removing','removed','success')
+                and all(type(code) is int and code != 0 for code in codes)
+                and (reply.get('returnValue') is False or codes or state in ('failed','error','install failed')))
         failed = i
     if failed is None:
         require(all(s['submission']=='prepared' and not s.get('reason') for s in reverse))
