@@ -204,10 +204,27 @@ PROFILE_JS = r"""function(c,snapshot) {
     localStorage.getItem('tvhome.theme.trial.v1') !== null) throw Error('profile');
  if (c.action === 'restore') {
    var data=HomeData.validate(snapshot.home);
-   return HomeBrowserProfile.restore(snapshot.browser).then(function(){
+   function equal(a,b){
+     if(a===b)return true;
+     if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+     return Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(function(k){
+       return Object.prototype.hasOwnProperty.call(b,k)&&equal(a[k],b[k]);
+     });
+   }
+   function restore(){return HomeBrowserProfile.restore(snapshot.browser).then(function(){
      HomeData.save(localStorage,data);
      HomeData.apply(localStorage,data);
      return true;
+   });}
+   if(c.split)return restore();
+   return HomeBrowserProfile.capture().then(function(current){
+     var stored=HomeData.load(localStorage);
+     if(stored&&equal(stored,data)&&equal(current,snapshot.browser))return true;
+     if((stored&&!equal(stored,data))||Object.keys(current.local).some(function(k){
+         return current.local[k]!==snapshot.browser.local[k];
+       })||(current.themes.length&&!equal(current.themes,snapshot.browser.themes))||
+       (current.wallpapers.length&&!equal(current.wallpapers,snapshot.browser.wallpapers)))throw Error('profile');
+     return restore();
    });
  }
  var home=c.action === 'capture' ? new Promise(function(resolve,reject){
@@ -222,13 +239,13 @@ PROFILE_JS = r"""function(c,snapshot) {
 }"""
 
 
-def profile_api(installer, action, app_version, data=None):
+def profile_api(installer, action, app_version, data=None, *, original=False):
     from .root_profile_inspector import _call_home_function, _PageChanging, _PageMissing
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
         try:
             result = _call_home_function(installer, ids.HOME, PROFILE_JS, [
-                dict(action=action, app=ids.HOME, version=app_version, split=action != 'capture'), data],
+                dict(action=action, app=ids.HOME, version=app_version, split=not original and action != 'capture'), data],
                 no_root=True)
             if result is not None:
                 if action == 'restore':
@@ -298,7 +315,7 @@ function walk(dir,depth,mutable){
   }
  });
 }
-args.roots.forEach(function(dir,index){walk(dir,0,index!==2);});
+args.roots.forEach(function(dir,index){walk(dir,0,!args.overlay&&index!==2);});
 ok(count===args.paths.length);
 process.stdout.write('CYTV_EXACT_TREE');
 """
@@ -306,9 +323,11 @@ process.stdout.write('CYTV_EXACT_TREE');
 
 def verify_tree(installer, app, files):
     from .operations import BASE
-    service = {ids.HOME: ids.HOME_SERVICE, ids.HELPER: ids.HELPER_SERVICE}[app]
-    dirs = [BASE + '/applications/' + app, BASE + '/services/' + service, BASE + '/packages/' + app]
-    script = 'var args=' + json.dumps(dict(roots=dirs, paths=list(files))) + ';\n' + TREE
+    dirs = [BASE + '/applications/' + app, BASE + '/packages/' + app]
+    if app != ids.HOME_OVERLAY:
+        service = {ids.HOME: ids.HOME_SERVICE, ids.HELPER: ids.HELPER_SERVICE}[app]
+        dirs.insert(1, BASE + '/services/' + service)
+    script = 'var args=' + json.dumps(dict(roots=dirs, paths=list(files), overlay=app==ids.HOME_OVERLAY)) + ';\n' + TREE
     check(installer.remote.run('/usr/bin/node', data=script.encode(), timeout=20).strip() == 'CYTV_EXACT_TREE', BASELINE)
 
 
@@ -328,13 +347,14 @@ def start(installer, directory, ask, write):
     bundles, versions, expected = selected_packages(installer)
     check(tuple(versions) == TRIPLE, BASELINE)
     source = baseline(directory, installer.tv_info['graphics_resolution'], versions)
+    from . import no_root_rollback as rollback
+    prior_home = rollback.archive({'prior':source})
     verify_original(installer, source, PAIR)
     token = mutable(installer, 'inspect')
-    ramfs = storage.install(installer.remote, {**bundles, **{
-        'prior-' + app + '.ipk': base64.b64decode(record['archive']) for app, record in source.items()
-    }}, installer.progress)
+    ramfs = storage.install(installer.remote, {**bundles, 'prior-home.ipk':prior_home}, installer.progress)
     write('Home settings and personal media will be backed up privately on this computer. '
           'Pairing stays on the TV. Helper stays stopped after migration.')
+    write(rollback.NOTICE)
     if not prompts.confirm('Migrate this No-root installation to Home, Overlay and Helper?', ask, write,
                            default=False):
         return False
@@ -351,6 +371,8 @@ def start(installer, directory, ask, write):
     pending = observer.begin(installer, 'install', bundles, versions, expected, {},
                              maintenance=ORDER, ramfs=ramfs, migration=migration)
     result = installer.continue_no_root(pending)
+    if result.get('rolled_back') == 'no-root':
+        raise UserError(rollback.RESTORED)
     check(result.get('maintained') == 'no-root' and not installer.store.pending(installer.profile))
     return True
 

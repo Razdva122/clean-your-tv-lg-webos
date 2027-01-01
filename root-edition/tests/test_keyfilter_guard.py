@@ -1089,6 +1089,41 @@ int main(void) {
         self.assertEqual((self.root/'state/stopped').read_text(), f'{TOKEN} home_failed\n')
         self.assertIn('launch {"id":"com.webos.app.home"}', (self.root/'luna-calls').read_text())
 
+    def test_split_home_checks_pin_and_retries_only_rejection(self):
+        card = self.root/'apps/click.cytv.root.home'
+        panel = self.root/'apps/click.cytv.root.overlay'
+        card.mkdir(parents=True)
+        panel.mkdir()
+        stamp = []
+        for f in (card/'appinfo.json', panel/'appinfo.json', panel/'index.html', panel/'split-overlay.js'):
+            f.write_text('fixture')
+            s = f.stat()
+            stamp.extend((s.st_dev, s.st_ino, s.st_size, s.st_ctime_ns))
+        pref = self.root/'split-route.json'
+        pref.write_text(json.dumps(dict(ribbon=True, stamp=':'.join(map(str,stamp))), separators=(',',':')))
+        pref.chmod(0o600)
+        script = self.luna_script.replace('*launch*com.cleanyourtv.root.preview*) ;;',
+            '*launch*com.cleanyourtv.root.preview*|*launch*click.cytv.root.overlay*) ;;')
+        (self.root/'luna').write_text(script)
+        p,iw,_ = self.armed()
+        calls = self.root/'luna-calls'
+        self.assertEqual(self.run_guard('--home',TOKEN)[1],0)
+        self.assertIn('launch {"id":"click.cytv.root.overlay"}',calls.read_text())
+        with mock.patch.dict(os.environ, CYTV_LIFECYCLE_CARD='1'):
+            self.assertEqual(self.run_guard('--home',TOKEN)[1],0)
+            self.assertIn('launch {"id":"com.cleanyourtv.root.preview"}',calls.read_text().splitlines()[-1])
+        reject = """case "$*" in *launch*click.cytv.root.overlay*) echo '{"returnValue":false}'; exit 0 ;; esac"""
+        script = script.splitlines()
+        script.insert(3,reject)
+        (self.root/'luna').write_text('\n'.join(script)+'\n')
+        self.assertEqual(self.run_guard('--home',TOKEN)[1],0)
+        self.assertIn('launch {"id":"com.cleanyourtv.root.preview"}',calls.read_text().splitlines()[-1])
+        (panel/'index.html').unlink()
+        self.assertEqual(self.run_guard('--home',TOKEN)[1],0)
+        self.assertEqual(calls.read_text().count('click.cytv.root.overlay'),2)
+        os.write(iw,b'ESCAPE\n')
+        self.finish(p)
+
     def test_home_launch_is_fixed_and_requires_fresh_guard(self):
         p,iw,cw=self.armed()
         s,rc=self.run_guard('--home',TOKEN)

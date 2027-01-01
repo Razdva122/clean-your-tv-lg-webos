@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import struct
 import sys
 import types
 import unittest
@@ -55,6 +56,28 @@ class SplitOverlayDelivery(unittest.TestCase):
         raw = ipk(CARD, '1.0.2', self.files)
         return raw, dict(version='1.0.2', size=len(raw), sha256=hashlib.sha256(raw).hexdigest())
 
+    def test_both_editions_use_overlay_artwork_without_changing_card(self):
+        from ribbon.split import overlay_files
+        for no_root in (False, True):
+            with self.subTest(no_root=no_root):
+                names = ('brand-v2-icon.png', 'brand-v2-largeIcon.png') if no_root else (
+                    'home-root-icon.png', 'home-root-largeIcon.png')
+                card = {'appinfo.json': json.dumps(dict(icon=names[0], largeIcon=names[1],
+                                                       version='1.0.2')).encode(),
+                        'apps.js': b'', 'config.js': b'', 'app-library.js': b''}
+                for name, leaf in zip(names, ('home.png', 'home-large.png')):
+                    card[name] = ((ROOT.parent/'launcher'/name) if no_root else (ROOT/'assets'/leaf)).read_bytes()
+                before = card.copy()
+                overlay = overlay_files(card, no_root=no_root)
+                self.assertEqual(card, before)
+                info = json.loads(overlay['appinfo.json'])
+                for field, size, leaf in (('icon', 80, 'overlay.png'), ('largeIcon', 130, 'overlay-large.png')):
+                    raw = overlay[info[field]]
+                    self.assertEqual(raw, (ROOT.parent/'assets/icons'/leaf).read_bytes())
+                    self.assertEqual(raw[:8], bytes.fromhex('89504e470d0a1a0a'))
+                    self.assertEqual(struct.unpack('>II', raw[16:24]), (size, size))
+                    self.assertNotEqual(raw, card[info[field]])
+
     def test_projected_payload_uses_canonical_layout_and_has_no_service(self):
         raw, descriptor = self.package()
         self.module.inspect_package(raw, descriptor)
@@ -68,6 +91,39 @@ class SplitOverlayDelivery(unittest.TestCase):
         self.assertEqual(meta, dict(id=OVERLAY, app=OVERLAY, services=[], version=version))
         for name, data in profile.items():
             self.assertEqual(files['usr/palm/applications/' + OVERLAY + '/' + name], data)
+
+    def test_native_root_and_c1_require_a_matching_route_service(self):
+        for compositor in (True, False):
+            with self.subTest(compositor=compositor), patch.dict(self.files):
+                parent = json.loads(self.files[self.prefix+'appinfo.json'])
+                del parent['cytvProductGeneration']
+                parent.update(cytvSplitDesktop=True, cytvNativeOverlay=True, visible=True,
+                              requiredACG=['application.query', 'application.launcher'])
+                if compositor:
+                    parent['supportQuickStart'] = True
+                self.files[self.prefix+'appinfo.json'] = json.dumps(parent).encode()
+                with self.assertRaisesRegex(ValueError, 'Native Overlay service'):
+                    self.module.inspect_package(*self.package())
+                self.files[self.module.SERVICE+'package.json'] = json.dumps(dict(
+                    name=CARD+'.service', version='1.0.2', nativeSplitOverlay=True)).encode()
+                self.module.inspect_package(*self.package())
+                parent['requiredPermissions'] = ['org.webosbrew.homechooser.applications']
+                self.files[self.prefix+'appinfo.json'] = json.dumps(parent).encode()
+                with self.assertRaisesRegex(ValueError, 'Overlay does not match'):
+                    self.module.inspect_package(*self.package())
+
+    def test_native_registration_rejects_stale_sam_window(self):
+        release = dict(version='1.0.2', native_overlay=True)
+        windows = {CARD:'card', OVERLAY:'overlay'}
+        def rpc(uri, payload, **kwargs):
+            app = payload['id']
+            return dict(appInfo=dict(id=app, type='web', appCategory=['home'],
+                                     version='1.0.2', defaultWindowType=windows[app]))
+        with patch.object(deploy, 'APP', CARD), patch('runtime.transport.call', side_effect=rpc), patch('time.sleep'):
+            deploy.verify_split_registration(release)
+            for app in windows:
+                with patch.dict(windows, {app:'popup'}), self.assertRaisesRegex(ValueError, 'registration'):
+                    deploy.verify_split_registration(release)
 
     def test_wrong_window_owner_permissions_and_resolution_rejected(self):
         for field, value in (('id', self.module.RIBBON), ('defaultWindowType', 'popup'),

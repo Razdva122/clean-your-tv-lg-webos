@@ -124,6 +124,8 @@ Ist Home Chooser installiert, überlässt **CYTV Root Setup** ihm die Steuerung 
 
 Ist [Home Chooser](https://github.com/webosbrew/home-chooser) über Homebrew Channel installiert, zeigt die Root-Einrichtung einen zusätzlichen Schritt: **Wie soll die Home-Taste funktionieren?** Ohne Home Chooser erscheint dieser Schritt nicht.
 
+Bei der Standardinstallation von Root am Computer wird in beiden Modi Overlay für Ribbon installiert. Wenn Clean Your TV die Home-Taste steuert, wählen Sie Ribbon in den Einstellungen. Dafür benötigen Sie keinen Home Chooser.
+
 - **CYTV ersetzt Home** (Standard): Clean Your TV steuert die Home-Taste mit **Home ändern**.
 - **Home Chooser ersetzt Home**: Home Chooser verwaltet die Home-Taste, und **Home ändern** bleibt aus.
 

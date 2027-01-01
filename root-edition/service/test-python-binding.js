@@ -50,8 +50,11 @@ const marker = path.join(
   fs.mkdtempSync(path.join(os.tmpdir(), 'root-binding-')),
   'executed'
 );
+let routeSpawn;
+const serviceMetadata = {};
 const child = {
   execFile(command, args, options, callback) {
+    if (routeSpawn) return routeSpawn(command, args, options, callback);
     spawns++;
     if (!allowSpawn) throw Error('unexpected service spawn');
     lastOptions = options;
@@ -141,6 +144,7 @@ vm.runInNewContext(fs.readFileSync(__dirname + '/service.js', 'utf8'), {
         this._dispatch = dispatch;
         this.activityManager = vendorManager;
       };
+    if (name === './package.json') return serviceMetadata;
     if (name === './handlers') {
       const handlers = (fn) => {
         invoke = fn;
@@ -302,6 +306,60 @@ assert.strictEqual(serviceProcess.argv, bootstrapArgs);
   delegated();
   serviceProcess.getuid = () => 0;
 
+  const home = 'com.cleanyourtv.root.preview';
+  let pending;
+  let routeReply;
+  function route(splitRoute, caller = home, extra = {}, method = 'enable') {
+    routeReply = undefined;
+    primary.methods[method]({
+      payload: { splitRoute, ...extra },
+      ls2Message: { applicationID: () => caller },
+      respond: (r) => {
+        routeReply = r.returnValue;
+      }
+    });
+    return routeReply;
+  }
+  routeSpawn = (command, args, options, callback) => {
+    pending = { command, args: Array.from(args), options, callback };
+  };
+  assert.equal(route(true), false);
+  serviceMetadata.nativeSplitOverlay = true;
+  assert.equal(route(true, home + '.other'), false);
+  assert.equal(route(false, null), false);
+  assert.equal(route('true'), false);
+  assert.equal(route(true, home, { presentation: 'ribbon' }), false);
+  assert.equal(route(true, home, {}, 'status'), false);
+  serviceProcess.getuid = () => 1000;
+  assert.equal(route(true), false);
+  serviceProcess.getuid = () => 0;
+  assert.equal(pending, undefined);
+  for (const [requested, observed, success] of [
+    [true, false, false],
+    [true, true, true],
+    [false, false, true]
+  ]) {
+    assert.equal(route(requested, home + ' 123'), undefined);
+    assert.deepEqual(pending.args, [
+      state + '/runtime/cli.py',
+      'split-route',
+      requested ? 'ribbon' : 'card'
+    ]);
+    assert.equal(pending.options.timeout, 10000);
+    assert.equal(route(!requested), false);
+    pending.callback(
+      null,
+      JSON.stringify({ returnValue: true, result: { ribbon: observed } })
+    );
+    assert.equal(routeReply, success);
+  }
+  route(true);
+  pending.callback(Error('timeout'));
+  assert.equal(routeReply, false);
+  route(false);
+  pending.callback(null, 'invalid');
+  assert.equal(routeReply, false);
+  routeSpawn = undefined;
   const before = vendorAdopts.length;
   assert.equal(nextId, 0);
   const settle = () => new Promise((resolve) => setImmediate(resolve));

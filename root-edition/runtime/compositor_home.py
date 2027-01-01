@@ -857,6 +857,9 @@ class HomeReconnecting(ValueError):
 def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False, boot_restore=False):
     helper = binary(root, uid, capabilities=True) if args == ['--capabilities'] else binary(root, uid)
     env={'PATH':'/usr/bin:/bin','LANG':'C'}
+    if len(args)==2 and args[0]=='--home':
+        # Only the physical Home broker may choose a standalone Overlay.
+        env['CYTV_LIFECYCLE_CARD']='1'
     if boot_restore:
         env['CYTV_BOOT_RESTORE']='1'
         try:

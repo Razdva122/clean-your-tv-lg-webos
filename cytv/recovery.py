@@ -607,7 +607,11 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                     return
                 remove_before_reinstall(installer, ask, write)
                 return
-            if pending.get('maintenance') == ORDER:
+            if result.get('migration_rollback') is True:
+                from .no_root_rollback import RESTORING, QUESTION
+                plan(write,'ready',RESTORING,KEPT,actions=assessment['actions'])
+                question = QUESTION
+            elif pending.get('maintenance') == ORDER:
                 plan(write, 'ready', 'Continue the original migration and verify your Home settings.',
                      'Keep Helper stopped. The installer will not repeat uncertain requests.', actions=assessment['actions'])
                 question = 'Continue migrating Home, Overlay and Helper?'
@@ -621,7 +625,10 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
             if prompts.confirm(question, ask, write):
                 completed = installer.continue_no_root(pending)
                 stopped = completed.get('activation_cancelled') is True
-                if pending.get('maintenance') == ORDER:
+                if completed.get('rolled_back') == 'no-root':
+                    from .no_root_rollback import RESTORED
+                    plan(write,'complete',RESTORED)
+                elif pending.get('maintenance') == ORDER:
                     plan(write, 'complete', 'Home, Overlay and Helper are installed. Your settings were restored. Helper remains stopped.')
                 elif (completed.get('installed') == 'no-root' and installer.profile.get('connection') == 'root-ssh'
                         and installer.store.needs_update_setup(installer.profile) is True):

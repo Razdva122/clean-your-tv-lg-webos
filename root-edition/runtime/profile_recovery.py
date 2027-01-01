@@ -11,6 +11,16 @@ import json
 from profile_plan import plan, STOCK, CANDIDATE
 
 REAL_HOME = CANDIDATE
+OVERLAY = 'click.cytv.root.overlay'
+
+
+def owned_sam(journal, app):
+    # A preference alone never grants write or rollback authority.
+    return (app == journal.get('candidate', CANDIDATE)
+            or CANDIDATE == 'click.cytv.root.home' and journal.get('candidate') == CANDIDATE
+            and journal.get('split_route') == OVERLAY and app == OVERLAY)
+
+
 def payload_for(candidate, baseline=None):
     if candidate != CANDIDATE: raise ValueError('Unsupported candidate')
     profiles = ({'defaultApps': {'categories': {}}, 'idleApp': {}}
@@ -40,6 +50,8 @@ def journal_payload(journal):
 
 
 def validate(journal):
+    if 'split_route' in journal and not owned_sam(journal, OVERLAY):
+        raise ValueError('Invalid Overlay recovery authority')
     if (journal.get('armed') is not True or journal.get('state') not in STATES):
         raise ValueError('Invalid profile recovery journal')
     try:
@@ -86,9 +98,9 @@ def recover(journal, remove_owned, refresh, read, write_sam, save):
     except Exception:
         return 'recovering'
     sam = current.get('sam_home')
-    if sam not in (STOCK, journal.get('candidate', CANDIDATE)):
+    if sam != STOCK and not owned_sam(journal, sam):
         return record('conflict')
-    if sam == journal.get('candidate', CANDIDATE):
+    if owned_sam(journal, sam):
         try:
             write_sam(STOCK)
         except Exception:

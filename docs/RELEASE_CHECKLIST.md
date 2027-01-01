@@ -18,6 +18,11 @@
   in the release PR. Release notes alone do not complete this check.
 - Verify README stable downloads and `docs/COMPONENTS.md` against `release-versions.json`
   with `python3 -m unittest discover -s tests/setup -p test_readme_release.py`.
+- [ ] **Before dispatching a full RC**, build both Homebrew catalogs from the
+  finalized package versions. Review and commit the [candidate SHA-256 values](../homebrew/catalog-candidate.json)
+  for all 17 files, including the Overlay IPK, manifest and icon.
+  [Verify the catalogs](RELEASE-FLOW.md#homebrew-installer-candidate-and-promotion-gate)
+  and record the result in the release PR. Stop if any file is missing or differs.
 - Verify the complete candidate CI suite and platform builds once; retain the run,
   attempt and artifact hashes. Use the pinned result across evidence-only edits.
 - Run affected tests while implementing. Run the full suite and final package

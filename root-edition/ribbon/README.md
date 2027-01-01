@@ -3,8 +3,8 @@
 ## Standard installers
 
 Homebrew Setup carries the generic CARD and Overlay recipe in one installer.
-Desktop uses the split build for the standard external Home Chooser choice.
-The native routing backend keeps the existing popup. For supported existing
+Desktop uses the split build for Home Chooser, native Root and the C1
+compositor filter in both supported resolutions. For supported existing
 installations, see [update, optional startup and rollback](OTA.md).
 The private development command below is unnecessary for normal installation.
 
@@ -87,9 +87,24 @@ hardware. Browser results cover the UI and message exchange only.
 
 See the [migration sequence](../../homebrew/SPLIT-MIGRATION.md) and [Root OTA proposal](OTA.md) before planning an upgrade.
 
-## Native Root and C1 compatibility builds
+## Desktop native Root and C1
 
-Native Root Home uses one transparent webOS window for the full Home and the
+CARD owns settings, editing and startup. When Home control is enabled,
+a saved Ribbon selection routes short Home to the verified Overlay.
+Other committed themes route to CARD. Theme trials leave the route alone.
+Only the matching CARD may submit a boolean selection to its private
+service. That request cannot activate Home control or clear emergency Stop.
+
+Standard native routing journals the additional SAM destination before
+switching it. C1 uses the existing compositor filter with the same saved
+choice. Loss of the companion invalidates the choice. Repair the pair
+through the installer before selecting Ribbon again. Neither backend
+requires Home Chooser. Test physical Home, emergency release and system
+settings on the target firmware before accepting either backend.
+
+## Legacy popup compatibility builds
+
+The legacy Root build uses one transparent webOS window for the full Home and the
 Ribbon strip. The window starts transparent. A Root Home key request uses the
 existing private presentation service to confirm an eligible foreground app.
 With Ribbon selected, the lower strip appears and the app stays visible above

@@ -16,6 +16,26 @@ class NativeOperationsTests(unittest.TestCase):
             effective=dict(returnValue=True,backend='c1-native-gate',profiles=None,state='armed',mounted=True,
                            healthy=True,stock_verified=False,stopped=False,token='a'*32,guardian_pid=123))
 
+    def test_split_sam_requires_the_owned_journal_and_card_profiles(self):
+        card, overlay = 'click.cytv.root.home', 'click.cytv.root.overlay'
+        profiles = dict(defaultApps=dict(categories=dict(home=card)), idleApp=dict(appId=card))
+        result = dict(recovery=dict(integrity_verified=True), guardian_active=True,
+                      intent=dict(enabled=True, phase='active'), effective=dict(sam_home=overlay, profiles=profiles))
+        with patch('cytv.package.ROOT_APP', card):
+            self.assertFalse(Installer.root_active(result))
+            result['journal'] = dict(split_route=overlay)
+            self.assertTrue(Installer.root_active(result))
+            result['effective']['sam_home'] = card
+            self.assertTrue(Installer.root_active(result))
+            result['effective']['sam_home'] = 'other.launcher'
+            self.assertFalse(Installer.root_active(result))
+            result['effective']['sam_home'] = overlay
+            profiles['idleApp']['appId'] = overlay
+            self.assertFalse(Installer.root_active(result))
+            profiles['idleApp']['appId'] = card
+            profiles['defaultApps']['categories']['home'] = overlay
+            self.assertFalse(Installer.root_active(result))
+
     def test_active_requires_native_attempt_and_lease_proof(self):
         self.assertTrue(Installer.root_active(self.active()))
         for change in ({'healthy':False},{'token':'b'*32},{'profiles':{}},{'stopped':True},{'guardian_pid':0}):

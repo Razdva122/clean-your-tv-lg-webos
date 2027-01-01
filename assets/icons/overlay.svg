@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">CYTV Overlay</title>
+  <rect width="256" height="256" rx="55" fill="#241d19"/>
+  <rect x="30" y="51" width="196" height="134" rx="27" fill="#fff8eb"/>
+  <path fill="#241d19" d="M111 83Q111 73 120 78L157 99Q165 104 157 109L120 130Q111 135 111 125Z"/>
+  <g fill="#ff4c20" stroke="#241d19" stroke-width="10">
+    <rect x="29" y="156" width="48" height="48" rx="14"/>
+    <rect x="79" y="148" width="48" height="56" rx="14"/>
+    <rect x="129" y="156" width="48" height="48" rx="14"/>
+    <rect x="179" y="156" width="48" height="48" rx="14"/>
+  </g>
+</svg>

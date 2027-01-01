@@ -20,7 +20,7 @@ def may_check_updates(variant, backend, schema=None):
 
 
 def verify_root_build(read, manifest, version, *, variant, canonical=False):
-    """Validate four Root packages and return the shared updater versions."""
+    """Validate Root graphics and routing variants and return the shared updater versions."""
     import hashlib
     import json
     from . import package, package_identity as ids
@@ -76,6 +76,9 @@ def verify_root_build(read, manifest, version, *, variant, canonical=False):
                 if policy not in raw.splitlines():
                     raise ValueError('Root verifier runtime mismatch')
     native = manifest['root_backends']['c1-native-gate']['graphics']
+    native_split = manifest.get('root_native_overlay') is True
+    if 'root_native_overlay' in manifest and (not native_split or manifest.get('root_chooser') is not True):
+        raise ValueError('Unexpected native Root Overlay declaration')
     for resolution, suffix in (('1920x1080', ''), ('1280x720', '-720p')):
         variants = ['root', 'root-c1']
         if manifest.get('root_chooser') is True:
@@ -84,10 +87,11 @@ def verify_root_build(read, manifest, version, *, variant, canonical=False):
             variants.append('root-chooser')
         for layout in variants:
             compositor = layout == 'root-c1'
-            split = layout == 'root-chooser'
+            chooser = layout == 'root-chooser'
+            split = chooser or native_split
             folder = layout + suffix
             selected = native[resolution] if compositor else manifest['graphics'][resolution]['root']
-            if split:
+            if chooser:
                 selected = selected.replace('root', 'root-chooser')
             if selected != folder:
                 raise ValueError('Incorrect Root graphics')
@@ -117,7 +121,13 @@ def verify_root_build(read, manifest, version, *, variant, canonical=False):
             recovery_only = b'window.CYTVRootRecoveryOnly=true;' in files[prefix + 'index.html']
             if split and (app.get('cytvSplitDesktop') is not True or 'cytvProductGeneration' in app
                     or app.get('defaultWindowType') != 'card' or app.get('visible') is not True
-                    or release.get('home_chooser_required') is not True
+                    or release.get('home_chooser_required') is not (True if chooser else None)
+                    or release.get('native_overlay') is not (None if chooser else True)
+                    or app.get('cytvNativeOverlay') is not (None if chooser else True)
+                    or service.get('nativeSplitOverlay') is not (None if chooser else True)
+                    or app.get('requiredPermissions', []) != (['org.webosbrew.homechooser.applications'] if chooser else [])
+                    or not {'application.launcher', 'application.query'} <= set(app.get('requiredACG', []))
+                    or (prefix + 'chooser-catalog.js' in files) != chooser
                     or release.get('companion') != ids.ROOT_OVERLAY or release.get('split_desktop') is not True
                     or release.get('automatic_updates') is not False
                     or package.companion_protocol(files, root_app) != 4):

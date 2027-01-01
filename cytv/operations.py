@@ -1644,9 +1644,15 @@ else:
         profiles = use_mapping(effective.get('profiles'))
         idle = use_mapping(profiles.get('idleApp'))
         defaults = use_mapping(profiles.get('defaultApps'))
+        # The rollback journal keeps both owned destinations after switching
+        # back to CARD. It does not record which theme is currently selected.
+        home = effective.get('sam_home')
+        owned = (home == package.ROOT_APP or
+                 (package.ROOT_APP == 'click.cytv.root.home' and home == 'click.cytv.root.overlay'
+                  and use_mapping(result.get('journal')).get('split_route') == home))
         return (recovery.get('integrity_verified') is True
                 and intent.get('enabled') is True and intent.get('phase') == 'active'
-                and effective.get('sam_home') == package.ROOT_APP
+                and owned
                 and idle.get('appId') == package.ROOT_APP
                 and use_mapping(defaults.get('categories')).get('home') == package.ROOT_APP)
 

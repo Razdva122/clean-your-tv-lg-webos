@@ -1055,6 +1055,10 @@ def submit(identifier, payload, migrate=False, prepare_supervisor=False, action=
         if (action == 'install' and not home_chooser and
                 'usr/palm/applications/com.cleanyourtv.root.preview/chooser-catalog.js' in binding['code']):
             raise ValueError('home_chooser_required')
+        prefix = 'usr/palm/applications/com.cleanyourtv.root.preview/'
+        if (home_chooser and prefix + 'overlay-companion/manifest.json' in binding['code']
+                and prefix + 'chooser-catalog.js' not in binding['code']):
+            raise ValueError('native_home_required')
         device=LocalDevice();device.preflight(payload,dict(migrate=migrate,prepare_supervisor=prepare_supervisor),product=action=='install')
         if home_chooser:device.require_lg_home_selected()
         elif activate_after_install:device.require_local_home_control()

@@ -301,6 +301,30 @@ def install_screensaver(bundle, release, observe=observed_install, *, profile_fi
                        install=observe, app_id=app_id)
 
 
+def verify_split_registration(release):
+    """Check SAM after the independent package completions and before activation."""
+    if release.get('native_overlay') is not True:
+        return
+    from runtime.transport import call
+    from updater.package import OVERLAY
+    import time
+    for app, window in ((APP, 'card'), (OVERLAY, 'overlay')):
+        for attempt in range(3):
+            try:
+                reply = call('luna://com.webos.applicationManager/getAppInfo', {'id': app}, timeout=2)
+                info = reply.get('appInfo')
+                if (isinstance(info, dict) and info.get('id') == app and info.get('type') == 'web'
+                        and info.get('version') == release['version'] and info.get('appCategory') == ['home']
+                        and info.get('defaultWindowType') == window):
+                    break
+            except (TimeoutError, RuntimeError):
+                pass
+            if attempt < 2:
+                time.sleep(.25)
+        else:
+            raise ValueError('Root window registration unconfirmed: ' + app)
+
+
 def require_compositor_bundle(release, migrate=False):
     if (release.get('home_backend') != 'c1-native-gate' or migrate
             or release.get('routing') != 'compositor-keyfilter-v1'
@@ -358,9 +382,11 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
                                      'sha256': manifest['files'][manifest['package']]})
     split = selected.get(OVERLAY) is not None
     if split != ('companion' in release) or (split and (
-            release['companion'] != OVERLAY or release.get('home_chooser_required') is not True
+            release['companion'] != OVERLAY
+            or (release.get('home_chooser_required') is True) == (release.get('native_overlay') is True)
             or (not single_tile and (release.get('split_desktop') is not True or migrate))
-            or single_tile and 'split_desktop' in release)):
+            or single_tile and ('split_desktop' in release or 'native_overlay' in release)
+            or experimental_c1_gate and release.get('native_overlay') is not True)):
         raise ValueError('Root Overlay release and installer contract disagree')
     if OVERLAY in selected and any(not installed_companion(INSTALLED, None, app_id=app_id)
                                    for app_id in (OVERLAY, RIBBON)):
@@ -419,6 +445,7 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
     verify_payload(release)
     write_stage('payload-verified')
     install_screensaver(bundle, release, observe, profile_files=prepared[0] if migrate else None)
+    verify_split_registration(release)
     if migrate:
         migrate_packaged_home(prepared)
     for step in ('apply', 'refresh', 'finalize'):

@@ -50,9 +50,32 @@ the private observer operation. Desktop installs Overlay first, then Home,
 then Helper, verifies the restored profile after reopening Home and leaves
 Helper stopped. Keep power connected. No SAM restart is requested.
 
-For interruption use Recovery on the same computer. An uncertain package
-submission or profile write is never blindly repeated. Recovery requires
-the original observer and its private files. Loss of volatile storage, a
-rejected install or divergent state may require manual recovery. There is
-no automatic downgrade. Do not remove apps to retry. Live device acceptance,
-including restoration after power loss, remains outstanding.
+## Automatic recovery on a rejected package
+
+New migration operations bind the original Home archive to the same private
+observer plan and pre-stage it beside the new packages. Desktop checks the
+archive against the canonical package format before use. The original
+Helper is the last package replaced. A rejected request must leave its
+original slot unchanged. The observer retains the original exclusive lock,
+forward replies and separate claims for the two possible reverse requests.
+
+| Explicit terminal rejection | Verified recovery |
+| --- | --- |
+| Overlay | Verify its absence and both original packages. |
+| Home | Keep the original Home and Helper and remove the verified new Overlay. |
+| Helper | Require the original Helper, reinstall the original Home in place, then remove the verified Overlay. |
+
+Before each reverse request Desktop checks package identities, immutable
+files, state and Stop. It never uninstalls Home or Helper to force a downgrade.
+After a Home replacement Desktop restores missing profile data, refuses
+conflicting values and verifies the profile after reopening Home. Pairing,
+Stop and startup state must match the private snapshot. Helper stays stopped.
+A restored installation is reported as a failed upgrade.
+
+For interruption use Recovery on the same computer. A claimed request with
+no terminal, a refused downgrade, an unverified profile write, lost observer
+storage or conflicting state keeps recovery pending. No new package request
+is authorized by a timeout or by losing the SSH connection. A failure after
+all three packages were accepted also requires inspection. Do not remove apps
+to retry. Live device acceptance, including restoration after power loss,
+remains outstanding.

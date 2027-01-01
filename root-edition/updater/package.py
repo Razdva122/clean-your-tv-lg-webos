@@ -102,7 +102,10 @@ def inspect_package(raw, manifest):
 def desktop_card(info):
     return ('cytvProductGeneration' not in info and info.get('cytvSplitDesktop') is True
             and info.get('visible') is True
-            and info.get('requiredPermissions') == ['org.webosbrew.homechooser.applications'])
+            and ((info.get('cytvNativeOverlay') is True and not info.get('requiredPermissions')
+                  and {'application.query', 'application.launcher'} <= set(info.get('requiredACG', [])))
+                 or ('cytvNativeOverlay' not in info and
+                     info.get('requiredPermissions') == ['org.webosbrew.homechooser.applications'])))
 
 
 def companion_files(files, prefix=PREFIX, app_id=SCREENSAVER):
@@ -187,7 +190,7 @@ def companion_files(files, prefix=PREFIX, app_id=SCREENSAVER):
         parent = json.loads(files[prefix + 'appinfo.json'])
         if (not isinstance(info, dict) or parent.get('id') != 'click.cytv.root.home'
                 or not (parent.get('cytvProductGeneration') == 2 and 'cytvSplitDesktop' not in parent
-                        and parent.get('visible') is False or desktop_card(parent))
+                        and 'cytvNativeOverlay' not in parent and parent.get('visible') is False or desktop_card(parent))
                 or parent.get('defaultWindowType') != 'card'
                 or parent.get('version') != version or parent.get('transparent') is not False
                 or parent.get('appCategory') != ['home'] or info.get('appCategory') != ['home']
@@ -195,6 +198,12 @@ def companion_files(files, prefix=PREFIX, app_id=SCREENSAVER):
                 or info.get('resolution') != parent['resolution'] or info.get('requiredPermissions')
                 or any(info.get(key) is not True for key in ('transparent', 'handlesRelaunch', 'keepAlive'))):
             raise ValueError('Overlay does not match Root CARD')
+        if parent.get('cytvNativeOverlay') is True:
+            service = json.loads(files.get(SERVICE + 'package.json', b'{}'))
+            if (service.get('name') != APP + '.service' or service.get('version') != version
+                    or service.get('nativeSplitOverlay') is not True
+                    or prefix + 'chooser-catalog.js' in files):
+                raise ValueError('Native Overlay service does not match Root CARD')
     if (not isinstance(info, dict) or info.get('id') != app_id
             or info.get('version') != version or info.get('type') != 'web'
             or info.get('main') != 'index.html' or info.get('defaultWindowType') != window

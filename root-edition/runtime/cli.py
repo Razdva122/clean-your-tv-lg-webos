@@ -764,6 +764,15 @@ def main(mode, transaction=None, operation=None):
         raise PermissionError('Root required')
     if operation is not None and mode != 'external-home':
         raise ValueError('Only Home Chooser recording takes an operation')
+    if mode == 'split-route':
+        from update_guard import control
+        from intent_runtime import publish_split
+        if transaction not in ('ribbon','card') or SPLIT_CARD_INPUT:
+            raise ValueError('Invalid native Home selection')
+        with control(d.STATE, d.EXPECTED_UID):
+            if external_home_read() is not None or chooser_present():
+                raise ValueError('External Home owner')
+            return publish_split(transaction == 'ribbon', keyfilter=gate_backend() is not None)
     if mode == 'ribbon-retire':
         if transaction is not None:
             raise ValueError('Ribbon retirement takes no arguments')

@@ -37,7 +37,7 @@ def require_home(*,purpose='current'):
     if not home_present(purpose=purpose):raise ValueError('Root Home package is unavailable')
 
 
-def close_root_ribbon(*, confirm=None):
+def _verified_panel(*, routing=False):
     """Close only the window identified by the current Root package's recipe."""
     from package_data import read_verified
     from package_identity import digest, inventory
@@ -70,6 +70,24 @@ def close_root_ribbon(*, confirm=None):
         raise ValueError('Unexpected Root Ribbon identity')
     metadata = {'id': target, 'version': spec['version'], 'app': target, 'services': []}
     verified('usr/palm/packages/' + target + '/packageinfo.json', digest(json.dumps(metadata).encode()))
+    if routing:
+        from profile_recovery import OVERLAY
+        if target != OVERLAY or app.get('appCategory') != ['home'] or app.get('transparent') is not True:
+            raise ValueError('Unexpected Overlay type')
+        for leaf in ('index.html', 'split-overlay.js'):
+            source = spec['files'][leaf]
+            if not source.startswith(prefix):
+                raise ValueError('Foreign Overlay resource')
+            read_verified(APPLICATIONS/target/leaf, sha256=files[source], uid=EXPECTED_UID,
+                          installed=installed, limit=4*1024*1024)
+        return app
+    return target
+
+
+def close_root_ribbon(*, confirm=None):
+    target = _verified_panel()
+    if not target:
+        return False
     if confirm is not None and confirm() is not True:
         return False
     sam_transport().call('luna://com.webos.applicationManager/closeByAppId', {'id': target}, timeout=.5)
@@ -168,11 +186,11 @@ def write_home(target):
     return sam_transport().write(target)
 
 
-def read():
+def read(**options):
     sam = sam_transport()
     reply = sam.call('luna://com.webos.service.systemprofile/getProfiles',
-                     {'names':['defaultApps','idleApp'], 'subscribe':False})
-    return snapshot(reply, sam.read())
+                     {'names':['defaultApps','idleApp'], 'subscribe':False}, **options)
+    return snapshot(reply, sam.read(**options))
 
 
 def remove_candidate(identity, payload=PAYLOAD):
@@ -238,6 +256,8 @@ def main(mode):
         if result['journal_exists']:
             journal = safe_json(STATE/'profile-trial.json'); validate(journal)
             result['journal'] = {k: journal.get(k) for k in ('state','transaction','candidate','deadline')}
+            if 'split_route' in journal:
+                result['journal']['split_route'] = journal['split_route']
             result['guardian_active'] = active_guardian(journal)
         return result
     if mode == 'boot':

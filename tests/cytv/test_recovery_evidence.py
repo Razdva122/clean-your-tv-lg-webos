@@ -2,7 +2,7 @@
 import json
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from cytv import diagnostics, state
 from cytv.errors import UserError
@@ -103,6 +103,25 @@ class RecoveryEvidenceTests(unittest.TestCase):
         facts = self.report(pending, status)
         self.assertEqual(facts['packages'], 'Package state is unknown.')
         self.assertEqual(facts['next_step'], 'Check TV status')
+
+    def test_resume_rejected_migration_never_reports_an_upgrade_or_requests_activation(self):
+        from cytv import no_root_migration, no_root_rollback, recovery
+        installer = Mock(profile=state.target('192.0.2.1', 'no-root'), tv_info={})
+        pending = dict(action='install', maintenance=no_root_migration.ORDER, observer_operation='a'*32,
+                       recovery_protocol='no-root-original-stream-v1')
+        installer.store.pending.return_value = pending
+        status = dict(pending=pending, no_root_ready=True, migration_rollback=True,
+                      device={'observer':{'operation':'a'*32}})
+        installer.continue_no_root.return_value = {'rolled_back':'no-root'}
+        ask = Mock(side_effect=['n', 'y'])
+        recovery.recover(installer, ask, self.write, initial_observation=status)
+        installer.continue_no_root.assert_not_called()
+        recovery.recover(installer, ask, self.write, initial_observation=status)
+        installer.continue_no_root.assert_called_once_with(pending)
+        self.assertIn(no_root_rollback.QUESTION, ask.call_args.args[0])
+        completed = [value['summary'] for event, value in self.events
+                     if event == 'recovery-plan' and value['state'] == 'complete']
+        self.assertEqual(completed, [no_root_rollback.RESTORED])
 
     def test_no_root_lost_reply_keeps_catalog_and_terminal_result_independent(self):
         self.profile = state.target('192.0.2.1', 'no-root')

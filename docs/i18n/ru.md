@@ -124,6 +124,8 @@ Developer Mode позволяет CYTV установить приложения
 
 Если [Home Chooser](https://github.com/webosbrew/home-chooser) установлен из Homebrew Channel, настройка Root показывает дополнительный шаг: **Как должна работать кнопка Home?** Без Home Chooser этот шаг не показывается.
 
+При стандартной установке Root с компьютера в обоих режимах устанавливается Overlay для Ленты. Если кнопкой Home управляет Clean Your TV, выберите Ленту в настройках. Home Chooser для этого не нужен.
+
 - **CYTV заменяет Home** (по умолчанию): Clean Your TV управляет кнопкой Home через **Изменить Home**.
 - **Home Chooser заменяет Home**: кнопкой Home управляет Home Chooser, а **Изменить Home** остаётся выключенной.
 

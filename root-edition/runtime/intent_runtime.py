@@ -304,6 +304,139 @@ def startup_call(uri,payload,deadline):
     return d.sam_transport().call('luna://'+uri,payload,timeout=min(.5,remaining/2))
 
 
+# The same root-private decision is read by the C1 filter. Its identity stamp
+# is generated only after comparing Overlay with the current CARD recipe.
+# No user-supplied path, app id or launch parameter is ever forwarded.
+SPLIT_FILE = 'split-route.json'
+SPLIT_OVERLAY = 'click.cytv.root.overlay'
+SPLIT_TIMEOUT = dict(timeout=.35, cleanup_timeout=.05)
+
+
+def split_stamp():
+    result = []
+    for app, leaf in ((d.CANDIDATE,'appinfo.json'), (SPLIT_OVERLAY,'appinfo.json'),
+                      (SPLIT_OVERLAY,'index.html'), (SPLIT_OVERLAY,'split-overlay.js')):
+        path = d.APPLICATIONS/app/leaf
+        info = path.lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != d.EXPECTED_UID
+                or info.st_nlink != 1 or info.st_mode & 0o7000):
+            raise ValueError('Unsafe Home metadata')
+        result.extend((info.st_dev, info.st_ino, info.st_size, info.st_ctime_ns))
+    return ':'.join(str(n) for n in result)
+
+
+def split_record():
+    try:
+        record = d.safe_json(d.STATE/SPLIT_FILE)
+    except FileNotFoundError:
+        return None
+    if (not isinstance(record,dict) or set(record) != {'ribbon','stamp'}
+            or type(record['ribbon']) is not bool or not isinstance(record['stamp'],str)
+            or not re.fullmatch(r'(?:[0-9]{1,20}:){15}[0-9]{1,20}' if record['ribbon'] else '',record['stamp'])):
+        raise ValueError('Invalid native Home selection')
+    return record
+
+
+def split_decision(ribbon):
+    from package_identity import identity
+    home = identity(d.CANDIDATE, installed=d.APPLICATIONS.parents[2], uid=d.EXPECTED_UID)
+    if (d.CANDIDATE != 'click.cytv.root.home' or home.get('cytvNativeOverlay') is not True
+            or home.get('defaultWindowType') != 'card' or home.get('appCategory') != ['home']):
+        raise ValueError('Native split Home required')
+    if ribbon:
+        try:
+            stamp = split_stamp()
+            overlay = d._verified_panel(routing=True)
+            info = d.sam_transport().call('luna://com.webos.applicationManager/getAppInfo',
+                    {'id':SPLIT_OVERLAY}, timeout=1, cleanup_timeout=.1).get('appInfo')
+            if (overlay and isinstance(info,dict) and info.get('id') == SPLIT_OVERLAY
+                    and info.get('defaultWindowType') == 'overlay'
+                    and info.get('version') == home['version'] == overlay['version']
+                    and info.get('resolution') == home['resolution'] == overlay['resolution']
+                    and split_stamp() == stamp):
+                return dict(ribbon=True,stamp=stamp)
+        except (OSError,ValueError,TypeError,KeyError,RuntimeError,AttributeError):
+            pass  # Registration or package loss selects CARD, never another app.
+    return dict(ribbon=False,stamp='')
+
+
+def split_current(record):
+    if not record or not record['ribbon']:
+        return False
+    try:
+        return split_stamp() == record['stamp']
+    except (OSError,ValueError):
+        return False
+
+
+def split_switch(c, intent, record, transaction=None):
+    """Called under the lifecycle lock. Never promotes, resumes or creates intent."""
+    import boot_gate
+    if not intent['enabled'] or intent['phase'] != 'active':
+        return False
+    tx = c.read_binding()['transaction']
+    if transaction is not None and transaction != tx:
+        raise ValueError('Superseded Home transaction')
+    fd = os.open(d.STATE/'profile-trial.lock', os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX|fcntl.LOCK_NB)
+        journal = c.route(tx)
+        if journal['state'] != 'pending' or boot_gate.load() is not None:
+            raise ValueError('Home transaction not ready')
+        startup_require(c,intent,tx,intent['boot'])
+        current = d.read(**SPLIT_TIMEOUT)
+        boot_gate.owned(journal,current=current)
+        target = SPLIT_OVERLAY if split_current(record) else d.CANDIDATE
+        if current['sam_home'] == target:
+            return True
+        if target == SPLIT_OVERLAY and 'split_route' not in journal:
+            # Persist the inverse BEFORE issuing any new SAM write. Keep it
+            # through a lost reply so emergency recovery can restore either.
+            d.save(dict(journal,split_route=SPLIT_OVERLAY))
+        startup_require(c,intent,tx,intent['boot'])
+        d.sam_transport().switch_split(current['sam_home'],target,**SPLIT_TIMEOUT)
+        return True
+    finally:
+        os.close(fd)
+
+
+def publish_split(ribbon, *, keyfilter=False):
+    """The privileged service accepts only a boolean from the verified CARD."""
+    if type(ribbon) is not bool or os.path.lexists(d.FAILSAFE):
+        raise ValueError('Invalid Home selection')
+    d.trusted_dir(d.STATE)
+    previous = split_record()
+    selected = split_decision(ribbon)
+    c = Coordinator(Store(d.STATE))
+    with c.locked(None):
+        if previous != split_record() or os.path.lexists(d.FAILSAFE):
+            raise ValueError('Home selection changed')
+        if selected != previous:
+            fd, name = tempfile.mkstemp(dir=d.STATE, prefix='.split-route-')
+            try:
+                with os.fdopen(fd,'w') as stream:
+                    json.dump(selected,stream,separators=(',',':'))
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(name,d.STATE/SPLIT_FILE)
+                d.sync(d.STATE)
+            finally:
+                if os.path.lexists(name): os.unlink(name)
+        if not keyfilter:
+            split_switch(c,c.store.read(),selected)
+    return dict(ribbon=selected['ribbon'])
+
+
+def reconcile_split(transaction):
+    if d.CANDIDATE != 'click.cytv.root.home' or not os.path.lexists(d.STATE/SPLIT_FILE):
+        return
+    c = coordinator()
+    if c is None:
+        return
+    with c.locked(None):
+        return split_switch(c,c.store.read(),split_record(),transaction)
+
+
 def startup_source(app,deadline):
     if not isinstance(app,str) or not app:return None
     if app in (d.CANDIDATE,'com.webos.app.home'):return 'home'
@@ -330,7 +463,8 @@ def startup_presentation(deadline,event):
     if any(not isinstance(s,dict) or not isinstance(s.get('appId'),str) or not s['appId']
            or not isinstance(s.get('windowType'),str) for s in surfaces):return 'unknown-presentation'
     primary=[s for s in surfaces if s.get('displayId',0)==0]
-    overlay=any(s['appId']==d.CANDIDATE and s['windowType'] in
+    own = (d.CANDIDATE, SPLIT_OVERLAY) if d.CANDIDATE == 'click.cytv.root.home' else (d.CANDIDATE,)
+    overlay=any(s['appId'] in own and s['windowType'] in
                 ('_WEBOS_WINDOW_TYPE_OVERLAY', '_WEBOS_WINDOW_TYPE_POPUP') for s in primary)
     content=any(s['appId']!=d.CANDIDATE and s['windowType']=='_WEBOS_WINDOW_TYPE_CARD' for s in primary)
     if overlay and (content or event!='activation'):return 'overlay-visible'
@@ -486,6 +620,8 @@ def startup_after_ready(result):
     try:
         intent=result['intent']
         transaction=result.get('transaction') or result['trial']['transaction']
+        try: reconcile_split(transaction)
+        except (OSError,ValueError,RuntimeError,KeyError): pass
         return startup_reconcile(transaction,intent['boot'],event='activation')
     except Exception:return 'unavailable'
 

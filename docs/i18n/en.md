@@ -124,6 +124,8 @@ When Home Chooser is installed, **CYTV Root Setup** uses it to manage the Home b
 
 If [Home Chooser](https://github.com/webosbrew/home-chooser) is installed from Homebrew Channel, Root setup shows an extra step, **How should the Home button work?** Without Home Chooser this step is not shown.
 
+For a standard Root installation from your computer, both options install Overlay for Ribbon. If Clean Your TV controls Home, select Ribbon in settings. You do not need Home Chooser.
+
 - **CYTV Home Replace** (default): Clean Your TV controls the Home button with **Change Home**.
 - **Home Chooser Home Replace**: Home Chooser manages the Home button and **Change Home** stays off.
 

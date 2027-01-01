@@ -2,8 +2,9 @@
 
 **Development implementation.** Standard Homebrew Setup builds a generic
 CARD and projects Overlay from the same authenticated Home IPK. Desktop
-selects a visible split build for the supported external Home Chooser
-backend and retains the popup for native routing. Only current generation
+builds matching CARD and Overlay pairs for Home Chooser, native Root and
+the C1 compositor filter. Native and C1 installations use Desktop for
+replacement after verified removal. The OTA rules below apply to Chooser. Only current generation
 2 Home Chooser installations can take the split System Update. The standalone
 updater, personalized lab builds and generation 1 Desktop have no split OTA.
 
@@ -67,7 +68,7 @@ under the same application ID.
 
 | Verified starting state | Admission policy |
 | --- | --- |
-| Standard Root with active native Change Home or with Home Chooser absent | Keep popup and the current routing backend. Offer conversion separately only after explicit withdrawal of native control, verified stock routing and enrollment in supported Home Chooser mode. Do not silently install Chooser. |
+| Existing standard popup with active native Change Home or with Home Chooser absent | Keep popup and the current routing backend. Offer conversion separately only after explicit withdrawal of native control, verified stock routing and enrollment in supported Home Chooser mode. Do not silently install Chooser. |
 | Native Home disabled, emergency recovery or manual Off | Preserve Off. A normal update must not enable an input, launch a chooser request or start a guardian. Require explicit user enrollment for a later conversion. |
 | Chooser installed but CYTV external ownership unconfirmed, another launcher selected or conflicting route evidence | No migration. Preserve that selection. Presence of the Chooser package alone grants no permission. |
 | Confirmed external Chooser, popup and verified rollback cache | Offer conversion after the owner has selected LG Home. Leave subsequent choice to the owner. |
