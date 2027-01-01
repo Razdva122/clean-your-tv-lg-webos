@@ -1,0 +1,86 @@
+// Loaded only by the split CARD development build. Home Chooser owns the
+// decision. A successful launch does not confirm the owner's selection.
+window.installSplitRouting = function (call) {
+  'use strict';
+  var card = 'click.cytv.root.home';
+  var overlay = 'click.cytv.root.overlay';
+  var previous,
+    preview,
+    choosing = false;
+  function theme() {
+    return window.ThemeManager && window.ThemeManager.current();
+  }
+  function targets() {
+    var current = theme();
+    return {
+      home:
+        current && current.trial === false && current.id === 'builtin:ribbon'
+          ? overlay
+          : card,
+      // Never change a remembered input when changing the Home button.
+      eim: card
+    };
+  }
+  function request(done) {
+    var current = theme();
+    if (!previous || !current || current.trial !== false || document.hidden)
+      return false;
+    // Opening the chooser is asynchronous. Keep the local grid until the next
+    // CARD launch, even if Settings closes immediately or the reply is lost.
+    choosing = true;
+    if (targets().home === overlay && window.SplitCard)
+      window.SplitCard.prime();
+    call(
+      'luna://com.webos.applicationManager/launch',
+      { id: 'org.webosbrew.homechooser', params: { request: targets().home } },
+      function (reply) {
+        if (done) done(!!reply && reply.returnValue === true);
+      },
+      5000
+    );
+    return true;
+  }
+  document.addEventListener('ribbon-rendered', function () {
+    previous = targets().home;
+    preview = null;
+  });
+  document.addEventListener('home-theme-change', function () {
+    var current = theme();
+    if (!previous || !current) return;
+    if (current.trial) {
+      preview = current.id;
+      return;
+    }
+    var next = targets().home;
+    var changed = next !== previous && preview === current.id;
+    previous = next;
+    preview = null;
+    if (!changed) return;
+    // Keep commits the choice before this event. Recovery, a browser preview
+    // and failed persistence must never open the chooser.
+    try {
+      var saved = JSON.parse(
+        window.localStorage.getItem('tvhome.theme.choice.v1')
+      );
+      if (
+        !saved ||
+        saved.id !== current.id ||
+        window.localStorage.getItem('tvhome.theme.trial.v1') !== null
+      )
+        return;
+    } catch (_) {
+      return;
+    }
+    request();
+  });
+  window.SplitRouting = {
+    targets: targets,
+    request: request,
+    choosing: function () {
+      return choosing;
+    },
+    relaunch: function () {
+      choosing = false;
+    }
+  };
+};

@@ -1,5 +1,44 @@
 # Root Ribbon development build
 
+## CARD and Overlay development pair
+
+Build from a checkout with the normal TV web dependencies and a private
+inventory containing at least one visible application. Use an unused output
+directory. The optional check runs Chrome against the packaged web assets and
+simulates the platform bridge.
+
+```sh
+python3 root-edition/ribbon/build_split.py --inventory /path/to/inventory.json --output build/split --check
+node --test root-edition/ribbon/split-*.test.cjs
+```
+
+The pair uses current Root identities. Do not install it over an existing
+installation. Keep personalized packages private. The standard installer,
+wire-3 companion receipt, update and removal paths still require the standard
+build. This pair does not register EIM, edit SAM profiles or restart SAM.
+
+* The startup target is `click.cytv.root.home` (CARD). Set up EIM separately
+  in an authorized test environment. CARD owns the wallpaper, normal themes,
+  settings and tile editor. Grid Back and system shortcuts pass through.
+* After a saved transition to built-in Ribbon, CARD requests
+  `click.cytv.root.overlay` from Home Chooser. Returning to a regular theme
+  requests CARD. The owner confirms the route. A cancelled preview does
+  nothing. A declined prompt can leave the previous Home target selected.
+* The first Ribbon row in CARD is temporarily inert. A matching paint receipt
+  hides the row and releases video playback. Keys are never replayed. A launch
+  refusal or missing receipt restores local interaction within 6.5 seconds.
+* Direct Home can use the last cached order, titles and Add tile visibility
+  without CARD. Artwork and inputs come from the packaged inventory. Hold OK
+  to edit in CARD. The gear opens CARD settings. Back closes the input list
+  first, then the strip. The overlay has no service or video decoder.
+
+Before installer integration verify owner-confirmed routes, actual system
+settings and Wi-Fi, physical Home and Back over an app, startup after standby
+and AC loss, wallpaper playback, and removal with the matching receipts on
+hardware. Browser results cover the UI and message exchange only.
+
+## Standard build
+
 Standard Root Home uses one transparent webOS window for the full Home and the
 Ribbon strip. The window starts transparent. A Root Home key request uses the
 existing private presentation service to confirm an eligible foreground app.
