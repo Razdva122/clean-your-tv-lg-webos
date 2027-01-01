@@ -118,9 +118,11 @@ def require_managed_updates(installer):
 
 
 def require_clean(installer):
-    if (installer.profile['edition'] != 'no-root' or installer.store.pending(installer.profile)
-            or any(a['id'] in CONFLICTS for a in installer.installed_apps())):
+    if installer.profile['edition'] != 'no-root' or installer.store.pending(installer.profile):
         raise UserError(CONFLICT, reason_code='existing-installation')
+    if any(a['id'] in CONFLICTS for a in installer.installed_apps()):
+        raise UserError('The TV already has Clean Your TV components. Run Check TV status with the saved connection before installing again.',
+                        reason_code='existing-installation')
     for app in CONFLICTS:
         installer.verify_absent(app)
     installer._check_root_routing()
