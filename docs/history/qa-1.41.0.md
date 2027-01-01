@@ -38,6 +38,14 @@ At 9e0e7a98 the candidate staging tool accepted the triple payload count and rej
 
 Exit reconciliation before full dispatch. All 25 original cases retained plus P10. 26 selected, 10 preliminary passes, 0 current failures, 0 reused, 16 blocked on the signed build or subsequent dependencies, 0 deferred, 0 independent untested. Final acceptance remains open.
 
+### RC1 build outcome
+
+[Run 53135319808:1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53135319808), source 345e9b69, 11:59:40–12:17 UTC. 22 jobs passed, four skipped, two failed. Android fresh install, Linux, Intel Mac, browser and runtime checks passed. Downloaded catalog archive SHA-256 bbda4d69488adf89d54d304f815603ef82137c58a954d8b3d73f76d41838cfb0 matched GitHub. All 17 catalog files matched the reviewed hashes.
+
+- [Windows](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53135319808/job/164540916484) failed on a migration test using backslashes in the expected file set while the TV walker joins names with a slash. Reproduced using Windows path strings and the unmodified Node walker. Forward slashes passed.
+- [ARM64 routing](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53135319808/job/164540916375) rejected the first worker read within a second of dispatch. The original response was not retained. The same validator subsequently accepted [child 53135389903](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53135389903) on macos-15. It completed successfully without parent delivery. No child artifact substituted.
+- Exit before host-only corrections. 26 selected, 10 preliminary passes, 16 blocked, zero failed planned device cases, reused, deferred or independent untested. The incomplete build cannot be pinned for A01. No final acceptance. The Windows test input requires a replacement run. Preserve existing P01–P10 and the restored C3 baseline.
+
 ```cytv-qa
 {
   "source": "41b95051deee7ccbbb06cce091ad7178710cf203",
