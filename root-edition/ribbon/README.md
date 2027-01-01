@@ -29,6 +29,12 @@ installed until verification finishes. If prompted, restart the TV, open Setup
 again and continue the existing removal. Older installers may leave the
 Overlay and its receipt behind.
 
+Use a Desktop build from this branch for subsequent installations as well.
+The retained removal record includes a tenth package. Desktop 1.40.0 rejects
+that record during installation inspection even when Setup verified cleanup.
+Keep the record intact and use the compatible installer. This also applies
+when returning to the standard single-window Home.
+
 * The startup target is `click.cytv.root.home` (CARD). When Home auto launch is
   enabled, Setup registers the CARD through EIM, saves the previous input in
   `native-input.json` and verifies selection. Restore only reselects the saved
