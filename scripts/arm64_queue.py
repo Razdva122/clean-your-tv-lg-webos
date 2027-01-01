@@ -99,6 +99,9 @@ class Primary:
         child = response['workflow_run_id']
         require(positive(child), 'Dispatch did not return an exact run ID')
         print(f'Primary https://github.com/{REPO}/actions/runs/{child}', flush=True)
+        # Allow the new run's metadata to settle before the first strict read.
+        # The queue deadline still comes from the job's creation timestamp.
+        sleep(5)
         job_id = None
         allocated = cancelling = False
         while True:

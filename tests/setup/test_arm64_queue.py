@@ -89,6 +89,17 @@ class Actions:
 
 
 class Routing(unittest.TestCase):
+    def test_initial_read_waits_for_dispatch_metadata(self):
+        actions = Actions()
+        def publish():
+            if actions.elapsed < 5:
+                actions.run['display_title'] = ''
+            actions.finish('success')
+        actions.on_read = publish
+        self.assertEqual(actions.route(), ('macos-15', 45))
+        self.assertEqual(len(actions.dispatches), 1)
+        self.assertEqual(actions.cancelled, [])
+
     def test_exactly_seven_minutes_and_only_cancel_the_unallocated_child(self):
         actions = Actions()
         actions.elapsed = 412
