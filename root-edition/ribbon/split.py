@@ -102,8 +102,12 @@ def overlay_files(files, *, no_root=False):
     info.update(id=OVERLAY, title='Clean Your TV Overlay', visible=False,
                 defaultWindowType='overlay', transparent=True, bgColor='transparent',
                 requiredACG=['application.launcher'])
-    overlay = {name: files[name] for name in
-               ('apps.js', 'config.js', 'app-library.js', info['icon'], info['largeIcon'])}
+    overlay = {name: files[name] for name in ('apps.js', 'config.js', 'app-library.js')}
+    # Keep the existing Root updater resource names. The companion manifest
+    # stores distinct bytes under its own directory when artwork differs.
+    icons = HERE.parents[1] / 'assets' / 'icons'
+    overlay[info['icon']] = (icons / 'overlay.png').read_bytes()
+    overlay[info['largeIcon']] = (icons / 'overlay-large.png').read_bytes()
     overlay['appinfo.json'] = encoded(info)
     overlay['index.html'] = (HERE / 'split-overlay.html').read_bytes()
     for name in ('split-overlay.css', 'split-overlay.js'):

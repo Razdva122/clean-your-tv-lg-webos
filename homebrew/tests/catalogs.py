@@ -48,6 +48,14 @@ def check(bundle):
             ipk = bundle / 'packages' / name
             assert ipk.stat().st_size == meta['ipkSize']
             assert meta['ipkHash']['sha256'] == sums['packages/' + name]
+            if slug == 'overlay':
+                files = package.data_files(ipk.read_bytes())
+                prefix = 'usr/palm/applications/' + app + '/'
+                manifest = json.loads(files[prefix + 'appinfo.json'])
+                icon = files[prefix + manifest['icon']]
+                assert icon == (bundle / 'ipk/overlay.png').read_bytes()
+                assert icon == Path('assets/icons/overlay.png').read_bytes()
+                assert icon != (bundle / 'ipk/home.png').read_bytes()
             if slug == 'no-root':
                 script = package.data_files(ipk.read_bytes())['usr/palm/applications/' + app + '/components.js']
                 assert b'https://cytv.click/ipk/apps.json' in script

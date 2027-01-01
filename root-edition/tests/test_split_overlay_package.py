@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import struct
 import sys
 import types
 import unittest
@@ -54,6 +55,28 @@ class SplitOverlayDelivery(unittest.TestCase):
             dict(schema=1, version='1.0.2', files=self.sources)).encode()
         raw = ipk(CARD, '1.0.2', self.files)
         return raw, dict(version='1.0.2', size=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+
+    def test_both_editions_use_overlay_artwork_without_changing_card(self):
+        from ribbon.split import overlay_files
+        for no_root in (False, True):
+            with self.subTest(no_root=no_root):
+                names = ('brand-v2-icon.png', 'brand-v2-largeIcon.png') if no_root else (
+                    'home-root-icon.png', 'home-root-largeIcon.png')
+                card = {'appinfo.json': json.dumps(dict(icon=names[0], largeIcon=names[1],
+                                                       version='1.0.2')).encode(),
+                        'apps.js': b'', 'config.js': b'', 'app-library.js': b''}
+                for name, leaf in zip(names, ('home.png', 'home-large.png')):
+                    card[name] = ((ROOT.parent/'launcher'/name) if no_root else (ROOT/'assets'/leaf)).read_bytes()
+                before = card.copy()
+                overlay = overlay_files(card, no_root=no_root)
+                self.assertEqual(card, before)
+                info = json.loads(overlay['appinfo.json'])
+                for field, size, leaf in (('icon', 80, 'overlay.png'), ('largeIcon', 130, 'overlay-large.png')):
+                    raw = overlay[info[field]]
+                    self.assertEqual(raw, (ROOT.parent/'assets/icons'/leaf).read_bytes())
+                    self.assertEqual(raw[:8], bytes.fromhex('89504e470d0a1a0a'))
+                    self.assertEqual(struct.unpack('>II', raw[16:24]), (size, size))
+                    self.assertNotEqual(raw, card[info[field]])
 
     def test_projected_payload_uses_canonical_layout_and_has_no_service(self):
         raw, descriptor = self.package()
