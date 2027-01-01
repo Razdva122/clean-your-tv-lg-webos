@@ -1,4 +1,4 @@
-# v1.41.0 RC1 verification
+# v1.41.0 candidate verification
 
 [Release draft #1377](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1377) · [Inventory](../../release-plan.json) · [Notes](../RELEASE-1.41.0.md) · [Catalog pins](../../homebrew/catalog-candidate.json)
 
@@ -46,9 +46,15 @@ Exit reconciliation before full dispatch. All 25 original cases retained plus P1
 - [ARM64 routing](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53135319808/job/164540916375) rejected the first worker read within a second of dispatch. The original response was not retained. The same validator subsequently accepted [child 53135389903](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53135389903) on macos-15. It completed successfully without parent delivery. No child artifact substituted.
 - Exit before host-only corrections. 26 selected, 10 preliminary passes, 16 blocked, zero failed planned device cases, reused, deferred or independent untested. The incomplete build cannot be pinned for A01. No final acceptance. The Windows test input requires a replacement run. Preserve existing P01–P10 and the restored C3 baseline.
 
+### RC2 preflight
+
+12:17–12:18 UTC. [#1401](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1401) fixed the Windows test paths and asserted the explicit rejection reason. Added a five-second pause before the first ARM64 snapshot without changing identity checks or the job-based deadline. The transient cause remains unconfirmed. All 26 focused migration and routing tests passed. Integration policy passed. Use the full replacement matrix for native Windows and ARM64 evidence.
+
+The release input comparison against RC1 requires a new build for `tests/cytv/test_no_root_migration.py`, `scripts/arm64_queue.py` and `tests/setup/test_arm64_queue.py`. No application, assembly, catalog, package or compatibility inputs changed. No additional device operation required before dispatch. 26 selected, 10 preliminary passes, 16 blocked on the complete signed build or later dependencies. Zero current planned failures, reused, deferred or independent untested. No final acceptance.
+
 ```cytv-qa
 {
-  "source": "41b95051deee7ccbbb06cce091ad7178710cf203",
+  "source": "5f21bea5fa2782e2b4cc462dfdac0ee0c7bf8d17",
   "plan": {
     "P01": [
       "Check published package identities and authenticated Engine transition",

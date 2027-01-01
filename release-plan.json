@@ -124,6 +124,11 @@
       "pr": 1400,
       "issues": [],
       "summary": "Verify the Root Overlay and signed No-root topology in RC preflight tests"
+    },
+    {
+      "pr": 1401,
+      "issues": [],
+      "summary": "Correct Windows migration fixture paths and first ARM64 worker read for RC2"
     }
   ],
   "excluded": [],
