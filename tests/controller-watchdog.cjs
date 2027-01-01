@@ -551,7 +551,7 @@ test('setup retry exhaustion publishes a permanent Stop instead of reusing its g
   assert.notEqual(c.files.get(dir + 'stop-generation'), token);
   assert(blocked(c));
 });
-test('triple Home closes the canonical popup after relay cleanup before launching LG', () => {
+test('triple Home closes the Home surface after relay cleanup before launching LG', () => {
   let reply;
   const c = controller({
     luna(uri, p, cb) {
@@ -581,7 +581,7 @@ test('triple Home closes the canonical popup after relay cleanup before launchin
     )
   );
 });
-test('#1231: Stop can ask only its bound Home popup to dismiss after input cleanup', () => {
+test('#1231: Stop can ask only its bound Home surface to dismiss after input cleanup', () => {
   const record =
     '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control/presentation-handoff.json';
   for (const reason of [
@@ -646,7 +646,7 @@ test('#1231: Stop can ask only its bound Home popup to dismiss after input clean
       assert.equal(
         observed.homeClosed,
         false,
-        'publishing a handoff cannot prove popup closure'
+        'publishing a handoff cannot prove overlay closure'
       );
     }
     assert(!JSON.stringify(c.logs).includes('private denial'));
@@ -687,7 +687,7 @@ test('#1231: late normal close replies cannot settle the Developer Mode request'
     false
   );
 });
-test('Stop can release a Developer Mode popup after ordinary close is refused', () => {
+test('Stop can release a Developer Mode Home after ordinary close is refused', () => {
   const calls = [];
   const c = controller({
     luna(uri, p, cb) {
@@ -738,7 +738,7 @@ test('standby leaves Home resident until emergency Stop', () => {
   );
   c.close(27);
   c.cleanup();
-  assert.equal(closes, 1, 'Stop releases the canonical popup');
+  assert.equal(closes, 1, 'Stop releases the Home surface');
   c.advance(300);
   assert.equal(c.exit, 27);
 });
@@ -912,7 +912,7 @@ test('Stop drains an initial Home launch before any relay exists', () => {
 });
 for (const reply of [false, null, 'timeout'])
   test(
-    'emergency still launches LG after unconfirmed popup close ' + reply,
+    'emergency still launches LG after unconfirmed overlay close ' + reply,
     () => {
       let closes = 0;
       const c = controller({
@@ -1395,7 +1395,7 @@ for (const outcome of ['refusal', 'timeout']) {
 }
 for (const reason of ['stop', 'watchdog']) {
   test(
-    reason + ' retires the issued Ribbon session and closes the owned popups',
+    reason + ' retires the issued Ribbon session and closes the owned surfaces',
     () => {
       const closes = [];
       const c = controller({
@@ -2161,7 +2161,7 @@ const youtube = 'youtube.leanback.v4',
   stockCard = { ...card, appId: stock },
   videoCard = { ...card, appId: youtube };
 
-// Model the popup dismissal sent when a CYTV tile launch succeeds.
+// Model the overlay dismissal sent when a CYTV tile launch succeeds.
 function youtubeExit(dwell = 8000) {
   const tv = modeledTV();
   let generation;
@@ -2232,7 +2232,7 @@ for (const dwell of [323, 1000]) {
   });
 }
 
-test('#1034: a new watched app can exit by short Back during popup dismissal protection', () => {
+test('#1034: a new watched app can exit by short Back during overlay dismissal protection', () => {
   const { c, fg, back } = youtubeExit(1200);
   back();
   fg('');
@@ -2316,7 +2316,10 @@ test('#1034: no exit from an ambiguous, unrelated or non-primary window', () => 
     {
       foregroundAppInfo: [
         stockCard,
-        { appId: cytv, windowType: '_WEBOS_WINDOW_TYPE_POPUP' }
+        {
+          appId: 'click.cytv.overlay',
+          windowType: '_WEBOS_WINDOW_TYPE_OVERLAY'
+        }
       ]
     },
     ...[
