@@ -422,10 +422,20 @@ if (process.platform !== 'linux' || process.getuid() !== 0) {
     fs.chmodSync(oldRequest, 0o777);
     // A retained writer can keep its old descriptor open across chmod.
     const oldDescriptor = fs.openSync(oldRequest, 'w');
+    // No writer has created the current boot's directory. Ignore stale
+    // parent records without starting four additional failed reads.
+    const beforePoll = fs.readdirSync(drifted);
+    run(
+      5431,
+      channelCode +
+        'require("assert").deepStrictEqual(s.channelRequestHints(d),{});'
+    );
+    a.deepEqual(fs.readdirSync(drifted), beforePoll);
     run(6923, channelCode + 's.atomicRecord(d,"home-request","boot request");');
     run(
       5431,
       channelCode +
+        'require("assert").deepStrictEqual(s.channelRequestHints(d),{home:true});' +
         'if(s.readChannelRecord(d,"home-request")!=="boot request")process.exit(8);' +
         's.atomicRecord(d,"home-response","boot response");'
     );

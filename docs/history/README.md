@@ -1,5 +1,6 @@
 # Release history and device evidence
 
+- [Helper idle CPU on Node.js 0.12.2](2027-01-01-issue1403-helper-idle.md) compares missing request directories on the W19P runtime.
 - [Candidate #1377 verification](qa-1.41.0.md) tracks CARD and Overlay packaging and acceptance.
 - [Candidate #1342 verification](qa-1.40.0.md) tracks the v1.40.0 preliminary checks and final C3 plan.
 - [Candidate #1304 verification, 2026-12-29](2026-12-29-candidate-1304-verification.md) covers the Helper transition and selected TV cases.
