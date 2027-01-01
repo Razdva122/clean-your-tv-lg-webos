@@ -206,6 +206,10 @@ No-root에서 **저장 공간 다시 확인**이 표시되면 같은 TV에서 �
 
 Root에서 [WAM 캐시를 지울 때](../WAM-CLEANUP.md) TV가 `codecache`를 거부하면 설치 프로그램에서 `cache`만 지울지 별도로 물어볼 수 있습니다. 기본값은 **아니요**입니다. 설치를 다시 시도하기 전에 `/var/lib`의 여유 공간을 확인하세요.
 
+**No-root · 입력 복원 미확인**
+
+TV에 삭제된 Clean Your TV 앱이 여전히 입력 소스로 표시됩니다. 리모컨으로 연결된 HDMI 입력 또는 실시간 TV를 선택한 다음 LG 홈으로 돌아가기를 다시 시도하세요.
+
 [문제 신고](../FEEDBACK.md) · [자세한 복구 — 영어](../RECOVERY.md) · [업데이트 및 삭제 — 영어](../MAINTENANCE.md) · [다른 언어](../LANGUAGES.md)
 
 ### 간단한 제거

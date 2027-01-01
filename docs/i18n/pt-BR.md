@@ -206,6 +206,10 @@ Ao pedir ajuda, informe a operação, a etapa e a última verificação bem-suce
 
 Se a TV rejeitar `codecache` durante a [limpeza do WAM](../WAM-CLEANUP.md) com Root, o instalador poderá pedir uma confirmação separada para limpar apenas `cache`. A opção padrão é **Não**. Confira o espaço livre em `/var/lib` antes de tentar instalar novamente.
 
+**No-root · Restauração da fonte não confirmada**
+
+A TV ainda lista o aplicativo removido Clean Your TV como fonte. Use o controle remoto para selecionar uma entrada HDMI conectada ou TV ao vivo e tente voltar ao LG Home novamente.
+
 [Relatar problema](../FEEDBACK.md) · [Recuperação — inglês](../RECOVERY.md) · [Atualizar ou remover — inglês](../MAINTENANCE.md) · [Outros idiomas](../LANGUAGES.md)
 
 ### Remoção simples

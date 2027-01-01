@@ -90,6 +90,37 @@ class SimpleRemovalUITests(unittest.TestCase):
         self.assertEqual(receipt['removal_operation'], operation)
         self.assertIsNone(store.pending(profile))
 
+    def test_stale_home_source_shows_manual_input_advice_and_allows_retry(self):
+        self.fixture.store.finish(self.fixture.profile)
+        remote = self.fixture.remote
+        remote.installed = []
+        original = remote.luna
+        source = 'com.gathin.tvhome'
+
+        def luna(uri, payload, **kwargs):
+            if uri.endswith('/getAllInputStatus'):
+                return {'returnValue': True, 'devices': []}
+            if uri.endswith('/getLastInput'):
+                return {'returnValue': True, 'lastSourceId': 'MVPD_RF', 'lastSourceAppId': source}
+            return original(uri, payload, **kwargs)
+
+        remote.luna = luna
+        w = self.fixture.window()
+        self.fixture.check(w, 'restore')
+        self.assertEqual(w.title.text(), 'Source restoration unconfirmed', w.details.toPlainText())
+        self.assertIn('removed Clean Your TV', w.subtitle.text())
+        self.assertIn('HDMI', w.subtitle.text())
+        self.assertIsNone(self.fixture.button(w, 'Continue removal'))
+        report = json.loads(w.report.read_text())
+        self.assertEqual(report['status']['eim_last_input'], 'cytv-home')
+        self.assertEqual(report['status']['eim_last_input_type'], 'mvpd')
+        source = 'com.webos.app.hdmi1'
+        self.fixture.check(w, 'restore')
+        self.assertIsNone(w.failure_help)
+        self.assertEqual(json.loads(w.report.read_text())['status']['eim_last_input'], 'other')
+        self.assertFalse(any(c[0] == 'luna' and c[1].endswith(('/setLastInput', '/deleteDevice'))
+                             for c in remote.calls))
+
     def prepare_legacy_removal(self):
         from cytv.errors import TVRejected
 

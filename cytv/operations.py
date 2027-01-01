@@ -1831,6 +1831,7 @@ else:
         self.store.finish(self.profile)
 
     def stop_helper(self):
+        """Stop Helper and return whether the same inventory contained Home."""
         apps = {app['id'] for app in self.installed_apps()}
         if HELPER in apps:
             try:
@@ -1844,7 +1845,7 @@ else:
                     raise UserError('Home Helper stop could not be verified. Keep recovery state and run cytv status.')
                 for attempt in range(16):
                     if self.helper_state() in ('stopped', 'stale'):
-                        return
+                        return HOME in apps
                     if attempt < 15:
                         time.sleep(1)
                 raise UserError('Home Helper stop could not be verified. Keep recovery state and run cytv status.')
@@ -1857,6 +1858,7 @@ else:
             'n=$((n+1)); [ "$n" -le 15 ] || exit 124; sleep 1; done; '
             'else cat >/dev/null; fi',
             data=PROGRAM.encode(), timeout=25)
+        return HOME in apps
 
     def root_inventory(self, fallback):
         """Use the existing fixed Root catalog reader; Root needs no SSAP key."""
@@ -2361,6 +2363,8 @@ else:
         if pending is None and not any(app['id'] == HOME for app in device['apps']):
             eim = self.read_eim(timeout=5)
             device['home_input'] = {True: 'orphaned', False: 'absent'}.get(eim, 'unknown')
+            # Registration and the remembered source can diverge after Dev Mode cleanup.
+            device.update(self._last_input_targets())
         # App inventory and files describe a snapshot, not the outcome of an
         # interrupted installer transaction. No supported terminal readback
         # is established for these legacy receipts; retain them unchanged.
@@ -2863,6 +2867,28 @@ print('CYTV_BOOTSTRAP_IDLE')
         if not self.app_paths_absent(app):
             raise UserError('Application, service or package files remain on the TV. Keep recovery evidence; removal is not complete.')
 
+    def _last_input_targets(self):
+        """Classify both sources from one public EIM snapshot before CLI or report output."""
+        try:
+            reply = self.remote.luna('com.webos.service.eim/getLastInput', {}, timeout=3)
+        except (OSError, RuntimeError, ValueError):
+            reply = None
+        if not isinstance(reply, dict) or reply.get('returnValue') is not True:
+            reply = {}
+
+        def target(value):
+            if not isinstance(value, str) or not re.fullmatch(r'[a-zA-Z0-9_.-]{1,128}', value):
+                return 'unknown'
+            return {HOME: 'cytv-home', 'com.webos.app.home': 'lg-home'}.get(value, 'other')
+
+        source = reply.get('lastSourceId')
+        kind = 'unknown'
+        if isinstance(source, str) and re.fullmatch(r'[A-Z0-9_]{1,64}', source):
+            kind = 'mvpd' if 'MVPD' in source else 'other'
+        return {'eim_last_input_type': kind,
+                'eim_last_input': target(reply.get('lastSourceAppId')),
+                'eim_physical_last_input': target(reply.get('physicalLastSourceAppId'))}
+
     def read_eim(self, *, timeout=30):
         from .no_root_cleanup import home_input_state
         try:
@@ -2963,7 +2989,7 @@ print('CYTV_ROOT_FILES_OK')
             except (OSError,ValueError,RuntimeError):
                 pass
             return self.root_action('restore')
-        self.stop_helper()
+        home_installed = self.stop_helper()
         receipt = self.store.device_dir(self.profile) / 'installation.json'
         installation = json.loads(receipt.read_text()) if receipt.exists() else {}
         pending = self.store.pending(self.profile) or {}
@@ -2986,10 +3012,17 @@ print('CYTV_ROOT_FILES_OK')
                 if observed or live_eim is True:
                     observed_path.unlink(missing_ok=True)
         stock_evidence = restore_stock_home(self, confirm_pairing=self.confirm_restore_pairing)
+        # A removed shortcut does not prove that webOS forgot the missing app.
+        sources = self._last_input_targets() if home_installed is False else {}
+        if sources:
+            self.tv_info['status'] = sources
+            if 'cytv-home' in sources.values():
+                from .errors import STALE_HOME_SOURCE
+                raise UserError(STALE_HOME_SOURCE, reason_code='stale-home-source')
         if not input_restored:
             raise UserError('LG Home launch was requested, but input restoration removal is unconfirmed. Keep recovery state and run cytv doctor before uninstalling.')
         getattr(self, 'tv_info', {})['removal_evidence'] = {**stock_evidence, 'cleanup':'pending'}
-        return {'restored': True, 'pending': self.store.pending(self.profile)}
+        return {'restored': True, 'pending': self.store.pending(self.profile), **sources}
 
     def system_updater_cleanup(self, action, archive=None):
         from .system_updater_remove import COMMAND, SCRIPT

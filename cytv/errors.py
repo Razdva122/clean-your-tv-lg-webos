@@ -23,6 +23,9 @@ def reports_storage_full(data):
     return b'No space left on device' in data or b'Disk quota exceeded' in data
 
 
+STALE_HOME_SOURCE = 'The TV still lists the removed Clean Your TV app as a source.'
+
+
 class UserError(RuntimeError):
     """An installer-owned message which contains no remote data or credentials."""
     def __init__(self, message, *, reason_code='user-error'):

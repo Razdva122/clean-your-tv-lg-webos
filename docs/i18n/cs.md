@@ -191,6 +191,10 @@ Při žádosti o pomoc uveďte operaci, fázi a poslední úspěšnou kontrolu z
 
 Pokud TV při [čištění WAM](../WAM-CLEANUP.md) ve verzi Root odmítne `codecache`, instalátor může nabídnout samostatné potvrzení vymazání pouze `cache`. Výchozí volba je **Ne**. Před dalším pokusem o instalaci zkontrolujte volné místo v `/var/lib`.
 
+**No-root · Obnovení zdroje nebylo potvrzeno**
+
+Televizor stále uvádí odebranou aplikaci Clean Your TV jako zdroj. Dálkovým ovladačem vyberte vstup HDMI s připojeným zařízením nebo živé vysílání a poté zopakujte návrat na LG Home.
+
 [Nahlásit problém — anglicky](../FEEDBACK.md) · [Obnovení — anglicky](../RECOVERY.md) · [Aktualizace a odstranění — anglicky](../MAINTENANCE.md) · [Další jazyky](../LANGUAGES.md)
 
 ### Jednoduché odebrání

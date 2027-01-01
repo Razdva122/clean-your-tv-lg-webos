@@ -206,6 +206,10 @@ Prosząc o pomoc, podaj operację, etap i ostatnią pomyślną kontrolę z ekran
 
 Jeśli podczas [czyszczenia WAM](../WAM-CLEANUP.md) w wersji Root telewizor odrzuci `codecache`, instalator może poprosić o osobne potwierdzenie wyczyszczenia samej pamięci `cache`. Domyślna odpowiedź to **Nie**. Przed ponowną instalacją sprawdź wolne miejsce w `/var/lib`.
 
+**No-root · Nie potwierdzono przywrócenia źródła**
+
+Telewizor nadal wskazuje usuniętą aplikację Clean Your TV jako źródło. Pilotem wybierz wejście HDMI z podłączonym urządzeniem lub telewizję na żywo, a następnie ponów powrót do LG Home.
+
 [Zgłoś problem](../FEEDBACK.md) · [Odzyskiwanie — angielski](../RECOVERY.md) · [Aktualizacja i usuwanie — angielski](../MAINTENANCE.md) · [Inne języki](../LANGUAGES.md)
 
 ### Proste usuwanie

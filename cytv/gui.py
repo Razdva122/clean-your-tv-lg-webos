@@ -1341,7 +1341,7 @@ class Wizard(QMainWindow):
                     self.badge.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse
                                                        | Qt.TextInteractionFlag.TextSelectableByKeyboard)
                 messages = [self.failure_help['next_step']]
-                if self.failure_help['code'] in ('root-home-unsupported', 'root-home-unconfirmed',
+                if self.failure_help['code'] in ('stale-home-source', 'root-home-unsupported', 'root-home-unconfirmed',
                                                  'pairing-connection-refused'):
                     messages.insert(0, self.failure_help['detail'])
                 self.subtitle.setText('\n'.join(tr(message) for message in messages))

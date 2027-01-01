@@ -206,6 +206,10 @@ Geben Sie bei einer Hilfsanfrage den Vorgang, die Phase und die letzte bestanden
 
 Lehnt der Fernseher bei der [WAM-Bereinigung](../WAM-CLEANUP.md) mit Root `codecache` ab, können Sie auf Nachfrage separat bestätigen, dass nur `cache` geleert wird. Die Vorgabe ist **Nein**. Prüfen Sie vor der erneuten Installation den freien Platz in `/var/lib`.
 
+**No-root · Wiederherstellung der Quelle nicht bestätigt**
+
+Der Fernseher führt die entfernte App Clean Your TV noch als Quelle auf. Wähle mit der Fernbedienung einen angeschlossenen HDMI-Eingang oder Live-TV und versuche erneut, zu LG Home zurückzukehren.
+
 [Problem melden](../FEEDBACK.md) · [Wiederherstellung — Englisch](../RECOVERY.md) · [Aktualisieren oder entfernen — Englisch](../MAINTENANCE.md) · [Andere Sprachen](../LANGUAGES.md)
 
 ### Einfache Entfernung

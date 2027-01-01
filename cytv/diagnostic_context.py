@@ -54,7 +54,7 @@ REASONS = ('unknown', 'user-error', 'wam-codecache-unsupported', 'ssh-command-fa
            'operation-timeout', 'tv-storage-full', 'tv-storage-ramfs', 'tv-storage-unavailable', 'storage-preflight-failed',
            'computer-storage-full', 'computer-storage-unavailable')
 REASONS += ACTIVATION_CODES + ROOT_UPDATE_RECOVERY_REASONS
-REASONS += ('restart-unverified', 'installer-runtime-mismatch', 'clean-handoff-refused', 'foreign-home-restore-failed',
+REASONS += ('stale-home-source', 'restart-unverified', 'installer-runtime-mismatch', 'clean-handoff-refused', 'foreign-home-restore-failed',
             'pairing-rejected', 'pairing-connection-refused', 'tv-not-ready',
             'home-chooser-launcher-active', 'home-chooser-missing', 'system-updates-incomplete')
 ACTIONS = ('recover', 'install', 'uninstall', 'restore', 'status', 'doctor', 'home-diagnostics',
@@ -726,6 +726,11 @@ def status_summary(value):
         result['helper_state'] = choice(device['helper_state'], HELPER_STATES)
     if 'home_input' in device:
         result['home_input'] = choice(device['home_input'], ('orphaned', 'absent', 'unknown'))
+    if 'eim_last_input_type' in device:
+        result['eim_last_input_type'] = choice(device['eim_last_input_type'], ('mvpd', 'other', 'unknown'))
+    for key in ('eim_last_input', 'eim_physical_last_input'):
+        if key in device:
+            result[key] = choice(device[key], ('cytv-home', 'lg-home', 'other', 'unknown'))
     if 'product' in device:
         result['product'] = product_summary(device['product'])
     if 'deployment_stage' in value or 'deployment_stage' in device:

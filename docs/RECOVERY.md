@@ -47,8 +47,13 @@ Key Server so the installer can connect. Choose **Check TV status** and save
 the diagnostic report, then run **Return to LG Home** with the same TV
 connection. You can run this action even when Clean Your TV is missing.
 In the console, use `cytv status --edition no-root` and
-`cytv restore --edition no-root`. After restoring, turn the TV off and on with
-the remote to see whether it opens directly to LG Home.
+`cytv restore --edition no-root`.
+
+If the installer says **Source restoration unconfirmed**, the TV still lists
+the removed app as a source. Use the remote to select a connected HDMI input
+or Live TV. Once it opens, retry **Return to LG Home**. If the warning
+persists, save the new diagnostic report. After restoring, turn the TV off
+and on with the remote to see whether it opens directly to LG Home.
 
 <a id="no-root-watchdog-recovery-unpublished-candidate"></a>
 
