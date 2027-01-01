@@ -27,6 +27,21 @@ class DeviceTests(unittest.TestCase):
         from unittest.mock import patch
         self.owner=patch.object(Device,'components_present',return_value=True);self.owner.start();self.addCleanup(self.owner.stop)
 
+    def test_split_desktop_never_fetches_generation_one_offer(self):
+        from unittest.mock import Mock
+        device = Device(SimpleNamespace(root='/tmp'))
+        device.graphics_resolution = Mock(return_value='1920x1080')
+        device.integrity = Mock()
+        device.owner_identity = Mock(return_value=dict(version='1.0.0', cytvSplitDesktop=True))
+        device.fetch = Mock(side_effect=RuntimeError('network'))
+        self.assertEqual(device.offer(), dict(installed='1.0.0', candidate=None, prior=None,
+                                              canInstall=False, reason='recovery-only'))
+        device.integrity.assert_called_once_with()
+        device.fetch.assert_not_called()
+        device.owner_identity.return_value = dict(version='1.0.0')
+        with self.assertRaisesRegex(RuntimeError, 'network'):
+            device.offer()
+
     def test_route_suspension_uses_transaction_bound_runtime_operation(self):
         tx = {'id':'a'*32, 'phase':'restoring-route'}
         calls=[]

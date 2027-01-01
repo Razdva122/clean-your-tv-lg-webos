@@ -132,7 +132,7 @@ def verify_root_build(read, manifest, version, *, variant, canonical=False):
                     or release.get('automatic_updates') is not False
                     or package.companion_protocol(files, root_app) != 4):
                 raise ValueError('Invalid Desktop Root CARD and Overlay')
-            if (recovery_only != (legacy or compositor)
+            if (recovery_only != (legacy or compositor or split)
                     or service.get('name') != root_app + '.service'
                     or app.get('supportQuickStart') is not (True if compositor else None)
                     or service.get('screensaverProtocol') != (None if compositor else 1)

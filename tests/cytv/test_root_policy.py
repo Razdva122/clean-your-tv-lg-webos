@@ -11,6 +11,16 @@ from cytv.terminal import Console
 
 
 class RootPolicy(unittest.TestCase):
+    def test_desktop_split_exposes_recovery_without_promising_updates(self):
+        manifest = dict(root_chooser=True)
+        installer = Installer(Mock(), Mock(), {}, Path('.'), manifest)
+        self.assertTrue(installer._root_updates_available('system-profile'))
+        installer.home_manager = 'home-chooser'
+        self.assertFalse(installer._root_updates_available('system-profile'))
+        installer.home_manager = None
+        manifest['root_native_overlay'] = True
+        self.assertFalse(installer._root_updates_available('system-profile'))
+
     def test_exact_runtime(self):
         for version, expected in (
                 ('8.0.0', 'modern'), ('18.2.1', 'modern'), ('0.12.2', 'legacy'),

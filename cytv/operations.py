@@ -1477,6 +1477,12 @@ printf '%s' "$cytv_state"
         self.store.finish(self.profile)
         return result
 
+    def _root_updates_available(self, backend, schema=None):
+        # Infrastructure readiness for recovery does not imply a compatible feed.
+        return (not self.manifest.get('root_native_overlay')
+                and not (self.home_manager and self.manifest.get('root_chooser'))
+                and may_check_updates(self.profile.get('root_variant'), backend, schema))
+
     def install_root(self, inventory, migrate, reinstall=None):
         if self.manifest.get('canonical_root'):
             from .unified_no_root import require_fresh_desktop_root
@@ -1545,9 +1551,9 @@ printf '%s' "$cytv_state"
             self.verify_root_updater(baseline_sha)
             root_staging.retire(self.remote, stage, digests=self._product_digests[stage])
             self.outcome.packages_verified()
-            updates_ready = may_check_updates(self.profile.get('root_variant'),
-                                              self.tv_info.get('home_backend', 'system-profile'),
-                                              self.tv_info.get('home_backend_schema'))
+            updates_ready = self._root_updates_available(
+                self.tv_info.get('home_backend', 'system-profile'),
+                self.tv_info.get('home_backend_schema'))
             if self.home_manager is not None:
                 return dict(result, **self.record_home_manager(), updates_ready=updates_ready)
             # This receipt proves recovery infrastructure readiness, not OTA eligibility.
@@ -2668,7 +2674,7 @@ else:
             record_native_installation(self)
         self.store.finish(self.profile)
         self.outcome.packages_verified()
-        ready = not (native or failed) and may_check_updates(self.profile.get('root_variant'), 'system-profile')
+        ready = not (native or failed) and self._root_updates_available('system-profile')
         return {'home_changed': False, 'updates_ready': ready, 'home_control': 'disabled'}
 
     def retained_activation_token(self, pending, observation, *, routing_restore=False):
@@ -2751,8 +2757,8 @@ else:
             if previous.get('action') != 'install':
                 raise UserError('Root setup could not be verified for continuation. Recovery data was kept.')
             backend = previous.get('home_backend')
-            ready = may_check_updates(self.profile.get('root_variant'), backend or 'system-profile',
-                                      previous.get('home_backend_schema'))
+            ready = self._root_updates_available(
+                backend or 'system-profile', previous.get('home_backend_schema'))
             return dict(self.record_home_manager(), updates_ready=ready,
                         **({'backend': backend} if backend else {}))
         if (previous or {}).get('home_backend') == 'c1-native-gate':
@@ -2766,7 +2772,7 @@ else:
             self.store.checkpoint(self.profile, action='activate-root', stage='stop-helper', updates_ready=True)
             self.activate_root()
         return {'installed': package.ROOT_APP, 'home_changed': True, 'launch_requested': True,
-                'updates_ready': may_check_updates(self.profile.get('root_variant'), 'system-profile')}
+                'updates_ready': self._root_updates_available('system-profile')}
 
     def recover_unstarted_root_updater(self, pending, device):
         """Resolve only a proven pre-bootstrap failure; never change TV state."""
@@ -3270,6 +3276,9 @@ print('CYTV_PROJECT_REMOVED')
                     or lease is not None and (not isinstance(lease,str) or not re.fullmatch('[a-f0-9]{32}',lease))):
                 raise UserError('Removal evidence changed. Recovery data was kept.')
             self.store.checkpoint(self.profile,removal_target_operation=selected,removal_target_lease=lease,removal_target_intent=goal)
+            if self.profile['edition'] == 'no-root' and pending.get('root_cleanup_lease'):
+                from .no_root_cleanup import remove_handoff_overlay
+                remove_handoff_overlay(self, self.store.pending(self.profile))
             reply=self.product_action('clean-remove',selected,stage,retire_stages=tuple(dict.fromkeys(retire_stages)),
                                       removal_intent=goal,removal_lease=lease or '-',resume_removal=resume_removal)
         evidence = reply.get('removal_evidence')

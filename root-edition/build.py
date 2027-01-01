@@ -163,7 +163,7 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
         info['supportQuickStart'] = True
     if single_tile:
         info.update(visible=False, cytvProductGeneration=2)
-    if single_tile or legacy_node_beta or native_gate is not None:
+    if single_tile or split_overlay or legacy_node_beta or native_gate is not None:
         if files['index.html'].count(b'<head>') != 1:
             raise ValueError('Root Home requires a known document entry')
         # Controls only the UI. Device update policy is enforced independently.

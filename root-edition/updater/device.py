@@ -107,9 +107,14 @@ class Device:
         resolution=self.graphics_resolution()
         self.require_components()
         self.integrity()
+        owner = self.owner_identity(APP)
+        if owner.get('cytvSplitDesktop') is True:
+            # Generation 1 has no compatible split feed. Keep status and recovery available.
+            return dict(installed=owner['version'], candidate=None, prior=None,
+                        canInstall=False, reason='recovery-only')
         candidate=self.fetch('offer',{'resolution':resolution})['candidate'];self.descriptor(candidate,True)
         self.require_graphics(candidate,resolution)
-        prior=self.store.read('current');installed=self.installed()['version']
+        prior=self.store.read('current');installed=owner['version']
         reason='available'
         if tuple(map(int,candidate['version'].split('.')))<=tuple(map(int,installed.split('.'))):reason='current'
         elif not prior or prior.get('version')!=installed:reason='missing-rollback'

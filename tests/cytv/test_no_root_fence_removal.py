@@ -77,6 +77,30 @@ class InertRootRemoval(unittest.TestCase):
         self.assertEqual(self.installer.payload,self.path)
         self.assertIs(self.installer.manifest,original)
 
+    def test_shared_worker_waits_for_overlay_after_target_verification(self):
+        self.installer.native_root_present = Mock(return_value=False)
+        self.installer.upload_product = Mock(return_value='/tmp/cytv-product-'+'d'*32)
+
+        def query(action, operation, payload, **kwargs):
+            self.assertEqual(action, 'clean-target')
+            return dict(target_operation=operation, target_lease=self.stamp['lease'], target_removal=None)
+
+        def reject(installer, pending):
+            self.assertEqual(pending['removal_target_lease'], self.stamp['lease'])
+            self.assertEqual(pending['removal_target_operation'], pending['product_operation'])
+            self.assertEqual(pending['removal_target_intent'], pending['removal_operation'])
+            raise UserError('unverified overlay')
+
+        self.installer.product_action = Mock(side_effect=query)
+        self.enterContext(patch('cytv.no_root_cleanup.continue_removal', side_effect=self.denied))
+        self.enterContext(patch('cytv.root_no_root_handoff.cleanup_target', return_value=self.stamp))
+        self.enterContext(patch('cytv.root_clean_tail.resume', return_value=None))
+        panel = self.enterContext(patch('cytv.no_root_cleanup.remove_handoff_overlay', side_effect=reject))
+        with self.assertRaisesRegex(UserError, 'unverified overlay'):
+            self.installer.uninstall(full_project=True)
+        panel.assert_called_once()
+        self.installer.product_action.assert_called_once()
+
     def test_same_lease_with_another_removal_goal_is_not_adopted(self):
         self.installer.native_root_present=Mock(return_value=False)
         self.installer.upload_product=Mock(return_value='/tmp/cytv-product-'+'d'*32)
@@ -230,3 +254,80 @@ class VendorRemoval(unittest.TestCase):
         self.assertEqual(ssh.channel.call_count, 1)
         completed = json.loads((store.device_dir(profile) / 'clean-removal.json').read_text())
         self.assertEqual(completed['removal_operation'], goal)
+
+
+class HandoffOverlay(unittest.TestCase):
+    def setUp(self):
+        from cytv import no_root_cleanup as cleanup, unified_no_root as split
+        self.panel = cleanup.HOME_OVERLAY
+        self.i = Mock(profile=dict(edition='no-root', connection='root-ssh'))
+        self.apps = set(split.TRIPLE)
+        self.i.installed_apps.side_effect = lambda: [dict(id=a) for a in self.apps]
+        self.i.helper_state.return_value = 'stopped'
+        self.i.remote.luna.return_value = dict(returnValue=True, running=[])
+        stamp = dict(lease='a'*32, operation='b'*32, node='20.12.2')
+        self.pending = {'root_cleanup_'+k: v for k, v in stamp.items()}
+        self.i.store.pending.side_effect = lambda profile: self.pending.copy()
+        self.i.store.checkpoint.side_effect = lambda profile, **kw: self.pending.update(kw)
+        self.run_cleanup = lambda: cleanup.remove_handoff_overlay(self.i, self.pending.copy())
+        self.enterContext(patch.object(cleanup, 'PANELS', (self.panel,)))
+        self.target = self.enterContext(patch('cytv.root_no_root_handoff.cleanup_target', return_value=stamp))
+        self.enterContext(patch.object(split, 'selected_packages', return_value=(
+            {'overlay.ipk': b'ipk'}, dict.fromkeys(split.TRIPLE, '1.0.0'), {})))
+        self.enterContext(patch.object(split, 'digests', return_value={'file':'hash'}))
+        self.enterContext(patch.object(split, 'split_component', return_value=True))
+        self.metadata = self.enterContext(patch('cytv.single_tile_setup.app_metadata', return_value={'version':'1.0.0'}))
+        self.verify = self.enterContext(patch('cytv.no_root_migration.verify_original'))
+        self.remove = self.enterContext(patch.object(cleanup, '_remove_package', side_effect=self.submit))
+
+    def submit(self, installer, app):
+        self.assertEqual(self.pending['removals'], {self.panel: 'submitted'})
+        self.apps.remove(app)
+
+    def test_only_overlay_retired_once_and_absence_verified(self):
+        self.run_cleanup()
+        self.assertEqual(self.pending['removals'], {self.panel: 'terminal'})
+        self.i.verify_absent.assert_called_once_with(self.panel)
+        self.run_cleanup()
+        self.apps.add(self.panel)
+        with self.assertRaises(UserError):
+            self.run_cleanup()
+        self.remove.assert_called_once_with(self.i, self.panel)
+
+    def test_unknown_terminal_never_replayed_even_if_absent(self):
+        self.remove.side_effect = UserError('lost')
+        with self.assertRaises(UserError):
+            self.run_cleanup()
+        self.apps.remove(self.panel)
+        with self.assertRaises(UserError):
+            self.run_cleanup()
+        self.assertEqual(self.remove.call_count, 1)
+
+    def test_changed_fence_or_unverified_package_or_helper_blocks_worker(self):
+        self.metadata.return_value = {'version':'2.0.0'}
+        with self.assertRaises(UserError):
+            self.run_cleanup()
+        self.metadata.return_value = {'version':'1.0.0'}
+        self.verify.side_effect = UserError('mismatch')
+        with self.assertRaises(UserError):
+            self.run_cleanup()
+        self.verify.side_effect = None
+        self.i.helper_state.return_value = 'uncertain'
+        with self.assertRaises(UserError):
+            self.run_cleanup()
+        self.i.helper_state.return_value = 'stopped'
+        self.target.side_effect = [self.target.return_value, {}]
+        with self.assertRaises(UserError):
+            self.run_cleanup()
+        self.remove.assert_not_called()
+
+    def test_running_helper_and_panel_must_stop_before_request(self):
+        self.i.helper_state.side_effect = ['running', 'stopped']
+        active = dict(returnValue=True, running=[dict(appId=self.panel)])
+        self.i.remote.luna.side_effect = [active, dict(returnValue=True), active, dict(returnValue=True, running=[])]
+        with patch('cytv.no_root_cleanup.sleep'):
+            self.run_cleanup()
+        self.i.stop_helper.assert_called_once_with()
+        self.assertEqual(self.i.remote.luna.call_args_list[1].args,
+                         ('com.webos.applicationManager/closeByAppId', {'id': self.panel}))
+        self.remove.assert_called_once_with(self.i, self.panel)
