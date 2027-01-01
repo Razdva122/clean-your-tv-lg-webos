@@ -14,6 +14,40 @@ through the installed updater after explicit owner authorization. Neither path
 satisfies final release admission; follow [Release flow](../RELEASE-FLOW.md) for
 full frozen-source checks, pinned builds, physical acceptance and publication.
 
+## Capture the first Root input wait on the C3
+
+For [#1227](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1227),
+use a supervised mains test with active Desktop Root on the project C3.
+The saved QA host must match its installer Root profile with pinned SSH
+and unattended authentication. Check the installed version and idle recovery
+first. Do not run installer operations while the collector holds the host lock.
+From the checkout on the Mac, before the power cycle, run
+
+```sh
+report=$(mktemp -t cytv-c3-boot) && echo "$report" &&
+  .venv-cytv/bin/python scripts/c3-boot-qa.py --arm | tee "$report"
+```
+
+Wait for `armed` before the planned AC interruption. Keep the Mac awake.
+After power returns, leave the remote idle and do not send network commands
+until `window-ended` or a failure. Record any required power-on input and the
+actual mains interruption separately. A new session alone cannot prove AC loss
+or the absence of input. The tool sends no keys, installs no hook and starts
+no background job. It waits up to ten minutes for the first readable new
+session and samples for two minutes from that point, subject to SSH timeouts.
+Ctrl-C stops collection. Keep the local report private.
+
+Each JSON line gives monotonic TV uptime, intent, strict `guardian` readback,
+independent fresh guardian `pulse` and input `lease`. Compare consecutive samples.
+The repeated event list is cumulative within an attempt. Each entry gives
+reader ordinal, uptime, reason and channel. Match `keys_held` to `check_sent`
+then `ping_sent` or `wait_sent` for the same attempt and reader. These are pipe
+writes only. The installed reader traces only the first prolonged wait.
+Earlier events can be recovered from the appended log, but live health starts
+at the first successful SSH sample. Missing events, `gap` (rotated, truncated
+or oversized log), `unverified` lease or interrupted sampling are inconclusive.
+A completed window is not a pass. Review the evidence before further input.
+
 ## Reproduce firmware-dependent bugs offline
 
 Start with the reporter's model (including its regional suffix), firmware,
