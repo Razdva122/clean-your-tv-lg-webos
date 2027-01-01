@@ -41,7 +41,8 @@ def check(output):
                                          'supervisor': ids.SYSTEM_UPDATER}
         for key, app in builder['IDENTITIES'].items():
             data = files[payload + key + '/' + manifest['packages'][key]]
-            version = components.verify_ipk(data, app, app + '.service', '1920x1080' if key == 'root' else None)
+            version = components.verify_ipk(data, app, app + '.service',
+                                            '1920x1080' if key == 'root' else None, split=key == 'root')
             assert version == manifest['versions'][key]
         baseline = json.loads(files[payload + 'baseline/baseline.json'])
         assert baseline['schema'] == 2 and baseline['edition'] == 'root'
