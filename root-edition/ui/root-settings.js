@@ -24,7 +24,8 @@
       okDown = false,
       previous,
       rootStatus = null;
-    var checkingUpdates = false,
+    var inUpdates = false,
+      checkingUpdates = false,
       categories,
       statusGeneration = 0,
       statusTimer,
@@ -726,10 +727,12 @@
           return;
         }
         invalidateMode();
+        inUpdates = true;
         panel.hidden = true;
         window.RootUpdates.open({
           onClose: function () {
             panel.hidden = false;
+            inUpdates = false;
             focus(4);
             refreshMode();
             checkUpdates();
@@ -1099,7 +1102,7 @@
     });
     window.RenewalPanel = {
       isOpen: function () {
-        return !!panel && !panel.hidden;
+        return inUpdates || (!!panel && !panel.hidden);
       },
       open: function (okHeld) {
         if (!panel) build();

@@ -218,6 +218,26 @@ async function check(browser) {
   await send(home, edit.params);
   await home.waitForFunction(() => RenewalPanel.isOpen());
   assert.equal(await home.locator('[data-root-ribbon-delegated]').count(), 0);
+  if (noRoot) {
+    // The supervisor status read can take longer than the first two frames.
+    // Keep ownership even while neither dialog is visible.
+    await home.evaluate(() => {
+      window.HomeUpdates.open = ({ onClose }) => {
+        window.finishUpdates = onClose;
+      };
+      document.getElementById('renewalUpdates').click();
+    });
+    await home.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve))
+        )
+    );
+    assert.equal(await home.evaluate(() => SplitCard.presenting()), false);
+    await home.evaluate(() => window.finishUpdates());
+    await home.keyboard.press('Escape');
+    assert.equal(await home.evaluate(() => RenewalPanel.isOpen()), true);
+  }
   await home.keyboard.press('Escape');
   await home.waitForFunction(() => !RenewalPanel.isOpen());
   await home.waitForFunction(

@@ -1079,6 +1079,88 @@ def _remove_package(installer, app):
         raise
 
 
+def remove_handoff_overlay(installer, pending):
+    """Retire the No-root panel before the shared worker claims the removal."""
+    from . import unified_no_root as split
+    from .no_root_migration import verify_original
+    from .root_no_root_handoff import cleanup_target
+    from .single_tile_setup import app_metadata
+
+    if HOME_OVERLAY not in PANELS:
+        return
+    profile, store = installer.profile, installer.store
+    removals = dict(pending.get('removals', {}))
+    receipt = removals.get(HOME_OVERLAY)
+
+    def conflict():
+        return UserError('Removal could not be verified. Review recovery options before continuing.',
+                         reason_code='cleanup-check-failed')
+
+    if receipt == 'submitted':
+        raise _unverified_package_removal()
+    if (profile.get('connection') != 'root-ssh' or profile['edition'] != 'no-root'
+            or receipt not in (None, 'terminal') or store.pending(profile) != pending):
+        raise conflict()
+
+    def listed():
+        return {app['id'] for app in installer.installed_apps()}
+
+    apps = listed()
+    if HOME_OVERLAY not in apps:
+        installer.verify_absent(HOME_OVERLAY)
+        return
+    if receipt or not set(split.TRIPLE) <= apps:
+        raise conflict()
+    stamp = {key: pending['root_cleanup_' + key] for key in ('lease', 'operation', 'node')}
+    if cleanup_target(installer) != stamp:
+        raise conflict()
+    bundles, versions, _ = split.selected_packages(installer)
+    for app in split.TRIPLE:
+        info = app_metadata(installer, app)
+        if not split.split_component(app, info) or info.get('version') != versions.get(app):
+            raise conflict()
+    prior = {HOME_OVERLAY: dict(version=versions[HOME_OVERLAY], files=split.digests(bundles['overlay.ipk']))}
+    verify_original(installer, prior, [HOME_OVERLAY])
+    if installer.helper_state() == 'running':
+        installer.stop_helper()
+    if installer.helper_state() not in ('stopped', 'stale'):
+        raise conflict()
+
+    def running():
+        response = installer.remote.luna('com.webos.applicationManager/running', {})
+        rows = response.get('running')
+        if response.get('returnValue') is not True or not isinstance(rows, list):
+            raise conflict()
+        return any(HOME_OVERLAY in (row.get('id'), row.get('appId')) for row in rows)
+
+    if running():
+        result = installer.remote.luna('com.webos.applicationManager/closeByAppId', {'id': HOME_OVERLAY})
+        if result.get('returnValue') is not True:
+            raise conflict()
+        for attempt in range(10):
+            if not running():
+                break
+            sleep(.25)
+        else:
+            raise conflict()
+    if cleanup_target(installer) != stamp or store.pending(profile) != pending:
+        raise conflict()
+    removals[HOME_OVERLAY] = 'submitted'
+    store.checkpoint(profile, removals=removals)
+    try:
+        _remove_package(installer, HOME_OVERLAY)
+    except TVRejected as error:
+        if error.definite_package_removal_rejection(HOME_OVERLAY):
+            removals.pop(HOME_OVERLAY)
+            store.checkpoint(profile, removals=removals)
+        raise
+    removals[HOME_OVERLAY] = 'terminal'
+    store.checkpoint(profile, removals=removals)
+    if HOME_OVERLAY in listed():
+        raise conflict()
+    installer.verify_absent(HOME_OVERLAY)
+
+
 def remove_single_tile(installer, *, check_only=False):
     """Retire only this edition's verified light entry on explicit product removal."""
     manifest = getattr(installer, 'manifest', {})
