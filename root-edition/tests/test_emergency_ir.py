@@ -283,6 +283,35 @@ class InfraredRecoveryTests(unittest.TestCase):
             self.assertRegex(messages[1], rb'^WAIT [0-9]+$')
             self.assertEqual(messages[2:], [b'LOST'])
 
+    def test_stale_ir_power_boot_and_later_loss_with_real_input_pipes(self):
+        for reconnect, gap, escape_at, checks in (
+                (False, False, 5, 0), (False, False, 13, 1),
+                (False, True, 13, 0), (True, False, 13, 0)):
+            with self.subTest(reconnect=reconnect, gap=gap, escape_at=escape_at), \
+                    self.channels() as (remote, writes), self.channels() as (new, extra):
+                held = {(new if reconnect else remote).devices[IR]: (116,)}
+                now = [0.]
+                rounds = 0
+
+                def ready(*args):
+                    nonlocal rounds
+                    rounds += 1
+                    now[0] += 1. if gap and rounds == 6 else .25
+                    if reconnect and rounds == 1:
+                        os.close(writes[1])
+                    if rounds == escape_at:
+                        os.write((extra if reconnect else writes)[0], taps(3))
+                    return [], [], []
+
+                with patch.object(reader.time, 'monotonic', side_effect=lambda: now[0]):
+                    messages, _ = self.replay(remote, ready, [new], pressed=held, profile=True)
+                kinds = [m.split()[0] for m in messages]
+                self.assertEqual(kinds[0], b'READY' if reconnect else b'WAIT')
+                self.assertEqual(kinds.count(b'CHECK'), checks)
+                self.assertEqual(kinds[-1], b'ESCAPE')
+                if checks:
+                    self.assertIn(b'PING', kinds)
+
     def test_profile_cursor_notification_does_not_hold_input_in_wait(self):
         with self.channels() as (remote, writes):
             held = {remote.devices[MAGIC]: (1198,)}

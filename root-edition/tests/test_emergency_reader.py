@@ -336,6 +336,53 @@ class ReconnectTests(unittest.TestCase):
         self.assertEqual([json.loads(line) for line in log.getvalue().splitlines()], [
             {'event': 'input-observer-wait', 'phase': 'rescan', 'reason': 'keys_held'}])
 
+    def test_initial_profile_ir_power_only_requires_stable_samples_and_preserves_escape(self):
+        import emergency_reader as reader
+        import io, json
+        for magic, ir, fresh, profile, expected in (
+            ((), (116,), False, True, True),
+            ((116,), (), False, True, False),
+            ((116,), (116,), False, True, False),
+            ((773,), (116,), False, True, False),
+            ((), (116, 412), False, True, False),
+            ((), (116, 773), False, True, False),
+            ((), (116, 115), False, True, False),
+            ((), (116,), True, True, False),
+            ((), (116,), False, False, False),
+        ):
+            with self.subTest(magic=magic, ir=ir, fresh=fresh, profile=profile):
+                now = [100.]
+                log = io.StringIO()
+                def query(fd, nr, size):
+                    bits = bytearray(size)
+                    if nr == 0x21:
+                        codes = (773, 412, 116)
+                    else:
+                        if fd == 42:
+                            now[0] += .25
+                        codes = magic if fd == 42 else ir
+                    for code in codes:
+                        bits[code // 8] |= 1 << (code % 8)
+                    return bits
+                remote = reader.InputChannels(dict(zip(reader.NAMES, (42, 43))))
+                reads = [BlockingIOError()] * 32
+                if fresh:
+                    reads.insert(5, reader.EVENT.pack(1, 0, 1, 116, 2))
+                frames, _, _, _ = self.replay(
+                    reads + [self.taps(3)], initial=None, candidates=[remote],
+                    profile=profile, c1=not profile, boot_wait=not profile,
+                    clock=lambda: now[0], query=query, log=log)
+                kinds = [f.split()[0] for f in frames]
+                self.assertEqual(kinds[-1], b'ESCAPE')
+                self.assertEqual(b'CHECK' in kinds, expected)
+                if expected:
+                    self.assertGreaterEqual(kinds.count(b'WAIT'), 4)
+                    self.assertEqual(kinds.count(b'CHECK'), 1)
+                    self.assertIn(b'PING', kinds)
+                    self.assertEqual(json.loads(log.getvalue())['reason'], 'ir_power_only')
+                else:
+                    self.assertEqual(set(kinds[:-1]), {b'WAIT'})
+
     def test_profile_wait_records_channel_and_first_check_outcome_without_key_data(self):
         import emergency_reader as reader
         import io, json
@@ -353,7 +400,7 @@ class ReconnectTests(unittest.TestCase):
                             now[0] += .5
                         codes = [1198] if fd == 42 else []
                         if fd in held and now[0] <= 106:
-                            codes.append(116)
+                            codes.append(115)
                     for code in codes:
                         bits[code // 8] |= 1 << (code % 8)
                     return bits
