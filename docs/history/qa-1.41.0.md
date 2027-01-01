@@ -56,6 +56,12 @@ The release input comparison against RC1 requires a new build for `tests/cytv/te
 
 [53137547924:1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53137547924), source f163976281709ae50bd50e28df9a7aa4d6896562. 12:20:03–12:38:38 UTC, 18m35s. Full matrix successful. Windows host checks passed. [Child 53137627647](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53137627647) first showed a generic workflow name before its expected title appeared. The parent admitted it after normal verification. macos-15 queue 12:20:43–12:25:59 (5m16s). Reviewed delivery receipt for job 164547966790, parent and route 53137547924-1, 214 file entries. Verified the RC2 Homebrew artifact SHA-256 89ffce4635f34550651c1f2840ffd3036c5ddeee6a957fe4fcfd3169c2997995 and all 17 catalog hashes. API 35 fresh installation passed. Android upgrade remains separate. Pin verified at 12:39 UTC. A01 still needs signed inventory verification. No acceptance or publication.
 
+### RC2 signing failure
+
+[Private QA run 53139716763](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53139716763), 12:39:41–12:40:34 UTC. The protected job refused System signing. Both publication jobs skipped. Reproduced at 12:41:33 using the prepared catalog from the unchanged Desktop inputs, trusted identity projection, test provenance and an ephemeral key. The QA signer looked up a separate Overlay version. The manifest binds both Overlay variants to Home 1.31.0. No signed QA artifact exists.
+
+All 26 cases retained. Ten preliminary passes. A01 blocked by missing signed catalog and 15 downstream cases blocked. Zero planned device failures, reused, deferred or independent untested. No final acceptance. The Windows host suite and Android fresh install on RC2 cannot prove the final signed inventory or Android in-place upgrade. A new signer input requires another full candidate. No TV changes since restoration.
+
 ```cytv-qa
 {
   "source": "5f21bea5fa2782e2b4cc462dfdac0ee0c7bf8d17",

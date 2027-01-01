@@ -77,9 +77,11 @@ function signSystemCandidate(folder, key, publicKey, chain = [], schema = 1) {
       throw Error('Candidate provenance differs from manifest');
     for (const item of manifest.components) {
       const version =
-        { 'root-infrastructure': 'root', 'root-updater': 'updater' }[
-          item.name
-        ] || item.name;
+        {
+          'root-infrastructure': 'root',
+          'root-updater': 'updater',
+          overlay: 'home'
+        }[item.name] || item.name;
       if (item.version !== meta.versions[version])
         throw Error('Candidate component version mismatch');
       verified(item.url.split('/').pop(), item.sha256, item.size);
