@@ -432,6 +432,28 @@ test('boot catalog failure retries without resetting a healthy foreground subscr
   c.foreground('com.webos.app.home');
   assert(c.logs.some((entry) => entry.event === 'return-after-exit'));
 });
+test('repeated catalog failures log once while retries and relay pulses continue', async () => {
+  let reads = 0;
+  const c = controller({
+    appsConfig: 'invalid',
+    homeInitiallyOff: true,
+    inputQuery: () => {
+      reads++;
+      return Promise.reject(Error('not ready'));
+    }
+  });
+  c.reset();
+  for (let i = 0; i < 3; i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(reads, i + 1);
+    if (i < 2) c.advance(10000);
+  }
+  assert.equal(
+    c.logs.filter((x) => x.event === 'app-watch-catalog-unavailable').length,
+    1
+  );
+  assert.equal(c.workers[0].writes.filter((x) => x === 'P').length, 50);
+});
 test('boot-started Helper keeps the installer pause generation when it shuts down', () => {
   const before = 'I' + '1'.repeat(32);
   const pause = 'S' + '2'.repeat(32);
