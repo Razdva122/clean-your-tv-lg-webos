@@ -351,6 +351,23 @@ class ContextTests(unittest.TestCase):
         path = diagnostics.create_report(self.store, action, self.profile, phase, error, **kwargs)
         return json.loads(path.read_text())
 
+    def test_no_root_install_conflict_survives_report_and_issue_draft(self):
+        from cytv import unified_no_root
+
+        installer = MagicMock(profile=self.profile, store=self.store)
+        installer.installed_apps.return_value = [
+            {'id': 'private.unrelated.app'}, {'id': unified_no_root.ids.HOME}]
+        with self.assertRaises(UserError) as caught:
+            unified_no_root.install(installer, None, None, True)
+        self.assertIn('Check TV status', str(caught.exception))
+        report = self.report('install', 'install-packages', caught.exception)
+        self.assertEqual(report['reason_code'], 'existing-installation')
+        draft = diagnostics.issue_draft(report)
+        self.assertIn('existing-installation', draft['body'])
+        self.assertNotIn('private.unrelated.app', json.dumps([report, draft]))
+        installer.verify_absent.assert_not_called()
+        installer.preflight.assert_not_called()
+
     def test_removal_report_retains_unverified_controls_reason(self):
         self.store.request_clean_removal(self.profile)
         self.store.checkpoint(self.profile, removal_reason='controls-unverified')
