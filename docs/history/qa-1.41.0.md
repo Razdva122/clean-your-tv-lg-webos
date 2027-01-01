@@ -68,6 +68,10 @@ All 26 cases retained. Ten preliminary passes. A01 blocked by missing signed cat
 
 Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-candidate.cjs`, `scripts/check-pair-workspace.sh` and `tests/system_updates/candidate-signing.cjs`. Integration policy passed. Use the replacement matrix as the full CI gate. No product, device or package changes. Preserve P01–P10. All 26 cases retained with 10 preliminary passes, 16 blocked on the new complete build, signatures or downstream dependencies, zero current planned failures, reused, deferred or independent untested. No final acceptance.
 
+### RC3 selection
+
+[53140339597:1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53140339597), b9df8175ee703dfc5ae01c4db15cf18fca1db565. 12:45:16–13:05:19 UTC, 20m03s. Full matrix successful. The protected workspace preflight passed the new split signing fixture. Reviewed [ARM64 child](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53140441487/job/164556752006), macos-15 queue 12:46:11–12:47:10 (59s). Delivery receipt source and route matched, with 214 entries. All five No-root component hashes matched the preliminary catalog. Receipt CLI SHA-256 0aabf78b5af4afd64042f3c90a18bf1ec1f37eb6d0aa178c56061e7ad46d9821, Desktop archive 88ac8573297b874570039907fac1f533c7c05aaf6b294ac6dd9f1897a1179609. Homebrew download SHA-256 44397df40ffa976e57fdb7ce1e264b581285a39db256435bccf10ab8b4ac4fa4 verified with all 17 reviewed entries. [Windows](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53140339597/job/164556583230) passed host and build checks. [Android API 35](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53140339597/job/164558703152) passed fresh installation, both editions, synthetic status, bounded replay and recovery data retention. The local host lacks an Android emulator for in-place upgrade. Pin verified 13:05 UTC. No final acceptance.
+
 ```cytv-qa
 {
   "source": "3de384ce5fd76309ba938c92f473c8f3987971ee",
