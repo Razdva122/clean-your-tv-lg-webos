@@ -83,7 +83,7 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
 
 ```cytv-qa
 {
-  "source": "88d139a9b05c932be4cbd7e208ed50faac456a23",
+  "source": "aec9efb29971daf2733412df13bc456e26e08601",
   "plan": {
     "P01": [
       "Check published package identities and authenticated Engine transition",
@@ -247,115 +247,115 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
     ],
     "P02": [
       "passed",
-      "17 reviewed files, reference comparison and archive checks below"
+      "RC4 preflight below. 17 reviewed files, reference comparison and archive checks below"
     ],
     "P03": [
       "passed",
-      "Root Setup audit repeated on the same bytes with the correct split contract"
+      "RC4 preflight below. Root Setup audit repeated on the same bytes with the correct split contract"
     ],
     "P04": [
       "passed",
-      "Signed fixture transition, offline rollback, removal and Root reinstall at edd94190"
+      "RC4 preflight below. Signed fixture transition, offline rollback, removal and Root reinstall"
     ],
     "P05": [
       "passed",
-      "pair-ota.py and schema 2 comparison below"
+      "RC4 preflight below. pair-ota.py and schema 2 comparison below"
     ],
     "P06": [
       "passed",
-      "Policy and focused gates below"
+      "RC4 preflight below. Policy and focused gates below"
     ],
     "P07": [
-      "passed",
+      "reused",
       "Published baseline installed after verified removal, both profiles idle and LG routing confirmed"
     ],
     "P08": [
       "passed",
-      "Verified mixed-pair files, explicit Start without a pairing prompt, stable network Home and Stop to LG"
+      "RC4 preflight below. Verified mixed-pair files, explicit Start without a pairing prompt, stable network Home and Stop to LG"
     ],
     "P09": [
       "passed",
-      "Verified restored files, Start, network Home and clean compatibility record"
+      "RC4 preflight below. Verified restored files, Start, network Home and clean compatibility record"
     ],
     "A01": [
-      "passed",
-      "RC3 host gates, macOS CLI inventory, signed assets, both graphics variants and catalog audit below"
+      "blocked",
+      "RC4 signed artifacts are unavailable. A new full build is required after the guarded inputs changed."
     ],
     "A02": [
       "blocked",
-      "Fresh API 35 smoke passed. No local Android emulator or SDK system image to exercise in-place upgrade with synthetic profiles."
+      "RC4 signed artifacts are unavailable. Fresh API 35 smoke passed. No local Android emulator or SDK system image to exercise in-place upgrade with synthetic profiles."
     ],
     "A03": [
-      "passed",
-      "Frozen Windows host and Linux fixtures incl. protected empty services, identity and interrupted Beta recovery"
+      "blocked",
+      "RC4 signed artifacts are unavailable. Reconcile artifact-specific evidence against the new build."
     ],
     "N01": [
-      "passed",
-      "13:27:58 UTC, signed transition complete, 302 static files, CARD and original preferences verified"
+      "blocked",
+      "RC4 signed artifacts are unavailable. Requires matching private signatures and final Helper bytes."
     ],
     "N02": [
-      "failed",
-      "Ribbon activation refused. Physical emergency Stop and Start passed."
+      "blocked",
+      "RC4 signed artifacts are unavailable. Verify production Ribbon, Stop and Start. Simulated input is recorded separately."
     ],
     "N03": [
       "blocked",
-      "Cannot establish the required visible Overlay over LG because Ribbon activation failed in N02"
+      "RC4 signed artifacts are unavailable. Requires Ribbon activation and a restored Overlay over LG on that build."
     ],
     "N04": [
-      "passed",
-      "Signed rollback and original static files and routing verified below"
+      "blocked",
+      "RC4 signed artifacts are unavailable. Requires matching private signatures and final Helper bytes."
     ],
     "N05": [
       "blocked",
-      "No verified Developer Mode target. Project C3 uses Root SSH."
+      "RC4 signed artifacts are unavailable. No verified Developer Mode target. Project C3 uses Root SSH."
     ],
     "N06": [
-      "passed",
-      "Desktop recovery, restart and cleanup verified below"
+      "blocked",
+      "RC4 signed artifacts are unavailable. Reconcile artifact-specific evidence against the new build."
     ],
     "R02": [
-      "failed",
-      "Root deploy worker missing runtime before activation"
+      "blocked",
+      "RC4 signed artifacts are unavailable. Repeat the affected RC3 failure on the packaged fix."
     ],
     "C3-ROOT-1189": [
       "blocked",
-      "Requires R02"
+      "RC4 signed artifacts are unavailable. Requires R02"
     ],
     "R03": [
       "blocked",
-      "Requires R02 @physical"
+      "RC4 signed artifacts are unavailable. Requires R02 @physical"
     ],
     "R05": [
       "blocked",
-      "Requires R02 @ac"
+      "RC4 signed artifacts are unavailable. Requires R02 @ac"
     ],
     "R06": [
       "blocked",
-      "No C1 test device available"
+      "RC4 signed artifacts are unavailable. No C1 test device available"
     ],
     "H01": [
       "blocked",
-      "Setup and Chooser routing passed. Signed update and rollback require generation 2 Root staging unavailable in the No-root-only QA tool"
+      "RC4 signed artifacts are unavailable. Setup and Chooser routing passed. Signed update and rollback require generation 2 Root staging unavailable in the No-root-only QA tool"
     ],
     "H02": [
-      "failed",
-      "Setup loses next step on restricted getAppInfo, including missing Overlay repair"
+      "blocked",
+      "RC4 signed artifacts are unavailable. Repeat the affected RC3 failure on the packaged fix."
     ],
     "@c3": [
       "available",
       "Maintainer authorized the project C3 QA window"
     ],
     "@build": [
-      "available",
-      "Pinned 53140339597:1 at 05033627"
+      "unavailable",
+      "RC3 superseded by changed product inputs. No RC4 artifacts yet."
     ],
     "@feed": [
-      "available",
-      "Private QA 53142606066, dry-run verified at 13:16:30 UTC"
+      "unavailable",
+      "RC4 private signatures require successful build and artifact audit."
     ],
     "@physical": [
-      "available",
-      "Maintainer observed triple Home on RC3 No-root. No physical native Root result."
+      "unavailable",
+      "RC3 physical Stop observed. No new physical input scheduled during unattended QA."
     ],
     "@ac": [
       "unavailable",
@@ -370,7 +370,7 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
       "No C1 test device available in this session"
     ],
     "P10": [
-      "passed",
+      "reused",
       "Eight staging tests on 9e0e7a98"
     ]
   }
@@ -439,3 +439,16 @@ This was a packaging check only. No replacement full build or TV install.
 ### RC3 exit reconciliation
 
 [Original 26 cases](#original-case-plan-and-current-status), build 53140339597:1 and private signatures 53142606066. 15 observed passes, 3 failures (N02, R02, H02), 0 reused, 8 blocked (A02 emulator, N03 Ribbon, N05 Developer Mode, C3-ROOT-1189/R03/R05 native activation, R06 C1 hardware, H01 generation 2 staging), 0 deferred and 0 independent untested. See the dated cases above. The existing graph cannot express the missing Root-only staging tool separately from No-root feed access or the missing Android upgrade target. Keep both cases open. This inventory permits focused fixes. Acceptance remains open.
+
+- H01 recovery at 15:45 UTC. Verified reboot marker gone and uptime 567.27 → 33.62 s. Supported continuation finished. Removed the remaining QA installer tile (terminal 31), both profiles idle, no project apps or startup hooks. Network Home from Media Player reached stock LG at 306 ms, stable at 1525 ms.
+
+### RC4 preflight on 2027-01-01 UTC
+
+- #1404 and #1405 merged at 4520aa2a and 3b49680b. #1406 includes the agent-operated synthetic emergency check, isolated Root deploy transport and restricted Setup guidance. The physical observation on RC3 is separate. The simulation path stopped both 0.11.32 and the candidate 0.12.0. The complete CLI wrapper has host coverage only. No simulated test constitutes physical acceptance.
+- The initial #1406 CI shard cached runtime/provision.py as provision. The test now loads the actual bundled support file. All ten split tests passed with the conflicting module preloaded and the original module restored afterwards. No package inputs changed in eb80da75.
+- P01–P06. Verified signed stable Engine against both candidate archives, same digests as the original preflight. Verified all 17 catalog hashes, both Setup checks, independent Root reference, recovery cache, Desktop component parity and offline pair migration and triple update with state restoration at 1920×1080 and 1280×720. The signed workspace fixture, replay and bootstrap checks passed on 2afe26d2. Protected README policy 76f1fc28 and four setup tests passed. Reuse unchanged Guardian and duplicate-rejection tests. Ten split tests passed with a registration case that excludes runtime. Chrome exercised restricted metadata, ambiguous pair guidance, mismatched versions, Homebrew access and normal pairing. The UI offers manual comparison on access failure and does not authorize an unverified launch.
+- P07–P09. Reuse C3 readiness for the same mixed installation. The tested replacement Helper IPK SHA-256 is 777bf27c65c49eb8b3ab07b0d7dfbd34df4b616075af02fb100a0b70aa8a4f04. Its canonical archive 3b6261dbe76a7d870371d998af5c4e85a15ca5b6f1c501c74088664a47882cf3 and original pair matched verify_baseline. The subsequent Setup and Root fixes did not change that Helper.
+- The release-inputs.py comparison with b9df8175 requires a full build. Changed guarded inputs follow.
+  AGENTS.md, homebrew/catalog-candidate.json, homebrew/tests/transition-ui.cjs, native/app/native.js, native/app/state-permissions.js, native/clean-pair-compatibility.json, native/prototype/test-state-permissions-linux.cjs, root-edition/deploy.py, root-edition/ribbon/check-split.cjs, root-edition/ribbon/split-availability.js, root-edition/ribbon/split-card.js, root-edition/ribbon/split-overlay.js, root-edition/tests/test_split_overlay_package.py, scripts/c3-helper-qa.py, scripts/c3-triple-home.py, single-home/desktop-setup/ui.js, tests/controller-watchdog.cjs, tests/cytv/test_c3_triple_home.py, tests/home-control-bridge.cjs
+- Pre-dispatch inventory, 26 selected, 8 passed, 2 reused, 16 blocked on final artifacts or hardware, no deferrals or independent untested cases. RC3 findings remain open for verification on RC4. No publication or final acceptance.
+- 16:12 UTC. PR #1406 passed 13 checks with 4 conditional skips. Merge aec9efb2 matches the tested tree. Inventory collected against origin/main.

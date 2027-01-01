@@ -10,6 +10,7 @@
 
 ## Installation and recovery
 
+- When the TV hides installed versions, No-root Setup opens Homebrew for manual comparison. Stop if versions are uncertain. Use the desktop installer for an earlier pair.
 - A fresh No-root installation includes Home, Overlay and Helper. Keep an existing two-package installation together. Use the guided migration only when the installer offers it with verified original packages. Do not add a single component by hand.
 - For native Desktop Root and C1, use verified removal before replacement. Removing an installation can reset preferences. Keep the matching installer and recovery records.
 - The installer explains package conflicts, checks empty directories before reinstalling, and preserves uncertain installation outcomes for recovery. It can resume eligible interrupted Root Beta uploads.

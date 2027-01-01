@@ -146,6 +146,11 @@
       "pr": 1405,
       "issues": [],
       "summary": "Verify Ribbon through Overlay when webOS restricts installed app metadata"
+    },
+    {
+      "pr": 1406,
+      "issues": [],
+      "summary": "Use bundled Root registration checks, provide manual Homebrew version guidance and automate C3 emergency Home QA"
     }
   ],
   "excluded": [],
