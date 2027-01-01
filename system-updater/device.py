@@ -15,7 +15,7 @@ import stat
 import subprocess
 import time
 from package_identity import identity, owners_present, TransitionUnknown, ROOT, UPDATER, SYSTEM
-from .core import IDENTITIES, SETS, release_set, version
+from .core import IDENTITIES, SETS, release_set, version, adding_overlay, check_topology
 from .support.package import archive, members, safe_bytes, verify_payload
 from .support.luna import call
 
@@ -203,11 +203,20 @@ class Device:
         except (ValueError,KeyError,TypeError):raise ValueError(VERIFICATION_ERROR) from None
         self.require_graphics(candidate,resolution)
         prior=self._baseline(edition);reason='available'
-        if any(version(c['version'])<version(p['version']) for c,p in zip(candidate['components'],prior['components'])):reason='component-downgrade'
-        elif version(candidate['release'][1:])<=version(prior['release'][1:]) or all(c['version']==p['version'] for c,p in zip(candidate['components'],prior['components'])):reason='current'
+        previous = {c['name']: c['version'] for c in prior['components']}
+        try:
+            check_topology(prior, candidate)
+            if adding_overlay(prior, candidate):
+                self.require_overlay_absent()
+        except ValueError as error:
+            reason = str(error) if 'downgrade' not in str(error) else 'component-downgrade'
+        if reason != 'available':pass
+        elif version(candidate['release'][1:])<=version(prior['release'][1:]) or all(c['version']==previous.get(c['name']) for c in candidate['components']):reason='current'
         else:
             try:
                 self.check_legacy()
+                if self.split_root(candidate):
+                    self.require_split_owner()
                 if not self.verify_baseline(prior):raise ValueError('Installed baseline changed')
                 for c in prior['components']:self.inspect(self.cache_bytes(c),c)
                 for c in candidate['components']:
@@ -218,8 +227,9 @@ class Device:
             except Exception as error:reason=str(error)
         components=[]
         for c in candidate['components']:
-            old=next(v for v in prior['components'] if v['name']==c['name'])
-            installed=old['version'] if c['kind']=='infrastructure' else self.installed(c['application'])
+            installed = previous.get(c['name'])
+            if installed is not None and c['kind'] != 'infrastructure':
+                installed = self.installed(c['application'])
             components.append({'name':c['name'],'installed':installed,'version':c['version']})
         return {'edition':edition,'release':candidate['release'],'notes':candidate['notes'],'components':components,'canInstall':reason=='available','reason':reason,'candidate':candidate,'prior':prior}
 
@@ -236,6 +246,10 @@ class Device:
             suffix = '_node012' + suffix
         expected='https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/'+candidate['release']+'/'+IDENTITIES[name]+'_'+component['version']+suffix+'_all.ipk'
         if component.get('url')!=expected:raise ValueError('Signed graphics variant mismatch')
+        if candidate['edition']=='no-root' and candidate.get('supervisor')==4:
+            overlay=next(c for c in candidate['components'] if c['name']=='overlay')
+            if overlay.get('url')!=expected.replace('/'+IDENTITIES['home']+'_','/'+IDENTITIES['overlay']+'_'):
+                raise ValueError('Signed Overlay graphics variant mismatch')
 
     def check(self,edition):
         try:offer=self.offer(edition)
@@ -309,7 +323,7 @@ class Device:
             raise ValueError('Standalone Root Updater cannot be managed by the single tile')
         return inventory
 
-    def inspect(self,raw,c):
+    def inspect(self,raw,c, *, expected_split=None):
         if len(raw)!=c['size'] or digest(raw)!=c['sha256']:raise ValueError('Package hash mismatch')
         if c['kind']=='infrastructure':
             if c['name']!='root-infrastructure' or c.get('application') is not None:raise ValueError('Foreign infrastructure component')
@@ -328,7 +342,7 @@ class Device:
         lines=control['control'].decode('utf8').splitlines()
         if lines.count('Package: '+app)!=1 or lines.count('Version: '+c['version'])!=1:raise ValueError('Package control identity mismatch')
         prefix='usr/palm/applications/'+app+'/';info='usr/palm/packages/'+app+'/packageinfo.json'
-        services={app+'.service'}
+        services=set() if c['name']=='overlay' else {app+'.service'}
         if app=='com.gathin.tvhome':services={'com.gathin.tvhome.renewal'}
         service_prefixes=tuple('usr/palm/services/'+s+'/' for s in services)
         if any(not (name.startswith(prefix) or name.startswith(service_prefixes) or name==info) for name in files):raise ValueError('Foreign package payload')
@@ -338,7 +352,23 @@ class Device:
         if any('/state/' in name and (name not in state_markers or files[name]!=b'') for name in files):raise ValueError('Mutable state in package payload')
         appinfo=json.loads(files.get(prefix+'appinfo.json',b'{}'));pkg=json.loads(files.get(info,b'{}'))
         if appinfo.get('id')!=app or appinfo.get('version')!=c['version'] or pkg.get('id')!=app or pkg.get('app')!=app or pkg.get('version')!=c['version'] or not isinstance(pkg.get('services'),list) or set(pkg['services'])-services:raise ValueError('Package application identity mismatch')
-        if c['name'] in ('home','root','helper'):
+        split = 'cytvSplitOverlay' in appinfo or 'cytvTripleOTA' in appinfo or c['name'] == 'overlay'
+        if expected_split is not None and expected_split != split:
+            raise ValueError('Signed topology differs from package')
+        if split and c['name'] in ('home','overlay','helper'):
+            overlay = c['name'] == 'overlay'
+            if (self.product_schema() != 2 or IDENTITIES['home'] != 'click.cytv.home'
+                    or any(type(appinfo.get(k)) is not int or appinfo[k] != 1 for k in ('cytvSplitOverlay', 'cytvTripleOTA'))
+                    or appinfo.get('visible', True) is not (not overlay)
+                    or 'cytvPairOTA' in appinfo or 'cytvProductGeneration' in appinfo
+                    or (('cytvTwoPackage' in appinfo) if overlay else appinfo.get('cytvTwoPackage') is not True)
+                    or pkg['services'] != sorted(services)
+                    or (c['name'] != 'helper' and (appinfo.get('resolution') not in ('1920x1080','1280x720')
+                        or appinfo.get('defaultWindowType') != ('overlay' if overlay else 'card')
+                        or appinfo.get('transparent') is not overlay
+                        or files.get(prefix+'apps.js') != b'window.TV_APPS = {apps:[],inputs:[]};\n'))):
+                raise ValueError('Wrong OTA triple package')
+        elif c['name'] in ('home','root','helper'):
             schema = self.product_schema()
             if app in ('click.cytv.home', 'click.cytv.helper'):
                 if (schema != 2 or appinfo.get('cytvTwoPackage') is not True
@@ -348,7 +378,7 @@ class Device:
             elif appinfo.get('cytvProductGeneration', 1) != schema or schema == 2 and appinfo.get('visible') is not False:
                 raise ValueError('Wrong product generation in launcher package')
         if c['name'] in ('home','root') and appinfo.get('systemUpdateProtocol')!=1:raise ValueError('Launcher profile/health protocol incompatible')
-        if c['name'] in ('home','root') and 'url' in c:
+        if c['name'] in ('home','root','overlay') and 'url' in c:
             expected='1280x720' if c['url'].endswith('_720p_all.ipk') else '1920x1080'
             if appinfo.get('resolution','1920x1080')!=expected:raise ValueError('Package graphics variant mismatch')
         main=appinfo.get('main')
@@ -360,6 +390,55 @@ class Device:
                 if app == 'click.cytv.home' and projected is not None:
                     raise ValueError('Standalone Home must not install companion packages')
         return {name:digest(value) for name,value in files.items()}
+
+    def require_overlay_absent(self):
+        app = IDENTITIES['overlay']
+        reply = self.rpc('luna://com.webos.applicationManager/getAppLoadStatus', {'appId': app})
+        if (not isinstance(reply, dict) or reply.get('returnValue') is not True
+                or reply.get('errorCode') or reply.get('exist') is not False
+                or any(os.path.lexists(self.installed_root/'usr/palm'/folder/name) for folder, name in
+                       [('applications', app), ('packages', app), ('services', app+'.service')])):
+            raise ValueError('Cannot prove prior Overlay absence')
+
+    def remove_new_overlay(self, c, on_submit, on_terminal, on_intent):
+        from .core import Manager
+        from observed_install import remove
+        tx = Manager(self.store, self)._load()
+        if (not tx or tx['phase'] != 'rolling-back' or not tx['rollbackAttempted']
+                or not adding_overlay(tx['prior'], tx['candidate']) or c != tx['candidate']['components'][0]
+                or c['name'] != 'overlay' or not tx['overlayPreviouslyAbsent']):
+            raise ValueError('No matching Overlay rollback')
+        proof = tx['components'][0]
+        if (not Manager._success(proof['installEvidence']) or not proof['rollbackEvidence']['intent']
+                or proof['rollbackEvidence']['submitted'] is not None or not self.routing_safe()):
+            raise ValueError('Unverified Overlay rollback ownership')
+        self.require_components()
+        self.integrity(enforce=False)
+        self._verify_release(tx['prior'], tx['edition'])
+        self._verify_release(tx['candidate'], tx['edition'])
+        if not self.verify_installed(c) or not self.split_registration(c, True):
+            raise ValueError('Overlay no longer matches installed package')
+        # Never remove a slot that has acquired another service or foreign files.
+        expected = set(self.inspect(self.cache_bytes(c), c))
+        actual = set()
+        for folder in ('applications','packages'):
+            root = self.installed_root/'usr/palm'/folder/c['application']
+            if root.is_symlink() or not root.is_dir():
+                raise ValueError('Unsafe Overlay directory')
+            for path in root.rglob('*'):
+                if path.is_symlink() or not (path.is_dir() or path.is_file()):
+                    raise ValueError('Unsafe Overlay file')
+                if path.is_file():
+                    actual.add(path.relative_to(self.installed_root).as_posix())
+        if actual != expected or os.path.lexists(self.installed_root/'usr/palm/services'/(c['application']+'.service')):
+            raise ValueError('Unexpected Overlay ownership')
+        on_intent()
+        on_submit({'application': c['application'], 'sha256': c['sha256'], 'action': 'remove'})
+        proof = remove(c['application'], timeout=150)
+        if proof.get('completed') is not True:
+            raise RuntimeError('Overlay removal outcome unknown')
+        self.require_overlay_absent()
+        on_terminal({'success':True,'event':proof['event']})
 
     def prepare(self,candidate,prior):
         self.require_normal_root()
@@ -390,8 +469,17 @@ class Device:
             raw = local.asset(c) if local else self.fetch('package', {'proof': candidate['proof'], 'name': c['name']}, binary=True)
             self.inspect(raw,c)
             self.atomic(target,raw,0o600,exclusive=True)
-        for c in candidate['components']+prior['components']:self.inspect(self.cache_bytes(c),c)
+        for release in (candidate, prior):
+            for c in release['components']:
+                if release['edition']=='no-root' and release['schema']==2 and IDENTITIES['home']=='click.cytv.home':
+                    self.inspect(self.cache_bytes(c), c, expected_split=release.get('supervisor') == 4)
+                else:
+                    self.inspect(self.cache_bytes(c), c)
+        if candidate['edition']=='root' and IDENTITIES['root'] == 'click.cytv.root.home':
+            self.check_root_transition(candidate, prior)
         if candidate['edition']=='no-root':
+            if adding_overlay(prior, candidate):
+                self.require_overlay_absent()
             tx=self.store.read('transaction')
             if tx is not None:
                 from .support.package import NO_ROOT_RIBBON, installed_companion
@@ -399,6 +487,71 @@ class Device:
                 if ((targets[NO_ROOT_RIBBON] or priors[NO_ROOT_RIBBON])
                         and not installed_companion(self.installed_root, priors[NO_ROOT_RIBBON], self.uid, NO_ROOT_RIBBON)):
                     raise ValueError('Installed No-root Ribbon differs from the rollback baseline')
+
+    @staticmethod
+    def split_root(candidate):
+        return candidate.get('edition') == 'root' and candidate.get('supervisor') == 4
+
+    def check_root_transition(self, candidate, prior):
+        """Prove both the prior packages and the external manager before suspension."""
+        from .support.package import OVERLAY, RIBBON, SCREENSAVER, installed_companion
+        targets, previous = self.companion_targets(
+            dict(edition='root', candidate=candidate, prior=prior), False)
+        for app_id, expected in previous.items():
+            if not installed_companion(self.installed_root, expected, self.uid, app_id):
+                raise ValueError('Installed Root companion differs from the verified rollback baseline')
+        split = self.split_root(candidate)
+        if split != bool(targets.get(OVERLAY)):
+            raise ValueError('Root Overlay protocol mismatch')
+        if not split:
+            if previous.get(OVERLAY):
+                raise ValueError('Root Overlay requires a compatible System Update')
+            return
+        if (candidate.get('schema') != 2 or prior.get('schema') != 2
+                or not targets.get(SCREENSAVER) or targets.get(RIBBON)
+                or bool(previous.get(RIBBON)) == bool(previous.get(OVERLAY))):
+            raise ValueError('Unsupported Root Overlay migration')
+        if previous.get(RIBBON):
+            versions = {c['name']:version(c['version']) for c in prior['components']}
+            if any(version(c['version']) <= versions[c['name']] for c in candidate['components']):
+                raise ValueError('Root migration requires new Home and infrastructure versions')
+        self.require_split_owner()
+
+    def require_split_owner(self):
+        # A Chooser package alone is not consent. The product must already
+        # belong to it and LG Home must still be selected before any write.
+        self._root_integrity()
+        status = self.runtime('status')
+        chooser = self.installed_root/'usr/palm/applications/org.webosbrew.homechooser'
+        if (status.get('external_home') != 'home-chooser'
+                or status.get('persistent_enable_available') is not False
+                or status.get('journal_exists') is not False or status.get('intent') is not None
+                or status.get('guardian_active') or not chooser.is_dir() or chooser.is_symlink()):
+            raise ValueError('Root Overlay requires an existing Home Chooser installation')
+        self.require_stock_chooser()
+        if not self.stock_routes(status):
+            raise ValueError('Select LG Home in Home Chooser before updating')
+
+    @staticmethod
+    def require_stock_chooser():
+        choice = Path('/var/lib/webosbrew/homechooser/home')
+        try:
+            choice.lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            raise ValueError('Select LG Home in Home Chooser before updating')
+        with open('/proc/self/mountinfo', 'rb') as mounts:
+            for line in mounts:
+                fields = line.split()
+                if len(fields) < 10 or b' - ' not in line or fields[4] == b'/usr/bin/com.webos.app.home':
+                    raise ValueError('Home Chooser stock route unconfirmed')
+
+    @staticmethod
+    def stock_routes(value):
+        intent=value.get('intent');effective=value.get('effective',{});profiles=effective.get('profiles',{})
+        routes=[effective.get('sam_home'),profiles.get('defaultApps',{}).get('categories',{}).get('home'),profiles.get('idleApp',{}).get('appId')]
+        return (not intent or intent.get('phase')=='disabled') and routes==['com.webos.app.home']*3 and profiles.get('idleApp',{}).get('support') is True
 
     @staticmethod
     def sync(path):
@@ -496,7 +649,8 @@ class Device:
             from .core import Manager
             tx=Manager(self.store,self)._load()
             index=next(i for i,p in enumerate(tx['prior']['components']) if p['name']==c['name'])
-            prior=tx['prior']['components'][index];leg=tx['components'][index]['rollbackEvidence']
+            prior=tx['prior']['components'][index]
+            leg=next(entry for entry in tx['components'] if entry['name']==c['name'])['rollbackEvidence']
             if (any(c.get(k)!=prior.get(k) for k in ('version','sha256','size')) or not leg['intent']
                     or c['kind']!='infrastructure' and leg['submitted'] is not None or leg['terminal'] is not None
                     or any(e['installEvidence']['intent'] and e['installEvidence']['terminal'] is None and e['name']!='root-infrastructure' for e in tx['components'])):
@@ -509,13 +663,15 @@ class Device:
         screensaver = None
         if c['kind']=='infrastructure':
             self.validate_infrastructure_transition()
-            if tx['candidate'].get('supervisor') in (2, 3):
+            if tx['candidate'].get('supervisor') in (2, 3, 4):
                 from .support.package import SCREENSAVER
                 targets, _ = self.companion_targets(tx, rollback)
                 target = targets[SCREENSAVER]
                 if not rollback and target is None:
                     raise ValueError('Root screensaver release is missing its companion')
                 screensaver = target is not None
+        if not rollback and c['name']=='overlay' and adding_overlay(tx['prior'], tx['candidate']):
+            self.require_overlay_absent()
         # Only the original synchronous Manager call can persist this intent.
         # All preflight is read-only; lockdown and other effects follow intent.
         on_intent()
@@ -649,11 +805,46 @@ class Device:
     def sync_screensaver(self, tx, rollback):
         from .support.package import sync_root_companions
         targets, priors = self.companion_targets(tx, rollback)
+        if self.split_root(tx.get('candidate', {})):
+            self.require_split_owner()
         sync_root_companions(self.installed_root, targets, priors, self.store, self.state, tx, rollback)
+
+    def split_registration(self, c, split):
+        app = c['application']
+        reply = self.rpc('luna://com.webos.applicationManager/getAppInfo', {'id': app})
+        info = reply.get('appInfo') or {}
+        if (reply.get('returnValue') is not True or reply.get('errorCode')
+                or info.get('id') != app or info.get('version') != c['version']):
+            return False
+        if c['name'] == 'helper':
+            return info.get('type') == 'native'
+        kind = 'overlay' if c['name'] == 'overlay' else ('card' if split else 'popup')
+        return info.get('defaultWindowType') == kind
 
     def verify_screensaver(self, tx, rollback):
         from .support.package import installed_companion
         targets, priors = self.companion_targets(tx, rollback)
+        if tx.get('edition') == 'no-root' and tx['candidate'].get('supervisor') == 4:
+            selected = tx['prior' if rollback else 'candidate']
+            split = selected.get('supervisor') == 4
+            if not all(self.split_registration(c, split) for c in selected['components']):
+                return False
+        if self.split_root(tx.get('candidate', {})):
+            self.require_split_owner()
+            from .support.package import OVERLAY, RIBBON
+            selected = tx['prior' if rollback else 'candidate']
+            home = next(c for c in selected['components'] if c['name'] == 'root')
+            # SAM can retain stale window metadata across a same-ID update.
+            # A package terminal receipt alone cannot establish healthy Home.
+            expected = 'card' if targets.get(OVERLAY) else 'popup'
+            for app, version, kind in [(home['application'], home['version'], expected)] + [
+                    (app, target[0], 'overlay' if app == OVERLAY else 'popup')
+                    for app, target in targets.items() if target and app in (OVERLAY, RIBBON)]:
+                reply = self.rpc('luna://com.webos.applicationManager/getAppInfo', {'id':app})
+                info = reply.get('appInfo') or {}
+                if (reply.get('returnValue') is not True or info.get('id') != app
+                        or info.get('version') != version or info.get('defaultWindowType') != kind):
+                    return False
         return all((target is None and priors[app_id] is None)
                    or installed_companion(self.installed_root, target, self.uid, app_id)
                    for app_id, target in targets.items())
@@ -671,13 +862,13 @@ class Device:
         return self.installed(c['application'])==c['version']
 
     def runtime(self,mode,transaction=None):
-        if mode not in ('status','suspend-update','finish-update','abort-update'):raise ValueError('Foreign runtime operation')
+        if mode not in ('status','suspend-update','suspend-popup-rollback','finish-update','abort-update'):raise ValueError('Foreign runtime operation')
         from python_binding import command
         args=[command(self.root_state),str(self.root_state/'runtime/cli.py'),mode]
         if transaction is not None:
             if not re.fullmatch('[a-f0-9]{32}',transaction):raise ValueError('Invalid transaction')
             args.append(transaction)
-        result=subprocess.run(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=630 if mode=='suspend-update' else 45,check=True)
+        result=subprocess.run(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=630 if mode in ('suspend-update','suspend-popup-rollback') else 45,check=True)
         value=json.loads(result.stdout)
         if value.get('returnValue') is not True:raise ValueError('Root recovery operation failed')
         return value.get('result')
@@ -732,8 +923,19 @@ class Device:
         self.require_normal_root()
         self.check_legacy();self.snapshot_mutable()
         if tx['edition']=='root':
+            if self.split_root(tx.get('candidate', {})):
+                self.require_split_owner()
             self._root_integrity();self._guard().reserve(tx['id'],self.root_state,uid=self.uid)
-            if self.runtime('suspend-update',tx['id']) not in ('restored','absent'):raise ValueError('Root suspension unconfirmed')
+            mode = 'suspend-update'
+            if (self.split_root(tx.get('candidate', {})) and tx.get('resumeCycle') == 'rollback'
+                    and tx.get('phase') == 'rolling-back'):
+                from .support.package import OVERLAY
+                previous, _ = self.companion_targets(tx, True)
+                if not previous.get(OVERLAY):
+                    # An owner may have opted in since migration completed.
+                    # Withdraw only our CARD input before restoring the popup.
+                    mode = 'suspend-popup-rollback'
+            if self.runtime(mode,tx['id']) not in ('restored','absent'):raise ValueError('Root suspension unconfirmed')
             self.verify_root_choice(tx)
         else:
             self._pause_renewal(tx);self._suspend_helper(tx)
@@ -743,9 +945,10 @@ class Device:
         tx=self.store.read('transaction')
         if not tx:return False
         if tx['edition']=='root':
-            value=self.runtime('status');intent=value.get('intent');effective=value.get('effective',{});profiles=effective.get('profiles',{})
-            routes=[effective.get('sam_home'),profiles.get('defaultApps',{}).get('categories',{}).get('home'),profiles.get('idleApp',{}).get('appId')]
-            return (not intent or intent.get('phase')=='disabled') and routes==['com.webos.app.home']*3 and profiles.get('idleApp',{}).get('support') is True
+            if self.split_root(tx.get('candidate', {})):
+                self.require_split_owner()
+                return True
+            return self.stock_routes(self.runtime('status'))
         # A preference first written after suspension still needs a pause
         # before the next component replacement.
         if os.path.lexists(self._renewal_settings()) and self.store.read('renewal-pause-'+self._cycle(tx)) is None:
@@ -760,7 +963,7 @@ class Device:
         if self.product_schema() == 2:
             names += ['stop-generation', 'watchdog', 'control.json', 'screensaver-preference.json']
         if self.product_schema() == 2 and IDENTITIES['helper'] == 'click.cytv.helper':
-            names.append('standalone-pair.json')
+            names += ['standalone-pair.json', 'startup-input.state']
         return [app/name for name in names]+[service/'startup-state.json']+[renewal/name for name in ('settings.json','renewal.json')]
 
     def snapshot_mutable(self):
@@ -770,6 +973,9 @@ class Device:
         for path in self._mutable_paths():
             if not os.path.lexists(path):continue
             raw=safe_bytes(path,limit=1024*1024);info=path.stat()
+            if path.name == 'startup-input.state' and (raw not in (b'none', b'owned')
+                    or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1):
+                raise ValueError('Unresolved Helper startup input receipt')
             if path.name == 'standalone-pair.json' and (stat.S_IMODE(info.st_mode) != 0o600
                     or info.st_nlink != 1 or info.st_gid != path.parent.stat().st_gid or len(raw) > 8192):
                 raise ValueError('Unsafe local pairing state')

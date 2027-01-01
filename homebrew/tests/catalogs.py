@@ -10,7 +10,7 @@ from homebrew.component_catalog import SOURCE
 
 EXPECTED = {
     'get': [('root', 'click.cytv.installer'), ('no-root', 'click.cytv.setup')],
-    'ipk': [('home', 'click.cytv.home'), ('helper', 'click.cytv.helper')],
+    'ipk': [('home', 'click.cytv.home'), ('overlay', 'click.cytv.overlay'), ('helper', 'click.cytv.helper')],
 }
 
 
@@ -64,7 +64,7 @@ def check(bundle):
             verify_bundle(bundle, pinned_catalog(pin, tag), info['source'])
     if approval:
         verify_bundle(bundle, approval, info['source'])
-    print('Verified both Homebrew catalogs, four packages and source', info['source'])
+    print('Verified both Homebrew catalogs, five packages and source', info['source'])
 
 
 if __name__ == '__main__':

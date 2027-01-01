@@ -25,6 +25,12 @@ window.installSplitRouting = function (call) {
     var current = theme();
     if (!previous || !current || current.trial !== false || document.hidden)
       return false;
+    if (
+      targets().home === overlay &&
+      window.SplitAvailability &&
+      !window.SplitAvailability.available()
+    )
+      return false;
     // Opening the chooser is asynchronous. Keep the local grid until the next
     // CARD launch, even if Settings closes immediately or the reply is lost.
     choosing = true;

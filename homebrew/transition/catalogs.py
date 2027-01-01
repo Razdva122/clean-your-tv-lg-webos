@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 
-from cytv import package
+from cytv import package, package_identity as ids
 from homebrew import pages
 from homebrew.build import ipk_control_lines, verify_no_root_control
 from homebrew.component_catalog import SOURCE, encode, setup_script
@@ -26,6 +26,9 @@ SETUP_SUMMARIES = {
 
 
 def descriptions(legacy, slug, release):
+    if legacy in (ids.HOME_OVERLAY, CLEAN_HELPER):
+        return {'shortDescription': '<p>' + ('Install after CYTV Home, before Helper.'
+                if legacy == ids.HOME_OVERLAY else 'Install after CYTV Home and Overlay. Open Helper to approve LG pairing.') + '</p>'}
     # Reproduce the approved feeds through v1.39.0. Components keep their
     # installation steps and never link to the launcher gallery.
     if slug not in SETUP_SUMMARIES or tuple(map(int, release.split('.'))) <= (1, 39, 0):
@@ -48,7 +51,12 @@ def stage(root, pair, output, release):
         folder = output / route
         folder.mkdir()
         cards = []
-        for app, (legacy, slug, title) in zip(ROUTES[route], pages.ROUTES[group], strict=True):
+        members, labels = ROUTES[route], pages.ROUTES[group]
+        if route == 'ipk' and list(pair.glob('*/' + ids.HOME_OVERLAY + '_*_all.ipk')):
+            members = (CLEAN_HOME, ids.HOME_OVERLAY, CLEAN_HELPER)
+            labels = [labels[0], (ids.HOME_OVERLAY, 'overlay', '2. CYTV Overlay'),
+                      (CLEAN_HELPER, 'helper', '3. CYTV Helper')]
+        for app, (legacy, slug, title) in zip(members, labels, strict=True):
             is_root = app == INSTALLER
             arch = 'arm' if app == CLEAN_HELPER else 'all'
             if is_root:
@@ -78,9 +86,14 @@ def stage(root, pair, output, release):
                 icon = files[prefix + info['icon']]
                 if app == CLEAN_SETUP:
                     pages.require(files[prefix + 'components.js'] ==
-                                  setup_script(SITE, components, pair_setup=True, short=True),
+                                  setup_script(SITE, components, pair_setup=True, short=True,
+                                               resolution=info['resolution'] if len(components) == 3 else None),
                                   'Setup must open the packaged component catalog')
                 else:
+                    if len(members) == 3:
+                        from cytv.unified_no_root import verify_split_package
+                        verify_split_package({CLEAN_HOME: 'launcher.ipk', CLEAN_HELPER: 'helper.ipk',
+                                             ids.HOME_OVERLAY: 'overlay.ipk'}[app], raw)
                     components.append({key: meta[key] for key in ('id', 'title', 'version')})
             if route == 'get':
                 sizes = [s for s in ipk_control_lines(raw) if s.startswith('Installed-Size:')]

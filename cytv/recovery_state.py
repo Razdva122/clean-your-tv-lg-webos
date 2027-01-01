@@ -64,6 +64,8 @@ def restart_triggers(value):
 REMOVAL_COMPONENTS = {'com.local.nativehome': 'helper', 'com.gathin.tvhome': 'home',
                       'com.cleanyourtv.updater': 'updater', 'com.cleanyourtv.screensaver': 'screensaver',
                       'com.gathin.tvhome.ribbon': 'ribbon'}
+if 'com.gathin.tvhome' == 'click.cytv.home':
+    REMOVAL_COMPONENTS['click.cytv.overlay'] = 'overlay'
 RETAINED_DIR_FLAGS = ('empty_helper_dirs_retained', 'empty_service_dirs_retained', 'empty_package_dirs_retained')
 REMOVAL_PROCESS_MATCHES = (*REMOVAL_COMPONENTS.values(), 'helper-service',
                            'renewal-service', 'updater-service', 'project-path', 'shell-command',

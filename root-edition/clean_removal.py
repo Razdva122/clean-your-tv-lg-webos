@@ -608,6 +608,12 @@ def validate_package_receipts(record):
             and record.get('state') == 'complete' and record.get('current') is True
             and record.get('result', {}).get('private_cleanup_verified') is True):
         compatible += (set(PREVIOUS_COMPONENTS) | {'com.cleanyourtv.updater'},)
+    if record.get('root_layout') == 'popup':
+        compatible = (set(APPS[:9]),)
+    elif record.get('root_layout') == 'expanded':
+        compatible = (set(APPS),)
+    elif 'root_layout' in record:
+        raise ValueError('incomplete_removal_receipts')
     if not isinstance(packages,dict) or set(packages) not in compatible:
         raise ValueError('incomplete_removal_receipts')
     for app,item in packages.items():
@@ -639,6 +645,13 @@ def remove_packages(device, record, save, *, present=None, evidence=None, previe
     checked = {}
     changed = False
     for app in APPS:
+        if app == 'click.cytv.root.overlay' and record.get('root_layout') == 'popup':
+            # Keep the nine original receipts, but always check the live
+            # inventory. Never acquire a new target during a resumed cleanup.
+            if app in present or app in record['packages']:
+                raise ValueError('project_apps_remain')
+            device.absent(app)
+            continue
         receipt = {'state': 'absent', 'readback': {'app': app, 'absent': True}}
         preview = app == APPS[0] and preview_state is not None
         # The absent-preview recovery can only observe this app. Never send

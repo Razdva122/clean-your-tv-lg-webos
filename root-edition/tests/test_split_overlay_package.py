@@ -88,6 +88,77 @@ class SplitOverlayDelivery(unittest.TestCase):
         with patch.dict(self.sources, {'apps.js': self.prefix+'config.js'}), self.assertRaises(ValueError):
             self.module.root_companions(*self.package())
 
+    def test_popup_cleanup_preserves_nine_receipts_and_rechecks_overlay(self):
+        import clean_removal
+        with patch.object(clean_removal, 'APPS', clean_removal.APPS[:9] + (OVERLAY,)):
+            for layout, size in (('popup', 9), ('expanded', 10)):
+                record = dict(root_layout=layout, packages={})
+                device = Mock(spec=['absent'])
+                clean_removal.remove_packages(device, record, Mock(), present=set())
+                device.absent.assert_any_call(OVERLAY)
+                self.assertEqual(len(record['packages']), size)
+                clean_removal.validate_package_receipts(record)
+                clean_removal.validate_package_receipts(dict(packages=record['packages']))
+                with self.assertRaises(ValueError):
+                    clean_removal.remove_packages(device, record, Mock(), present={OVERLAY}, resume=True)
+                with self.assertRaises(ValueError):
+                    clean_removal.validate_package_receipts(dict(record, root_layout='expanded' if size == 9 else 'popup'))
+
+    def test_rollback_reinstalls_retired_popup_with_bound_terminal_receipt(self):
+        import observed_install
+        from tempfile import TemporaryDirectory
+        module = self.module
+        store = Mock(uid=0)
+        journal = {}
+        store.read, store.write = journal.get, journal.__setitem__
+        tx = dict(id='f'*32)
+        popup = ('1.0.0', {'popup': b'old'})
+        overlay = ('2.0.0', {'overlay': b'new'})
+        old = {module.RIBBON:popup, OVERLAY:None}
+        new = {module.RIBBON:None, OVERLAY:overlay}
+        installed = old.copy()
+        events = []
+        def check(root, target, uid, app):
+            return installed[app] == target
+        def install(app, path, *, timeout, on_ready):
+            on_ready()
+            events.append(('install', app))
+            installed[app] = popup if app == module.RIBBON else overlay
+            return dict(completed=True, event=dict(id=app, statusValue=30,
+                details=dict(packageId=app, client='com.webos.lunasend-123',
+                    ipkFile='/var/lib/clean-your-tv-installer/cytv-root-install-a/package.ipk')))
+        def remove(app, *, timeout):
+            events.append(('remove', app))
+            installed[app] = None
+            return dict(completed=True, event=dict(id=app, details=dict(packageId=app, state='removed')))
+        with TemporaryDirectory() as work, patch.object(module, 'installed_companion', check), \
+                patch.object(module, 'companion_archive', return_value=b'fixture'), \
+                patch.object(observed_install, 'install', install), patch.object(observed_install, 'remove', remove):
+            module.sync_root_companions(None, new, old, store, work, tx, False)
+            self.assertEqual(installed, new)
+            for _ in range(2):
+                module.sync_root_companions(None, old, new, store, work, tx, True)
+                self.assertEqual(installed, old)
+        self.assertEqual(events, [('install', OVERLAY), ('remove', module.RIBBON),
+                                  ('install', module.RIBBON), ('remove', OVERLAY)])
+        self.assertEqual(len(journal), 4)
+
+    def test_install_new_companion_before_retiring_old_in_either_direction(self):
+        module = self.module
+        for source, target in ((module.RIBBON, OVERLAY), (OVERLAY, module.RIBBON)):
+            previous = {source: ('1.0.0', {}), target: None}
+            desired = {source: None, target: ('1.0.1', {})}
+            with patch.object(module, 'sync_companion') as sync:
+                module.sync_root_companions(None, desired, previous, type('Store', (), {'uid':0}),
+                                            None, {'id':'a'*32}, target == module.RIBBON)
+                self.assertEqual([call.kwargs['app_id'] for call in sync.call_args_list], [target, source])
+            with patch.object(module, 'sync_companion', side_effect=ValueError('unknown')) as sync:
+                with self.assertRaisesRegex(ValueError, 'unknown'):
+                    module.sync_root_companions(None, desired, previous, type('Store', (), {'uid':0}),
+                                                None, {'id':'a'*32}, target == module.RIBBON)
+                self.assertEqual(sync.call_count, 1)
+                self.assertEqual(sync.call_args.kwargs['app_id'], target)
+
     def test_chooser_rechecked_before_startup_input_and_native_result_required(self):
         device = install_device.LocalDevice.__new__(install_device.LocalDevice)
         device.require_selected_runtime = Mock()

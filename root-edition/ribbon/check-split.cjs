@@ -6,7 +6,7 @@ const [cardDir, overlayDir, edition] = process.argv.slice(2);
 const noRoot = edition === '--no-root';
 async function check(browser) {
   const errors = [];
-  async function load(dir, theme, params) {
+  async function load(dir, theme, params, missing = false) {
     const page = await browser.newPage({
       viewport: { width: 1920, height: 1080 }
     });
@@ -15,10 +15,14 @@ async function check(browser) {
     await page.route('**/*', (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== 'http://localhost') return route.abort();
-      return route.fulfill({ path: path.join(dir, url.pathname) });
+      const file = path.join(dir, url.pathname);
+      if (!require('node:fs').existsSync(file))
+        return route.fulfill({ status: 404 });
+      return route.fulfill({ path: file });
     });
     await page.addInitScript(
-      ({ theme, params, noRoot }) => {
+      ({ theme, params, noRoot, version, missing }) => {
+        if (missing) window.override = { returnValue: false, errorCode: 1 };
         if (noRoot) localStorage.setItem('tvhome.helper.configured', '1');
         window.overlayID = noRoot
           ? 'click.cytv.overlay'
@@ -38,6 +42,48 @@ async function check(browser) {
         window.PalmServiceBridge = function () {
           this.cancel = () => {};
           this.call = (uri, b) => {
+            if (
+              uri.endsWith('/getAppInfo') &&
+              JSON.parse(b).id === window.overlayID
+            ) {
+              var appInfo = {
+                id: window.overlayID,
+                version,
+                defaultWindowType: 'overlay',
+                transparent: true
+              };
+              var result = window.override || { returnValue: true, appInfo };
+              return setTimeout(
+                () => this.onservicecallback(JSON.stringify(result)),
+                0
+              );
+            }
+            if (
+              uri.endsWith('/getInfo') ||
+              uri.endsWith('/listApps') ||
+              uri.endsWith('/getIcons')
+            ) {
+              const apps = [
+                { id: 'test.alpha', title: 'Alpha' },
+                { id: 'test.beta', title: 'Beta' }
+              ];
+              const reply = {
+                returnValue: true,
+                root: true,
+                permitted: true,
+                apiVersion: 2,
+                apps,
+                installedIds: apps.map((app) => app.id),
+                icons: apps.map(() => ({
+                  dataUrl:
+                    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+                }))
+              };
+              return setTimeout(
+                () => this.onservicecallback(JSON.stringify(reply)),
+                0
+              );
+            }
             calls.push(JSON.parse(b));
             if (uri === 'luna://click.cytv.home.renewal/setSplitRoute')
               routes.push(JSON.parse(b));
@@ -49,7 +95,13 @@ async function check(browser) {
           };
         };
       },
-      { theme, params, noRoot }
+      {
+        theme,
+        params,
+        noRoot,
+        missing,
+        version: require(path.join(cardDir, 'appinfo.json')).version
+      }
     );
     await page.goto('http://localhost/index.html');
     return page;
@@ -69,6 +121,7 @@ async function check(browser) {
     calls.filter((c) => c.id === window.overlayID)
   );
   assert.equal(preload.preload, 'full');
+  assert.ok(show.params.ribbonLayout.cards.length > 0);
   const overlay = await load(overlayDir, null, preload.params);
   assert.equal(await overlay.locator('.item').first().isVisible(), false);
   await send(overlay, show.params);
@@ -130,6 +183,22 @@ async function check(browser) {
     () => !document.body.classList.contains('editing')
   );
   await home.close();
+  const incomplete = await load(cardDir, 'builtin:ribbon', {}, true);
+  await incomplete.waitForFunction(
+    () => window.RootLauncherRendered && SplitAvailability.available() === false
+  );
+  assert.equal(
+    await incomplete.evaluate(() =>
+      calls.some((c) => c.id === overlayID || c.params?.request === overlayID)
+    ),
+    false
+  );
+  assert.equal(await incomplete.evaluate(() => SplitCard.presenting()), false);
+  if (noRoot)
+    assert.deepEqual(await incomplete.evaluate(() => routes), [
+      { ribbon: false }
+    ]);
+  await incomplete.close();
   const classic = await load(cardDir, null, {});
   await classic.waitForFunction(() => window.RootLauncherRendered);
   if (noRoot)
@@ -161,6 +230,58 @@ async function check(browser) {
     ),
     true
   );
+  await classic.evaluate(async () => {
+    const choice = 'tvhome.theme.choice.v1',
+      trial = 'tvhome.theme.trial.v1';
+    const old = localStorage.getItem(choice);
+    const ribbon = (await ThemeManager.list()).find(
+      (item) => item.id === 'builtin:ribbon'
+    );
+    if (!ribbon) throw Error('Missing built-in Ribbon');
+    async function blocked(action) {
+      try {
+        await action();
+      } catch (error) {
+        if (
+          error.overlayUnavailable &&
+          localStorage.getItem(choice) === old &&
+          !localStorage.getItem(trial) &&
+          !ThemeManager.current().trial
+        )
+          return;
+        throw error;
+      }
+      throw Error('Unverified Overlay accepted');
+    }
+    for (const override of [
+      { returnValue: false, errorCode: 1 },
+      { returnValue: false, bridgeTimeout: true },
+      {
+        returnValue: true,
+        appInfo: {
+          id: overlayID,
+          version: '0.0.0',
+          defaultWindowType: 'overlay'
+        }
+      }
+    ]) {
+      window.override = override;
+      await blocked(() => ThemeManager.selectInstalled(ribbon));
+    }
+    delete window.override;
+    await ThemeManager.begin(ribbon);
+    window.override = { returnValue: false };
+    await blocked(() => ThemeManager.confirm());
+    if (
+      routes.some((r) => r.ribbon) ||
+      calls.some((c) => c.params?.request === overlayID)
+    )
+      throw Error('Changed Home route without Overlay');
+    delete window.override;
+    await ThemeManager.selectInstalled(ribbon);
+    if (ThemeManager.current().id !== ribbon.id)
+      throw Error('Failed after repair');
+  });
   assert.deepEqual(errors, []);
   console.log('Split web pair passed');
 }

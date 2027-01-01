@@ -47,6 +47,38 @@ class SplitCardInput(chooser.ExternalHomeCase):
     def install(self):
         return self.cli.main('external-home', 'home-chooser', chooser.OPERATION)
 
+    def test_explicit_migration_startup_does_not_change_home_or_rearm_itself(self):
+        with self.assertRaises(ValueError):
+            self.cli.manual_card_input('card-on')
+        self.cli.main('external-home', 'home-chooser')
+        self.assertFalse(self.cli.main('status')['card_startup'])
+        self.assertFalse(self.calls)
+        self.assertEqual(self.cli.manual_card_input('card-on')['native_input'], 'active')
+        self.assertTrue(self.cli.main('status')['card_startup'])
+        self.last = dict(type='HDMI_2', appId='com.webos.app.hdmi2')
+        self.assertEqual(self.cli.manual_card_input('card-off')['native_input'], 'disabled')
+        self.assertEqual(self.last['type'], 'HDMI_2')
+        self.assertFalse(self.cli.main('status')['card_startup'])
+        self.startup = 'off'
+        self.assertEqual(self.cli.manual_card_input('card-on')['native_input'], 'preserved-startup-setting')
+        self.assertFalse(self.devices)
+        self.assertFalse((self.root/'persistent-intent.json').exists())
+        self.write_lease('readback')
+        with self.assertRaises(RuntimeError):
+            self.cli.manual_card_input('card-on')
+
+    def test_manual_choice_preserves_input_changed_while_registering(self):
+        self.cli.main('external-home', 'home-chooser')
+        def change(method, payload):
+            if method == 'addDevice':
+                self.last = dict(type='HDMI_2', appId='com.webos.app.hdmi2')
+        self.fault_hook = change
+        self.assertEqual(self.cli.manual_card_input('card-on')['native_input'], 'preserved-startup-setting')
+        self.assertEqual(self.last['type'], 'HDMI_2')
+        self.assertFalse(self.devices)
+        self.assertEqual(self.saved()['phase'], 'disabled')
+        self.assertNotIn('setLastInput', [key for key, value in self.calls])
+
     def test_setup_retry_boot_and_removal_without_sam_mutations(self):
         self.write_lease('readback')
         self.assertEqual(self.install()['native_input'], 'active')
@@ -67,6 +99,15 @@ class SplitCardInput(chooser.ExternalHomeCase):
         self.assertLessEqual({m for m, _ in self.calls}, {
             'getSystemSettings', 'getAllInputStatus', 'getLastInput',
             'setLastInput', 'addDevice', 'deleteDevice'})
+
+    def test_desktop_card_requires_chooser_permission_and_visible_entry(self):
+        self.write_lease('readback')
+        self.app.pop('cytvProductGeneration')
+        self.app.update(cytvSplitDesktop=True, visible=True)
+        with self.assertRaisesRegex(ValueError, 'Verified Root CARD'):
+            self.install()
+        self.app.update(requiredPermissions=['org.webosbrew.homechooser.applications'])
+        self.assertEqual(self.install()['native_input'], 'active')
 
     def test_external_record_alone_does_not_authorize_selection(self):
         self.cli.main('external-home', 'home-chooser')

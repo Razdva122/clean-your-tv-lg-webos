@@ -46,6 +46,8 @@ def zip_paths(versions):
     return {
         ids.HOME + '_' + versions['home'] + '_all.ipk': 'unified-no-root/launcher.ipk',
         ids.HOME + '_' + versions['home'] + '_720p_all.ipk': 'unified-no-root/launcher-720p.ipk',
+        ids.HOME_OVERLAY + '_' + versions['home'] + '_all.ipk': 'unified-no-root/overlay.ipk',
+        ids.HOME_OVERLAY + '_' + versions['home'] + '_720p_all.ipk': 'unified-no-root/overlay-720p.ipk',
         ids.HELPER + '_' + versions['helper'] + '_arm.ipk': 'unified-no-root/helper.ipk',
         'manifest.json': 'unified-no-root/manifest.json',
     }

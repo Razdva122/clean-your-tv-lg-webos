@@ -358,7 +358,9 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
                                      'sha256': manifest['files'][manifest['package']]})
     split = selected.get(OVERLAY) is not None
     if split != ('companion' in release) or (split and (
-            release['companion'] != OVERLAY or not single_tile or release.get('home_chooser_required') is not True)):
+            release['companion'] != OVERLAY or release.get('home_chooser_required') is not True
+            or (not single_tile and (release.get('split_desktop') is not True or migrate))
+            or single_tile and 'split_desktop' in release)):
         raise ValueError('Root Overlay release and installer contract disagree')
     if OVERLAY in selected and any(not installed_companion(INSTALLED, None, app_id=app_id)
                                    for app_id in (OVERLAY, RIBBON)):

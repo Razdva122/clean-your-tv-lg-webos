@@ -15,11 +15,11 @@ for local package checks only. The reserved address cannot serve a TV.
 PYTHONPATH=. .venv-cytv/bin/python homebrew/tests/transition.py build/clean
 ```
 
-On a clean test TV install click.cytv.setup, click.cytv.home and
-click.cytv.helper. Setup checks for conflicting products and Helper refuses
-to start alongside the previous standalone Helper. If an earlier standalone
-test pair exists, Stop it, verify LG Home, then remove its Helper and Home
-through the TV app manager. Remove the old standalone No-root Setup tile.
+On a clean test TV install click.cytv.setup, then click.cytv.home,
+click.cytv.overlay and click.cytv.helper. Setup checks for conflicting products and Helper refuses
+to start alongside the previous standalone Helper. For an existing installation,
+see the [migration prerequisites](../SPLIT-OTA.md) before changing packages.
+A clean install does not preserve a previous profile.
 A new ID does not uninstall another app.
 
 The old cross-app prototype failed on the C3 with access denied on
@@ -75,7 +75,7 @@ An external Stop can publish a new Stop generation before the controller
 reads the command. The standalone Helper disables boot and withdraws its
 own startup input before exit. A pause for installation does not select
 that operation. Confirm the blocked latch, disabled boot service, absence
-of workers and absence of the input before removing a test pair.
+of workers and absence of the input before removing the three packages.
 
 The controller creates the boot activity and must cancel it under its own
 identity. The separate service persists the disabled flag. Check both
@@ -91,8 +91,8 @@ A disabled service flag alone cannot establish scheduler cleanup.
 Every full candidate must pass the `homebrew-catalogs` job. Download the
 artifact of the same name from the selected run and verify `SHA256SUMS`
 from its root. `build.json` identifies the release and source commit.
-`get/apps.json` lists Root and No-root Setup. `ipk/apps.json` lists Home
-and Helper. Each directory also contains its manifests and icons. All four
+`get/apps.json` lists Root and No-root Setup. `ipk/apps.json` lists Home,
+Overlay and Helper. Each directory also contains its manifests and icons. All five
 IPKs are under `packages/`. No-root Setup requests the short component feed
 at `https://cytv.click/ipk/apps.json`.
 

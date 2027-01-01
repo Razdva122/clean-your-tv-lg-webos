@@ -1,14 +1,33 @@
 # Root Ribbon development build
 
+## Standard installers
+
+Homebrew Setup carries the generic CARD and Overlay recipe in one installer.
+Desktop uses the split build for the standard external Home Chooser choice.
+The native routing backend keeps the existing popup. For supported existing
+installations, see [update, optional startup and rollback](OTA.md).
+The private development command below is unnecessary for normal installation.
+
+Home checks Overlay identity, version and window type before previewing
+or confirming Ribbon. A missing companion leaves the existing selection
+intact. If Ribbon was already saved, Home keeps the local grid available.
+Repair the installation and select Ribbon again to request the Home route.
+Home sends the current layout with bounded embedded artwork and input labels.
+Restoring a Ribbon profile requires a paint acknowledgement for that launch.
+
+See [Desktop migration](../../docs/development/NO-ROOT-DESKTOP-SPLIT.md)
+for Developer Mode and [No-root OTA](../../homebrew/SPLIT-OTA.md)
+for supervised updates.
+
 ## CARD and Overlay development pair
 
-Build from a checkout with the normal TV web dependencies and a private
-inventory containing at least one visible application. Use an unused output
-directory. The optional check runs Chrome against the packaged web assets and
+Build with the normal TV web dependencies and use an unused output
+directory. By default Home discovers apps on the TV. To test a private
+inventory, add `--inventory /path/to/inventory.json` with at least one visible app. The optional check runs Chrome against the packaged web assets and
 simulates the platform bridge.
 
 ```sh
-python3 root-edition/ribbon/build_split.py --inventory /path/to/inventory.json --output build/split --check
+python3 root-edition/ribbon/build_split.py --output build/split --check
 node --test root-edition/ribbon/split-*.test.cjs
 ```
 

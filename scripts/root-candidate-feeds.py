@@ -345,7 +345,8 @@ def stage_pair_catalog(payload, stage, manifest):
         dest.parent.mkdir(parents=True, exist_ok=True)
         with dest.open('xb') as stream:
             stream.write(raw)
-    for name in (*ids.GRAPHICS.values(), 'helper.ipk'):
+    extra = list(ids.OVERLAY_GRAPHICS.values()) if 'unified-no-root/overlay.ipk' in manifest['files'] else []
+    for name in (*ids.GRAPHICS.values(), *extra, 'helper.ipk'):
         copy('unified-no-root/' + name, name)
     for name in manifest['files']:
         if name.startswith(('pair-catalog/root/', 'pair-catalog/root-720p/')):

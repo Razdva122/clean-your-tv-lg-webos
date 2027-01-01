@@ -55,7 +55,7 @@ def audit(homebrew, desktop, pair):
     manifest = package.verify_payload(desktop)
     assert manifest['canonical_root'] and manifest['unified_no_root']
     assert not (desktop / 'updater.ipk').exists() and 'legacy_root_beta' not in manifest
-    for app, filename in ((ids.HOME, 'launcher.ipk'), (ids.HELPER, 'helper.ipk')):
+    for app, filename in ((ids.HOME, 'launcher.ipk'), (ids.HOME_OVERLAY, 'overlay.ipk'), (ids.HELPER, 'helper.ipk')):
         source, = pair.rglob(app + '_*.ipk')
         data = (desktop / 'unified-no-root' / filename).read_bytes()
         assert source.read_bytes() == data
@@ -70,7 +70,7 @@ def audit(homebrew, desktop, pair):
         assert all(client.startswith('click.cytv.') for client in plan['client.json'])
         assert (ids.ROOT_INSTALLER in plan['client.json']) == (generation == 2)
         assert (ids.ROOT_UPDATER in plan['client.json']) == (generation == 1)
-    print('Verified both channels, Root baseline, permissions and standalone pair')
+    print('Verified both channels, Root baseline, permissions and standalone triple')
 
 
 if __name__ == '__main__':

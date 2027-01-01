@@ -26,7 +26,7 @@ class CurrentIdentities(unittest.TestCase):
         manifest = prefix + 'overlay-companion/manifest.json'
         overlay = prefix + 'overlay-companion/files/apps.js'
         files = {manifest: b'{}', overlay: b'old', prefix + 'split-card.js': b'split'}
-        self.assertEqual(package.companion_protocol(files, ids.ROOT_HOME), 3)
+        self.assertEqual(package.companion_protocol(files, ids.ROOT_HOME), 4)
         inventory = {'apps': [{'id': 'test.app', 'title': 'Example'}]}
         raw = package.ipk(ids.ROOT_HOME, '0.0.1', files)
         data, _ = package.personalize(raw, ids.ROOT_HOME, inventory)

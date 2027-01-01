@@ -322,7 +322,7 @@ def _native_set(pair,deadline):
   if attempt<4:time.sleep(.05)
  raise ValueError('Native remembered input was not verified')
 
-def native_input_enable():
+def native_input_enable(*,check_selection=False):
  """Explicit healthy enable only; uncertain operations must recover first."""
  deadline=time.monotonic()+1.5
  saved=_native_read();present=_native_entry(deadline)
@@ -339,6 +339,12 @@ def native_input_enable():
  _native_save(saved)  # A timeout is uncertainty, not permission to replay addDevice.
  _native_call('addDevice',{'appId':CANDIDATE,'pigImage':'','mvpdIcon':''},deadline)
  if not _native_entry(deadline):raise ValueError('Native input registration was not verified')
+ if check_selection:
+  startup=_native_call('startupSettings',{'category':'general','keys':['homeAutoLaunch']},deadline)
+  if (startup.get('settings',{}).get('homeAutoLaunch')!='on'
+      or _native_pair(_native_call('getLastInput',{},deadline))!=baseline):
+   native_input_disable()
+   return 'preserved-startup-setting'
  _native_set({'type':'MVPD_IP','appId':CANDIDATE},deadline)
  _native_save(dict(saved,phase='active'))
  return 'active'

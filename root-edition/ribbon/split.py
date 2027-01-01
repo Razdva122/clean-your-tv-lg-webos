@@ -25,6 +25,7 @@ def configure(files, *, no_root=False):
                                    b"var internal = ['click.cytv.root.overlay',")
     for name in ('split-card.js', 'split-routing.js'):
         files[name] = (HERE / name).read_bytes()
+    files['split-card.js'] = (HERE / 'split-availability.js').read_bytes() + files['split-card.js']
     if no_root:
         files['split-card.js'] = files['split-card.js'].replace(OVERLAY.encode(), b'click.cytv.overlay')
         files['split-routing.js'] = (HERE / 'helper-routing.js').read_bytes()
@@ -38,8 +39,12 @@ def configure(files, *, no_root=False):
     </style></head>""")
     entry = b'window.HomePresentationController = null;'
     app = once(files['app.js'], entry, entry + b"""
+  window.installSplitAvailability(callLuna, """ + encoded(info['version']).strip() + b", " +
+        encoded('CYTV Overlay' if no_root else 'CYTV Setup').strip() + b""", showToast);
   window.installSplitRouting(callLuna);
-  window.installSplitCard(callLuna, ribbonSnapshot, editRibbonTile, function () {
+  window.installSplitCard(callLuna, function () {
+    return window.splitSnapshot(orderedApps(), library.showAddApp(), inputSources ? inputSources.list() : []);
+  }, editRibbonTile, function () {
     return !!(moveState || pickerOpen || tileEditMode || undoState || previewDialogOpen() ||
       focusZone === 'inputs' || (window.RenewalPanel && window.RenewalPanel.isOpen()));
   }, focusRibbonTile);""")
@@ -69,6 +74,8 @@ def configure(files, *, no_root=False):
       }, 5000);
     }
 """ + app[end:]
+    app = once(app, b'            applyInstalledApps(request, apps, installedIds, token);',
+               b'            applyInstalledApps(request, apps, installedIds, token);\n            window.SplitCard.catalogChanged();')
     files['app.js'] = app
     add_ready_event(files)
     wallpaper = once(files['wallpaper.js'], b"owner === 'decoder-context'",
@@ -88,6 +95,8 @@ def overlay_files(files, *, no_root=False):
     overlay['index.html'] = (HERE / 'split-overlay.html').read_bytes()
     for name in ('split-overlay.css', 'split-overlay.js'):
         overlay[name] = (HERE / name).read_bytes()
+    overlay['split-overlay.js'] = once(overlay['split-overlay.js'], b'cytv.split.layout.v2',
+                                       b'cytv.split.layout.v2.' + info['version'].encode('ascii'))
     if no_root:
         info.update(id='click.cytv.overlay')
         overlay['appinfo.json'] = encoded(info)

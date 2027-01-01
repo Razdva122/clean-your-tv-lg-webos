@@ -23,7 +23,7 @@ def build(output, inventory, version, resolution, *, installer_cache=None):
         bind_sources(tree)
         run_tree(tree, 'root-edition/build.py', '--output', str(output),
                  '--version', version, '--resolution', resolution, '--home-chooser',
-                 '--single-tile', '--split-inventory', str(inventory.resolve()))
+                 '--single-tile', *(['--split-inventory', str(inventory.resolve())] if inventory else ['--split-overlay', '--export-split']))
 
         from cytv import package_identity as ids
         package, = (output / 'root').glob('*.ipk')
@@ -73,7 +73,7 @@ def check(output):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--inventory', required=True, type=Path)
+    parser.add_argument('--inventory', type=Path, help='Private development only. Omit for device-local discovery.')
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--version', default='0.0.1')
     parser.add_argument('--resolution', choices=('1920x1080', '1280x720'), default='1920x1080')

@@ -300,6 +300,8 @@ class LocalDevice:
         if compositor:
             deploy.require_compositor_bundle(release)
         verify_bundle(self.payload/'root-updater')
+        if product and APP == 'click.cytv.root.home':
+            self.require_no_root_overlay_absent(self.apps())
         self.single_tile = release.get('product_generation') == 2
         if options['prepare_supervisor']:
             supervisor = self.system_setup().verify_bundle(self.payload/'supervisor')
@@ -1222,6 +1224,28 @@ class LocalDevice:
             state = 'absent'
         return checkpoint['boot'], state
 
+    def require_no_root_overlay_absent(self, present):
+        # The independent No-root Overlay is owned by the No-root cleanup
+        # protocol. It must not be adopted or swept by a Root-only installer.
+        if APP == 'click.cytv.root.home':
+            if 'click.cytv.overlay' in present:
+                raise ValueError('project_apps_remain')
+            self.absent('click.cytv.overlay')
+
+    def original_root_layout(self, present, uid):
+        # Only a verified original popup qualifies for a nine-package receipt.
+        # Missing, partial or conflicting evidence retains the broader checks.
+        overlay = 'click.cytv.root.overlay'
+        if not {APP, 'click.cytv.root.ribbon.popup'} <= present or overlay in present:
+            return 'expanded'
+        from package_identity import identity
+        try:
+            self.absent(overlay)
+            info = identity(APP, installed=INSTALLED, uid=uid, full=True)
+        except (ValueError, KeyError, OSError, RuntimeError):
+            return 'expanded'
+        return 'popup' if info.get('defaultWindowType') == 'popup' else 'expanded'
+
     def clean_remove(self, record, save, *, resume=False):
         """Full removal using current support, old snapshots and original locks."""
         from clean_removal import locks, routes, remove_packages, restore_registrations, validate_restored_root_api, boot_format, verified_restart, cleanup_step
@@ -1264,6 +1288,11 @@ class LocalDevice:
                 private=self.shared_cleanup('inventory',record)
             record['cleanup_staging_ids']=private.get('staging_ids',[])
             if private.get('external_update_hint'):record['previous_update_status']=private['external_update_hint']
+            if APP == 'click.cytv.root.home':
+                present = self.apps()
+                self.require_no_root_overlay_absent(present)
+                if 'original-writers-fenced' not in record['done'] and 'root_layout' not in record:
+                    record['root_layout'] = self.original_root_layout(present, uid)
             if 'original-writers-fenced' not in record['done']:
                 # A component that held its own lock before our first attempt
                 # may have advanced since the initial snapshot. Preserve both
@@ -2356,7 +2385,9 @@ class LocalDevice:
         homes = {app for app in checked if PREVIOUS_COMPONENTS.get(app, app) == 'com.gathin.tvhome'}
         roots = {app for app in checked if PREVIOUS_COMPONENTS.get(app, app) == APP}
         recovery = {app+'.service.recovery' for app in roots}
-        if self.apps().intersection(checked):raise ValueError('project_apps_remain')
+        present = self.apps()
+        self.require_no_root_overlay_absent(present)
+        if present.intersection(checked):raise ValueError('project_apps_remain')
         for app in checked:self.absent(app)
         if check_routes:
             from provision import completed_stock_cleanup

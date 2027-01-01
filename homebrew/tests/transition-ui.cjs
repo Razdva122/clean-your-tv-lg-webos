@@ -11,6 +11,7 @@ const { chromium } = require('playwright');
     page.setDefaultTimeout(5000);
     const installed = new Set();
     const launches = [];
+    let mixed = false;
     let acknowledge;
     const waitForLaunch = () =>
       new Promise((resolve, reject) => {
@@ -26,6 +27,15 @@ const { chromium } = require('playwright');
     await page.exposeFunction('rpc', (uri, args) => {
       if (uri.endsWith('/getAppLoadStatus'))
         return { returnValue: true, exist: installed.has(args.appId) };
+      if (uri.endsWith('/getAppInfo')) {
+        const appInfo = require(
+          path.join(process.argv[2], 'applications', args.id, 'appinfo.json')
+        );
+        return {
+          returnValue: true,
+          appInfo: mixed ? { ...appInfo, cytvTripleOTA: 0 } : appInfo
+        };
+      }
       assert.equal(uri, 'luna://com.webos.applicationManager/launch');
       launches.push(args);
       acknowledge();
@@ -71,6 +81,18 @@ const { chromium } = require('playwright');
     await Promise.all([waitForLaunch(), page.locator('#catalog').click()]);
     installed.add('click.cytv.home');
     installed.add('click.cytv.helper');
+    await page.reload();
+    await page
+      .locator('#heading')
+      .getByText(/CYTV Overlay/)
+      .waitFor();
+    assert(await page.locator('#pair').isHidden());
+    installed.add('click.cytv.overlay');
+    mixed = true;
+    await page.reload();
+    await page.getByText(/components do not match/).waitFor();
+    assert(await page.locator('#pair').isHidden());
+    mixed = false;
     await page.reload();
     await Promise.all([waitForLaunch(), page.locator('#pair').click()]);
     assert.deepEqual(launches, [

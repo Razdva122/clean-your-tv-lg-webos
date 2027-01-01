@@ -77,9 +77,18 @@ def verify_root_build(read, manifest, version, *, variant, canonical=False):
                     raise ValueError('Root verifier runtime mismatch')
     native = manifest['root_backends']['c1-native-gate']['graphics']
     for resolution, suffix in (('1920x1080', ''), ('1280x720', '-720p')):
-        for compositor in (False, True):
-            folder = ('root-c1' if compositor else 'root') + suffix
+        variants = ['root', 'root-c1']
+        if manifest.get('root_chooser') is True:
+            if legacy or root_app != ids.ROOT_HOME or not manifest.get('canonical_root'):
+                raise ValueError('Unexpected Root Chooser variant')
+            variants.append('root-chooser')
+        for layout in variants:
+            compositor = layout == 'root-c1'
+            split = layout == 'root-chooser'
+            folder = layout + suffix
             selected = native[resolution] if compositor else manifest['graphics'][resolution]['root']
+            if split:
+                selected = selected.replace('root', 'root-chooser')
             if selected != folder:
                 raise ValueError('Incorrect Root graphics')
             release = json.loads(member(folder + '/release.json'))
@@ -106,12 +115,20 @@ def verify_root_build(read, manifest, version, *, variant, canonical=False):
                 raise ValueError('Root application/service version or resolution mismatch')
             prefix = 'usr/palm/applications/' + root_app + '/'
             recovery_only = b'window.CYTVRootRecoveryOnly=true;' in files[prefix + 'index.html']
+            if split and (app.get('cytvSplitDesktop') is not True or 'cytvProductGeneration' in app
+                    or app.get('defaultWindowType') != 'card' or app.get('visible') is not True
+                    or release.get('home_chooser_required') is not True
+                    or release.get('companion') != ids.ROOT_OVERLAY or release.get('split_desktop') is not True
+                    or release.get('automatic_updates') is not False
+                    or package.companion_protocol(files, root_app) != 4):
+                raise ValueError('Invalid Desktop Root CARD and Overlay')
             if (recovery_only != (legacy or compositor)
                     or service.get('name') != root_app + '.service'
                     or app.get('supportQuickStart') is not (True if compositor else None)
                     or service.get('screensaverProtocol') != (None if compositor else 1)
                     or ('screensaver-v1' in release['capabilities']) != (not compositor)
-                    or any((prefix + slug + '-companion/manifest.json' in files) != (not compositor)
-                           for slug in ('ribbon', 'screensaver'))):
+                    or (prefix + 'overlay-companion/manifest.json' in files) != split
+                    or (prefix + 'ribbon-companion/manifest.json' in files) != (not compositor and not split)
+                    or (prefix + 'screensaver-companion/manifest.json' in files) != (not compositor)):
                 raise ValueError('Root Home feature mismatch')
     return updater_versions

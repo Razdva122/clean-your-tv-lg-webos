@@ -1,4 +1,4 @@
-"""Fresh desktop delivery of the Homebrew pair. The TV owns its pairing."""
+"""Desktop delivery and repair of the Homebrew components. The TV owns its pairing."""
 import hashlib
 import json
 
@@ -9,11 +9,83 @@ from .single_tile_maintenance import digests
 # Distinct plan order keeps all historical observer programs byte-identical.
 FILES = ['launcher.ipk', 'helper.ipk']
 PAIR = (ids.HOME, ids.HELPER)
+TRIPLE = (ids.HOME, ids.HOME_OVERLAY, ids.HELPER)
+TRIPLE_FILES = ['launcher.ipk', 'overlay.ipk', 'helper.ipk']
+SPLIT_NAMES = (*ids.GRAPHICS.values(), *ids.OVERLAY_GRAPHICS.values(), 'helper.ipk')
 HISTORICAL = (*ids.CURRENT_COMPONENTS, 'com.cleanyourtv.updater',
               'io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper',
               'io.github.razdva122.cytvdesktopsetup', 'io.github.razdva122.cytvinstaller')
 CONFLICTS = (*PAIR, *ids.ROOT_CONFLICTS, *HISTORICAL, ids.NO_ROOT_SETUP)
 CONFLICT = 'Check the existing Clean Your TV installation before continuing.'
+
+
+def split_manifest(hashes):
+    if set(hashes) != set(SPLIT_NAMES):
+        raise ValueError('Incomplete unified package set')
+    return dict(schema=2, files=hashes, graphics=ids.GRAPHICS, overlay_graphics=ids.OVERLAY_GRAPHICS,
+                home=ids.HOME, overlay=ids.HOME_OVERLAY, helper=ids.HELPER,
+                home_version=ids.HOME_VERSION, helper_version=ids.HELPER_VERSION)
+
+
+def split_component(app, info):
+    if (info.get('id') != app or 'cytvPairOTA' in info or 'cytvProductGeneration' in info
+            or any(type(info.get(k)) is not int or info[k] != 1
+                   for k in ('cytvSplitOverlay', 'cytvTripleOTA'))):
+        return False
+    if app == ids.HOME_OVERLAY:
+        return ('cytvTwoPackage' not in info and info.get('visible') is False
+                and info.get('defaultWindowType') == 'overlay' and info.get('transparent') is True)
+    return (info.get('cytvTwoPackage') is True and info.get('visible', True) is True
+            and (app == ids.HELPER or app == ids.HOME and info.get('defaultWindowType') == 'card'
+                 and info.get('transparent') is False))
+
+
+def verify_split_package(name, raw):
+    """Same closure for producer, independent build check and installer."""
+    by_name = {v: (ids.HOME, ids.HOME_SERVICE, k) for k, v in ids.GRAPHICS.items()}
+    by_name.update({v: (ids.HOME_OVERLAY, None, k) for k, v in ids.OVERLAY_GRAPHICS.items()})
+    by_name['helper.ipk'] = ids.HELPER, ids.HELPER_SERVICE, None
+    app, service, resolution = by_name[name]
+    version = ids.HELPER_VERSION if app == ids.HELPER else ids.HOME_VERSION
+    base = 'usr/palm/applications/' + app + '/'
+    meta_name = 'usr/palm/packages/' + app + '/packageinfo.json'
+    files = package.data_files(raw)
+    info = json.loads(files[base + 'appinfo.json'])
+    meta = json.loads(files[meta_name])
+    prefixes = [base]
+    if service:
+        folder = 'usr/palm/services/' + service + '/'
+        prefixes.append(folder)
+        registration = json.loads(files[folder + 'services.json'])
+        node = json.loads(files[folder + 'package.json'])
+        if (registration.get('id') != service or node.get('name') != service
+                or node.get('version') != version or folder + node['main'] not in files):
+            raise ValueError('Invalid unified service')
+    if (not split_component(app, info) or info.get('version') != version
+            or meta != dict(id=app, app=app, version=version, services=[service] if service else [])
+            or resolution and (info.get('resolution') != resolution
+                or files.get(base + 'apps.js') != b'window.TV_APPS = {apps:[],inputs:[]};\n'
+                or base + ('split-card.js' if service else 'split-overlay.js') not in files)
+            or any((path != meta_name and not path.startswith(tuple(prefixes)))
+                   or '/state/' in path and (data or not path.endswith('/.keep'))
+                   for path, data in files.items())):
+        raise ValueError('Unexpected unified package contents')
+    return app, version
+
+
+def split_packages(read, resolution, manifest):
+    if manifest != split_manifest(manifest['files']):
+        raise ValueError('Invalid unified manifest')
+    bundles, versions, expected = {}, {}, {}
+    for name, source in zip(TRIPLE_FILES, (ids.GRAPHICS[resolution], ids.OVERLAY_GRAPHICS[resolution], 'helper.ipk')):
+        raw = read(source)
+        if hashlib.sha256(raw).hexdigest() != manifest['files'][source]:
+            raise ValueError('Embedded payload integrity mismatch')
+        app, version = verify_split_package(source, raw)
+        bundles[name] = raw
+        versions[app] = version
+        expected.update({path: sha for path, sha in digests(raw).items() if '/state/' not in path})
+    return bundles, versions, expected
 
 
 def packages(installer, resolution):
@@ -27,6 +99,10 @@ def packages(installer, resolution):
     if root.is_symlink() or installer.manifest.get('unified_no_root') is not True:
         raise ValueError('Embedded payload integrity mismatch')
     manifest = json.loads(read('manifest.json'))
+    if type(manifest.get('schema')) is not int:
+        raise ValueError('Invalid unified manifest')
+    if manifest['schema'] == 2:
+        return split_packages(read, resolution, manifest)
     versions = {ids.HOME: ids.HOME_VERSION, ids.HELPER: ids.HELPER_VERSION}
     if (manifest.get('schema') != 1 or manifest.get('graphics') != ids.GRAPHICS or
             (manifest.get('home'), manifest.get('helper')) != PAIR or
@@ -100,36 +176,64 @@ def require_pair_updates(installer):
     if installer.profile.get('connection') != 'root-ssh':
         raise UserError('On-TV system updates require root SSH access and Node.js 8+. Unrooted TVs use the computer installer.')
     installed = {app['id'] for app in installer.installed_apps()}
-    if not installed.issuperset(PAIR) or installed.intersection((*HISTORICAL, *ids.ROOT_CONFLICTS)):
+    if not installed.issuperset(PAIR) or installed.intersection((*HISTORICAL, *ids.ROOT_CONFLICTS)) - {ids.HOME_OVERLAY}:
         raise UserError(CONFLICT, reason_code='existing-installation')
+    if ids.HOME_OVERLAY in installed:
+        infos = {}
+        for app in TRIPLE:
+            info = app_metadata(installer, app)
+            if not split_component(app, info) or not info.get('version'):
+                raise UserError(CONFLICT, reason_code='existing-installation')
+            infos[app] = info
+        home, overlay = infos[ids.HOME], infos[ids.HOME_OVERLAY]
+        if (home.get('resolution') not in ids.GRAPHICS or home['resolution'] != overlay.get('resolution')
+                or home['version'] != overlay['version']):
+            raise UserError(CONFLICT, reason_code='existing-installation')
+        return
     for app in PAIR:
         info = app_metadata(installer, app)
         if (info.get('id') != app or info.get('cytvTwoPackage') is not True
                 or type(info.get('cytvPairOTA')) is not int or info['cytvPairOTA'] != 1
-                or 'cytvProductGeneration' in info or info.get('visible', True) is not True):
+                or any(k in info for k in ('cytvProductGeneration', 'cytvSplitOverlay', 'cytvTripleOTA'))
+                or info.get('visible', True) is not True):
             raise UserError('Use the installer for the installed Clean Your TV version.')
 
 
 def require_managed_updates(installer):
     # A unified installer can still service an older, managed installation.
     # Gate on actual installed IDs before uploading or provisioning anything.
-    if any(app['id'] in PAIR for app in installer.installed_apps()):
+    if any(app['id'] in TRIPLE for app in installer.installed_apps()):
         raise UserError('Use the installer for the installed Clean Your TV version.')
 
 
 def require_clean(installer):
-    if (installer.profile['edition'] != 'no-root' or installer.store.pending(installer.profile)
-            or any(a['id'] in CONFLICTS for a in installer.installed_apps())):
+    """Allow only an empty installation or an exact missing-panel repair."""
+    if installer.profile['edition'] != 'no-root' or installer.store.pending(installer.profile):
+        raise UserError(CONFLICT, reason_code='existing-installation')
+    present = [a['id'] for a in installer.installed_apps() if a['id'] in CONFLICTS]
+    repair = sorted(present) == sorted(PAIR)
+    if present and not repair:
         raise UserError(CONFLICT, reason_code='existing-installation')
     for app in CONFLICTS:
-        installer.verify_absent(app)
+        if app not in present:
+            installer.verify_absent(app)
     installer._check_root_routing()
-    if installer.profile.get('connection') == 'root-ssh':
-        return installer._read_root_handoff(fresh_only=False)
+    handoff = installer._read_root_handoff(fresh_only=False) if installer.profile.get('connection') == 'root-ssh' else None
+    return repair, handoff
+
+
+def verify_repair_source(installer, expected):
+    """Match immutable files. Never read or replace the profile, key or Stop state."""
+    from .single_tile_setup import app_metadata
+    for app in PAIR:
+        if not split_component(app, app_metadata(installer, app)):
+            raise UserError(CONFLICT, reason_code='existing-installation')
+        no_root_observer.files_match(installer, {path: digest for path, digest in expected.items()
+            if any('/' + component + '/' in path for component in (app, app + '.renewal', app + '.service'))})
 
 
 def selected_packages(installer):
-    """Select the same verified pair for read-only estimates and fresh installs."""
+    """Select the same verified packages for read-only estimates and fresh installs."""
     resolution = graphics.probe(installer.remote, installer.tv_info)
     if not resolution:
         raise UserError('TV graphics capability could not be verified. Installation has not started.',
@@ -143,23 +247,36 @@ def selected_packages(installer):
 
 
 def install(installer, ask, write, yes):
-    initial = require_clean(installer)
+    # Select a repair only when both current owners exist and the panel
+    # is absent. A legacy pair must use supervised migration, never overwrite.
+    repair, initial = require_clean(installer)
     installer.preflight(install=True, defer_helper=True)
     bundles, versions, expected = selected_packages(installer)
+    if repair:
+        if tuple(versions) != TRIPLE:
+            raise UserError(CONFLICT, reason_code='existing-installation')
+        verify_repair_source(installer, expected)
+        bundles = {'overlay.ipk': bundles['overlay.ipk']}
+        versions = {ids.HOME_OVERLAY: versions[ids.HOME_OVERLAY]}
     write.heading('Versions on the TV → versions in this installer')
     for app, version in versions.items():
         write(app + ' ' + version)
-    write('Pairing is a separate step: when the TV asks, approve CYTV with your remote.')
+    if not repair:
+        write('Pairing is a separate step: when the TV asks, approve CYTV with your remote.')
     if not yes and not prompts.confirm('Install these versions?', ask, write, default=True):
         return False
     root = installer.profile.get('connection') == 'root-ssh'
     ramfs = storage.install(installer.remote, bundles, installer.progress, no_root_root_ssh=root)
-    if initial != require_clean(installer) or initial != getattr(installer, '_root_handoff', None):
+    if (repair, initial) != require_clean(installer) or initial != getattr(installer, '_root_handoff', None):
         raise UserError('The Clean Your TV installation changed.', reason_code='pending-operation')
+    if repair:
+        verify_repair_source(installer, expected)
     installer.outcome.begin()
     pending = no_root_observer.begin(installer, 'install', bundles, versions, expected, {},
-                                      maintenance=FILES, ramfs=ramfs)
+                                      maintenance=list(bundles), ramfs=ramfs)
     result = installer.continue_no_root(pending)
     if result.get('maintained') != 'no-root' or installer.store.pending(installer.profile):
         raise UserError('The TV package result could not be verified.', reason_code='pending-operation')
+    if repair:
+        installer.tv_info['overlay_repaired'] = True
     return True

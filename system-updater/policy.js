@@ -11,6 +11,7 @@ var ROOT_NODE012 = false;
 var REPO = 'https://github.com/Razdva122/clean-your-tv-lg-webos/releases/';
 var IDENTITIES = {
   home: 'com.gathin.tvhome',
+  overlay: 'click.cytv.overlay',
   helper: 'com.local.nativehome',
   updater: 'com.cleanyourtv.updater',
   root: 'com.cleanyourtv.root.preview',
@@ -134,7 +135,15 @@ function validate(m, schema = generation()) {
     !fields(m, required) ||
     (schema !== 1 && schema !== 2) ||
     m.schema !== schema ||
-    (m.supervisor !== 1 && m.supervisor !== 2 && m.supervisor !== 3) ||
+    (m.supervisor !== 1 &&
+      m.supervisor !== 2 &&
+      m.supervisor !== 3 &&
+      m.supervisor !== 4) ||
+    (m.supervisor === 4 &&
+      (schema !== 2 ||
+        IDENTITIES.home !== 'click.cytv.home' ||
+        !m.minimumSupervisorVersion ||
+        compare(m.minimumSupervisorVersion, '1.2.13') < 0)) ||
     (m.supervisor === 3 &&
       (!m.minimumSupervisorVersion ||
         compare(m.minimumSupervisorVersion, '1.2.12') < 0)) ||
@@ -154,6 +163,8 @@ function validate(m, schema = generation()) {
   version(m.release.slice(1));
   var seen = {},
     names = (schema === 2 ? SINGLE_TILE_SETS : SETS)[m.edition];
+  if (m.supervisor === 4 && m.edition === 'no-root')
+    names = ['overlay', 'home', 'helper'];
   if (m.components.length !== names.length)
     throw Error('incomplete-system-release');
   m.components.forEach(function (c) {
@@ -198,6 +209,30 @@ function validate(m, schema = generation()) {
     )
       throw Error('invalid-component-asset');
   });
+  if (m.supervisor === 4 && m.edition === 'no-root') {
+    var byName = {};
+    m.components.forEach(function (item) {
+      byName[item.name] = item;
+    });
+    if (
+      byName.home.version !== byName.overlay.version ||
+      byName.overlay.url !==
+        byName.home.url.replace(
+          '/' + IDENTITIES.home + '_',
+          '/' + IDENTITIES.overlay + '_'
+        ) ||
+      byName.helper.url !==
+        REPO +
+          'download/' +
+          m.release +
+          '/' +
+          IDENTITIES.helper +
+          '_' +
+          byName.helper.version +
+          '_arm.ipk'
+    )
+      throw Error('mismatched-overlay-release');
+  }
   if (ROOT_NODE012) {
     var versions = {};
     m.components.forEach(function (c) {

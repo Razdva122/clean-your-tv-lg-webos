@@ -471,6 +471,11 @@
       });
   }
 
+  function checkCompanion(s) {
+    if (s && s.id === 'builtin:ribbon' && root.SplitAvailability)
+      return root.SplitAvailability.verify();
+  }
+
   function begin(s, immediate, browserPack) {
     if (s && s.unavailable)
       return Promise.reject(Error('Theme is not installed'));
@@ -479,6 +484,10 @@
     var token = ++generation;
     return start()
       .then(environment)
+      .then(function () {
+        if (token !== generation) throw Error('Cancelled');
+        return checkCompanion(s);
+      })
       .then(function () {
         if (token !== generation) throw Error('Cancelled');
         var saved = selection();
@@ -586,13 +595,14 @@
         previousWallpaper =
           value.source === 'builtin' ? value.builtinId : value.source;
       }
-      var switchWallpaper =
-        wallpaper && state.previous.id !== active.id
-          ? wallpaper.select('theme').then(function () {
+      return Promise.resolve(checkCompanion(state.choice))
+        .then(function () {
+          if (trial !== state) throw Error('Cancelled');
+          if (wallpaper && state.previous.id !== active.id)
+            return wallpaper.select('theme').then(function () {
               changed = true;
-            })
-          : Promise.resolve();
-      return switchWallpaper
+            });
+        })
         .then(function () {
           if (trial !== state) throw Error('Cancelled');
           if (state.browserPack) {
@@ -623,7 +633,8 @@
             .then(function () {
               if (trial !== state) throw error;
               try {
-                if (!state.browserPack) persist(state.saved);
+                if (!state.browserPack && !error.overlayUnavailable)
+                  persist(state.saved);
               } catch (_) {
                 recover(error.message);
                 throw error;

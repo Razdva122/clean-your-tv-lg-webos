@@ -1,4 +1,4 @@
-"""Private Homebrew Channel build for No-root Home, Overlay and Helper."""
+"""Public and private Homebrew Channel builds for No-root Home, Overlay and Helper."""
 import argparse
 import hashlib
 import json
@@ -41,7 +41,10 @@ def configure_home(api, app, renewal, resolution, version, inventory):
                 version=version, cytvHomeWindow='fullscreen')
     info.pop('splashBackground', None)
     app['appinfo.json'] = json.dumps(info).encode()
-    app['apps.js'] = package.inventory_script(inventory)
+    if inventory is not None:
+        app['apps.js'] = package.inventory_script(inventory)
+    elif app['apps.js'] != b'window.TV_APPS = {apps:[],inputs:[]};\n':
+        raise ValueError('Public Home must start with an empty inventory')
     app.pop('no-root-window.js')
     api['configure_profile_prefetch'](app, single_tile=False)
     configure(app, no_root=True)
@@ -78,14 +81,24 @@ def companion(home):
 
 def build(inventory, resolution):
     api = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
-    home = _build_home(api, resolution, True, split_inventory=inventory)
+    home = _build_home(api, resolution, True, split_inventory=inventory, public_split=inventory is None)
     overlay = companion(home)
-    helper = _build_helper(api, True, split=True)
+    helper = _build_helper(api, True, split=True, public_split=inventory is None)
     return [
         entry(home, ids.HOME, ids.HOME_VERSION, 'all', '1. CYTV Home', 'Install Home, Overlay and Helper before opening Helper.'),
         overlay,
         entry(helper, ids.HELPER, ids.HELPER_VERSION, 'arm', '3. CYTV Helper', 'Open Helper and approve LG pairing.'),
     ]
+
+
+def unified_packages():
+    """Desktop and the Homebrew catalog must use identical standalone archives."""
+    api = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
+    yield 'helper.ipk', _build_helper(api, True, split=True, public_split=True)
+    for resolution, name in ids.GRAPHICS.items():
+        home = _build_home(api, resolution, True, public_split=True)
+        yield name, home
+        yield ids.OVERLAY_GRAPHICS[resolution], companion(home)[0]
 
 
 def check(output):

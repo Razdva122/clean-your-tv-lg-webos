@@ -474,10 +474,14 @@ def compile_no_root_helper(app, service, work, scratch, *, source_root=ROOT):
     return pack_app(app, service, architecture='arm', helper=True)
 
 
-def stage_unified_no_root_packages(payload):
-    """Stage only the clean Homebrew pair, without desktop pairing or inventory."""
+def stage_unified_no_root_packages(payload, *, split=False):
+    """Stage the clean Homebrew components, without desktop pairing or inventory."""
     from cytv import package_identity as ids
-    from homebrew.two_package import unified_packages
+    if split:
+        from homebrew.split_no_root import unified_packages
+        from cytv.unified_no_root import split_manifest, verify_split_package
+    else:
+        from homebrew.two_package import unified_packages
     from homebrew.component_catalog import encode, verify_no_root_control
     output = Path(payload) / 'unified-no-root'
     if os.path.lexists(output):
@@ -490,11 +494,19 @@ def stage_unified_no_root_packages(payload):
         expected = {name: (ids.HOME, ids.HOME_SERVICE, ids.HOME_VERSION, 'all', resolution)
                     for resolution, name in ids.GRAPHICS.items()}
         expected['helper.ipk'] = (ids.HELPER, ids.HELPER_SERVICE, ids.HELPER_VERSION, 'arm', None)
+        if split:
+            expected.update({name: (ids.HOME_OVERLAY, None, ids.HOME_VERSION, 'all', resolution)
+                             for resolution, name in ids.OVERLAY_GRAPHICS.items()})
         for name, raw in unified_packages():
             if name not in expected or name in files:
                 raise ValueError('Unexpected unified package')
             app, service, version, architecture, resolution = expected[name]
             verify_no_root_control(raw, app, version, architecture)
+            if split:
+                verify_split_package(name, raw)
+                (stage / name).write_bytes(raw)
+                files[name] = hashlib.sha256(raw).hexdigest()
+                continue
             content = package.data_files(raw)
             info = json.loads(content[f'usr/palm/applications/{app}/appinfo.json'])
             metadata = json.loads(content[f'usr/palm/packages/{app}/packageinfo.json'])
@@ -516,7 +528,7 @@ def stage_unified_no_root_packages(payload):
             files[name] = hashlib.sha256(raw).hexdigest()
         if files.keys() != expected.keys():
             raise ValueError('Incomplete unified package set')
-        (stage / 'manifest.json').write_bytes(encode(dict(
+        (stage / 'manifest.json').write_bytes(encode(split_manifest(files) if split else dict(
             schema=1, home=ids.HOME, helper=ids.HELPER,
             home_version=ids.HOME_VERSION, helper_version=ids.HELPER_VERSION,
             graphics=ids.GRAPHICS, files=files)))
@@ -544,9 +556,11 @@ def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratc
     return launcher
 
 
-def stage_root_graphics(directory, version, *, single_tile):
+def stage_root_graphics(directory, version, *, single_tile, split=False):
     for graphics, paths in GRAPHICS.items():
-        subprocess.run([sys.executable, 'root-edition/build.py', '--output', str(directory / paths['root']),
+        folder = paths['root'].replace('root', 'root-chooser') if split and not single_tile else paths['root']
+        subprocess.run([sys.executable, 'root-edition/build.py', '--output', str(directory / folder),
+                        *(['--home-chooser', '--split-overlay'] if split else []),
                         '--version', version, '--resolution', graphics,
                         *(['--single-tile'] if single_tile else [])], cwd=ROOT, check=True)
 
@@ -581,7 +595,8 @@ def _prepare_payload(payload, work, versions, *, single_tile=False, fresh_pair=N
         # selectors. Release assembly consumes only the archived candidate.
         catalog = payload / 'pair-catalog'
         catalog.mkdir()
-        stage_root_graphics(catalog, versions['root'], single_tile=True)
+        stage_root_graphics(catalog, versions['root'], single_tile=True, split=True)
+        stage_root_graphics(payload, versions['root'], single_tile=False, split=True)
     keyfilter_guard = stage_c1_root(payload, work, versions['root'], scratch=scratch)
     subprocess.run([sys.executable, 'root-edition/build_updater.py', '--output', str(payload / 'root-updater')], cwd=ROOT, check=True)
     if fresh_pair is None:
@@ -626,7 +641,7 @@ def _prepare_payload(payload, work, versions, *, single_tile=False, fresh_pair=N
     if fresh_pair is not None:
         for key in ('legacy_root_beta', 'ribbon', 'screensaver', 'screensaver_version', 'lightweight_media'):
             del manifest[key]
-        manifest.update(unified_no_root=True, canonical_root=True, pair_catalog=True,
+        manifest.update(unified_no_root=True, canonical_root=True, root_chooser=True, pair_catalog=True,
                         home_version=ids.HOME_VERSION, helper_version=ids.HELPER_VERSION)
     if single_tile:
         manifest['single_tile'] = {**package.TILE_FILES, 'version': versions['release']}

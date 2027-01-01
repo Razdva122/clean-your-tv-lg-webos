@@ -196,3 +196,64 @@ assert.deepEqual(
   changed.cards
 );
 assert.equal(changed.controller.presenting(), false);
+
+const restoring = card();
+restoring.start();
+restoring.flush();
+let healthy = 0;
+const restoredToken = restoring.calls[1].payload.params.ribbonToken;
+restoring.controller.afterRestore(() => healthy++);
+restoring.send({ ribbonPainted: true, ribbonToken: 'stale' });
+assert.equal(healthy, 0);
+restoring.send({ ribbonPainted: true, ribbonToken: restoredToken });
+restoring.send({ ribbonPainted: true, ribbonToken: restoredToken });
+assert.equal(healthy, 1);
+restoring.controller.afterRestore(() => healthy++);
+assert.equal(healthy, 2);
+const expired = card();
+expired.start();
+expired.flush();
+expired.controller.afterRestore(() => healthy++);
+for (const timer of expired.timers) timer();
+expired.send({
+  ribbonPainted: true,
+  ribbonToken: expired.calls[1].payload.params.ribbonToken
+});
+assert.equal(healthy, 2);
+const ordinary = card('builtin:classic');
+ordinary.start();
+ordinary.controller.afterRestore(() => healthy++);
+assert.equal(healthy, 3);
+const safe = ordinary.window.splitSnapshot(
+  [
+    { id: 'test.one', title: 'One', icon: 'https://example.invalid/icon' },
+    { id: 'test.two', title: 'Two', icon: 'data:image/png;base64,AAAA' },
+    { id: 'click.cytv.root.overlay', title: 'Recursive' },
+    { id: 'bad/app', title: 'Invalid' }
+  ],
+  false,
+  [{ appId: 'com.webos.app.hdmi3', label: 'HDMI' }]
+);
+assert.deepEqual(JSON.parse(JSON.stringify(safe)), {
+  cards: [
+    ['test.one', 'One'],
+    ['test.two', 'Two']
+  ],
+  icons: [['test.two', 'data:image/png;base64,AAAA']],
+  inputs: [['input:com.webos.app.hdmi3', 'HDMI']],
+  showAddApp: false
+});
+for (const early of [true, false]) {
+  const generic = card();
+  generic.window.TV_APPS = { apps: [] };
+  generic.cards = [];
+  if (early) generic.controller.catalogChanged();
+  generic.start();
+  generic.flush();
+  if (!early) {
+    assert.equal(generic.calls.length, 0);
+    generic.controller.catalogChanged();
+    generic.flush();
+  }
+  assert.equal(generic.calls.length, 2);
+}

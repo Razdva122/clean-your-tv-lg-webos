@@ -1,3 +1,53 @@
+// No personal inventory is embedded in a public package. Limit the handoff
+// to display data and small raster icons, never URLs, service state or tokens.
+window.splitSnapshot = function (apps, showAddApp, sources) {
+  'use strict';
+  function allowed(id) {
+    return (
+      typeof id === 'string' &&
+      /^(input:)?[a-zA-Z0-9_.-]{1,250}$/.test(id) &&
+      !/^(input:)?click\.cytv\./.test(id)
+    );
+  }
+  var icons = [],
+    remaining = 96000;
+  var cards = apps
+    .filter(function (app) {
+      return allowed(app.id);
+    })
+    .slice(0, 400)
+    .map(function (item) {
+      var icon = item.icon;
+      if (
+        typeof icon === 'string' &&
+        icon.length <= remaining &&
+        icons.length < 200 &&
+        /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(
+          icon
+        )
+      ) {
+        remaining -= icon.length;
+        icons.push([item.id, icon]);
+      }
+      var card = [item.id, String(item.title || item.id).slice(0, 256)];
+      if (item.input && /^ext:\/\/hdmi:[1-9]$/.test(item.input.source))
+        card.push(item.input.source);
+      return card;
+    });
+  var inputs = sources
+    .filter(function (item) {
+      return allowed(item.appId);
+    })
+    .slice(0, 100)
+    .map(function (item) {
+      return [
+        'input:' + item.appId,
+        String(item.label || item.appId).slice(0, 256)
+      ];
+    });
+  return { cards: cards, icons: icons, inputs: inputs, showAddApp: showAddApp };
+};
+
 // The real Home grid doubles as the first frame. Keep the wallpaper, profile,
 // settings and editing in this CARD throughout the handoff.
 window.installSplitCard = function (call, snapshot, edit, busy, focus) {
@@ -7,8 +57,13 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
   var current,
     deadline,
     pending,
+    health,
+    painted,
     local = false,
-    preloaded = false;
+    preloaded = false,
+    catalogReady = false,
+    waitingCatalog = false,
+    catalogDirty = false;
   function parameters(raw) {
     try {
       var value = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -37,7 +92,8 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
   }
   function release() {
     clearTimeout(deadline);
-    current = null;
+    current = painted = null;
+    catalogDirty = false;
     resumeVideo();
     surface.removeAttribute('data-root-ribbon-delegated');
     surface.removeAttribute('data-root-ribbon-preview');
@@ -78,9 +134,17 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
       6500
     );
   }
+  function checkSaved() {
+    if (!window.SplitAvailability || !ribbon()) return refresh();
+    window.SplitAvailability.refresh(function () {
+      document.dispatchEvent(new Event('split-availability'));
+      refresh();
+    });
+  }
   function refresh() {
     if (!window.RootLauncherRendered || document.hidden || !native) return;
     if (!ribbon()) {
+      health = null;
       release();
       pending = null;
       local = false;
@@ -95,6 +159,8 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
       else edit(action.ribbonEdit, action.ribbonSlot);
     }
     if (current) return;
+    if (window.SplitAvailability && !window.SplitAvailability.available())
+      return resumeVideo();
     if (choosing()) {
       local = false;
       return resumeVideo();
@@ -106,6 +172,16 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
     if (!window.crypto || !window.crypto.getRandomValues) return resumeVideo();
     local = false;
     var first = snapshot().cards[0];
+    if (
+      !first &&
+      !catalogReady &&
+      window.TV_APPS &&
+      !window.TV_APPS.apps.length
+    ) {
+      waitingCatalog = true;
+      resumeVideo();
+      return;
+    }
     if (focus && first) focus(first[0], 0);
     var token = newToken();
     current = token;
@@ -141,17 +217,51 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
     return null;
   }
   window.SplitCard = {
+    // Update health belongs to this presentation, never a later theme switch.
+    afterRestore: function (done) {
+      if (!ribbon() || (current && painted === current)) return done();
+      health = done;
+      setTimeout(function () {
+        if (health === done) health = null;
+      }, 12000);
+    },
     prime: function () {
       // Home can be pressed directly from the chooser before CARD ever
       // relaunches. Seed the standalone cache without activating the strip.
       if (
         native &&
         ribbon() &&
+        (!window.SplitAvailability || window.SplitAvailability.available()) &&
         !current &&
         window.crypto &&
         window.crypto.getRandomValues
       )
         launch(newToken(), true);
+    },
+    catalogChanged: function () {
+      // Discovery can finish before the first render or the overlay probe.
+      catalogReady = true;
+      if (!ribbon() || !window.RootLauncherRendered || document.hidden) return;
+      if (!current && waitingCatalog) return refresh();
+      if (!current) return;
+      if (deadline) {
+        catalogDirty = true;
+        return;
+      }
+      catalogDirty = false;
+      call(
+        'luna://com.webos.applicationManager/launch',
+        {
+          id: 'click.cytv.root.overlay',
+          params: {
+            ribbonToken: current,
+            ribbonLayout: snapshot(),
+            ribbonUpdate: true
+          }
+        },
+        function () {},
+        3000
+      );
     },
     presenting: function () {
       return !!current;
@@ -178,6 +288,13 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
           clearTimeout(deadline);
           deadline = null;
           surface.setAttribute('data-root-ribbon-delegated', '');
+          painted = current;
+          if (catalogDirty) window.SplitCard.catalogChanged();
+          if (health && ribbon()) {
+            var done = health;
+            health = null;
+            done();
+          }
           if (wallpaper) wallpaper.resume('window-focus');
           resumeVideo();
           return;
@@ -188,14 +305,14 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
       release();
       pending = action;
       if (native && native.activate) native.activate();
-      setTimeout(refresh, 0);
+      setTimeout(checkSaved, 0);
     },
     true
   );
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) release();
-    else setTimeout(refresh, 0);
+    else setTimeout(checkSaved, 0);
   });
-  document.addEventListener('ribbon-rendered', refresh);
+  document.addEventListener('ribbon-rendered', checkSaved);
   document.addEventListener('home-theme-change', refresh);
 };

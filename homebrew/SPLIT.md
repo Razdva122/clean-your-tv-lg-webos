@@ -1,4 +1,28 @@
-# No-root CARD and Overlay development catalog
+# No-root CARD, Overlay and Helper
+
+## Unpersonalized packages
+
+Use the [transition build](transition/README.md) to create the catalog used
+for release review. The unpersonalized Home and Overlay packages start with
+an empty app inventory. Home discovers apps on the TV. No TV pairing, app
+inventory or Helper credential belongs in an artifact. Both graphics variants
+share the same Helper. The desktop and Homebrew builders share packaging code
+and the release reference compares their bytes.
+
+Setup offers Home, Overlay and Helper in that order. Before offering a launch,
+it reads installed package metadata through SAM. A mixed set, an old pair or
+an unreadable reply blocks the launch. A missing component is offered through
+the component catalog. Homebrew Channel installs these packages individually.
+Use the [supervised transition](SPLIT-OTA.md) for existing supported pairs.
+
+The shared Home and Helper retain `cytvTwoPackage` for their standalone service
+behavior. All three components declare integer `cytvSplitOverlay` and
+`cytvTripleOTA` markers set to 1. No component declares `cytvPairOTA`.
+The engine accepts the three-component set under schema 2 with supervisor
+protocol 4. A compatible bootstrap must already be installed to process it.
+No signed offer or hardware acceptance is implied by a local build.
+
+## Private inventory experiment
 
 Use the repository Python environment, npm dependencies and the TV build
 prerequisites. The following creates a private Homebrew Channel catalog in a

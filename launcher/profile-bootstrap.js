@@ -129,11 +129,16 @@
           manifest.onerror = manifest.ontimeout = function () {};
           manifest.send();
         }
+        function ready() {
+          if (systemRestore && window.SplitCard)
+            window.SplitCard.afterRestore(rendered);
+          else rendered();
+        }
         if (window.HomeUIReady)
-          window.HomeUIReady.then(rendered, function (error) {
+          window.HomeUIReady.then(ready, function (error) {
             if (window.SystemUpdates) systemError(error);
           });
-        else rendered();
+        else ready();
       };
       document.body.appendChild(s);
     }

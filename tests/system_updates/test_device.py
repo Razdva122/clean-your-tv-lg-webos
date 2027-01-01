@@ -857,3 +857,79 @@ class EngineInfrastructureEvolutionTests(DeviceBase):
         self.assertFalse(self.device._infra_path('runtime/old.py').exists())
         target=self.device._infra_path('runtime/new.py');target.write_bytes(b'foreign')
         with self.assertRaises(ValueError):self.device._retire_infrastructure(old_files,new_files)
+
+
+class SplitDeviceTests(DeviceBase):
+    def test_absence_requires_negative_sam_and_all_empty_slots(self):
+        app = self.mod.IDENTITIES['overlay']
+        for reply in (None, {}, {'returnValue':False,'exist':False},
+                      {'returnValue':True,'exist':True}, {'returnValue':True,'exist':0}):
+            self.device.rpc = lambda *a: reply
+            with self.assertRaises(ValueError):
+                self.device.require_overlay_absent()
+        self.device.rpc = lambda *a: {'returnValue':True,'exist':False}
+        self.device.require_overlay_absent()
+        for folder, name in [('applications', app), ('packages', app), ('services', app+'.service')]:
+            path = self.device.installed_root/'usr/palm'/folder/name
+            path.mkdir(parents=True)
+            with self.assertRaises(ValueError):
+                self.device.require_overlay_absent()
+            path.rmdir()
+
+    def test_stale_sam_window_cannot_confirm_migration(self):
+        item = {'application':'click.cytv.home','version':'1.0.0','name':'home'}
+        info = {'id':item['application'],'version':item['version'],'defaultWindowType':'popup'}
+        self.device.rpc = lambda *a: {'returnValue':True, 'appInfo':info}
+        self.assertTrue(self.device.split_registration(item, False))
+        self.assertFalse(self.device.split_registration(item, True))
+        info['defaultWindowType'] = 'card'
+        self.assertTrue(self.device.split_registration(item, True))
+        info['version'] = '0.0.1'
+        self.assertFalse(self.device.split_registration(item, True))
+
+    def test_remove_only_verified_overlay_with_no_extra_files(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        from system_updater.core import Manager
+        app = self.mod.IDENTITIES['overlay']
+        component = dict(application=app, name='overlay', sha256='9'*64)
+        installed = self.device.installed_root
+        files = ['usr/palm/applications/'+app+'/appinfo.json', 'usr/palm/packages/'+app+'/packageinfo.json']
+        for name in files:
+            path = installed/name
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b'{}')
+        candidate = dict(edition='no-root',schema=2,supervisor=4,components=[component])
+        proof = dict(installEvidence=dict(terminal=dict(success=True)), rollbackEvidence=dict(intent=True,submitted=None))
+        tx = dict(edition='no-root',phase='rolling-back',rollbackAttempted=True, overlayPreviouslyAbsent=True,
+                  prior=dict(supervisor=3),candidate=candidate,components=[proof])
+        self.device.routing_safe = lambda: True
+        self.device.integrity = lambda **kwargs: None
+        self.device._verify_release = lambda *a: None
+        self.device.verify_installed = lambda c: True
+        self.device.split_registration = lambda *a: True
+        self.device.inspect = lambda *a: files
+        self.device.cache_bytes = lambda c: b'fixture'
+        events = []
+        def remove(app_id, timeout):
+            self.assertEqual(app_id, app)
+            events.append('remove')
+            return {'completed':True, 'event':'removed'}
+        self.device.require_overlay_absent = lambda: events.append('confirmed')
+        api = SimpleNamespace(remove=Mock(side_effect=remove))
+        def rollback():
+            self.device.remove_new_overlay(component, lambda _:events.append('submit'),
+                lambda _:events.append('terminal'), lambda:events.append('intent'))
+        with patch.object(Manager, '_load', return_value=tx), patch.dict('sys.modules', observed_install=api):
+            extra = (installed/files[0]).with_name('foreign')
+            extra.write_bytes(b'foreign')
+            with self.assertRaisesRegex(ValueError, 'ownership'):
+                rollback()
+            extra.unlink()
+            proof['installEvidence']['terminal'] = None
+            with self.assertRaisesRegex(ValueError, 'ownership'):
+                rollback()
+            self.assertEqual(events, [])
+            proof['installEvidence']['terminal'] = dict(success=True)
+            rollback()
+            self.assertEqual(events, ['intent', 'submit', 'remove', 'confirmed', 'terminal'])

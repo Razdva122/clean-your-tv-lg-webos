@@ -4,12 +4,22 @@ window.installSplitRouting = function (call) {
   var saved,
     pending,
     hosting = false;
-  function publish() {
+  function desired() {
     if (!window.RootLauncherRendered) return;
     var theme = window.ThemeManager.current();
     if (!theme || theme.trial) return;
     var ribbon = theme.id === 'builtin:ribbon';
-    if (pending !== undefined || saved === ribbon) return;
+    if (ribbon && window.SplitAvailability) {
+      var available = window.SplitAvailability.available();
+      if (available === null) return;
+      ribbon = available;
+    }
+    return ribbon;
+  }
+  function publish() {
+    var ribbon = desired();
+    if (ribbon === undefined || pending !== undefined || saved === ribbon)
+      return;
     pending = ribbon;
     call(
       'luna://com.gathin.tvhome.renewal/setSplitRoute',
@@ -17,13 +27,7 @@ window.installSplitRouting = function (call) {
       function (reply) {
         pending = undefined;
         if (reply && reply.returnValue === true) saved = ribbon;
-        var current = window.ThemeManager.current();
-        if (
-          current &&
-          !current.trial &&
-          (current.id === 'builtin:ribbon') !== ribbon
-        )
-          publish();
+        if (desired() !== ribbon) publish();
       },
       3000
     );
@@ -47,6 +51,7 @@ window.installSplitRouting = function (call) {
     window.CYTVScreenHost.show(p.cytvScreensaver);
     return true;
   }
+  document.addEventListener('split-availability', publish);
   document.addEventListener('ribbon-rendered', publish);
   document.addEventListener('home-theme-change', publish);
   document.addEventListener(

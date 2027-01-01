@@ -1,8 +1,36 @@
 # No-root updates and migration to CARD, Overlay and Helper
 
-Design for review. The [private split build](SPLIT.md) supports a fresh lab
-installation. This document proposes new update behavior. It does not enable
-a feed, authorize a device migration or establish acceptance.
+Development implementation and remaining acceptance requirements. No feed
+has been published or device migration authorized by this document.
+
+## Implemented update path
+
+The [unpersonalized build](SPLIT.md) emits five No-root archives across the two
+graphics variants. Setup receives three components per TV. A paired installation
+on a rooted TV can use a **separately provisioned** System Updater. Only the
+current standalone IDs with a compatible schema 2 engine qualify. Protocol 4
+requires a complete Overlay, Home and Helper set, matching Home and Overlay
+versions, and signed component URLs for the requested graphics resolution.
+A prior pair must have `cytvPairOTA` markers. Pair migration requires strictly
+newer Home and Helper versions. A previous dispatcher that rejects protocol 4
+needs a compatible bootstrap before this offer can be consumed.
+
+The normal explicit update action reserves the browser profile and records
+verified prior Overlay absence for a pair. The adapter checks both SAM and
+on-disk slots before reservation and again before installation. It validates
+all staged archives, suspends control and installs Overlay first. An existing
+triple has a prior Overlay archive. For a pair, rollback removes only the new
+Overlay after terminal install evidence, a matching signed package, exact
+installed inventory and registration checks. Unknown submission outcomes keep
+the recovery journal. Startup input ownership and the Helper Stop generation
+are retained. The health check reads SAM window types before promotion.
+
+The offline rehearsal uses simulated installer and bus effects and synthetic
+prior versions. It does not prove a platform downgrade, profile restoration on
+real firmware or a successful bootstrap upgrade. Developer Mode alone does not
+provide a privileged updater. Do not use manual Homebrew replacements as a
+migration shortcut. The following tables and transaction describe the full
+target and remaining device gates, including cases outside current support.
 
 ## Delivery decision
 
@@ -14,7 +42,7 @@ provide transaction recovery for an occupied installation.
 
 | Installation | Available mechanism | Required change |
 | --- | --- | --- |
-| Developer Mode without root | Homebrew installs packages individually. Desktop can submit and observe installs over the existing Developer Mode connection. | Add an explicit Desktop migration operation with profile transfer and recovery. Keep the existing fresh-only guard. No silent TV-side OTA. |
+| Developer Mode without root | Homebrew installs packages individually. Desktop can submit and observe installs over the existing Developer Mode connection. | Use [Desktop migration](../cytv/no_root_migration.py) with the original older pair archives, Helper stopped, automatic renewal disabled and a verified Home profile. Keep this explicit operation separate from fresh install and missing Overlay repair. No silent TV-side OTA. |
 | Standalone pair on a rooted TV | Only a compatible, provisioned System Updater can apply an authenticated offer. Installing the pair via Homebrew alone does not provision it. | Update the supervisor through a supported bootstrap or matching installer before offering a topology change. Keep Home, Overlay and Helper unprivileged. |
 | Three private lab IPKs | The packages reuse production IDs and versions and contain a supplied app inventory. | Exclude from public downloads, baselines and rollback offers. Use the documented lab Stop and cleanup procedure. |
 
@@ -22,8 +50,9 @@ The distinction is enforced by [Desktop admission](../cytv/unified_no_root.py),
 [supervisor setup](../system-updater/setup.py) and [package verification](../system-updater/device.py).
 The visible shared pair requires both `cytvTwoPackage: true` and integer
 `cytvPairOTA: 1` for schema 2 updates. [The split builder](split_no_root.py)
-and [identity binding](pair_identity.py) use `cytvSplitOverlay: 1` and omit
-the OTA marker. Home and Helper still carry the two-package flag.
+and [identity binding](pair_identity.py) require `cytvSplitOverlay: 1` and
+`cytvTripleOTA: 1` for the public triple. Private, personalized builds omit
+the triple OTA marker. Home and Helper still carry the two-package flag.
 Checking only IDs, versions, this flag or a 2/2 presence count would admit
 a mixed installation. The existing supervisor also rejects embedded
 companion recipes in standalone Home. Keep these checks intact.
@@ -35,7 +64,7 @@ companion recipes in standalone Home. Keep these checks intact.
 | Verified empty slots, stock Home, idle profiles, no competing owner | Fresh install in Home → Overlay → Helper order. Pair only after all three pass readback. |
 | Home alone, with an exact pending operation | Resume that operation using its own capsule and installer. Observe any submitted step first. |
 | Home alone, no matching journal | Distinguish a known independent Home from an incomplete pair. Require an authenticated original package and readable profile. Preserve a genuinely standalone Home on rollback without creating a Helper or input. Unknown ownership blocks changes. Adding Helper needs separate pairing and activation approval. |
-| Same-ID visible pair, exact matching baseline | Eligible for the proposed pair-to-triple transaction after capability checks. A pair without OTA support needs compatible installer assistance. |
+| Same-ID visible pair, exact matching baseline | Eligible for the pair-to-triple transaction after capability checks. A pair without OTA support needs compatible installer assistance. |
 | Older managed Home and Helper, older standalone IDs or hidden components behind a single tile | Use the original owner for maintenance. Cross-ID migration needs a separate profile bridge, fresh LG pairing and verified retirement of old startup ownership. A single tile alone says nothing about the package count. |
 | Same-ID verified triple | Apply only a compatible triple release through its recorded authority. A missing component requires recovery of the original transaction or verified repair. |
 | Root, competing Helper, unknown companion, mixed generations or stale ownership | Stop before mutation. Keep the matching recovery record. Never adopt another application's EIM registration. |
@@ -45,7 +74,7 @@ to every change of owner. Keep a clean switch separate from migration.
 Removing an installation can discard local data and pairing. A failed
 migration must never select that option automatically.
 
-## Public package and updater contract
+## Release requirements
 
 1. Produce unpersonalized Home and Overlay variants for each supported graphics
    resolution and one matching ARM Helper. Use strictly newer component
@@ -84,15 +113,14 @@ migration must never select that option automatically.
    A subsequent triple update needs its own rollback baseline. Check the
    actual installed bytes before any delta or skipped component.
 
-## Proposed transaction
+## Transaction and acceptance requirements
 
 Use one writer per TV. Bind the operation to the existing owner, selected
 artifacts, prior state, destination, observed Stop generation and a stable
 operation ID. Persist intent before each submission, then its terminal
 result and independent readback. Reuse [Desktop observation and capsules](../cytv/no_root_observer.py)
 or the [System Updater transaction](../system-updater/core.py) according to
-the selected authority. Neither current implementation covers this whole
-transition. A missing reply requires reconciliation, never blind replay.
+the selected authority. The supervised transition covers same-ID, OTA-capable installations only. A missing reply requires reconciliation, never blind replay.
 
 1. **Prepare.** Verify Developer Mode availability where applicable, device
    identity, package ownership, free space for both directions, no outstanding
@@ -105,8 +133,9 @@ transition. A missing reply requires reconciliation, never blind replay.
    Use [the existing system profile capture](../launcher/system-updates.js)
    and [browser restore checks](../launcher/browser-profile.js) where supported.
    The [shared build](two_package.py) currently restricts transaction restore
-   to the System Updater. Developer Mode needs its own reviewed, owner-bound
-   export/import path before it can replace Home. Refuse on an active theme
+   to the System Updater. The separate [Developer Mode operation](../cytv/no_root_migration.py)
+   uses the original connection and Home profile API with an explicit
+   capture and readback. Refuse on an active theme
    trial, incomplete capture or unavailable restore. Protect same-ID pairing
    within its original provider. Never export a pairing key to a PC backup,
    profile, package or report. If preservation is impossible, require an
@@ -162,6 +191,6 @@ in the release ledger. Reuse matching evidence only for identical inputs.
 | N09 | Same-boot standby, software restart and AC cold boot independently. Repeat with startup disabled and a newer HDMI selection | Confirm boot identity and power state, CARD startup where enabled, interactive strip and motion. Preserve newer input and disabled state. |
 | N10 | Authenticated pair → triple and triple → triple, interrupted rollback, unsupported downgrade and final removal | Recover exact prior topology and profile or retain guarded recovery. Check all package slots, original input, stock Home, service state and compatible reinstall. |
 
-Extend [the pair rehearsal](tests/pair-ota.py) with these topology changes
-and fault injections before requesting a signed hardware candidate. Simulated
+Run [the offline rehearsal](tests/pair-ota.py) and the update fault tests
+before requesting a signed hardware candidate. Simulated
 events and a successful fresh installation cannot establish migration safety.

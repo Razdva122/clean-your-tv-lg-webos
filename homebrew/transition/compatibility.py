@@ -13,11 +13,15 @@ RECORD = ROOT / 'native/clean-pair-compatibility.json'
 def check_preflight(versions, helper, record):
     tools = runpy.run_path(str(ROOT / 'scripts/prepare-release.py'))
     app = json.loads(package.data_files(helper)['usr/palm/applications/' + ids.HELPER + '/appinfo.json'])
+    from cytv.unified_no_root import split_component
+    split = 'cytvSplitOverlay' in app or 'cytvTripleOTA' in app
+    if split and (not split_component(ids.HELPER, app) or record.get('overlay_id') != ids.HOME_OVERLAY):
+        raise ValueError('A reviewed triple rollback baseline is required')
     if (record.get('schema') != 2 or record.get('release') != versions['release']
             or (record['home_id'], record['helper_id']) != (ids.HOME, ids.HELPER)
             or record['to_helper'] != versions['helper'] or app['id'] != ids.HELPER
             or app['version'] != record['to_helper'] or app.get('cytvTwoPackage') is not True
-            or type(app.get('cytvPairOTA')) is not int or app['cytvPairOTA'] != 1
+            or not split and (type(app.get('cytvPairOTA')) is not int or app['cytvPairOTA'] != 1)
             or tools['version'](versions['home']) <= tools['version'](record['rollback_home'])
             or tools['version'](versions['helper']) <= tools['version'](record['from_helper'])
             or tools['helper_archive_digest'](helper) != record['candidate_archive_sha256']
@@ -44,6 +48,11 @@ def verify_approval(build, files):
     pin = plan['build']
     accepted = str(pin['run_id']) + ':' + str(pin['attempt'])
     evidence = plan.get('clean_pair_acceptance', {})
+    if record.get('overlay_id'):
+        for suffix, key in [('_all.ipk', 'overlay_sha256'), ('_720p_all.ipk', 'overlay_720p_sha256')]:
+            raw = files[ids.HOME_OVERLAY + '_' + versions['home'] + suffix]
+            if evidence.get(key) != hashlib.sha256(raw).hexdigest():
+                raise ValueError('Exact Overlay acceptance evidence required')
     if (build['tag'] != 'v' + versions['release'] or plan['version'] != versions['release']
             or build['product_schema'] != 2 or pin['source'] != build['build_source_commit']
             or plan.get('acceptance_build') != accepted or build.get('acceptance_build') != accepted

@@ -99,6 +99,12 @@ def inspect_package(raw, manifest):
     return {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
 
 
+def desktop_card(info):
+    return ('cytvProductGeneration' not in info and info.get('cytvSplitDesktop') is True
+            and info.get('visible') is True
+            and info.get('requiredPermissions') == ['org.webosbrew.homechooser.applications'])
+
+
 def companion_files(files, prefix=PREFIX, app_id=SCREENSAVER):
     """Project the fixed service-free companion from verified Root or Home DATA."""
     # Generic package admission temporarily changes PREFIX for other components;
@@ -180,7 +186,9 @@ def companion_files(files, prefix=PREFIX, app_id=SCREENSAVER):
         permissions = ['application.launcher']
         parent = json.loads(files[prefix + 'appinfo.json'])
         if (not isinstance(info, dict) or parent.get('id') != 'click.cytv.root.home'
-                or parent.get('cytvProductGeneration') != 2 or parent.get('defaultWindowType') != 'card'
+                or not (parent.get('cytvProductGeneration') == 2 and 'cytvSplitDesktop' not in parent
+                        and parent.get('visible') is False or desktop_card(parent))
+                or parent.get('defaultWindowType') != 'card'
                 or parent.get('version') != version or parent.get('transparent') is not False
                 or parent.get('appCategory') != ['home'] or info.get('appCategory') != ['home']
                 or parent.get('resolution') not in ('1280x720', '1920x1080')
@@ -369,7 +377,9 @@ def sync_companion(installed, selected, prior, journal, work, *, app_id=SCREENSA
 
 
 def sync_root_companions(installed, targets, previous, store, work, tx, rollback):
-    for app_id, selected in targets.items():
+    # In either direction, wait for the incoming window's terminal receipt
+    # and file readback before removing the previous launcher companion.
+    for app_id, selected in sorted(targets.items(), key=lambda item: item[1] is None):
         name = companion_journal_name(tx, rollback, app_id)
         def journal(value=None):
             if value is None:

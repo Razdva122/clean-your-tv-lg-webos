@@ -4,7 +4,7 @@
   var native = window.webOSSystem || window.PalmSystem;
   var card = 'click.cytv.root.home',
     selfId = 'click.cytv.root.overlay';
-  var key = 'cytv.split.layout.v1',
+  var key = 'cytv.split.layout.v2',
     catalog = Object.create(null);
   var surface = document.getElementById('homeSurface'),
     row = document.getElementById('tiles'),
@@ -50,10 +50,57 @@
       return {};
     }
   }
+  function allowed(id) {
+    return (
+      typeof id === 'string' &&
+      /^(input:)?[a-zA-Z0-9_.-]{1,250}$/.test(id) &&
+      !/^(input:)?click\.cytv\./.test(id) &&
+      id !== card &&
+      id !== selfId
+    );
+  }
+  function validExtras(value) {
+    var budget = 96000;
+    return (
+      (value.inputs === undefined ||
+        (Array.isArray(value.inputs) &&
+          value.inputs.length <= 100 &&
+          value.inputs.every(function (entry) {
+            return (
+              Array.isArray(entry) &&
+              entry.length === 2 &&
+              allowed(entry[0]) &&
+              /^input:/.test(entry[0]) &&
+              typeof entry[1] === 'string' &&
+              entry[1].length <= 256
+            );
+          }))) &&
+      (value.icons === undefined ||
+        (Array.isArray(value.icons) &&
+          value.icons.length <= 200 &&
+          value.icons.every(function (entry) {
+            if (
+              !Array.isArray(entry) ||
+              entry.length !== 2 ||
+              !allowed(entry[0]) ||
+              typeof entry[1] !== 'string'
+            )
+              return false;
+            budget -= entry[1].length;
+            return (
+              budget >= 0 &&
+              /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(
+                entry[1]
+              )
+            );
+          })))
+    );
+  }
   function valid(value) {
     return (
       value &&
       typeof value.showAddApp === 'boolean' &&
+      validExtras(value) &&
       Array.isArray(value.cards) &&
       value.cards.length <= 400 &&
       value.cards.every(function (entry) {
@@ -61,10 +108,7 @@
           Array.isArray(entry) &&
           entry.length >= 2 &&
           entry.length <= 3 &&
-          typeof entry[0] === 'string' &&
-          /^(input:)?[a-zA-Z0-9_.-]{1,250}$/.test(entry[0]) &&
-          entry[0] !== card &&
-          entry[0] !== selfId &&
+          allowed(entry[0]) &&
           typeof entry[1] === 'string' &&
           entry[1].length <= 256 &&
           (entry.length === 2 ||
@@ -310,10 +354,13 @@
     var next = p.ribbonToken;
     if (next && (!/^[a-f0-9]{32}$/.test(next) || !valid(p.ribbonLayout)))
       return;
-    if (next && token === next && active) return;
+    if (p.ribbonUpdate && (!active || !token || next !== token)) return;
+    if (next && token === next && active && !p.ribbonUpdate) return;
     if (!next && !relaunch && token) return;
     var layout = next ? p.ribbonLayout : cached();
     var serialized = JSON.stringify({
+      icons: layout.icons,
+      inputs: layout.inputs,
       cards: layout.cards,
       showAddApp: layout.showAddApp
     });
@@ -323,6 +370,15 @@
       try {
         localStorage.setItem(key, serialized);
       } catch (_) {}
+    if (layout.inputs) {
+      inputs = layout.inputs;
+      buttons.children[0].hidden = !inputs.length;
+    }
+    (layout.icons || []).forEach(function (item) {
+      catalog[item[0]] = { icon: item[1] };
+    });
+    if (p.ribbonUpdate && (primary || pending || hold)) return;
+    var focused = p.ribbonUpdate && items[index] && items[index][0];
     cancelPress();
     generation++;
     pending = null;
@@ -331,10 +387,16 @@
     items = layout.cards.slice();
     if (layout.showAddApp || !items.length) items.push([null, '+']);
     start = index = 0;
+    if (focused) {
+      for (var n = 0; n < items.length; n++)
+        if (items[n][0] === focused) index = n;
+      start = Math.max(0, index - 7);
+    }
     if (!reuse) render();
     else select(0);
     active = !preload;
     surface.style.visibility = active ? 'visible' : 'hidden';
+    if (p.ribbonUpdate) return;
     if (active && relaunch && native && native.activate) native.activate();
     if (active && token) {
       paintDeadline = Date.now() + 6000;

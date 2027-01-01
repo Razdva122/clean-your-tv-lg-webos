@@ -144,8 +144,12 @@ function packageReceipts() {
   if (!object(record.packages)) throw Error('incomplete-removal-receipts');
   var keys = Object.keys(record.packages).sort();
   var compatible = [];
-  for (var size = 6; size <= apps.length; size++)
-    compatible.push(apps.slice(0, size));
+  if (record.root_layout === 'popup') compatible.push(apps.slice(0, 9));
+  else if (record.root_layout === 'expanded') compatible.push(apps);
+  else if (!Object.prototype.hasOwnProperty.call(record, 'root_layout')) {
+    for (var size = 6; size <= apps.length; size++)
+      compatible.push(apps.slice(0, size));
+  }
   if (
     !compatible.some(function (ids) {
       return ids.slice().sort().join(',') === keys.join(',');
@@ -1033,6 +1037,10 @@ async function installedApps() {
 async function absent() {
   if (exists(bootRoot)) throw Error('boot-session-remains');
   var inventory = await installedApps();
+  var checkedApps =
+    apps[0] === 'click.cytv.root.home'
+      ? apps.concat(['click.cytv.overlay'])
+      : apps;
   if (
     !Array.isArray(inventory) ||
     inventory.some(function (a) {
@@ -1040,14 +1048,17 @@ async function absent() {
         !object(a) ||
         typeof a.id !== 'string' ||
         !a.id ||
-        apps.indexOf(a.id) !== -1
+        checkedApps.indexOf(a.id) !== -1
       );
     })
   )
     throw Error('package-remains');
-  apps.forEach(function (app) {
+  checkedApps.forEach(function (app) {
     var paths = ['applications/' + app, 'packages/' + app];
-    if (apps.indexOf(app) < apps.indexOf('com.cleanyourtv.screensaver'))
+    if (
+      checkedApps.indexOf(app) < apps.indexOf('com.cleanyourtv.screensaver') ||
+      app === 'click.cytv.overlay'
+    )
       paths.push(
         'services/' +
           app +

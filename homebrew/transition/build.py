@@ -7,7 +7,7 @@ HERE = Path(__file__).parent
 
 
 def main():
-    from homebrew.two_package import build
+    from homebrew.split_no_root import build
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
@@ -15,7 +15,7 @@ def main():
     parser.add_argument('--resolution', default='1920x1080', choices=['1920x1080', '1280x720'])
     opts = parser.parse_args()
     catalog = runpy.run_path(str(HERE.parents[1] / 'single-home/build.py'))
-    catalog['write_catalog'](opts.output, opts.base_url, build(opts.resolution, clean=True),
+    catalog['write_catalog'](opts.output, opts.base_url, build(None, opts.resolution),
                              setup_version='1.0.9', resolution=opts.resolution, pair_setup=True, clean=True)
 
 

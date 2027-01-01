@@ -1,17 +1,46 @@
-# Root CARD and Overlay update proposal
+# Root CARD and Overlay updates
 
-**Development proposal.** Keep the standard feed on
-the existing popup until the migration and recovery cases below pass. First
-ship readers that understand both layouts, including Desktop and Setup
-removal. Then enable an opt-in transition through the signed System Updater
-for supported Home Chooser installations. Defer unattended switching.
+**Development implementation.** Standard Homebrew Setup builds a generic
+CARD and projects Overlay from the same authenticated Home IPK. Desktop
+selects a visible split build for the supported external Home Chooser
+backend and retains the popup for native routing. Only current generation
+2 Home Chooser installations can take the split System Update. The standalone
+updater, personalized lab builds and generation 1 Desktop have no split OTA.
 
-The [offline build](README.md) contains a private TV inventory. Never publish
+## Updating an existing installation
+
+1. Keep the compatible installer and rollback cache. Select LG Home in
+   Home Chooser before checking for updates. Check again if the initial
+   offer was blocked by the previous Home selection. Launching the LG Home
+   app alone leaves the saved choice intact.
+2. Use System Update. Leave LG Home selected until health and recovery are
+   complete. A popup conversion preserves the remembered input. The update
+   never treats LG's Home auto launch preference as consent to register CYTV.
+3. For optional startup after conversion, enable Home auto launch in LG
+   settings, leave LG Home selected in Home Chooser, open Clean Your TV and
+   select **Settings → Home → Open Clean Your TV first**. This switch
+   registers CARD with EIM. It also withdraws the registration when switched
+   off. If Home Chooser has already been changed, select LG Home again before
+   using this control. A later manual HDMI selection survives withdrawal.
+4. Choose the desired Home button destination in Home Chooser. Use CARD
+   for ordinary themes and Overlay for Ribbon. Startup and the button are
+   separate choices. Return to LG Home before rollback or removal.
+
+A split-to-split update leaves the original EIM receipt and current selection
+in place. A completed conversion rolled back to popup withdraws a subsequent
+CARD enrollment. A partial input operation requires recovery before updating.
+The original popup has no split startup control.
+
+The checks below include release acceptance requirements. Device registration,
+renderer replacement, signed engine handoff, cold boot, standby and rollback
+on TV still need release verification. Keep the live feed unchanged until then.
+
+The [offline build](README.md) can optionally include a private TV inventory. Never publish
 these IPKs or use them as a generic signed baseline. A fresh installation,
 theme switch or power cycle does not test replacement of a running popup
 under the same application ID.
 
-## What can be reused
+## Ownership
 
 * Home remains `click.cytv.root.home`. It owns the profile, editor, wallpaper
   and startup input. The old wire-3 compatibility app is
@@ -36,42 +65,33 @@ under the same application ID.
 
 ## Admission by installed state
 
-| Verified starting state | Proposed action |
+| Verified starting state | Admission policy |
 | --- | --- |
 | Standard Root with active native Change Home or with Home Chooser absent | Keep popup and the current routing backend. Offer conversion separately only after explicit withdrawal of native control, verified stock routing and enrollment in supported Home Chooser mode. Do not silently install Chooser. |
 | Native Home disabled, emergency recovery or manual Off | Preserve Off. A normal update must not enable an input, launch a chooser request or start a guardian. Require explicit user enrollment for a later conversion. |
 | Chooser installed but CYTV external ownership unconfirmed, another launcher selected or conflicting route evidence | No migration. Preserve that selection. Presence of the Chooser package alone grants no permission. |
-| Confirmed external Chooser, popup and verified rollback cache | Offer assisted conversion. Record the previous selection before asking the owner to select LG Home. Continue only after stable stock readback. |
+| Confirmed external Chooser, popup and verified rollback cache | Offer conversion after the owner has selected LG Home. Leave subsequent choice to the owner. |
 | Already split with verified external ownership | Use the same signed path, including the stock-route interlock, for a split-to-split update. Never consume a normal popup offer implicitly. |
 | Older identities, nonstandard C1 gate, recovery-only build, unsupported bootstrap or missing rollback anchor | No direct conversion. Resolve existing recovery first and use a documented compatible installer transition if one exists. Keep the old product otherwise. |
 | Foreign Overlay, unexpected companion, active Helper, interrupted operation or inconsistent receipt | Stop before any write to launchers or routes. Use the existing operation owner for recovery. Never adopt an unknown app because its version happens to match. |
 
 ## Publication and compatibility gates
 
-1. **Reader release.** Teach every supported producer and consumer the two
-   recipes. [Desktop policy](../../cytv/root_policy.py) still requires a
-   Ribbon manifest for the normal build. [Direct QA](../../scripts/root_qa_companion.py)
-   also expects the wire-3 companion. Keep their strict legacy branches.
-   Validate exactly one permitted layout per signed target and verify
-   absence of every other owned companion. Accept prior removal receipts
-   only with their full recorded checks and a live scan of all current IDs.
-   Desktop 1.40.0 rejects the ten-package receipt produced by split removal.
-   Preserve that receipt. Retain the compatible installer for recovery.
-2. **Signed protocol.** Introduce a new supervisor protocol with an explicit
-   minimum capable engine and a signed Root layout discriminator. Keep the
-   existing Root component set. Require CARD plus Overlay and the expected
-   screensaver for the split target in both HD and FHD. Do not infer this
-   capability from `cytv.package.companion_protocol` returning 3. Older
-   readers can accept Home while ignoring the new recipe. Update
-   [system policy](../../system-updater/policy.js), infrastructure checks in
-   `Device.install` and [release verification](../../scripts/prepare-release.py)
-   together. Verify actual installed bootstrap behavior per generation using
-   the [engine update contract](../../docs/development/SYSTEM-SELF-UPDATE.md).
+1. **Readers.** [Desktop policy](../../cytv/root_policy.py) and
+   [direct QA](../../scripts/root_qa_companion.py) distinguish the recipes.
+   Popup removal can retain its nine receipts when identified before
+   deletion. Expanded removal requires ten. Both check live absence of the
+   current Overlay. Keep older completed records intact and use a compatible
+   installer. Desktop 1.40.0 rejects the expanded record.
+2. **Signed protocol.** Split uses schema 2, protocol 4 and minimum supervisor
+   1.2.13. Home and infrastructure must both advance for a popup conversion.
+   The signed release contains the original Root component set. Home projects
+   Overlay and the screensaver. Verify both HD and FHD and the installed
+   bootstrap per generation using the
+   [engine update contract](../../docs/development/SYSTEM-SELF-UPDATE.md).
    Where the reader authenticates a newer engine first, activate that engine
    before offering split. A reader that rejects the catalog first needs a
-   compatible installer. Keep legacy catalogs usable, including the other
-   edition and both resolutions. Do not replace an old URL with an
-   incompatible set.
+   compatible installer.
 3. **Rollback floor.** The active recovery engine must read both candidate
    and prior descriptors, package journals and removal records until
    rollback and cleanup are terminal. Keep its verified slot available
@@ -84,19 +104,15 @@ under the same application ID.
 1. Under the existing product lock, pin the signed set, engine, resolution,
    prior installed hashes and cache. Check free space for both directions.
    Preflight every Root companion against the prior projection, including
-   expected absence, before replacing Home. The special prior companion
-   check in System Updater `prepare` currently covers No-root. Reject a
+   expected absence, before replacing Home. Reject a
    missing expected popup or stale Overlay before suspension.
 2. Capture and validate the Root profile and
    [browser state](../../launcher/browser-profile.js) with the existing
    system backup flow. Decline a theme trial or incomplete snapshot.
    Preserve the app order, hidden tiles, local themes, personal wallpapers
-   and settings. Add a private, transaction-bound migration record under
-   the existing protected store with the prior layout, verified manager,
-   prior Home target, intended startup policy, owned input baseline and
-   selection, boot identity and cancellation generation. Retain the original
-   rollback snapshot separately from candidate changes. Never export this
-   data in logs or catalogs.
+   and settings. The protected transaction and cached releases identify both
+   layouts and the rollback profile. The EIM baseline remains in the original
+   private input receipt. Never export these data in logs or catalogs.
 3. Before suspension, require the owner to select LG Home in Chooser.
    Recheck immediately before the first write and before rollback. Current
    `routing_safe` requires LG Home for SAM, default Home and idle app, with
@@ -106,11 +122,8 @@ under the same application ID.
 4. Use [update_guard.suspend](../runtime/update_guard.py). It saves native
    intent, and [restore](../runtime/intent_runtime.py) can withdraw EIM even
    with no active native intent. Therefore a normal resume ticket cannot
-   authorize external startup. Introduce a separate, leased EIM reconciliation
-   step after health for both directions. Preserve the baseline from before
-   suspension. If Home auto launch is off, the owner chose a newer input,
-   permission was withdrawn or a reboot left authority uncertain, keep
-   the user's current input. Require fresh confirmation if necessary.
+   authorize external startup. The split suspension path preserves a verified
+   input when keeping CARD. It never writes a new selection during update.
    For first conversion, obtain explicit permission for startup. Only
    register CARD through the [native adapter](../runtime/device_adapter.py)
    with verified ownership, unchanged preconditions and last-input readback.
@@ -118,8 +131,7 @@ under the same application ID.
    never a blind retry. On final removal restore the saved baseline only
    while the owned input remains selected.
 5. Apply the pinned components through the existing coordinator. Keep Home
-   stock throughout. The current companion map iterates screensaver, popup,
-   then Overlay. Change reconciliation to install and verify incoming
+   stock throughout. Install and verify incoming
    companions before withdrawing obsolete ones, in both directions. Remove
    only a verified prior package. Check SAM metadata and running window
    type after the same-ID replacement. If the old renderer or registration
@@ -137,9 +149,8 @@ under the same application ID.
    usable CARD with no visible Overlay.
 7. Keep component health separate from routing consent. After package
    verification reconcile startup and offer the appropriate Chooser target
-   explicitly. [split-routing.js](split-routing.js) currently asks after
-   a committed theme change, so restoring an already selected Ribbon needs
-   a separate post-migration action. Confirm Overlay for Ribbon or CARD for
+   explicitly. Verify [split-routing.js](split-routing.js) for restored
+   profiles as well as a committed theme change. Confirm Overlay for Ribbon or CARD for
    ordinary themes. Preserve LG Home or another user choice on cancellation
    and provide a retry from Settings. A successful launch reply does not
    prove selection. Report package, startup and button outcomes separately.

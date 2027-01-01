@@ -1,6 +1,9 @@
 # Release order for CARD and Overlay migration
 
-Proposal for the development builds. No migration is enabled by these notes.
+Release checklist for the development builds. The No-root catalog and
+supervised update path support standalone triples and verified OTA-capable
+pairs. Personalised builds, older package IDs and unverified ownership are
+excluded. These notes do not authorize any public rollout.
 Use the [Root plan](../root-edition/ribbon/OTA.md) and
 [No-root plan](SPLIT-OTA.md) for admission, recovery and case IDs.
 
@@ -22,9 +25,9 @@ Use the [Root plan](../root-edition/ribbon/OTA.md) and
 
 ## Shared compatibility gates
 
-* [Root cleanup](../root-edition/clean_removal.py) currently adds Overlay
-  whenever identifiers are bound to the current generation. Even ordinary
-  popup removal can therefore create ten entries. Separate the set checked
+* [Root cleanup](../root-edition/clean_removal.py) must distinguish popup
+  and split layouts when identifiers are bound to the current generation.
+  Separate the set checked
   on the TV from the persisted package list. Preserve nine entries for
   proven legacy popup installations, ten for split. Record the layout before
   removal and keep it through resume. A missing app alone cannot prove the

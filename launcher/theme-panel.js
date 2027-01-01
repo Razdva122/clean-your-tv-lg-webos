@@ -159,6 +159,14 @@
     standard();
     heading('Themes');
     message(e.message);
+    if (e.overlayUnavailable) {
+      mode = 'detail';
+      button('Back', function () {
+        render('builtin:ribbon');
+      });
+      if (ownsFocus) focusFirst();
+      return;
+    }
     button('Restore Classic', function () {
       root.ThemeManager.reset();
       render();
@@ -748,10 +756,17 @@
     busy = true;
     mode = 'applying-installed';
     applying(true);
+    var reselect =
+      item.id === 'builtin:ribbon' &&
+      root.ThemeManager.current().id === item.id;
     root.ThemeManager.selectInstalled(item).then(
       function () {
         if (version === view) {
           busy = false;
+          // Re-open Chooser only on an explicit re-selection after migration
+          // or a dismissed prompt. Restoring a saved theme never selects Home.
+          if (reselect && root.SplitRouting && root.SplitRouting.request)
+            root.SplitRouting.request();
           if (retained) {
             mode = 'list';
             applying(false);

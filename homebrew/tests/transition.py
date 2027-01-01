@@ -6,13 +6,13 @@ import subprocess
 import sys
 import tempfile
 
-from cytv import package
+from cytv import package, package_identity as current
 from homebrew.build import verify_no_root_control
 from homebrew.pair_identity import CLEAN_HOME as HOME, CLEAN_HELPER as HELPER, CLEAN_SETUP as SETUP
 
 
 def audit(base, work):
-    for path, ids in [('apps.json', [SETUP]), ('components/apps.json', [HOME, HELPER])]:
+    for path, ids in [('apps.json', [SETUP]), ('components/apps.json', [HOME, current.HOME_OVERLAY, HELPER])]:
         cards = json.loads((base / path).read_bytes())['packages']
         assert [c['id'] for c in cards] == ids
         for card in cards:
@@ -33,6 +33,11 @@ def audit(base, work):
             assert info['id'] == app and info['version'] == meta['version']
             pkg = json.loads(files['usr/palm/packages/' + app + '/packageinfo.json'])
             assert pkg['app'] == pkg['id'] == app
+            if app != SETUP:
+                assert info['cytvSplitOverlay'] == 1 and info['cytvTripleOTA'] == 1
+                assert 'cytvPairOTA' not in info
+            if app == current.HOME_OVERLAY:
+                assert pkg['services'] == [] and info['defaultWindowType'] == 'overlay'
             if app in (HOME, HELPER):
                 service = app + ('.service' if arch == 'arm' else '.renewal')
                 assert pkg['services'] == [service]

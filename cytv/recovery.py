@@ -586,6 +586,10 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
             if no_root_package_check_plan(write, installer.profile, pending, assessment):
                 return
             if 'continue-no-root' not in assessment['actions']:
+                from .no_root_migration import ORDER, HOLD
+                if pending.get('maintenance') == ORDER:
+                    plan(write, 'blocked', HOLD, KEPT, actions=['check', 'retain-evidence'])
+                    return
                 remove_before_reinstall(installer, ask, write)
                 return
             if result.get('no_root_configuration_remaining') is True:

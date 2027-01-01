@@ -92,6 +92,8 @@ def parser(desktop=False):
     result.add_argument('--non-interactive', action='store_true', help=i18n.translate('Never prompt; needs a saved, trusted connection'))
     result.add_argument('--use-bundled-version', action='store_true', help=i18n.translate('Non-interactive install: explicitly use this installer even if a newer version is available'))
     result.add_argument('--yes', action='store_true', help=i18n.translate('Accept install/remove summary; does not accept SSH trust'))
+    result.add_argument('--migrate-no-root-from', type=Path, metavar='ORIGINAL_UNIFIED_NO_ROOT',
+                        help='Developer Mode: migrate a stopped standalone pair using its original package folder')
     result.add_argument('--migrate-home', action='store_true', help=i18n.translate('Root install: explicitly import existing Home packaged/profile data'))
     result.add_argument('--home-manager', choices=('home-chooser',), help=i18n.translate('Root install: let Home Chooser manage the Home button; Change Home stays off'))
     result.add_argument('--check-payload', action='store_true', help=i18n.translate('Verify embedded release assets without contacting a TV'))
@@ -413,6 +415,10 @@ def _validate_before_standalone_modes(args, write):
             args.command != 'install' or args.edition != 'no-root' or not args.host
             or args.connection or args.identity or args.non_interactive or args.yes):
         raise UserError('Start a new No-root connection interactively with the saved TV address.')
+    if getattr(args, 'migrate_no_root_from', None) and (args.command != 'install' or args.edition != 'no-root'
+            or args.connection or args.home_window or args.migrate_home or args.reconnect_after_reset
+            or args.non_interactive or args.yes or not args.host):
+        raise UserError('Select the saved No-root Developer Mode TV and confirm the migration interactively.')
     if args.home_window and (args.command != 'install' or args.edition == 'root' or args.connection):
         raise UserError('--home-window requires No-root installation with Developer Mode.')
     if args.tv_name is not None and args.command != 'install':
@@ -841,6 +847,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     raise UserError('An earlier operation is unresolved. Choose Review recovery options or run cytv recover with the original TV connection.',
                                     reason_code='pending-operation') from None
             recovering = False
+            migration_pin = None
+            if args.migrate_no_root_from:
+                from .no_root_migration import saved_connection
+                profile, migration_pin = saved_connection(store, profile)
             if args.command in ('migrate-root-startup', 'update-root') and store.saved_profile(profile) != profile:
                 raise UserError('Use the saved connection for this Clean Your TV installation.')
             if args.command == 'install' and profile['edition'] == 'no-root' and not store.pending(profile):
@@ -863,8 +873,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                                     reason_code='ssh-identity-unverified')
             else:
                 profile, recovering = store.connection_profile(
-                    profile, expected_pin=reinstall_step.pin if reinstall_step else removal_pin,
-                    **({'create': False} if read_only or args.command == 'update-root' else {}))
+                    profile, expected_pin=reinstall_step.pin if reinstall_step else migration_pin or removal_pin,
+                    **({'create': False} if read_only or migration_pin or args.command == 'update-root' else {}))
                 if reinstall_step:
                     profile = state.target(**dict(profile, root_variant=reinstall_step.variant))
             if args.check_root_activity:
@@ -919,6 +929,9 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             checks.update('ssh', 'running')
             write('Connecting to the TV…')
             def connect_tv(pinned, directory=None, confirm=trust, *, finish_login=False):
+                if migration_pin and store.connection_profile(
+                        profile, expected_pin=migration_pin, create=False) != (profile, True):
+                    raise UserError('Use the original saved Developer Mode connection.')
                 if removal_pin is not None:
                     store.connection_profile(profile, expected_pin=removal_pin)
                 pairing = {'previous_host_key_type': old_key_type} if directory is not None else {}
@@ -1047,6 +1060,17 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 home_pending = False
                 resume = False
                 pending = store.pending(profile)
+                if args.migrate_no_root_from:
+                    if (pending or profile['edition'] != 'no-root' or profile.get('connection') == 'root-ssh'
+                            or manifest.get('canonical_root') is not True or manifest.get('unified_no_root') is not True):
+                        raise UserError('Use the current Desktop installer with the saved Developer Mode connection.')
+                    from . import no_root_migration
+                    phase = 'install-packages'
+                    if not no_root_migration.start(installer, args.migrate_no_root_from, ask, write):
+                        return 130
+                    write('Home, Overlay and Helper are installed. Your settings were restored. Helper remains stopped.')
+                    diagnostics.save_result(write, store, args.command, profile, 'install-complete', tv_info, checks=checks)
+                    return 0
                 if profile['edition'] == 'root' and manifest.get('canonical_root') and not pending:
                     from . import unified_no_root
                     if args.migrate_home or profile.get('root_variant') or reinstall_step:
@@ -1060,10 +1084,11 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     phase = 'install-packages'
                     if not unified_no_root.install(installer, ask, write, args.yes):
                         return 130
-                    write(START_HELPER)
-                    if isinstance(write, ResultConsole):
-                        write.status_result({'setup_outcome': summary(tv_info.get('setup_outcome'))})
-                        write.command_outcome('owner-input-required', 'start-helper')
+                    if not tv_info.get('overlay_repaired'):
+                        write(START_HELPER)
+                        if isinstance(write, ResultConsole):
+                            write.status_result({'setup_outcome': summary(tv_info.get('setup_outcome'))})
+                            write.command_outcome('owner-input-required', 'start-helper')
                     diagnostics.save_result(write, store, args.command, profile, 'install-complete', tv_info, checks=checks)
                     return 0
                 if manifest.get('single_tile') and (reinstall_step or profile.get('root_variant')):

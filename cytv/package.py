@@ -120,7 +120,7 @@ def companion_protocol(files, app):
     if app == 'click.cytv.root.home' and prefix + 'overlay-companion/manifest.json' in files:
         if prefix + 'ribbon-companion/manifest.json' in files or prefix + 'split-card.js' not in files:
             raise ValueError('Inconsistent Root Overlay recipe')
-        return 3
+        return 4
     if app in (ROOT_APP, 'com.gathin.tvhome') and prefix + 'ribbon-companion/manifest.json' in files:
         return 3
     if app == 'com.gathin.tvhome' and (prefix + 'no-root-entry.js' in files or prefix + 'ribbon-card.js' in files):

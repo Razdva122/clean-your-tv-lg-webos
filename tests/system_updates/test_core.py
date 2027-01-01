@@ -356,3 +356,81 @@ class ReservedEngineHandoffTests(CoreBase):
         self.store.write('profile-'+identifier,altered)
         with self.assertRaises(ValueError):self.m.install('no-root','v1.1.0',profile(),operation=identifier)
         self.assertIsNone(self.store.read('transaction'))
+
+
+class SplitMigrationTests(CoreBase):
+    def setUp(self):
+        super().setUp()
+        from unittest.mock import patch
+        from system_updater.core import IDENTITIES
+        identities = patch.dict(IDENTITIES, home='click.cytv.home', helper='click.cytv.helper')
+        identities.start()
+        self.addCleanup(identities.stop)
+        for group in (self.io.current, self.io.candidate):
+            group['schema'] = 2
+            group['components'].pop()
+            for item in group['components']:
+                item['application'] = IDENTITIES[item['name']]
+        self.io.candidate['supervisor'] = 4
+        self.io.candidate['components'].append(dict(self.io.candidate['components'][0],
+            name='overlay', application=IDENTITIES['overlay'], sha256='9'*64))
+        self.io.require_overlay_absent = lambda: self.io.calls.append('absent')
+
+    def reserve(self):
+        return self.m.install('no-root','v1.1.0',single_tile_profile())
+
+    def test_requires_complete_target_and_newer_home_and_helper(self):
+        target = copy.deepcopy(self.io.candidate)
+        for name, version in [('home','1.0.0'), ('helper','1.0.0'), ('overlay','1.0.0'), ('overlay',None)]:
+            self.io.candidate = copy.deepcopy(target)
+            components = self.io.candidate['components']
+            item = next(c for c in components if c['name']==name)
+            if version:
+                item['version'] = version
+            else:
+                components.remove(item)
+            with self.assertRaises(ValueError):
+                self.reserve()
+            self.assertIsNone(self.store.read('transaction'))
+
+    def test_overlay_conflict_before_writes_and_missing_absence_proof(self):
+        def conflict():
+            raise ValueError('occupied')
+        self.io.require_overlay_absent = conflict
+        with self.assertRaisesRegex(ValueError, 'occupied'):
+            self.reserve()
+        self.assertIsNone(self.store.read('transaction'))
+        self.io.require_overlay_absent = lambda: None
+        self.reserve()
+        tx = self.store.read('transaction')
+        self.assertTrue(tx.pop('overlayPreviouslyAbsent'))
+        self.store.write('transaction',tx)
+        with self.assertRaisesRegex(ValueError,'absence'):
+            self.m.run()
+        self.assertNotIn('suspend',self.io.calls)
+
+    def test_lost_overlay_terminal_never_replays_or_removes(self):
+        self.io.outcomes = ['crash']
+        self.reserve()
+        self.advance('installing')
+        with self.assertRaises(KeyboardInterrupt):
+            self.m.run()
+        resumed = self.Manager(self.store,self.io)
+        self.assertEqual(resumed.run()['phase'], 'recovery-required')
+        self.assertEqual(resumed.rollback()['phase'], 'recovery-required')
+        self.assertEqual([x for x in self.io.calls if x.startswith('install:')], ['install:overlay:1.1.0'])
+
+    def test_rollback_after_home_failure_removes_only_new_overlay_last(self):
+        self.io.outcomes = [True,False]
+        def remove(c, submitted, terminal, intent):
+            self.assertEqual(c['name'], 'overlay')
+            intent()
+            submitted({'application':c['application']})
+            self.io.calls.append('remove:overlay')
+            terminal({'success':True})
+        self.io.remove_new_overlay = remove
+        self.io.verify_installed = lambda c: c['name']=='overlay' or self.io.installed(c['application'])==c['version']
+        self.reserve()
+        self.advance('verifying-rollback')
+        self.assertEqual([c for c in self.io.calls if ':' in c],
+                         ['install:overlay:1.1.0','install:home:1.1.0','install:home:1.0.0','remove:overlay'])

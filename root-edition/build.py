@@ -95,10 +95,14 @@ def tgz(files, executables=()):
     return package_tgz(files, executable=executables)
 
 
-def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None, experimental_c1_gate=None, experimental_c1_keyfilter=None, legacy_node_beta=False, c1_mount_recovery=None, *, single_tile=False, ribbon_inventory=None, home_chooser=False, split_overlay=False):
-    if split_overlay and (not home_chooser or ribbon_inventory is None):
-        raise ValueError('Split Overlay requires Home Chooser and a personalized inventory')
-    if home_chooser and not single_tile:
+def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None, experimental_c1_gate=None, experimental_c1_keyfilter=None, legacy_node_beta=False, c1_mount_recovery=None, *, single_tile=False, ribbon_inventory=None, home_chooser=False, split_overlay=False, export_split=False):
+    if export_split and not split_overlay:
+        raise ValueError('Export requires a split build')
+    export_split = split_overlay and (export_split or ribbon_inventory is not None)
+    if split_overlay and (not home_chooser or experimental_c1_gate or experimental_c1_keyfilter
+                          or legacy_node_prototype or legacy_node_beta):
+        raise ValueError('Split Overlay requires the standard Home Chooser backend')
+    if home_chooser and not (single_tile or split_overlay):
         raise ValueError('Home Chooser build requires the single tile')
     output = Path(output).absolute()
     if '..' in output.parts or any(path.is_symlink() for path in (output, *output.parents)):
@@ -167,7 +171,9 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     if home_chooser:
         info['requiredPermissions'] = ['org.webosbrew.homechooser.applications']
         info['requiredACG'] = sorted(set(info['requiredACG']) | {'application.query', 'application.launcher'})
-    if keyfilter or single_tile:
+    if split_overlay and not single_tile:
+        info.update(cytvSplitDesktop=True, visible=True)
+    if keyfilter or single_tile or split_overlay:
         files['appinfo.json'] = (json.dumps(info, indent=2) + '\n').encode()
     version = info['version']
     if app_id != 'com.cleanyourtv.root.preview':
@@ -248,8 +254,12 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     if home_chooser:
         release['home_chooser_required'] = True
     if split_overlay:
-        release.update(automatic_updates=False,
-                       inventory='personalized', companion='click.cytv.root.overlay')
+        release['companion'] = 'click.cytv.root.overlay'
+        if ribbon_inventory is not None:
+            release.update(automatic_updates=False, inventory='personalized')
+        elif not single_tile:
+            # There is no split feed for generation 1. Never accept a popup as its update.
+            release.update(automatic_updates=False, split_desktop=True)
     if screensaver_enabled:
         release['capabilities'].append('screensaver-v1')
     if native_gate is not None:
@@ -291,7 +301,7 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
         support = compile_root_beta(support)
     elif legacy_node_prototype:
         support = compile_root_node(support)
-    if split_overlay:
+    if export_split:
         output.mkdir(parents=False, exist_ok=False)
         output = output / 'root'
     output.mkdir(parents=False, exist_ok=False)
@@ -309,7 +319,7 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
         'package': name, 'files': {relative: hashlib.sha256(data).hexdigest()
                                  for relative, data in sorted(bundle_files.items())}
     }, indent=2) + '\n')
-    if split_overlay:
+    if export_split:
         # The offline copy must match what the installer projects from the
         # reviewed Home package, down to its service-free package metadata.
         from updater.package import OVERLAY, companion_archive, root_companions
@@ -329,6 +339,8 @@ def main():
     parser.add_argument('--output', type=Path, required=True, help='New directory; parent must exist')
     parser.add_argument('--version', default='0.0.1', help='Root release version, X.Y.Z')
     parser.add_argument('--home-chooser', action='store_true', help='Require Home Chooser launcher API level 2 or later')
+    parser.add_argument('--export-split', action='store_true', help='Export inspection copies of both window packages')
+    parser.add_argument('--split-overlay', action='store_true', help='Build generic CARD and Overlay for Home Chooser')
     parser.add_argument('--split-inventory', type=Path,
                         help='Personalized inventory for the current-identity CARD/Overlay development pair')
     parser.add_argument('--single-tile', action='store_true', help='Build the Home opened by the independent Clean Your TV tile')
@@ -345,7 +357,7 @@ def main():
     try:
         package = build(args.output, version=args.version, legacy_node_prototype=args.legacy_node_prototype, legacy_node_beta=args.legacy_node_beta,
                         resolution=args.resolution, experimental_c1_gate=args.experimental_c1_gate, experimental_c1_keyfilter=args.experimental_c1_keyfilter, c1_mount_recovery=args.c1_mount_recovery, single_tile=args.single_tile, home_chooser=args.home_chooser,
-                        split_overlay=args.split_inventory is not None,
+                        split_overlay=args.split_overlay or args.split_inventory is not None, export_split=args.export_split,
                         ribbon_inventory=json.loads(args.split_inventory.read_text()) if args.split_inventory else None)
     except (ValueError, OSError) as exc:
         parser.exit(1, 'Candidate build failed: ' + str(exc) + '\n')

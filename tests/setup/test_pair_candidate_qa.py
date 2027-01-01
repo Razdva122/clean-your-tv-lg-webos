@@ -64,6 +64,33 @@ class PairCandidateQA(unittest.TestCase):
             self.assertNotIn('private diagnostic', err.getvalue())
             device.assert_not_called()
 
+    def test_triple_and_pair_transition_require_matching_companions(self):
+        verify = QA['verify_files']
+        for suffix in ('', '-720p'):
+            target = self.catalog['releases']['no-root' + suffix]
+            target['supervisor'] = 4
+            target['components'].insert(0, dict(self.asset('overlay' + suffix), name='overlay',
+                application='click.cytv.overlay', version=self.pin['versions']['home']))
+        self.asset('system-bootstrap-manifest.json', self.catalog)
+        self.asset('system-manifests.json', self.catalog['releases'])
+        verify(self.folder, self.metadata, self.catalog)
+        check = QA['check_device']
+        with patch('cytv.single_tile_setup.app_metadata', side_effect=self.info):
+            self.assertIs(check(self.installer, self.catalog, cancelling=False), target)
+            self.installer.installed_apps.return_value.append({'id': 'click.cytv.overlay'})
+            with self.assertRaisesRegex(ValueError, 'Incomplete Overlay'):
+                check(self.installer, self.catalog, cancelling=False)
+        def split(_, app):
+            info = dict(id=app, cytvTripleOTA=1, cytvSplitOverlay=1, resolution='1280x720', version='1.0.1')
+            if app.endswith('.overlay'):
+                return dict(info, visible=False, defaultWindowType='overlay', transparent=True)
+            return dict(info, cytvTwoPackage=True, defaultWindowType='card', transparent=False)
+        with patch('cytv.single_tile_setup.app_metadata', side_effect=split):
+            self.assertIs(check(self.installer, self.catalog, cancelling=False), target)
+            target['supervisor'] = 1
+            with self.assertRaisesRegex(ValueError, 'pair offer'):
+                check(self.installer, self.catalog, cancelling=False)
+
     def test_artifact_inventory_and_all_variant_hashes(self):
         verify = QA['verify_files']
         verify(self.folder, self.metadata, self.catalog)
