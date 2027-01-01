@@ -204,6 +204,10 @@ No-root: 要重新启动 Home 控制，请打开 Home Helper，选择启动 Help
 
 如果在 Root 版中[清理 WAM 缓存](../WAM-CLEANUP.md)时电视拒绝了 `codecache`，安装程序可能会单独询问是否仅清除 `cache`。默认选项为**否**。再次安装前，请检查 `/var/lib` 的可用空间。
 
+**No-root · 未确认信号源是否已恢复**
+
+电视仍将已删除的 Clean Your TV 应用列为信号源。 请用遥控器选择已连接设备的 HDMI 输入或直播电视，然后再次尝试返回 LG 主页。
+
 [报告问题](../FEEDBACK.md) · [详细恢复说明（英文）](../RECOVERY.md) · [更新或卸载（英文）](../MAINTENANCE.md) · [其他语言](../LANGUAGES.md)
 
 ### 简单移除

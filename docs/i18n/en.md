@@ -208,6 +208,10 @@ When asking for help, include the operation and phase shown on the result screen
 
 If the TV rejects `codecache` during [WAM cleanup](../WAM-CLEANUP.md) in Root, you may be offered a separate request to clear only `cache`. The default is **No**. Check free space in `/var/lib` before trying setup again.
 
+**No-root · Source restoration unconfirmed**
+
+The TV still lists the removed Clean Your TV app as a source. Use the TV remote to select a connected HDMI input or Live TV, then retry Return to LG Home.
+
 [Report a problem](../FEEDBACK.md) · [Detailed recovery](../RECOVERY.md) · [Update or remove](../MAINTENANCE.md) · [Other languages](../LANGUAGES.md)
 
 ### Straightforward removal

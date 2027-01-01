@@ -2,7 +2,7 @@
 import errno
 import socket
 
-from .errors import DeveloperKeyError, LocalRecoveryError, TVConnectionError, TVRejected, UserError, is_storage_full, TV_STORAGE_FULL, TV_STORAGE_RAMFS, COMPUTER_STORAGE_FULL, no_root_cleanup_details, no_root_observer_details
+from .errors import STALE_HOME_SOURCE, DeveloperKeyError, LocalRecoveryError, TVConnectionError, TVRejected, UserError, is_storage_full, TV_STORAGE_FULL, TV_STORAGE_RAMFS, COMPUTER_STORAGE_FULL, no_root_cleanup_details, no_root_observer_details
 from .recovery_state import REMOVAL_FAILURE_PHASES, REMOVAL_REASONS, unsubmitted_removal
 from .root_action_failure import ACTIVATION_CODES, ACTIVATION_DETAILS
 from .root_capabilities import (
@@ -47,6 +47,12 @@ EXPERIMENTAL_HOME_DETAILS = {
 HOME_NOT_SUBMITTED = 'Installation stopped before package submission.'
 HOME_RECHECK = 'Run the connection diagnostics again. In the console, run cytv doctor.'
 GUIDES = {
+    'stale-home-source': (
+        'Source restoration unconfirmed',
+        STALE_HOME_SOURCE,
+        'Use the TV remote to select a connected HDMI input or Live TV, then retry Return to LG Home.',
+        False,
+    ),
     'native-home-script': NATIVE_HOME_SCRIPT,
     'foreign-home-handoff-required': (
         'Return to LG Home with the existing integration',
@@ -167,7 +173,9 @@ def for_error(error, phase, profile=None, pending=None, *, has_reset_source=None
     clean_removal = isinstance(pending, dict) and pending.get('recovery_protocol') == 'clean-removal-v1'
     removal_ssh_error = clean_removal and bool(names.intersection(('SSHException', 'NoValidConnectionsError')))
     code = None
-    if reason == 'operation-active':
+    if reason == 'stale-home-source' and phase == 'restore' and edition == 'no-root':
+        code = reason
+    elif reason == 'operation-active':
         code = reason
     elif reason == 'installer-runtime-mismatch' and edition == 'root':
         code = reason
