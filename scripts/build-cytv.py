@@ -133,7 +133,7 @@ ROOT_BACKENDS = {'c1-native-gate': {'experimental': True, 'hardware_validated': 
                                   'admission_schema': 3, 'graphics': C1_GRAPHICS}}
 
 
-def stage_c1_root(payload, work, version, run=subprocess.run, *, scratch=None):
+def stage_c1_root(payload, work, version, run=subprocess.run, *, scratch=None, native_split=False):
     """Compile once with the existing pinned build-only Zig dependency."""
     scratch = Path(work if scratch is None else scratch)
     helper = compile_keyfilter(work, scratch, run)
@@ -142,7 +142,7 @@ def stage_c1_root(payload, work, version, run=subprocess.run, *, scratch=None):
     run([sys.executable, '-m', 'ziglang', 'cc', '-target', 'arm-linux-musleabi',
          '-Os', '-static', '-s', 'root-edition/gate/gate.c', '-o', str(recovery)],
         cwd=ROOT, env=environment, check=True)
-    stage_keyfilter_variants(payload, version, helper, run=run, mount_recovery=recovery)
+    stage_keyfilter_variants(payload, version, helper, run=run, mount_recovery=recovery, native_split=native_split)
     return helper
 
 
@@ -173,11 +173,12 @@ def stage_beta_removal(work):
                     '--legacy-node-beta'], cwd=ROOT, check=True)
 
 
-def stage_keyfilter_variants(payload, version, helper, run=subprocess.run, legacy_node_beta=False, mount_recovery=None):
+def stage_keyfilter_variants(payload, version, helper, run=subprocess.run, legacy_node_beta=False, mount_recovery=None, *, native_split=False):
     for graphics, folder in C1_GRAPHICS.items():
         run([sys.executable, 'root-edition/build.py', '--output', str(Path(payload) / folder),
              '--version', version, '--resolution', graphics, '--experimental-c1-keyfilter', str(helper),
              *(['--legacy-node-beta'] if legacy_node_beta else []),
+             *(['--split-overlay'] if native_split else []),
              *(['--c1-mount-recovery', str(mount_recovery)] if mount_recovery is not None else [])],
             cwd=ROOT, check=True)
 
@@ -579,11 +580,12 @@ def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratc
     return launcher
 
 
-def stage_root_graphics(directory, version, *, single_tile, split=False):
+def stage_root_graphics(directory, version, *, single_tile, chooser=False, native_split=False):
     for graphics, paths in GRAPHICS.items():
-        folder = paths['root'].replace('root', 'root-chooser') if split and not single_tile else paths['root']
+        folder = paths['root'].replace('root', 'root-chooser') if chooser and not single_tile else paths['root']
         subprocess.run([sys.executable, 'root-edition/build.py', '--output', str(directory / folder),
-                        *(['--home-chooser', '--split-overlay'] if split else []),
+                        *(['--home-chooser'] if chooser else []),
+                        *(['--split-overlay'] if chooser or native_split else []),
                         '--version', version, '--resolution', graphics,
                         *(['--single-tile'] if single_tile else [])], cwd=ROOT, check=True)
 
@@ -613,15 +615,15 @@ def _prepare_payload(payload, work, versions, *, single_tile=False, fresh_pair=N
     stage_brand_assets(payload)
     stage_installer_docs(payload)
     stage_theme_previews(payload)
-    stage_root_graphics(payload, versions['root'], single_tile=single_tile)
+    stage_root_graphics(payload, versions['root'], single_tile=single_tile, native_split=fresh_pair is not None)
     if fresh_pair is not None:
         # Keep generation 2 catalog inputs out of the visible Desktop and C1
         # selectors. Release assembly consumes only the archived candidate.
         catalog = payload / 'pair-catalog'
         catalog.mkdir()
-        stage_root_graphics(catalog, versions['root'], single_tile=True, split=True)
-        stage_root_graphics(payload, versions['root'], single_tile=False, split=True)
-    keyfilter_guard = stage_c1_root(payload, work, versions['root'], scratch=scratch)
+        stage_root_graphics(catalog, versions['root'], single_tile=True, chooser=True)
+        stage_root_graphics(payload, versions['root'], single_tile=False, chooser=True)
+    keyfilter_guard = stage_c1_root(payload, work, versions['root'], scratch=scratch, native_split=fresh_pair is not None)
     subprocess.run([sys.executable, 'root-edition/build_updater.py', '--output', str(payload / 'root-updater')], cwd=ROOT, check=True)
     if fresh_pair is None:
         stage_updater(payload)
@@ -665,7 +667,7 @@ def _prepare_payload(payload, work, versions, *, single_tile=False, fresh_pair=N
     if fresh_pair is not None:
         for key in ('legacy_root_beta', 'ribbon', 'screensaver', 'screensaver_version', 'lightweight_media'):
             del manifest[key]
-        manifest.update(unified_no_root=True, canonical_root=True, root_chooser=True, pair_catalog=True, beta_removal=1,
+        manifest.update(unified_no_root=True, canonical_root=True, root_chooser=True, root_native_overlay=True, pair_catalog=True, beta_removal=1,
                         home_version=ids.HOME_VERSION, helper_version=ids.HELPER_VERSION)
     if single_tile:
         manifest['single_tile'] = {**package.TILE_FILES, 'version': versions['release']}

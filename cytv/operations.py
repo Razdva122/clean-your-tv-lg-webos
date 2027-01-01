@@ -1644,9 +1644,13 @@ else:
         profiles = use_mapping(effective.get('profiles'))
         idle = use_mapping(profiles.get('idleApp'))
         defaults = use_mapping(profiles.get('defaultApps'))
+        home = package.ROOT_APP
+        if (home == 'click.cytv.root.home' and
+                use_mapping(result.get('journal')).get('split_route') == 'click.cytv.root.overlay'):
+            home = 'click.cytv.root.overlay'
         return (recovery.get('integrity_verified') is True
                 and intent.get('enabled') is True and intent.get('phase') == 'active'
-                and effective.get('sam_home') == package.ROOT_APP
+                and effective.get('sam_home') == home
                 and idle.get('appId') == package.ROOT_APP
                 and use_mapping(defaults.get('categories')).get('home') == package.ROOT_APP)
 

@@ -136,7 +136,7 @@ def predecessor_absent(transaction):
     return True
 
 
-def owned(route):
+def owned(route, current=None):
     payload = journal_payload(route); identity = route.get('candidate_identity', {})
     fd = os.open(d.TARGET, os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
     with os.fdopen(fd, 'rb') as source:
@@ -152,10 +152,14 @@ def owned(route):
     if os.path.lexists(d.STATE/'profile-candidate.stage'):
         raise ValueError('Unfinished profile publication')
     expected = copy.deepcopy(route['baseline']); candidate = route['candidate']
-    expected['sam_home'] = candidate
+    from profile_recovery import owned_sam
+    if current is None: current = d.read()
+    if not owned_sam(route, current['sam_home']):
+        raise ValueError('Retained Home route changed')
+    expected['sam_home'] = current['sam_home']
     expected['profiles']['defaultApps']['categories']['home'] = candidate
     expected['profiles']['idleApp']['appId'] = candidate
-    if d.read() != expected: raise ValueError('Retained Home route changed')
+    if current != expected: raise ValueError('Retained Home route changed')
 
 
 def eligible(c, prior, boot):

@@ -11,6 +11,25 @@ class LanguageTests(unittest.TestCase):
         self.addCleanup(i18n.set_language, 'en')
         return i18n
 
+    def test_developer_mode_rollback_translates_each_sentence_and_confirmation(self):
+        import re
+        from cytv import no_root_rollback as rollback
+        lang = self.language()
+        messages = (rollback.NOTICE, rollback.RESTORING, rollback.RESTORED, rollback.QUESTION,
+                    rollback.BLOCKED, 'Packages are verified, but temporary package cleanup is incomplete. Recovery data was kept.',
+                    'Temporary No-root package files could not be safely removed.',
+                    'Setup is verified, but the private recovery capsule could not be removed. Keep the local record for cleanup.')
+        for code in set(lang.LANGUAGES) - {'en', 'auto'}:
+            lang.set_language(code)
+            for message in messages:
+                with self.subTest(language=code, message=message):
+                    sentences = re.split(r'(?<=[.!?]) +', message)
+                    for sentence in sentences:
+                        self.assertTrue(lang.translate(sentence).strip())
+                        self.assertNotEqual(lang.translate(sentence), sentence)
+                    self.assertEqual(lang.translate(message), ' '.join(map(lang.translate, sentences)))
+            self.assertEqual(lang.translate(rollback.QUESTION + ' [y/N]: '), lang.translate(rollback.QUESTION) + ' [y/N]: ')
+
     def test_wam_cache_only_confirmation_translates_for_console_and_desktop(self):
         lang = self.language()
         title = 'The TV rejected codecache (3002) — clear only WAM Cache instead?'

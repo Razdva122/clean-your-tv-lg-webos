@@ -300,7 +300,7 @@ class LocalDevice:
         if compositor:
             deploy.require_compositor_bundle(release)
         verify_bundle(self.payload/'root-updater')
-        if product and APP == 'click.cytv.root.home':
+        if (product or compositor) and APP == 'click.cytv.root.home':
             self.require_no_root_overlay_absent(self.apps())
         self.single_tile = release.get('product_generation') == 2
         if options['prepare_supervisor']:

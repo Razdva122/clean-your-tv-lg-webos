@@ -99,7 +99,7 @@ def bind_sources(tree):
             path.write_bytes(bind_text(folder + '/' + name, path.read_bytes().decode('utf-8')).encode('utf-8'))
 
 
-def verify_ipk(raw, app, service=None, resolution=None, *, split=False):
+def verify_ipk(raw, app, service=None, resolution=None, *, split=False, compositor=False):
     files = package.data_files(raw)
     prefix = 'usr/palm/applications/' + app + '/'
     info = json.loads(files[prefix + 'appinfo.json'])
@@ -127,7 +127,12 @@ def verify_ipk(raw, app, service=None, resolution=None, *, split=False):
         if split and (info.get('defaultWindowType') != 'card' or
                       package.companion_protocol(files, app) != 4):
             raise ValueError('Wrong split Home window')
-        for directory, expected in [('screensaver', ids.SCREENSAVER), strip]:
+        if compositor and (not split or info.get('cytvNativeOverlay') is not True
+                           or info.get('supportQuickStart') is not True
+                           or prefix + 'screensaver-companion/manifest.json' in files):
+            raise ValueError('Unexpected compositor companion layout')
+        companions = [strip] if compositor else [('screensaver', ids.SCREENSAVER), strip]
+        for directory, expected in companions:
             companion = json.loads(files[prefix + directory + '-companion/manifest.json'])
             info = json.loads(files[companion['files']['appinfo.json']])
             if info['id'] != expected or info['version'] != companion['version']:

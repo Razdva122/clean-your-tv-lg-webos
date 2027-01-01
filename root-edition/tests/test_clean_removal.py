@@ -1760,7 +1760,8 @@ def luna(uri, payload, **kwargs):
         driver,identifier,root,updater,payload,calls,present=self.fixture()
         driver.device.ownership=driver.ownership
         system=install_device.SUPERVISOR;system.mkdir(mode=0o700)
-        names=[root/'completed-profile-12345678-1234-4abc-8def-123456789abc.json',
+        names=[root/'split-route.json', root/'.split-route-interrupted', root/'overlay-install.json',
+               root/'completed-profile-12345678-1234-4abc-8def-123456789abc.json',
                root/('system-rollback-anchor-'+'a'*32+'.json'),
                system/'current-root.json',system/'installer-accepted.json']
         for path in names:path.write_text('{"fixture":"owned receipt"}')

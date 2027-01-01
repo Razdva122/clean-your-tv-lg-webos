@@ -14,7 +14,9 @@ def once(source, marker, replacement):
     return source.replace(marker, replacement)
 
 
-def configure(files, *, no_root=False):
+def configure(files, *, no_root=False, native=False):
+    if native and no_root:
+        raise ValueError('Only one Home routing owner is allowed')
     info = json.loads(files['appinfo.json'])
     expected = 'com.gathin.tvhome' if no_root else 'click.cytv.root.home'
     if info['id'] != expected or info['defaultWindowType'] != 'card':
@@ -30,6 +32,15 @@ def configure(files, *, no_root=False):
         files['split-card.js'] = files['split-card.js'].replace(OVERLAY.encode(), b'click.cytv.overlay')
         files['split-routing.js'] = (HERE / 'helper-routing.js').read_bytes()
         files['app-library.js'] = files['app-library.js'].replace(OVERLAY.encode(), b'click.cytv.overlay')
+    elif native:
+        # Share the committed-theme and availability state machine with Helper.
+        route = (HERE / 'helper-routing.js').read_bytes()
+        route = once(route, b'com.gathin.tvhome.renewal/setSplitRoute',
+                     b'click.cytv.root.home.service/enable')
+        route = once(route, b'{ ribbon: ribbon }', b'{ splitRoute: ribbon }')
+        files['split-routing.js'] = once(route, b'      3000\n', b'      12000\n')
+        files['app.js'] = once(files['app.js'],
+                               b"""      !document.querySelector('script[src="root-settings.js"]')""", b'      true')
     files['index.html'] = once(prefetch_bundled_appearance(files['index.html']), b'</head>', b"""
     <script src="split-routing.js"></script>
     <script src="split-card.js"></script>
@@ -40,7 +51,7 @@ def configure(files, *, no_root=False):
     entry = b'window.HomePresentationController = null;'
     app = once(files['app.js'], entry, entry + b"""
   window.installSplitAvailability(callLuna, """ + encoded(info['version']).strip() + b", " +
-        encoded('CYTV Overlay' if no_root else 'CYTV Setup').strip() + b""", showToast);
+        encoded('CYTV Overlay' if no_root else 'Clean Your TV' if native else 'CYTV Setup').strip() + b""", showToast);
   window.installSplitRouting(callLuna, function () {
     showToast(tr("Couldn't save changes. Please try again."), 6000);
   });

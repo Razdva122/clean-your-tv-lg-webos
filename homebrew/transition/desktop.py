@@ -194,7 +194,10 @@ if sys.argv[1] != 'payload':
     payload = tree / 'build/cytv/payload'
     for resolution, name in [('1920x1080', 'root'), ('1280x720', 'root-720p')]:
         ipk, = (payload / name).glob('*.ipk')
-        verify_ipk(ipk.read_bytes(), ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution)
+        verify_ipk(ipk.read_bytes(), ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution, split=True)
+        c1, = (payload / name.replace('root', 'root-c1')).glob('*.ipk')
+        verify_ipk(c1.read_bytes(), ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution,
+                   split=True, compositor=True)
     for name, app in [('root-updater', ids.ROOT_UPDATER), ('system-updater', ids.SYSTEM_UPDATER)]:
         verify_ipk((payload / name / (name + '.ipk')).read_bytes(), app, app + '.service')
     return payload

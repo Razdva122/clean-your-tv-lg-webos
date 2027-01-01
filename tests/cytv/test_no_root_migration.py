@@ -71,7 +71,7 @@ class OldPair(unittest.TestCase):
         versions = {ids.HOME:'1.29.0', ids.HELPER:'0.11.31'}
         self.enterContext(patch('cytv.single_tile_setup.app_metadata', side_effect=lambda i,a:dict(version=versions[a])))
         self.enterContext(patch.object(migration, 'selected_packages', return_value=(bundles,self.versions,{})))
-        self.enterContext(patch.object(migration.storage, 'install', return_value=False))
+        budget = self.enterContext(patch.object(migration.storage, 'install', return_value=False))
         self.enterContext(patch.object(migration, 'mutable', return_value='b'*64))
         self.enterContext(patch.object(migration.prompts, 'confirm', return_value=True))
         capture = self.enterContext(patch.object(migration, 'capture', return_value={'home':{},'browser':{}}))
@@ -84,6 +84,7 @@ class OldPair(unittest.TestCase):
             self.assertTrue(migration.start(i, self.root, Mock(), Mock()))
             self.assertEqual(verify.call_count,4)
         args, kwargs = begin.call_args
+        self.assertEqual(budget.call_args.args[1], {**bundles,'prior-home.ipk':(self.root/'launcher.ipk').read_bytes()})
         self.assertEqual(args[5],{})
         self.assertEqual(kwargs['maintenance'],['overlay.ipk','launcher.ipk','helper.ipk'])
         self.assertEqual(kwargs['migration']['snapshot'],capture.return_value)

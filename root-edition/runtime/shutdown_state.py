@@ -370,10 +370,36 @@ def monitor(transaction):
             stop.wait(.25)
     # A stalled systemctl call must not delay the firmware request observer.
     for observe in (power_request,manager,lambda:observe_power(transaction,boot,stop),
-                    lambda:observe_startup(transaction,boot,stop)):
+                    lambda:observe_startup(transaction,boot,stop),
+                    lambda:observe_split(transaction,stop)):
         thread=threading.Thread(target=observe,daemon=True)
         stop.threads.append(thread);thread.start()
     return stop
+
+
+def observe_split(transaction, stop):
+    """Cover an evicted CARD when its Overlay disappears or is replaced.
+
+    Reconcile a preference once, then stat the pinned resources without SAM
+    polling. Only the active transaction can modify the existing Home route.
+    """
+    if d.CANDIDATE != 'click.cytv.root.home':
+        return
+    from update_guard import control
+    applied = None
+    while not stop.wait(2):
+        try:
+            record = startup_policy.split_record()
+            if record is None:
+                applied = None
+                continue
+            decision = (record, startup_policy.split_current(record))
+            if decision != applied:
+                with control(d.STATE,d.EXPECTED_UID):
+                    if not stop.is_set() and startup_policy.reconcile_split(transaction):
+                        applied = decision
+        except (OSError,ValueError,RuntimeError,KeyError):
+            continue  # Busy or stale lifecycle. Never override another owner.
 
 
 # Guardian-owned native startup subscriptions; no late application launch.

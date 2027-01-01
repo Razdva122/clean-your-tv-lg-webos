@@ -1,4 +1,4 @@
-// No-root only. Helper retains ownership of physical Home and emergency release.
+// Helper and native Root own physical Home and emergency release in their respective builds.
 window.installSplitRouting = function (call, failed) {
   'use strict';
   var retry,

@@ -698,8 +698,8 @@ function next(){if(!stages.length){process.stdout.write(JSON.stringify(reply));r
  try{pin=fs.lstatSync(dir);if(!pin.isDirectory()||pin.isSymbolicLink()){if(known)visit(dir,'installer-staging');next();return;}files=fs.readdirSync(dir);}catch(e){if(known)blocked('installer-staging',e);next();return;}
  function retire(name,expected){if(!expected)return;owned=true;try{if(!same(pin,fs.lstatSync(dir)))fail();if(input.action==='sweep')remove(dir+'/'+name,expected);if(exists(dir+'/'+name))reply.present.push('installer-staging '+name);}catch(e){blocked('installer-staging',e);}}
  function file(){if(!files.length){try{if(input.action==='sweep'&&(known||owned)&&same(pin,fs.lstatSync(dir))&&!fs.readdirSync(dir).length)fs.rmdirSync(dir);}catch(e){blocked('installer-staging',e);}next();return;}
-  var name=files.shift(),index=['helper.ipk','launcher.ipk','updater.ipk','screensaver.ipk','ribbon.ipk','overlay.ipk','tile-no-root.ipk'].indexOf(name);if(index<0){if(known)retire(name,exists(dir+'/'+name));file();return;}
-  controlIdentity(dir+'/'+name,function(error,app,expected){if(error){if(known)retire(name,exists(dir+'/'+name));file();return;}if(app===(name==='tile-no-root.ipk'?'io.github.razdva122.cytvinstaller':apps[index]))retire(name,expected);file();});
+  var name=files.shift(),index=['helper.ipk','launcher.ipk','updater.ipk','screensaver.ipk','ribbon.ipk','overlay.ipk','tile-no-root.ipk','prior-home.ipk'].indexOf(name);if(index<0){if(known)retire(name,exists(dir+'/'+name));file();return;}
+  controlIdentity(dir+'/'+name,function(error,app,expected){if(error){if(known)retire(name,exists(dir+'/'+name));file();return;}if(app===(name==='tile-no-root.ipk'?'io.github.razdva122.cytvinstaller':name==='prior-home.ipk'?apps[1]:apps[index]))retire(name,expected);file();});
  }file();
 }next();
 }());
@@ -777,6 +777,10 @@ def _missing_capsule_receipt(previous):
         supported = tuple(hashlib.sha256(observer.companion_source(program, tile=tile, screensaver=screensaver,
                           maintenance=maintenance, ribbon=ribbon).encode()).hexdigest()
                           for program in (observer.PROGRAM, observer.PACKAGED_STATE_PROGRAM))
+    if maintenance == observer.MIGRATION_FILES:
+        from .no_root_rollback import source as rollback_source
+        program = observer.companion_source(observer.PROGRAM, screensaver=False, maintenance=maintenance)
+        supported += (hashlib.sha256(rollback_source(program).encode()).hexdigest(),)
     if source not in supported:
         return None
     return {'operation': operation, 'diagnostic_id': diagnostic_id, 'versions': versions,

@@ -99,9 +99,11 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     if export_split and not split_overlay:
         raise ValueError('Export requires a split build')
     export_split = split_overlay and (export_split or ribbon_inventory is not None)
-    if split_overlay and (not home_chooser or experimental_c1_gate or experimental_c1_keyfilter
-                          or legacy_node_prototype or legacy_node_beta):
-        raise ValueError('Split Overlay requires the standard Home Chooser backend')
+    native_split = split_overlay and not home_chooser
+    if split_overlay and (preview.APP_ID != 'click.cytv.root.home' or experimental_c1_gate
+                          or legacy_node_prototype or legacy_node_beta
+                          or (home_chooser and experimental_c1_keyfilter) or (native_split and single_tile)):
+        raise ValueError('Split Overlay requires current Desktop routing or Home Chooser')
     if home_chooser and not (single_tile or split_overlay):
         raise ValueError('Home Chooser build requires the single tile')
     output = Path(output).absolute()
@@ -138,7 +140,7 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     companions_enabled = native_gate is None and not legacy_node_prototype
     if split_overlay:
         from ribbon.split import configure, overlay_files
-        configure(files)
+        configure(files, native=native_split)
         overlay = compile_web(overlay_files(files))
     elif companions_enabled:
         from ribbon.package_home import configure_root_window, limit_root_screensaver, popup_files
@@ -170,7 +172,10 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
             b'<head>', b'<head><script>window.' + flag + b';</script>', 1)
     if home_chooser:
         info['requiredPermissions'] = ['org.webosbrew.homechooser.applications']
+    if home_chooser or native_split:
         info['requiredACG'] = sorted(set(info['requiredACG']) | {'application.query', 'application.launcher'})
+    if native_split:
+        info['cytvNativeOverlay'] = True
     if split_overlay and not single_tile:
         info.update(cytvSplitDesktop=True, visible=True)
     if keyfilter or single_tile or split_overlay:
@@ -195,6 +200,8 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     # Bind the service to its app before compiling and hashing either runtime.
     metadata = json.loads(private_service['package.json'])
     metadata['version'] = version
+    if native_split:
+        metadata['nativeSplitOverlay'] = True
     has_screensaver = b"require('./screensaver-register')" in private_service['service.js']
     screensaver_enabled = has_screensaver and companions_enabled
     if has_screensaver:
@@ -208,7 +215,7 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     if screensaver_enabled:
         from scripts.screensaver_package import add_root_resources
         add_root_resources(payload, 'usr/palm/applications/' + app_id + '/')
-    if companions_enabled:
+    if companions_enabled or split_overlay:
         from scripts.screensaver_package import add_companion_resources
         directory, companion_files = ('overlay-companion', overlay) if split_overlay else ('ribbon-companion', popup)
         add_companion_resources(payload, 'usr/palm/applications/' + app_id + '/',
@@ -255,9 +262,11 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
         release['home_chooser_required'] = True
     if split_overlay:
         release['companion'] = 'click.cytv.root.overlay'
+        if native_split:
+            release['native_overlay'] = True
         if ribbon_inventory is not None:
             release.update(automatic_updates=False, inventory='personalized')
-        elif not single_tile:
+        if not single_tile:
             # There is no split feed for generation 1. Never accept a popup as its update.
             release.update(automatic_updates=False, split_desktop=True)
     if screensaver_enabled:
@@ -273,7 +282,7 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     source = Path(__file__).resolve().parent
     support = {name: checked_file(source, name) for name in SUPPORT_FILES}
     support.update({'runtime/' + name: checked_file(source, 'runtime/' + name) for name in RUNTIME_FILES})
-    if split_overlay:
+    if split_overlay and home_chooser:
         marker = b'SPLIT_CARD_INPUT = False'
         if support['runtime/cli.py'].count(marker) != 1:
             raise ValueError('Split CARD startup input gate changed')
@@ -340,7 +349,7 @@ def main():
     parser.add_argument('--version', default='0.0.1', help='Root release version, X.Y.Z')
     parser.add_argument('--home-chooser', action='store_true', help='Require Home Chooser launcher API level 2 or later')
     parser.add_argument('--export-split', action='store_true', help='Export inspection copies of both window packages')
-    parser.add_argument('--split-overlay', action='store_true', help='Build generic CARD and Overlay for Home Chooser')
+    parser.add_argument('--split-overlay', action='store_true', help='Build current CARD and Overlay for native routing or Home Chooser')
     parser.add_argument('--split-inventory', type=Path,
                         help='Personalized inventory for the current-identity CARD/Overlay development pair')
     parser.add_argument('--single-tile', action='store_true', help='Build the Home opened by the independent Clean Your TV tile')

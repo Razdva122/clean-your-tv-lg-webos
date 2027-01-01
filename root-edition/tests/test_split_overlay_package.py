@@ -69,6 +69,39 @@ class SplitOverlayDelivery(unittest.TestCase):
         for name, data in profile.items():
             self.assertEqual(files['usr/palm/applications/' + OVERLAY + '/' + name], data)
 
+    def test_native_root_and_c1_require_a_matching_route_service(self):
+        for compositor in (True, False):
+            with self.subTest(compositor=compositor), patch.dict(self.files):
+                parent = json.loads(self.files[self.prefix+'appinfo.json'])
+                del parent['cytvProductGeneration']
+                parent.update(cytvSplitDesktop=True, cytvNativeOverlay=True, visible=True,
+                              requiredACG=['application.query', 'application.launcher'])
+                if compositor:
+                    parent['supportQuickStart'] = True
+                self.files[self.prefix+'appinfo.json'] = json.dumps(parent).encode()
+                with self.assertRaisesRegex(ValueError, 'Native Overlay service'):
+                    self.module.inspect_package(*self.package())
+                self.files[self.module.SERVICE+'package.json'] = json.dumps(dict(
+                    name=CARD+'.service', version='1.0.2', nativeSplitOverlay=True)).encode()
+                self.module.inspect_package(*self.package())
+                parent['requiredPermissions'] = ['org.webosbrew.homechooser.applications']
+                self.files[self.prefix+'appinfo.json'] = json.dumps(parent).encode()
+                with self.assertRaisesRegex(ValueError, 'Overlay does not match'):
+                    self.module.inspect_package(*self.package())
+
+    def test_native_registration_rejects_stale_sam_window(self):
+        release = dict(version='1.0.2', native_overlay=True)
+        windows = {CARD:'card', OVERLAY:'overlay'}
+        def rpc(uri, payload, **kwargs):
+            app = payload['id']
+            return dict(appInfo=dict(id=app, type='web', appCategory=['home'],
+                                     version='1.0.2', defaultWindowType=windows[app]))
+        with patch.object(deploy, 'APP', CARD), patch('runtime.transport.call', side_effect=rpc), patch('time.sleep'):
+            deploy.verify_split_registration(release)
+            for app in windows:
+                with patch.dict(windows, {app:'popup'}), self.assertRaisesRegex(ValueError, 'registration'):
+                    deploy.verify_split_registration(release)
+
     def test_wrong_window_owner_permissions_and_resolution_rejected(self):
         for field, value in (('id', self.module.RIBBON), ('defaultWindowType', 'popup'),
                              ('version', '2.0.0'), ('transparent', False), ('resolution', '1280x720'),

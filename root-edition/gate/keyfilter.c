@@ -781,15 +781,15 @@ static int normal_shutdown(void) {
 /* Do not retain raw LS2 text. A no-instance reply cannot
  * rule out a previously accepted launch that has not acquired a process. */
 struct close_detail { char result[32]; };
-static int luna(const char *method, const char *app, const char **failure,
-                struct close_detail *detail) {
+static int luna_timeout(const char *method, const char *app, const char **failure,
+                struct close_detail *detail, int timeout) {
   char payload[160], b[CYTV_JSON_LIMIT + 1];
   int status;
   snprintf(payload, sizeof(payload), "{\"id\":\"%s\"}", app);
   char *args[] = {LUNA, "-n", "1", (char *)method, payload, NULL};
   if (detail) strcpy(detail->result,"command-failed");
   if (failure) *failure = "launch-command-failed";
-  if (!child_output(args,b,CYTV_JSON_LIMIT,&status,2000,1,failure) || status)
+  if (!child_output(args,b,CYTV_JSON_LIMIT,&status,timeout,1,failure) || status)
     return 0;
   struct json j;
   if (detail) strcpy(detail->result,"invalid-reply");
@@ -833,10 +833,61 @@ static int luna(const char *method, const char *app, const char **failure,
   return literal(&j,field(&j,0,"errorCode"),"1") &&
          literal(&j,field(&j,0,"errorText"),"\"app is not running\"");
 }
+static int luna(const char *method, const char *app, const char **failure,
+                struct close_detail *detail) {
+  return luna_timeout(method,app,failure,detail,2000);
+}
+
+#define SPLIT_OVERLAY "click.cytv.root.overlay"
+#ifdef CYTV_KEYFILTER_FIXTURE
+#define SPLIT_APPS FIXTURE_ROOT "/apps/"
+#define SPLIT_PREF FIXTURE_ROOT "/split-route.json"
+#else
+#define SPLIT_APPS "/media/developer/apps/usr/palm/applications/"
+#define SPLIT_PREF "/var/lib/clean-your-tv-root/split-route.json"
+#endif
+
+/* Only the fixed, verified companion can replace CARD for a short Home.
+ * Match intent_runtime.split_stamp without starting Python on the key path. */
+static int split_overlay(void) {
+#ifndef CYTV_KEYFILTER_FIXTURE
+  if (strcmp("com.cleanyourtv.root.preview","click.cytv.root.home")) return 0;
+#endif
+  const char *files[]={SPLIT_APPS "click.cytv.root.home/appinfo.json",
+                       SPLIT_APPS SPLIT_OVERLAY "/appinfo.json",
+                       SPLIT_APPS SPLIT_OVERLAY "/index.html",
+                       SPLIT_APPS SPLIT_OVERLAY "/split-overlay.js"};
+  struct stat s;
+  char actual[512], expected[512]="{\"ribbon\":true,\"stamp\":\"";
+  if (lstat(SPLIT_PREF,&s) || !S_ISREG(s.st_mode) || s.st_nlink!=1) return 0;
+  int n=readfile(SPLIT_PREF,actual,sizeof(actual),1);
+  size_t used=strlen(expected);
+  if (n<0 || (size_t)n<=used || memcmp(actual,expected,used)) return 0;
+  for (size_t i=0;i<sizeof(files)/sizeof(*files);i++) {
+    if (lstat(files[i],&s) || !S_ISREG(s.st_mode) || s.st_uid!=TRUST_UID ||
+        s.st_nlink!=1 || (s.st_mode&07000)) return 0;
+#ifdef __APPLE__
+    const struct timespec ct=s.st_ctimespec;
+#else
+    const struct timespec ct=s.st_ctim;
+#endif
+    int len=snprintf(expected+used,sizeof(expected)-used,"%s%llu:%llu:%llu:%llu",i?":":"",
+        (unsigned long long)s.st_dev,(unsigned long long)s.st_ino,
+        (unsigned long long)s.st_size,(unsigned long long)ct.tv_sec*1000000000ULL+ct.tv_nsec);
+    if (len<=0 || (size_t)len+3>sizeof(expected)-used) return 0;
+    used+=(size_t)len;
+  }
+  strcpy(expected+used,"\"}");
+  return (size_t)n==used+2 && !memcmp(actual,expected,used+2);
+}
+
 /* Routing is already durably stopped before these bounded best-effort UI calls.
  * Replies establish LS2 acknowledgement only, never physical visibility. */
 static int release_ui(struct close_detail *detail) {
   interrupted=0;
+  if (split_overlay())
+    (void)luna_timeout("luna://com.webos.applicationManager/closeByAppId",
+                       SPLIT_OVERLAY,NULL,NULL,400);
   int closed=luna("luna://com.webos.applicationManager/closeByAppId",
                   "com.cleanyourtv.root.preview",NULL,detail);
   if (closed && detail) detail->result[0]=0;
@@ -1100,10 +1151,26 @@ int main(int argc,char **argv) {
      * status while this bounded launch runs. Stops latch before waiting here. */
     close(lock);
     const char *failure="interrupted";
+    long long deadline=now_ms()+2000;
+    /* Boot and lifecycle returns need the full background even for Ribbon. */
+    int overlay=!getenv("CYTV_LIFECYCLE_CARD") && split_overlay();
     int launched=!interrupted && luna("luna://com.webos.applicationManager/launch",
-                                     "com.cleanyourtv.root.preview",&failure,NULL);
+                                     overlay ? SPLIT_OVERLAY : "com.cleanyourtv.root.preview",&failure,NULL);
     lock=lock_state();
     if (lock<0) { close(effect_fd); effect_fd=-1; return reply(0,0,"recovery_busy"); }
+    /* An explicit rejection admits one CARD retry within the original Home
+     * budget. Ambiguous replies and a concurrent stop never retry. */
+    if (overlay && !launched && !interrupted && !strcmp(failure,"launch-rejected") &&
+        same_config() && active_read()==1 && latch_read(why)==0 && stock_identity() && health()) {
+      int remaining=(int)(deadline-now_ms());
+      if (remaining>0) {
+        close(lock);
+        launched=luna_timeout("luna://com.webos.applicationManager/launch",
+                              "com.cleanyourtv.root.preview",&failure,NULL,remaining);
+        lock=lock_state();
+        if (lock<0) { close(effect_fd); effect_fd=-1; return reply(0,0,"recovery_busy"); }
+      }
+    }
     int stopped=latch_read(why);
     int current=!interrupted && stopped==0 && same_config();
     int ok=launched && current && health();

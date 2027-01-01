@@ -4,11 +4,16 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const [cardDir, overlayDir, edition] = process.argv.slice(2);
 const noRoot = edition === '--no-root';
+const info = require(path.join(cardDir, 'appinfo.json'));
+const native = info.cytvNativeOverlay === true;
 async function check(browser) {
   const errors = [];
   async function load(dir, theme, params, missing = false) {
     const page = await browser.newPage({
-      viewport: { width: 1920, height: 1080 }
+      viewport:
+        info.resolution === '1280x720'
+          ? { width: 1280, height: 720 }
+          : { width: 1920, height: 1080 }
     });
     page.setDefaultTimeout(4000);
     page.on('pageerror', (e) => errors.push(e.message));
@@ -87,6 +92,11 @@ async function check(browser) {
             calls.push(JSON.parse(b));
             if (uri === 'luna://click.cytv.home.renewal/setSplitRoute')
               routes.push(JSON.parse(b));
+            if (
+              uri === 'luna://click.cytv.root.home.service/enable' &&
+              typeof JSON.parse(b).splitRoute === 'boolean'
+            )
+              routes.push({ ribbon: JSON.parse(b).splitRoute });
             setTimeout(
               () =>
                 this.onservicecallback(JSON.stringify({ returnValue: true })),
@@ -167,7 +177,7 @@ async function check(browser) {
     calls.find((c) => c.params?.ribbonPainted)
   );
   assert.equal(ack.id, noRoot ? 'click.cytv.home' : 'click.cytv.root.home');
-  if (noRoot)
+  if (noRoot || native)
     assert.deepEqual(await home.evaluate(() => routes), [{ ribbon: true }]);
   const selector = '[data-ribbon-slot="0"] .card';
   const first = await home.locator(selector).boundingBox();
@@ -240,14 +250,14 @@ async function check(browser) {
     false
   );
   assert.equal(await incomplete.evaluate(() => SplitCard.presenting()), false);
-  if (noRoot)
+  if (noRoot || native)
     assert.deepEqual(await incomplete.evaluate(() => routes), [
       { ribbon: false }
     ]);
   await incomplete.close();
   const classic = await load(cardDir, null, {});
   await classic.waitForFunction(() => window.RootLauncherRendered);
-  if (noRoot)
+  if (noRoot || native)
     assert.deepEqual(await classic.evaluate(() => routes), [{ ribbon: false }]);
   assert.equal(
     await classic.evaluate(() => calls.some((c) => c.id === window.overlayID)),

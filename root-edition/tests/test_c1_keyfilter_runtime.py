@@ -3101,6 +3101,7 @@ class RuntimeTests(unittest.TestCase):
                     # The stock Home hint is due on the first healthy status.
                     now = 1.1
                     if args[1:] == ['--home', token]:
+                        self.assertEqual(kwargs['env']['CYTV_LIFECYCLE_CARD'], '1')
                         value = dict(refused, **changes)
                         return SimpleNamespace(returncode=code, stdout=json.dumps(value).encode())
                     return SimpleNamespace(returncode=0, stdout=json.dumps(next(replies)).encode())
