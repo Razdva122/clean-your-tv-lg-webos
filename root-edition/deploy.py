@@ -305,7 +305,8 @@ def verify_split_registration(release):
     """Check SAM after the independent package completions and before activation."""
     if release.get('native_overlay') is not True:
         return
-    from runtime.transport import call
+    # The isolated deploy worker ships provision without the runtime package.
+    from provision import RecoveryRPCError, _luna_reply as call
     from updater.package import OVERLAY
     import time
     for app, window in ((APP, 'card'), (OVERLAY, 'overlay')):
@@ -317,7 +318,7 @@ def verify_split_registration(release):
                         and info.get('version') == release['version'] and info.get('appCategory') == ['home']
                         and info.get('defaultWindowType') == window):
                     break
-            except (TimeoutError, RuntimeError):
+            except (TimeoutError, RuntimeError, RecoveryRPCError):
                 pass
             if attempt < 2:
                 time.sleep(.25)

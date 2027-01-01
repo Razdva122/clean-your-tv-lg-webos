@@ -119,7 +119,8 @@ class SplitOverlayDelivery(unittest.TestCase):
             app = payload['id']
             return dict(appInfo=dict(id=app, type='web', appCategory=['home'],
                                      version='1.0.2', defaultWindowType=windows[app]))
-        with patch.object(deploy, 'APP', CARD), patch('runtime.transport.call', side_effect=rpc), patch('time.sleep'):
+        with patch.dict(sys.modules, {'runtime': None, 'runtime.transport': None}), \
+                patch.object(deploy, 'APP', CARD), patch('provision._luna_reply', side_effect=rpc), patch('time.sleep'):
             deploy.verify_split_registration(release)
             for app in windows:
                 with patch.dict(windows, {app:'popup'}), self.assertRaisesRegex(ValueError, 'registration'):
