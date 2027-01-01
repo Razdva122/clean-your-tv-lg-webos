@@ -446,7 +446,7 @@ simulation covers valid timed down/up pairs and release behavior.
    In the verification ledger note the build, first sample uptime, held channel,
    CHECK followed by PING or WAIT, strict Guardian, pulse and lease transitions
    for the same attempt. Mark missing evidence unknown. Keep raw output private.
-3. Inspect the cover and popup before the first Back, then complete the
+3. Inspect the cover and active Home surface before the first Back, then complete the
    planned controls and recovery checks. A successful Home route cannot
    establish active protection. Do not repeat the cycle for missing samples.
 
