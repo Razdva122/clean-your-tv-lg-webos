@@ -1819,6 +1819,7 @@ else:
         self.store.finish(self.profile)
 
     def stop_helper(self):
+        """Stop Helper and return whether the same inventory contained Home."""
         apps = {app['id'] for app in self.installed_apps()}
         if HELPER in apps:
             try:
@@ -1832,7 +1833,7 @@ else:
                     raise UserError('Home Helper stop could not be verified. Keep recovery state and run cytv status.')
                 for attempt in range(16):
                     if self.helper_state() in ('stopped', 'stale'):
-                        return
+                        return HOME in apps
                     if attempt < 15:
                         time.sleep(1)
                 raise UserError('Home Helper stop could not be verified. Keep recovery state and run cytv status.')
@@ -1845,6 +1846,7 @@ else:
             'n=$((n+1)); [ "$n" -le 15 ] || exit 124; sleep 1; done; '
             'else cat >/dev/null; fi',
             data=PROGRAM.encode(), timeout=25)
+        return HOME in apps
 
     def root_inventory(self, fallback):
         """Use the existing fixed Root catalog reader; Root needs no SSAP key."""
@@ -2867,7 +2869,12 @@ print('CYTV_BOOTSTRAP_IDLE')
                 return 'unknown'
             return {HOME: 'cytv-home', 'com.webos.app.home': 'lg-home'}.get(value, 'other')
 
-        return {'eim_last_input': target(reply.get('lastSourceAppId')),
+        source = reply.get('lastSourceId')
+        kind = 'unknown'
+        if isinstance(source, str) and re.fullmatch(r'[A-Z0-9_]{1,64}', source):
+            kind = 'mvpd' if 'MVPD' in source else 'other'
+        return {'eim_last_input_type': kind,
+                'eim_last_input': target(reply.get('lastSourceAppId')),
                 'eim_physical_last_input': target(reply.get('physicalLastSourceAppId'))}
 
     def read_eim(self, *, timeout=30):
@@ -2970,7 +2977,7 @@ print('CYTV_ROOT_FILES_OK')
             except (OSError,ValueError,RuntimeError):
                 pass
             return self.root_action('restore')
-        self.stop_helper()
+        home_installed = self.stop_helper()
         receipt = self.store.device_dir(self.profile) / 'installation.json'
         installation = json.loads(receipt.read_text()) if receipt.exists() else {}
         pending = self.store.pending(self.profile) or {}
@@ -2993,10 +3000,17 @@ print('CYTV_ROOT_FILES_OK')
                 if observed or live_eim is True:
                     observed_path.unlink(missing_ok=True)
         stock_evidence = restore_stock_home(self)
+        # A removed shortcut does not prove that webOS forgot the missing app.
+        sources = self._last_input_targets() if home_installed is False else {}
+        if sources:
+            self.tv_info['status'] = sources
+            if 'cytv-home' in sources.values():
+                from .errors import STALE_HOME_SOURCE
+                raise UserError(STALE_HOME_SOURCE, reason_code='stale-home-source')
         if not input_restored:
             raise UserError('LG Home launch was requested, but input restoration removal is unconfirmed. Keep recovery state and run cytv doctor before uninstalling.')
         getattr(self, 'tv_info', {})['removal_evidence'] = {**stock_evidence, 'cleanup':'pending'}
-        return {'restored': True, 'pending': self.store.pending(self.profile)}
+        return {'restored': True, 'pending': self.store.pending(self.profile), **sources}
 
     def system_updater_cleanup(self, action, archive=None):
         from .system_updater_remove import COMMAND, SCRIPT

@@ -14,6 +14,9 @@ No-root Home package missing, compare these fields in the saved `status` object.
 
 - `home_input` describes the CYTV shortcut in the input list (`orphaned`,
   `absent` or `unknown`).
+- `eim_last_input_type` classifies `lastSourceId` as `mvpd` when the source
+  type contains MVPD, `other` for another valid type, or `unknown` when
+  unavailable. The raw source ID stays out of the report.
 - `eim_last_input` classifies EIM's `getLastInput` response (`lastSourceAppId`).
 - `eim_physical_last_input` classifies `physicalLastSourceAppId` from the same
   reply. It describes the physical source and cannot fill in a missing
@@ -25,6 +28,13 @@ hides the source identity. A denied, missing or malformed value is `unknown`.
 Reconnecting or switching apps may already have changed the source. These
 snapshots cannot establish the launch at power-on or explain the logout.
 They never authorize cleanup.
+
+When the existing Helper stop inventory shows Home missing, Restore reads
+these three EIM fields again after requesting stock Home. If either app
+field still identifies CYTV, the recovery receipt remains pending and the
+report records `stale-home-source`. The user can choose an available physical
+input and retry. A missing or rejected read alone does not block the existing
+Restore procedure. An unknown source is no evidence of successful rerouting.
 
 ### Developer Mode access evidence
 
@@ -44,6 +54,14 @@ does not list `general.lastInputApp`. Avoid relying on that key. The stock
 both app fields. The offline test replays this shape through the ordinary
 public sender command with synthetic values. Actual replies on the affected
 TV remain unverified.
+
+On this image the ordinary Input App action in
+`/etc/palm/action-condition-weston.json` uses the physical source. The OTT
+GIP branch in bootd checks for MVPD and can pass the logical application to
+CoverUI. In EIM, `interface_eim_delDeviceById` can restore the physical source
+after matching a registered device. A missing shortcut skips that branch.
+The public group does not include `setLastInput`. Restore never writes the
+last source directly or selects an input on the owner's behalf.
 
 ## No-root storage preview
 

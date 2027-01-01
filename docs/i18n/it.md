@@ -204,6 +204,10 @@ Quando chiedi aiuto, riporta l’operazione, la fase e l’ultimo controllo supe
 
 Se il TV rifiuta `codecache` durante la [pulizia di WAM](../WAM-CLEANUP.md) con Root, il programma può chiederti una conferma separata per svuotare solo `cache`. La risposta predefinita è **No**. Controlla lo spazio libero in `/var/lib` prima di riprovare a installare.
 
+**No-root · Ripristino della sorgente non confermato**
+
+Il televisore elenca ancora l’app rimossa Clean Your TV tra le sorgenti. Con il telecomando scegli un ingresso HDMI collegato o la TV in diretta, poi riprova a tornare a LG Home.
+
 [Segnala un problema](../FEEDBACK.md) · [Ripristino — inglese](../RECOVERY.md) · [Aggiornare o rimuovere — inglese](../MAINTENANCE.md) · [Altre lingue](../LANGUAGES.md)
 
 ### Rimozione semplice
