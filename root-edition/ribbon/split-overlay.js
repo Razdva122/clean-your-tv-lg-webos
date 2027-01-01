@@ -382,45 +382,43 @@
     )
       return;
     lastProbe = nonce;
-    var request = new XMLHttpRequest();
-    request.open('GET', 'appinfo.json', true);
-    request.timeout = 3000;
-    request.onload = function () {
-      if (
-        lastProbe !== nonce ||
-        (request.status !== 0 && request.status !== 200)
-      )
-        return;
-      var info = parse(request.responseText);
-      if (
-        info.id !== selfId ||
-        info.transparent !== true ||
-        info.defaultWindowType !== 'overlay'
-      )
-        return;
-      launch(
-        {
-          id: card,
-          params: {
-            ribbonProbeReply: nonce,
-            id: selfId,
-            version: info.version,
-            defaultWindowType: info.defaultWindowType,
-            transparent: info.transparent
-          }
-        },
-        false
-      );
-    };
-    request.send();
+    // This small local manifest is read before another relaunch can change
+    // ownership of the window. Never leave an invisible input layer behind.
+    var info;
+    try {
+      var request = new XMLHttpRequest();
+      request.open('GET', 'appinfo.json', false);
+      request.send();
+      if (request.status === 0 || request.status === 200)
+        info = parse(request.responseText);
+    } catch (ignore) {}
+    if (
+      !info ||
+      info.id !== selfId ||
+      info.transparent !== true ||
+      info.defaultWindowType !== 'overlay'
+    ) {
+      if (!active) dismiss();
+      return;
+    }
+    launch(
+      {
+        id: card,
+        params: {
+          ribbonProbeReply: nonce,
+          id: selfId,
+          version: info.version,
+          defaultWindowType: info.defaultWindowType,
+          transparent: info.transparent
+        }
+      },
+      !active
+    );
   }
   function receive(raw, relaunch) {
     var p = parse(raw),
       preload = p.ribbonPreload || p.preload;
-    if (p.ribbonProbe === true) {
-      if (preload) answerProbe(p.ribbonToken);
-      return;
-    }
+    if (p.ribbonProbe) return answerProbe(p.ribbonProbe);
     if (preload && active) return;
     if (relaunch && active && !preload && !p.ribbonToken) {
       if (native && native.activate) native.activate();

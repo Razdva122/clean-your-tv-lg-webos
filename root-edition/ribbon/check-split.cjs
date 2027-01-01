@@ -271,7 +271,7 @@ async function check(browser) {
           1
         )[0]
     );
-    assert.equal(request.preload, 'full');
+    assert.equal(request.preload, undefined);
     assert.equal(request.id, require(path.join(overlayDir, 'appinfo.json')).id);
     assert.equal(request.params.ribbonLayout, undefined);
     return request.params;
@@ -291,6 +291,8 @@ async function check(browser) {
     const ack = await peer.evaluate(() => calls.shift());
     assert.equal(ack.id, info.id);
     assert.equal(await peer.locator('#homeSurface').isVisible(), false);
+    await peer.waitForFunction(() => window.dismissed);
+    await peer.evaluate(() => (window.dismissed = false));
     return ack.params;
   }
   const stale = await reply();
@@ -304,7 +306,7 @@ async function check(browser) {
     );
   });
   const secondProbe = await probe(restricted);
-  assert.notEqual(firstProbe.ribbonToken, secondProbe.ribbonToken);
+  assert.notEqual(firstProbe.ribbonProbe, secondProbe.ribbonProbe);
   await send(restricted, stale);
   assert.equal(
     await restricted.evaluate(() => SplitAvailability.available()),

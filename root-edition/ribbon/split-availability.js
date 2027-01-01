@@ -64,12 +64,11 @@ window.installSplitAvailability = function (call, version, repair, notify) {
             'luna://com.webos.applicationManager/launch',
             {
               id: id,
-              preload: 'full',
-              // A token without layout makes older peers ignore this request.
+              // SAM acknowledges a repeated full preload without forwarding
+              // its parameters. Deliver a normal relaunch with no layout.
               params: {
-                ribbonPreload: true,
-                ribbonProbe: true,
-                ribbonToken: nonce
+                ribbonUpdate: true,
+                ribbonProbe: nonce
               }
             },
             function (result) {
