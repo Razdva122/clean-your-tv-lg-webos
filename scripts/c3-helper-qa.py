@@ -6,7 +6,7 @@ from pathlib import Path
 import runpy
 import sys
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 
 ROOT = Path(__file__).resolve().parents[1]
 PAIR = runpy.run_path(str(ROOT / 'scripts/pair-candidate-qa.py'))
@@ -43,7 +43,8 @@ def sample(installer):
                 broker_verified=False, release_acceptance=False)
 
 
-def inspect():
+@contextmanager
+def checked_installer():
     with PAIR['trusted_tools']() as tree:
         TV = runpy.run_path(str(tree / 'scripts/tv-qa.py'))
         host, mac, _ = TV['saved_profile'](TV['PROFILE'].expanduser())
@@ -68,7 +69,12 @@ def inspect():
                 installed = [x['id'] for x in installer.installed_apps()]
                 if any(installed.count(app) != 1 for app in PAIR['PAIR'].values()):
                     raise ValueError()
-                return sample(installer)
+                yield installer
+
+
+def inspect():
+    with checked_installer() as installer:
+        return sample(installer)
 
 
 if __name__ == '__main__':
