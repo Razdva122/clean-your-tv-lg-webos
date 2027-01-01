@@ -124,6 +124,8 @@ Home Chooser가 설치되어 있으면 **CYTV Root Setup**은 홈 버튼 관리�
 
 Homebrew Channel에서 [Home Chooser](https://github.com/webosbrew/home-chooser)를 설치했다면 Root 설정에 **홈 버튼을 어떻게 사용할까요?** 단계가 추가로 표시됩니다. Home Chooser가 없으면 이 단계는 표시되지 않습니다.
 
+컴퓨터에서 Root를 표준 설치하면 두 모드 모두 Ribbon용 Overlay를 설치합니다. Clean Your TV가 Home 버튼을 관리하는 경우 설정에서 Ribbon을 선택하세요. Home Chooser는 필요하지 않습니다.
+
 - **CYTV로 홈 대체**(기본값): Clean Your TV가 **홈 변경**으로 홈 버튼을 제어합니다.
 - **Home Chooser로 홈 대체**: Home Chooser가 홈 버튼을 관리하며 **홈 변경**은 꺼진 상태로 유지됩니다.
 

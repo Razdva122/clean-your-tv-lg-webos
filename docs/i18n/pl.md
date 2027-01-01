@@ -124,6 +124,8 @@ Jeśli aplikacja Home Chooser jest zainstalowana, **CYTV Root Setup** pozostawia
 
 Jeśli [Home Chooser](https://github.com/webosbrew/home-chooser) jest zainstalowany z Homebrew Channel, konfiguracja Root pokazuje dodatkowy krok: **Jak ma działać przycisk Home?** Bez Home Chooser ten krok się nie pojawia.
 
+Przy standardowej instalacji Root z komputera oba tryby instalują Overlay dla motywu Ribbon. Jeśli przyciskiem Home steruje Clean Your TV, wybierz Ribbon w ustawieniach. Home Chooser nie jest potrzebny.
+
 - **CYTV zastępuje Home** (domyślnie): Clean Your TV steruje przyciskiem Home za pomocą **Zmień Home**.
 - **Home Chooser zastępuje Home**: przyciskiem Home zarządza Home Chooser, a **Zmień Home** pozostaje wyłączone.
 

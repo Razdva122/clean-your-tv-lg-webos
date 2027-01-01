@@ -111,6 +111,8 @@ Pokud je Home Chooser nainstalovaný, **CYTV Root Setup** mu ponechá ovládán�
 
 Pokud je [Home Chooser](https://github.com/webosbrew/home-chooser) nainstalován z Homebrew Channel, nastavení Root zobrazí další krok: **Jak má tlačítko Home fungovat?** Bez Home Chooser se tento krok nezobrazí.
 
+Při běžné instalaci Root z počítače se v obou režimech nainstaluje Overlay pro Ribbon. Pokud tlačítko Home ovládá Clean Your TV, vyberte v nastavení Ribbon. Home Chooser nepotřebujete.
+
 - **CYTV nahradí Home** (výchozí): Clean Your TV ovládá tlačítko Home pomocí **Změnit Home**.
 - **Home Chooser nahradí Home**: tlačítko Home spravuje Home Chooser a **Změnit Home** zůstává vypnuté.
 

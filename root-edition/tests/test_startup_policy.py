@@ -263,6 +263,15 @@ class Tests(unittest.TestCase):
      before=copy.deepcopy(self.last);receipt=d._native_read()
      self.assertEqual(self.run_policy(),'overlay-visible')
      self.assertEqual(self.last,before);self.assertEqual(d._native_read(),receipt)
+ def test_native_split_overlay_preserves_underlying_hdmi(self):
+  surfaces=[dict(appId='click.cytv.root.overlay',windowType='_WEBOS_WINDOW_TYPE_OVERLAY'),
+            dict(appId='com.webos.app.hdmi2',windowType='_WEBOS_WINDOW_TYPE_CARD')]
+  with patch.object(d,'CANDIDATE','click.cytv.root.home'), patch.object(
+      policy,'startup_call',return_value=dict(returnValue=True,foregroundAppInfo=surfaces)):
+   self.assertEqual(policy.startup_presentation(1,'activation'),'overlay-visible')
+   surfaces[0]['appId']='other.overlay'
+   self.assertIsNone(policy.startup_presentation(1,'activation'))
+
  def test_unknown_surface_context_never_changes_remembered_input(self):
   self.channels();self.surfaces=None;before=dict(self.last);receipt=d._native_read()
   self.assertEqual(self.run_policy(),'unknown-presentation')

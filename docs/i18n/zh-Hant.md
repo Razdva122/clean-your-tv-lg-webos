@@ -124,6 +124,8 @@ Root 安裝程式會在需要時自動使用經過驗證的內部暫存空間，
 
 如果已透過 Homebrew Channel 安裝 [Home Chooser](https://github.com/webosbrew/home-chooser)，Root 設定會顯示一個額外步驟：**Home 鍵應如何運作？** 未安裝 Home Chooser 時不會顯示此步驟。
 
+從電腦標準安裝 Root 時，兩種模式都會安裝 Ribbon 所需的 Overlay。如果由 Clean Your TV 管理 Home 鍵，請在設定中選取 Ribbon，無須安裝 Home Chooser。
+
 - **由 CYTV 取代 Home**（預設）：Clean Your TV 透過**變更 Home**控制 Home 鍵。
 - **由 Home Chooser 取代 Home**：Home Chooser 管理 Home 鍵，**變更 Home**保持關閉。
 

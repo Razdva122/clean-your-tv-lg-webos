@@ -124,6 +124,8 @@ No-root या Root Home के मानक संस्करण में Rib
 
 अगर [Home Chooser](https://github.com/webosbrew/home-chooser) Homebrew Channel से इंस्टॉल है, तो Root सेटअप एक अतिरिक्त चरण दिखाता है: **Home बटन कैसे काम करे?** Home Chooser के बिना यह चरण नहीं दिखता।
 
+कंप्यूटर से Root की सामान्य स्थापना में दोनों विकल्प Ribbon के लिए Overlay इंस्टॉल करते हैं। अगर Home बटन को Clean Your TV नियंत्रित करता है, तो सेटिंग में Ribbon चुनें। इसके लिए Home Chooser की ज़रूरत नहीं है।
+
 - **CYTV से Home बदलें** (डिफ़ॉल्ट): Clean Your TV **Home बदलें** से Home बटन संभालता है।
 - **Home Chooser से Home बदलें**: Home बटन Home Chooser संभालता है और **Home बदलें** बंद रहता है।
 
