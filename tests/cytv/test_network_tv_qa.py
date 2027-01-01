@@ -477,5 +477,46 @@ class CaptureTests(unittest.TestCase):
                 self.qa.parse_args(args)
 
 
+class PopupTests(unittest.TestCase):
+    def setUp(self):
+        self.qa = importlib.util.module_from_spec(SPEC)
+        SPEC.loader.exec_module(self.qa)
+        self.qa.WINDOW = 0.2
+        self.qa.STABLE_FOR = 0.01
+        self.qa.POLL_INTERVAL = 0.005
+        self.start = {'appId': self.qa.MEDIA_PLAYER, 'windowType': '_WEBOS_WINDOW_TYPE_CARD'}
+        self.popup = {'appId': 'click.cytv.home', 'windowType': '_WEBOS_WINDOW_TYPE_POPUP'}
+
+    def invoke(self, before, after):
+        client = FakeClient(after=[self.qa.STOCK_HOME])
+        async def layers(uri, payload):
+            self.assertEqual('com.webos.applicationManager/getForegroundAppInfo', uri)
+            self.assertEqual({'extraInfo': True}, payload)
+            return {'foregroundAppInfo': after if client.home else before}
+        client.request = layers
+        args = self.qa.parse_args(['home', '--expect-popup', 'click.cytv.home'])
+        result = asyncio.run(self.qa.check(client, args))
+        self.assertEqual('disconnect', client.calls[-1])
+        self.assertEqual(int(result['home_sent']), client.calls.count(('button', 'HOME')))
+        return result
+
+    def test_popup_above_lg_card(self):
+        result = self.invoke([self.start], [dict(self.start, appId='private.other'), self.popup])
+        self.assertEqual('pass', result['status'])
+        self.assertEqual('popup', result['surface'])
+        self.assertNotIn('private.other', str(result))
+
+    def test_dirty_start_never_sends_home(self):
+        result = self.invoke([self.start, self.popup], [self.popup])
+        self.assertFalse(result['home_sent'])
+
+    def test_missing_duplicate_hidden_and_card(self):
+        for layers, status in [([], 'blocked'), ([self.popup]*2, 'fail'),
+                               ([self.start, dict(self.popup, hidden=True)], 'fail'),
+                               ([dict(self.start, appId='click.cytv.home')], 'fail')]:
+            with self.subTest(layers=layers):
+                self.assertEqual(status, self.invoke([self.start], layers)['status'])
+
+
 if __name__ == '__main__':
     unittest.main()
