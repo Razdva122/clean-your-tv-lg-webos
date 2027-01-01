@@ -208,6 +208,8 @@ Lehnt der Fernseher bei der [WAM-Bereinigung](../WAM-CLEANUP.md) mit Root `codec
 
 ### Einfache Entfernung
 
+Nach einer unterbrochenen Root Beta-Installation behalten Sie die gespeicherte Root-Verbindung und wählen für denselben Fernseher No-root über Root SSH. Bei erkannter Unterbrechung wählt der Installer die Wiederherstellung automatisch. Sichern Sie Ihre Einstellungen vor der Bestätigung der Entfernung. Wählen Sie nach einem angeforderten Neustart dieselbe Verbindung. Der Installer entfernt geprüfte IPK-Dateien automatisch.
+
 Unter Wartung **Clean Your TV deinstallieren** mit derselben gespeicherten TV-Verbindung wählen. Einmal bestätigen. Vorhandene bekannte Projekt-Apps und Dateien werden entfernt, fehlende übersprungen, auch nach einer Teilinstallation.
 
 Wenn die Root-Einrichtung die Wiederherstellung einer früheren No-root-Entfernung anzeigt und Developer Mode per SSH nicht mehr erreichbar ist, wählen Sie **Clean Your TV deinstallieren** mit der gespeicherten Root-Verbindung und bestätigen Sie die vollständige Entfernung. Starten Sie die Root-Einrichtung nach bestätigter Entfernung separat.

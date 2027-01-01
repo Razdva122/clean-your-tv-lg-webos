@@ -193,6 +193,8 @@ Pokud TV při [čištění WAM](../WAM-CLEANUP.md) ve verzi Root odmítne `codec
 
 ### Jednoduché odebrání
 
+Pokud se instalace Root Beta přeruší, ponechte uložené připojení Root a pro stejný televizor vyberte No-root přes Root SSH. Po rozpoznání přerušené instalace vybere instalátor obnovu automaticky. Před potvrzením odebrání zálohujte nastavení. Po vyžádaném restartu vyberte stejné připojení. Ověřené soubory IPK odstraní instalátor automaticky.
+
 Vyberte v Údržbě **Odinstalovat Clean Your TV** se stejným uloženým připojením TV. Potvrďte jednou. Přítomné známé aplikace a soubory projektu se odeberou, chybějící se přeskočí, i po částečné instalaci.
 
 Pokud instalace Root nabídne obnovu dřívějšího odebrání No-root a připojení SSH v Developer Mode už není dostupné, zvolte **Odinstalovat Clean Your TV** s uloženým připojením Root a potvrďte úplné odebrání. Po ověření odebrání spusťte instalaci Root samostatně.

@@ -206,23 +206,23 @@ unfinished installation record. Keep the saved connection and recovery data.
 Keep LG Home working. Do not delete the record or retry either installation.
 Restore changes Home routing and cannot settle a package request.
 
-**Check the installer first.** The installer for fresh `click.cytv.*`
-installations omits recovery for the earlier Root Beta package IDs. Downloading
-another copy of that installer will not help. Keep the saved Root connection
-and ask the project for a matching recovery build if you do not have one.
-The original installer may also predate the interrupted upload check.
-[Maintainer build instructions](CLI.md#legacy-root-beta-recovery-build).
+**Next standard installer.** On the same computer, choose No-root over
+Root SSH for the same TV and port. Keep the saved Root Beta connection.
+The installer checks the TV identity, runtime, original deployment and
+package inventory. If it recognizes an interrupted first installation on
+embedded Home at `install-submitting`, it selects the built-in recovery tools.
+No separate download or manual IPK deletion is needed.
 
-With a matching build, check `cytv status --read-only --edition root` on the
-original connection. For a first Root Beta setup stopped at `install-submitting`
-on embedded Home, full removal can verify the original upload even without
-a pending operation on the computer. This check requires intact evidence.
-It does not cover `install-accepted`.
+Back up preferences before confirming full removal. If a restart is requested,
+follow the instructions and choose the same No-root connection again.
+The installer resumes the same removal, checks LG Home and package absence,
+and retires the verified original IPK and installer copy. No-root setup can
+proceed only after the remaining installation checks pass.
 
-Only if you want to remove **all** Clean Your TV components, including No-root,
-back up your preferences and follow the [full removal steps](#finish-a-saved-root-beta-removal).
-Start No-root separately only after verified removal. If the check stops,
-keep the recovery data and save the diagnostic report.
+For removal alone, use [Uninstall Clean Your TV](#finish-a-saved-root-beta-removal)
+with the original Root connection. If the stage is `install-accepted`, another
+installation is present or the original upload cannot be verified, keep the
+recovery data and save the diagnostic report. [Offline component check](CLI.md#legacy-root-beta-recovery-build).
 
 ### Continue interrupted Root setup on LG C3
 

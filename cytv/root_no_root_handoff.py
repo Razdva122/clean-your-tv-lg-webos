@@ -37,7 +37,12 @@ def support(installer):
     bundle=installer.payload/'root-updater'
     if int(match[1]) < 8:
         if tuple(map(int,match.groups())) != (0,12,2):refuse()
-        bundle=installer.payload/'legacy-root-beta/root-updater'
+        from .beta_removal import available, check
+        if available(installer.manifest):
+            check(installer.payload, installer.manifest)
+            bundle=installer.payload/'beta-removal/root-updater'
+        else:
+            bundle=installer.payload/'legacy-root-beta/root-updater'
     path=bundle/'cleanup_tail.js'
     try:
         raw=path.read_bytes()

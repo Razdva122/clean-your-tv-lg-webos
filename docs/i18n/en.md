@@ -212,6 +212,8 @@ If the TV rejects `codecache` during [WAM cleanup](../WAM-CLEANUP.md) in Root, y
 
 ### Straightforward removal
 
+If Root Beta stopped during installation, keep the saved Root connection and choose No-root over Root SSH on the same TV. The installer selects recovery automatically when it recognizes the interrupted setup. Back up preferences before confirming removal. After a requested restart, choose the same connection again. Leave IPK files in place for automatic cleanup.
+
 Choose **Uninstall Clean Your TV** in Maintenance with the same saved TV connection. Confirm once. Removal deletes known project apps and files that are present and skips absent items, including after a partial installation.
 
 If Root setup shows recovery for an earlier No-root removal and Developer Mode SSH is unavailable, choose **Uninstall Clean Your TV** with the saved Root connection and confirm full removal. Start Root setup separately after removal is verified.

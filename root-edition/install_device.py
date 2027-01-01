@@ -1756,6 +1756,42 @@ class LocalDevice:
             result=self.rpc('com.palm.activitymanager/cancel',{'activityId':identifier})
             if result.get('returnValue') is not True and result.get('errorCode')!=2:raise ValueError('owned_activity_remains')
 
+    def retire_beta_upload(self, record):
+        # The public installer copy and the original private upload have
+        # different lifetimes. Keep the latter until every rollback check passes.
+        proof = record.get('beta_upload')
+        if proof is None:
+            return
+        deployment = record['fenced_components']['deploy']
+        package = Path(deployment['package'])
+        if (record['original']['request'] is not None
+                or record['original']['components']['deploy'] != deployment
+                or deployment['stage'] != 'install-submitting' or deployment['app'] != APP
+                or package.parent.parent != PRIVATE_TEMP or not support_stage_path(package.parent, 'c1-root')
+                or not re.fullmatch(re.escape(APP)+r'_\d{1,4}\.\d{1,4}\.\d{1,4}_all\.ipk', package.name)
+                or proof['sha256'] not in record['staging_hashes']
+                or record['packages'][APP]['state'] != 'absent' or 'package-removal' not in record['done']):
+            raise ValueError('preview_fence_unverified')
+        uid = self.ownership.store.uid
+        fd = checked_store(package.parent, uid)._directory()
+        try:
+            try:
+                info = os.stat(package.name, dir_fd=fd, follow_symlinks=False)
+            except FileNotFoundError:
+                return  # A previous attempt unlinked this exact member.
+            if (stat.S_IMODE(os.fstat(fd).st_mode) != 0o700
+                    or (info.st_dev, info.st_ino) != (proof['dev'], proof['ino'])
+                    or sha(safe_bytes(package, uid=uid, require_complete=True)) != proof['sha256']
+                    or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1):
+                raise ValueError('preview_fence_unverified')
+            current = os.stat(package.name, dir_fd=fd, follow_symlinks=False)
+            if (current.st_dev, current.st_ino, current.st_ctime_ns) != (info.st_dev, info.st_ino, info.st_ctime_ns):
+                raise ValueError('preview_fence_unverified')
+            os.unlink(package.name, dir_fd=fd)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
     def retire_clean_private(self, record):
         from clean_removal import retire_tree
         uid=self.ownership.store.uid
@@ -1765,6 +1801,16 @@ class LocalDevice:
             # any surviving native process before retiring its private staging.
             self.clean_quiescent(record,all_processes=True)
             retire_tree(volatile,{'gate','gate.empty1','gate.empty2'},uid=uid)
+        if (('preview_removal' in record or 'preview_absence_boot' in record)
+                and record['original'].get('request') is None and 'beta_upload' not in record
+                and os.path.lexists(ROOT/'home-backend.json')):
+            if not self.interrupted_preview(record):
+                raise ValueError('preview_fence_unverified')
+            package = Path(record['fenced_components']['deploy']['package'])
+            info = package.lstat()
+            digest = json.loads(safe_bytes(ROOT/'bundle.json', uid=uid))['files'][package.name]
+            record['beta_upload'] = dict(dev=info.st_dev, ino=info.st_ino, sha256=digest)
+            self.ownership.store.write('clean-removal-'+record['operation'],record)
         if 'staging_hashes' not in record:
             hashes=set()
             for root,name in ((ROOT,'bundle'),(UPDATER,'bootstrap-bundle'),(SUPERVISOR,'bootstrap-bundle')):
@@ -1868,6 +1914,9 @@ class LocalDevice:
             parent=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
             try:os.fsync(parent)
             finally:os.close(parent)
+
+        self.retire_beta_upload(record)
+        record.pop('beta_upload', None)  # Drop inode proof before journal compaction.
 
     def current_coordinator_reader(self, args):
         """Concurrent polling cannot mutate a product or resume a request."""
