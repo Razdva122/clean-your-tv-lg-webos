@@ -371,9 +371,56 @@
       home({ ribbonPainted: true }, false);
     });
   }
+  // Read only this package's own manifest. A probe must never restore a
+  // cached layout, activate the surface or replace a live editing token.
+  var lastProbe;
+  function answerProbe(nonce) {
+    if (
+      typeof nonce !== 'string' ||
+      !/^[a-f0-9]{32}$/.test(nonce) ||
+      nonce === lastProbe
+    )
+      return;
+    lastProbe = nonce;
+    var request = new XMLHttpRequest();
+    request.open('GET', 'appinfo.json', true);
+    request.timeout = 3000;
+    request.onload = function () {
+      if (
+        lastProbe !== nonce ||
+        (request.status !== 0 && request.status !== 200)
+      )
+        return;
+      var info = parse(request.responseText);
+      if (
+        info.id !== selfId ||
+        info.transparent !== true ||
+        info.defaultWindowType !== 'overlay'
+      )
+        return;
+      launch(
+        {
+          id: card,
+          params: {
+            ribbonProbeReply: nonce,
+            id: selfId,
+            version: info.version,
+            defaultWindowType: info.defaultWindowType,
+            transparent: info.transparent
+          }
+        },
+        false
+      );
+    };
+    request.send();
+  }
   function receive(raw, relaunch) {
     var p = parse(raw),
       preload = p.ribbonPreload || p.preload;
+    if (p.ribbonProbe === true) {
+      if (preload) answerProbe(p.ribbonToken);
+      return;
+    }
     if (preload && active) return;
     if (relaunch && active && !preload && !p.ribbonToken) {
       if (native && native.activate) native.activate();

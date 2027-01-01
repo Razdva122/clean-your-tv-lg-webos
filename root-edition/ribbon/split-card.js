@@ -1,3 +1,12 @@
+window.splitToken = function () {
+  var bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  return Array.prototype.map
+    .call(bytes, function (byte) {
+      return ('0' + byte.toString(16)).slice(-2);
+    })
+    .join('');
+};
 window.splitThumbnail = function (image, original, limit) {
   if (
     !image ||
@@ -238,15 +247,7 @@ window.installSplitCard = function (
   function choosing() {
     return window.SplitRouting && window.SplitRouting.choosing();
   }
-  function newToken() {
-    var bytes = new Uint8Array(16);
-    window.crypto.getRandomValues(bytes);
-    return Array.prototype.map
-      .call(bytes, function (byte) {
-        return ('0' + byte.toString(16)).slice(-2);
-      })
-      .join('');
-  }
+
   function launch(token, preload) {
     var params = { ribbonToken: token, ribbonLayout: snapshot() };
     var request = { id: 'click.cytv.root.overlay', params: params };
@@ -320,7 +321,7 @@ window.installSplitCard = function (
       return;
     }
     if (focus && first) focus(first[0], 0);
-    var token = newToken();
+    var token = window.splitToken();
     suspended = null;
     current = token;
     surface.setAttribute('data-root-ribbon-preview', '');
@@ -375,7 +376,7 @@ window.installSplitCard = function (
         window.crypto &&
         window.crypto.getRandomValues
       )
-        launch(newToken(), true);
+        launch(window.splitToken(), true);
     },
     catalogChanged: function () {
       // Discovery can finish before the first render or the overlay probe.
@@ -403,6 +404,11 @@ window.installSplitCard = function (
     'webOSRelaunch',
     function (event) {
       var detail = parameters(event.detail);
+      if ('ribbonProbeReply' in detail) {
+        event.stopImmediatePropagation();
+        window.SplitAvailability.receive(detail);
+        return;
+      }
       if (detail.preload || detail.ribbonPreload) return;
       var action = actionFor(detail);
       if ('ribbonToken' in detail || 'ribbonPainted' in detail || action) {

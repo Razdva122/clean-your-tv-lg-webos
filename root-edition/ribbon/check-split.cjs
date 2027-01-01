@@ -27,7 +27,11 @@ async function check(browser) {
     });
     await page.addInitScript(
       ({ theme, params, noRoot, version, missing }) => {
-        if (missing) window.override = { returnValue: false, errorCode: 1 };
+        if (missing)
+          window.override = {
+            returnValue: false,
+            errorCode: missing === 'denied' ? -1 : 1
+          };
         if (noRoot) localStorage.setItem('tvhome.helper.configured', '1');
         window.overlayID = noRoot
           ? 'click.cytv.overlay'
@@ -255,6 +259,80 @@ async function check(browser) {
       { ribbon: false }
     ]);
   await incomplete.close();
+  // The C3 public bus denies SAM metadata even with the correct pair installed.
+  const restricted = await load(cardDir, null, {}, 'denied');
+  await restricted.waitForFunction(() => window.RootLauncherRendered);
+  async function probe(page) {
+    await page.waitForFunction(() => calls.some((c) => c.params?.ribbonProbe));
+    const request = await page.evaluate(
+      () =>
+        calls.splice(
+          calls.findIndex((c) => c.params?.ribbonProbe),
+          1
+        )[0]
+    );
+    assert.equal(request.preload, 'full');
+    assert.equal(request.id, require(path.join(overlayDir, 'appinfo.json')).id);
+    assert.equal(request.params.ribbonLayout, undefined);
+    return request.params;
+  }
+  await restricted.evaluate(() => {
+    window.result = SplitAvailability.verify().then(
+      () => true,
+      (e) => !e.overlayUnavailable
+    );
+  });
+  const firstProbe = await probe(restricted);
+  const peer = await load(overlayDir, null, firstProbe);
+  async function reply() {
+    await peer.waitForFunction(() =>
+      calls.some((c) => c.params?.ribbonProbeReply)
+    );
+    const ack = await peer.evaluate(() => calls.shift());
+    assert.equal(ack.id, info.id);
+    assert.equal(await peer.locator('#homeSurface').isVisible(), false);
+    return ack.params;
+  }
+  const stale = await reply();
+  await send(restricted, { ...stale, version: '0.0.0' });
+  assert.equal(await restricted.evaluate(() => window.result), false);
+  await restricted.evaluate(() => {
+    window.result = ThemeManager.list().then((items) =>
+      ThemeManager.selectInstalled(
+        items.find((item) => item.id === 'builtin:ribbon')
+      )
+    );
+  });
+  const secondProbe = await probe(restricted);
+  assert.notEqual(firstProbe.ribbonToken, secondProbe.ribbonToken);
+  await send(restricted, stale);
+  assert.equal(
+    await restricted.evaluate(() => SplitAvailability.available()),
+    false
+  );
+  // Some builds return the ID but omit the window metadata on confirmation.
+  await restricted.evaluate(() => {
+    window.override = { returnValue: true, appInfo: { id: overlayID } };
+  });
+  await send(peer, secondProbe);
+  await send(restricted, await reply());
+  // The confirmation rechecks availability after preview.
+  await send(peer, await probe(restricted));
+  await send(restricted, await reply());
+  await restricted.evaluate(() => window.result);
+  assert.equal(
+    await restricted.evaluate(() => ThemeManager.current().id),
+    'builtin:ribbon'
+  );
+  await restricted.close();
+  const saved = await load(cardDir, 'builtin:ribbon', {}, 'denied');
+  await send(peer, await probe(saved));
+  await send(saved, JSON.stringify(await reply()));
+  await saved.waitForFunction(() =>
+    calls.some((c) => c.params?.ribbonLayout && !c.preload)
+  );
+  await saved.close();
+  await peer.close();
   const classic = await load(cardDir, null, {});
   await classic.waitForFunction(() => window.RootLauncherRendered);
   if (noRoot || native)
