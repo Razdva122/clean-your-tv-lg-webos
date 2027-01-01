@@ -108,6 +108,16 @@ for (const earlyBlur of [false, true]) {
 {
   const tile = fixture('root');
   tile.events.webOSRelaunch({});
+  assert.equal(
+    tile.calls.length,
+    1,
+    'duplicate during a pending handoff is ignored'
+  );
+  tile.window.document.hidden = true;
+  tile.events.visibilitychange();
+  tile.window.document.hidden = false;
+  tile.events.visibilitychange();
+  tile.events.webOSRelaunch({});
   tile.runTimers();
   assert.equal(tile.closed, 0, 'deliberate relaunch cancels Back');
   assert.equal(tile.calls.length, 2);
