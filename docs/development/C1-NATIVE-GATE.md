@@ -453,6 +453,17 @@ reply. A missing filter still stops routing immediately. If both reads time out,
 report adds `controller_timeout_phase: configd-read` to a matching controller
 stop. An optional return-to-Home check skips the return when its filter read
 times out.
+After a failed physical Home check, the development installer takes another
+bounded snapshot even if the status command cannot answer. Only a stop from
+the verified activation can replace its earlier compositor observation.
+With the updated Root runtime, a matching controller stop can include
+`controller_exit_phase` (for example `native-status-timeout`, `filter-read` or
+`filter-missing`). The latest reader fault appears as `last_input_fault`
+and a failed write to a closed guardian pipe as `guardian_pipe_closed`.
+A recovered disconnect can precede an unrelated stop. Pipe closure alone
+does not identify the cause. The bounded log may omit earlier records.
+No token, raw event, device path or key data is exported.
+
 The durable `input_expired` stop still drives the existing recovery contract.
 Older reports can also use `waiting-for-ping` for a startup deadline.
 

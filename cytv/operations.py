@@ -729,6 +729,11 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         if (self.profile['edition'] != 'root' or self.tv_info.get('home_backend_schema') not in (3, 4, 5)
                 or self.outcome.values['home_button'] != 'not-working'):
             return
+        # The original snapshot predates the physical press. Even if status
+        # fails, retain a stop only from the activation verified above.
+        token = getattr(self, '_verified_home_token', None)
+        if token:
+            self.collect_root_diagnostics(launch_token=token)
         field = 'root_home_button_readback'
         self.tv_info[field] = {'status': 'unavailable'}
         try:

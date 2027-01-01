@@ -1630,6 +1630,7 @@ class RuntimeTests(unittest.TestCase):
             with self.assertRaises(TimeoutError):
                 self.k.enable_locked(self.root, self.uid, 0)
         observer, guardian = [call.args[0] for call in start.call_args_list]
+        self.assertEqual(start.call_args_list[0].kwargs['env']['CYTV_INPUT_TRANSACTION'], guardian[2])
         self.assertEqual(observer[3:], [reader_flag] if reader_flag else [])
         self.assertEqual(guardian[1], guard_flag)
 
@@ -2969,6 +2970,27 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(native.call_count, len(native_replies))
                 launch.assert_not_called()
 
+    def test_controller_native_status_timeout_records_phase_and_still_revokes(self):
+        token = '1' * 32
+        child = Mock()
+        child.poll.return_value = None
+        control, writer = os.pipe()
+        ready, ack = os.pipe()
+        self.addCleanup(os.close, control)
+        self.addCleanup(os.close, ready)
+        with patch.object(self.k.subprocess, 'Popen', return_value=child), \
+                patch.object(self.k, 'selection', return_value={'schema':3}), \
+                patch.object(self.k, 'read_intent', return_value={'token':token, 'phase':'active'}), \
+                patch.object(self.k.select, 'select', return_value=([child.stdout], [], [])), \
+                patch.object(self.k.os, 'read', return_value=b'{"returnValue":true,"subscribed":true}\n'), \
+                patch.object(self.k, 'native', side_effect=self.k.subprocess.TimeoutExpired('PRIVATE', .3)), \
+                contextlib.redirect_stdout(io.StringIO()) as trace:
+            with self.assertRaises(self.k.subprocess.TimeoutExpired):
+                self.k.watch(token, writer, ack, self.root, self.uid)
+        self.assertEqual(os.read(control, 128), b'READY\nLOST\n')
+        self.assertEqual(json.loads(trace.getvalue()), {
+            'event':'controller-exit', 'token':token, 'phase':'native-status-timeout'})
+
     def test_slow_lifecycle_launch_needs_fresh_controller_proof_before_expiry(self):
         import threading
         self.admission.update(model='OLED55C15LA')
@@ -3030,9 +3052,12 @@ class RuntimeTests(unittest.TestCase):
                         patch.object(self.k, 'controller_filter_present', side_effect=[True, False]), \
                         patch.object(self.k, 'native', side_effect=status), \
                         patch.object(self.k, 'return_ready', return_value=True), \
-                        patch.object(self.k, 'launch_return', side_effect=launch) as dispatch:
+                        patch.object(self.k, 'launch_return', side_effect=launch) as dispatch, \
+                        contextlib.redirect_stdout(io.StringIO()) as trace:
                     with contextlib.nullcontext() if change == 'healthy' else self.assertRaises(ValueError):
                         self.k.watch(token, 10, 11, self.root, self.uid)
+                phase = {'healthy':'subscription', 'off':'intent', 'attachment':'filter-missing'}.get(change, 'home-return')
+                self.assertEqual(json.loads(trace.getvalue()), {'event':'controller-exit', 'token':token, 'phase':phase})
                 dispatch.assert_called_once_with(self.root, self.uid, token)
                 self.assertTrue(done.wait(1))
                 self.assertEqual(renewed.is_set(), change == 'healthy')

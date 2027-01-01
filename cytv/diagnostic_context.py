@@ -167,7 +167,8 @@ def root_diagnostics_summary(value):
     compositor=mapping(value.get('compositor'))
     if compositor:
         from .root_activation_diagnostics import (
-            ACTIVATION_TIMEOUT_PHASES, COMPOSITOR_STOPS, HOME_FAILURE_REASONS, INPUT_TIMEOUT_PHASES)
+            ACTIVATION_TIMEOUT_PHASES, COMPOSITOR_STOPS, HOME_FAILURE_REASONS, INPUT_TIMEOUT_PHASES,
+            CONTROLLER_EXIT_PHASES, INPUT_FAULTS, OBSERVER_STOPS)
         observed={'status':choice(compositor.get('status'),
             ('read','missing','unsafe','unavailable','stale','inconsistent'))}
         if observed['status']=='read':
@@ -188,6 +189,16 @@ def root_diagnostics_summary(value):
                 if (stop in ('controller_lost', 'controller_expired')
                         and compositor.get('controller_timeout_phase') == 'configd-read'):
                     observed['controller_timeout_phase']='configd-read'
+                if stop in OBSERVER_STOPS:
+                    fault = choice(compositor.get('last_input_fault'), INPUT_FAULTS, None)
+                    if fault is not None:
+                        observed['last_input_fault'] = fault
+                    if compositor.get('guardian_pipe_closed') is True:
+                        observed['guardian_pipe_closed'] = True
+                if stop in ('controller_lost', 'controller_expired'):
+                    phase = choice(compositor.get('controller_exit_phase'), CONTROLLER_EXIT_PHASES, None)
+                    if phase is not None:
+                        observed['controller_exit_phase'] = phase
                 if compositor.get('guardian_release')=='ui_release_failed':
                     observed['guardian_release']='ui_release_failed'
                 phase=compositor.get('input_timeout_phase')

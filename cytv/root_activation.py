@@ -237,6 +237,8 @@ def activate(installer, *, retry_token=None):
         installer.outcome.startup_checking()
         if proof(installer, 'status', active=True) != token:
             raise UserError('C1 Home attempt changed during activation. Run cytv status or cytv restore.')
+        if details.get('routing') == 'compositor-keyfilter-v1':
+            installer._verified_home_token = token
         installer.outcome.startup_observed('root-state-verified')
     except RetryRefused:
         installer.store.checkpoint(installer.profile, activation_restore_pending=False, activation_restore='verified')
