@@ -142,30 +142,24 @@ When the validated input device disappears, a confirmed profile and its
 supervisor stay in place. The reader sends timestamped `WAIT` frames as it
 rescans. The volatile lease changes to `waiting-input`, which expires within
 two seconds of the last scan. Input-dependent actions require an active lease.
-After validating the replacement remote and reading its key state, the reader
-sends `CHECK`. Its next input-loop `PING` restores active health. Neither
+After validating the replacement channels and checking held keys on Magic
+when present, the reader sends `CHECK`. Its next input-loop `PING` restores active health. Neither
 transition launches an app.
 
-At the first profile readiness check, a cold start by remote can leave
-only the IR Power bit asserted after the user releases the button. The reader
-requires repeated scans of that single bit for at least two seconds, with
-no gap over half a second. A new Power event, lost descriptor or completed
-check cancels this exception. A held key on Magic or another held IR key
-still blocks readiness. The reader keeps processing triple Home throughout
-the wait. It never writes input state. A steady physical hold without a
-repeat event looks identical to the stale bit during this interval.
-The fixed progress reason `ir_power_only` marks this decision. Verify the
-guardian separately. This exception does not apply to a later reconnect
-or the compositor observer.
+The passive IR channel (`LGE RCU`) can retain stale key bits after a cold
+start. Startup, late discovery and reconnection skip its held-key bitmap.
+Each channel must still advertise Home and Back. The reader processes IR
+events independently, so an unmatched release cannot count as a Home tap.
+Only a complete sequence of three short presses on one channel triggers
+emergency recovery.
 
 After five seconds of continuous waiting, the profile reader can record
 one `input-observer-wait` sample per process in the private emergency log.
 `input_unavailable` means the scan found no usable replacement.
-`keys_held` means a validated input reported a pressed key on that scan.
-The optional `channel` field identifies `magic`, `ir` or `both` after the
-existing Magic cursor exclusion. The wait sample contains no key codes or input history.
+`keys_held` means the Magic input reported a pressed key after the cursor
+notification exclusion. The optional `channel` field identifies `magic`. No key identities or input history are logged.
 
-For the same reader and transaction, look for the following
+For the same reader and transaction, look for up to two subsequent
 `input-observer-progress` records. `check_sent` marks the first CHECK after
 the sample. `ping_sent` marks the next PING, or `wait_sent` means the reader
 returned to WAIT first. Later retries are silent. These records show successful

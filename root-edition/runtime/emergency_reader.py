@@ -17,8 +17,6 @@ except ImportError: from emergency_gesture import TripleHome
 EVENT = struct.Struct('<IIHHi')
 NAME = b'LGE M-RCU - Builtin [0]'
 NAMES = (NAME, b'LGE RCU')
-KEY_POWER = 116
-IR_POWER_GRACE = 2.0
 DISCONNECTED = (errno.ENODEV, errno.ENXIO, errno.ENOENT)
 
 
@@ -64,7 +62,7 @@ class InputChannels:
             added = candidate.devices.keys() - self.devices.keys()
             for name in added:
                 source = candidate.devices[name]
-                if any(button_state(name, source)):
+                if name == NAME and any(magic_button_state(source)):
                     raise ValueError('New emergency input has a held key')
                 self.devices[name] = candidate.devices.pop(name)
             return bool(added)
@@ -94,25 +92,20 @@ def read_remote(remote):
     return remote, os.read(remote, EVENT.size * 64)
 
 
-def button_state(name, source):
+def magic_button_state(source):
     bits = query(source, 0x18, 256)
-    if name == NAME:
-        # Magic Remote cursor-show is a notification, as in TripleHome.
-        # Filter before combining channels so no IR bit is ever cleared.
-        bits[1198 // 8] &= ~(1 << (1198 % 8))
+    # Magic Remote cursor-show is a notification, as in TripleHome.
+    bits[1198 // 8] &= ~(1 << (1198 % 8))
     return bits
 
 
-def pressed_keys(remote, *, held_channels=None):
-    result = bytearray(256)
-    sources = remote.devices.items() if isinstance(remote, InputChannels) else ((None, remote),)
-    for name, source in sources:
-        bits = button_state(name, source)
-        if held_channels is not None and name in NAMES and any(bits):
-            held_channels.append('magic' if name == NAME else 'ir')
-        for index, value in enumerate(bits):
-            result[index] |= value
-    return result
+def pressed_keys(remote):
+    if not isinstance(remote, InputChannels):
+        return query(remote, 0x18, 256)
+    # The passive IR channel can retain stale key bits after a cold boot.
+    # Only complete events on its own descriptor count toward TripleHome.
+    magic = remote.devices.get(NAME)
+    return magic_button_state(magic) if magic is not None else bytearray(256)
 
 
 def require_emergency_keys(remote):
@@ -223,7 +216,7 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
         wait_trace = reason
         report('rescan', reason, event='input-observer-progress')
 
-    def waiting(reason=None, held_channels=None):
+    def waiting(reason=None, channel=None):
         nonlocal last_wait, wait_started, wait_trace
         now = time.monotonic()
         if last_wait is None:
@@ -237,9 +230,6 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
             # the heartbeat. A WAIT must never authorize the active route.
             if recover_profile_input and reason and wait_trace is None and now - wait_started >= 5:
                 wait_trace = 'waiting'
-                channel = None
-                if held_channels:
-                    channel = 'both' if len(held_channels) == 2 else held_channels[0]
                 report('rescan', reason, event='input-observer-wait', channel=channel)
 
     validation_stamp = None
@@ -360,11 +350,6 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
 
     def monitor(awaiting_recheck):
         nonlocal last_wait, validation_stamp
-        # A cold start by remote can leave KEY_POWER latched in LGE RCU.
-        # Only qualify a quiet, inherited bit on the first profile handshake.
-        # Never change the kernel bitmap, event stream or TripleHome policy.
-        initial_profile = recover_profile_input and awaiting_recheck
-        power_since = power_last = None
         policies = {}
         last_heartbeat = time.monotonic() if recheck_input else None
         last_recovery_home = None
@@ -421,7 +406,6 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                         if not (persistent and awaiting_recheck):
                             report('active', 'eof')
                 if not data:
-                    initial_profile = False
                     if persistent:
                         if awaiting_recheck:
                             time.sleep(.5)  # An enumerated node may still read EOF.
@@ -445,8 +429,6 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                     sec, usec, kind, code, value = EVENT.unpack_from(data, offset)
                     if usec >= 1000000: lost('active', 'invalid_timestamp'); return
                     if kind == 0 and code == 3: lost('active', 'events_dropped'); return
-                    if kind == 1 and code == KEY_POWER:
-                        initial_profile = False
                     try: fired = policy.event(kind, code, value, sec * 1000 + usec / 1000)
                     except ValueError: lost('active', 'invalid_key_value'); return
                     now = time.monotonic()
@@ -479,7 +461,6 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                     if offered_at is not None and now - offered_at < .25:
                         continue
                     if last_recovery_home is not None and now - last_recovery_home < 2:
-                        power_since = None
                         if persistent: waiting()
                         continue  # A partial Home gesture can complete on this descriptor.
                     if guardian.poll(0):
@@ -487,24 +468,13 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                     if persistent or validation_stamp is None or stamp() - validation_stamp >= 250:
                         try:
                             require_emergency_keys(fd)
-                            held = [] if recover_profile_input else None
-                            pressed = pressed_keys(fd, held_channels=held)
-                            if any(pressed):
-                                if (initial_profile and held == ['ir']
-                                        and int.from_bytes(pressed, 'little') == 1 << KEY_POWER):
-                                    if power_since is None or now - power_last > .5:
-                                        power_since = now
-                                    power_last = now
-                                else:
-                                    power_since = None
-                                if power_since is None or now - power_since < IR_POWER_GRACE:
-                                    if persistent: waiting('keys_held', held)
-                                    continue
-                                report('rescan', 'ir_power_only', event='input-observer-progress')
+                            if any(pressed_keys(fd)):
+                                if persistent:
+                                    waiting('keys_held', 'magic' if isinstance(fd, InputChannels) else None)
+                                continue
                         except OSError as exc:
                             if exc.errno not in DISCONNECTED: raise
                             if persistent: waiting()
-                            initial_profile = False
                             if not replace(None if persistent else time.monotonic() + 60):
                                 return
                             policies = {}
@@ -512,7 +482,6 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                             offered_at = None
                             continue
                         validation_stamp = stamp()
-                    initial_profile = False
                     send(('CHECK %d' % validation_stamp).encode('ascii'))
                     if wait_trace == 'waiting':
                         progress('check_sent')
