@@ -17,9 +17,15 @@ The new window routing changes startup, focus and emergency handling. Adding a t
 
 Initial reconciliation before corrections: 25 selected, 4 passed, 2 failed, 0 reused, 19 blocked, 0 deferred, 0 independent untested. Device and signed artifact cases remain outstanding.
 
+### Test corrections and reconciliation
+
+11:29:51–11:30:20 UTC. The first ledger check required P03 and P04. At edd94190 the two test adapters now use the same split checks as production. Root Setup 1.0.8 passed on the unchanged package, including authorization and original rollback cache. The mandatory workspace gate passed all seven synthetic remote sequences, 25 bootstrap checks and signed fixture update, offline rollback, removal and Root reinstall. No product or package bytes changed.
+
+25 selected, 6 preliminary passes, 0 current failures, 0 reused, 19 blocked, 0 deferred, 0 independent untested. No final acceptance. The device compatibility record remains at the last release pending P07–P09. Run the required pre-dispatch checks again against the eventual committed compatibility input.
+
 ```cytv-qa
 {
-  "source": "3ec112d9a3c5849706c7c222e88dd7151164ad96",
+  "source": "edd94190a1cec6e766e3d4e4f08770c5ef988739",
   "plan": {
     "P01": [
       "Check published package identities and authenticated Engine transition",
@@ -182,12 +188,12 @@ Initial reconciliation before corrections: 25 selected, 4 passed, 2 failed, 0 re
       "17 reviewed files, reference comparison and archive checks below"
     ],
     "P03": [
-      "failed",
-      "Validator requested a retired manifest"
+      "passed",
+      "Root Setup audit repeated on the same bytes with the correct split contract"
     ],
     "P04": [
-      "failed",
-      "HostProduct rejected the topology argument"
+      "passed",
+      "Signed fixture transition, offline rollback, removal and Root reinstall at edd94190"
     ],
     "P05": [
       "passed",
