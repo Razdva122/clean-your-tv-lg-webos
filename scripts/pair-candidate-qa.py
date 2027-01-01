@@ -203,8 +203,9 @@ def transfer(installer, folder, proof, catalog, cancel):
     items = [catalog['engine'], *release['components']]
     hashes = {item['sha256']: item['sha256'] for item in items}
     hashes['catalog.json'] = digest(proof)
-    if len(hashes) != 4:
-        raise ValueError('Expected three distinct signed assets')
+    expected_assets = 4 if release.get('supervisor') == 4 else 3
+    if len(items) != expected_assets or len(hashes) != expected_assets + 1:
+        raise ValueError('Expected distinct signed assets for the selected topology')
     if cancel:
         command(remote, 'qa-cancel', {'stage': cancel})
         root_staging.retire(remote, cancel, digests=hashes)
