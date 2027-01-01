@@ -222,6 +222,8 @@ Si l’installateur sur ordinateur attend le téléviseur, choisissez **Poursuiv
 
 Si **Revenir à LG Home** apparaît pendant la désinstallation, sélectionnez cette option. Une fois la restauration vérifiée, choisissez **Poursuivre la désinstallation**. Si vous revenez à LG Home directement depuis le menu de maintenance, les applications restent installées.
 
+Si le programme d’installation No-root sur ordinateur propose un nouvel appairage à cette étape, poursuivez et acceptez la demande de CYTV sur le téléviseur avec la télécommande.
+
 Si l’installateur ne peut pas vérifier la suppression, le nettoyage final, les commandes du téléviseur ou le résultat de l’opération sur les paquets, ou signale des chemins de projet modifiés, choisissez **Examiner les options de récupération** avec la connexion d’origine enregistrée. Confirmez séparément la poursuite si l’installateur la propose. Si la récupération d’une installation No-root propose **Vérifier l’état du téléviseur**, choisissez cette option et conservez les données de récupération.
 
 Si l’installateur ne peut pas vérifier le redémarrage complet demandé, enregistrez et joignez le rapport de diagnostic. Conservez la connexion enregistrée et les données de récupération. Ne répétez pas les coupures de courant et n’effacez pas manuellement l’opération inachevée.

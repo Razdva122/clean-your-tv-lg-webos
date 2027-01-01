@@ -222,6 +222,8 @@ Wenn das Installationsprogramm am Computer auf den TV wartet, wählen Sie **Entf
 
 Wenn bei der Entfernung **Zu LG Home zurückkehren** angezeigt wird, wählen Sie diese Option. Nach bestätigter Wiederherstellung wählen Sie **Entfernung fortsetzen**. Wenn Sie direkt über die Wartung zu LG Home zurückkehren, bleiben die Apps installiert.
 
+Wenn der No-root-Installer auf dem Computer bei diesem Schritt eine erneute Kopplung anbietet, fahren Sie fort und bestätigen Sie die CYTV-Anfrage am Fernseher mit der Fernbedienung.
+
 Wenn der Installer die Entfernung, die abschließende Bereinigung, die TV-Steuerung oder das Ergebnis des Paketvorgangs nicht bestätigen kann oder geänderte Projektpfade meldet, wählen Sie **Wiederherstellungsoptionen prüfen** mit der ursprünglichen gespeicherten Verbindung. Bestätigen Sie die Fortsetzung separat, wenn der Installer sie anbietet. Wenn bei der Wiederherstellung einer No-root-Installation **TV-Status prüfen** angeboten wird, wählen Sie diese Option und behalten Sie die Wiederherstellungsdaten.
 
 Kann der Installer den angeforderten vollständigen Neustart nicht bestätigen, speichern Sie den Diagnosebericht und hängen Sie ihn an. Behalten Sie die gespeicherte Verbindung und Wiederherstellungsdaten. Wiederholen Sie die Stromunterbrechung nicht ständig und löschen Sie den unvollständigen Vorgang nicht manuell.

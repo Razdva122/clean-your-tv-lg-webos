@@ -193,6 +193,7 @@ def _unbound_beta_submission(remote, tv_info):
 class Installer:
     home_manager = None  # Home Chooser mode (#997); see __init__
     home_chooser_wait = None
+    confirm_restore_pairing = None
 
     def __init__(self, remote, store, profile, payload, manifest, progress=print, tv_info=None, checks=None, *, homebrew_entry=False):
         self.remote, self.store, self.profile = remote, store, profile
@@ -2999,7 +3000,7 @@ print('CYTV_ROOT_FILES_OK')
                 self.save_eim(False)
                 if observed or live_eim is True:
                     observed_path.unlink(missing_ok=True)
-        stock_evidence = restore_stock_home(self)
+        stock_evidence = restore_stock_home(self, confirm_pairing=self.confirm_restore_pairing)
         # A removed shortcut does not prove that webOS forgot the missing app.
         sources = self._last_input_targets() if home_installed is False else {}
         if sources:

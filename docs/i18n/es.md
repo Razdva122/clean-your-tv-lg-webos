@@ -222,6 +222,8 @@ Si el instalador de escritorio espera al TV, elige **Continuar la desinstalació
 
 Si aparece **Volver a LG Home** en la pantalla de desinstalación, selecciónalo. Cuando el instalador verifique la restauración, elige **Continuar la desinstalación**. Si eliges **Volver a LG Home** directamente desde Mantenimiento, las aplicaciones se conservan.
 
+Si en este paso el instalador No-root del ordenador ofrece repetir el emparejamiento, continúa y acepta la solicitud de CYTV en el televisor con el mando.
+
 Si el instalador no puede verificar la desinstalación, la limpieza final, los controles del televisor o el resultado de la operación de paquetes, o indica que cambiaron rutas del proyecto, elige **Revisar opciones de recuperación** con la conexión original guardada. Confirma la continuación por separado si el instalador la ofrece. Si la recuperación de una instalación No-root ofrece **Ver estado del televisor**, elige esa opción y conserva los datos de recuperación.
 
 Si el instalador no puede verificar el reinicio completo solicitado, guarda y adjunta el informe de diagnóstico. Conserva la conexión guardada y los datos de recuperación. No repitas los cortes de alimentación ni borres manualmente la operación pendiente.

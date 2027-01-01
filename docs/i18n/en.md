@@ -226,6 +226,8 @@ If the desktop installer waits for the TV, choose **Continue removal** when it a
 
 If **Return to LG Home** appears on the removal screen, choose it. Once the installer verifies the restoration, select **Continue removal**. Choosing **Return to LG Home** directly from Maintenance keeps the apps installed.
 
+If the No-root desktop installer offers to pair again during this step, choose Continue and approve the CYTV request on the TV with your remote.
+
 If the installer cannot verify removal, final cleanup, TV controls or the package result, or reports changed project paths, choose **Review recovery options** with the original saved connection. Confirm continuation separately if the installer offers it. If No-root installation recovery offers **Check TV status**, choose it and keep the recovery data.
 
 If the installer cannot verify the requested full restart, save and attach its diagnostic report. Keep the saved connection and recovery data. Do not keep repeating power cycles or clear the unfinished operation manually.

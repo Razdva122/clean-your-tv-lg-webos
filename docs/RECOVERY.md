@@ -252,6 +252,10 @@ To remove the apps, select **Uninstall Clean Your TV** under
 and files that are present, including after a partial setup.
 
 - If the removal result offers **Return to LG Home**, choose it and confirm.
+  On older No-root TVs the desktop installer may ask **Try pairing again?**
+  if it cannot use a saved pairing to check the active screen. Select **Continue**
+  and approve the CYTV request on the TV with your remote. If you decline,
+  removal stays pending. Pairing alone does not confirm the active screen.
   The restore result can show **LG Home is restored.** while apps remain.
   Choose **Continue removal** to resume that already approved removal.
   On some older No-root TVs the installer may observe Live TV or an HDMI input

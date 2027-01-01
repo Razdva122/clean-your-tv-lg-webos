@@ -1116,7 +1116,7 @@ def _delete_input_shortcut(installer):
     return _input_request(installer, 'deleteDevice', {'appId': APPS[1]}).get('returnValue') is True
 
 
-def restore_stock_home(installer, *, allow_legacy_launch_ack=False):
+def restore_stock_home(installer, *, allow_legacy_launch_ack=False, confirm_pairing=None):
     """Distinguish a launch acknowledgement from a foreground observation."""
     uri='com.webos.applicationManager/'
     home = 'com.webos.app.home'
@@ -1157,8 +1157,16 @@ def restore_stock_home(installer, *, allow_legacy_launch_ack=False):
                     from .tv import SSAP
                     profile = installer.profile
                     try:
-                        paired = connection.enter_context(SSAP(profile['host'], installer.store.device_dir(profile),
-                                                               installer.progress, reuse_only=True))
+                        directory = installer.store.device_dir(profile)
+                        try:
+                            paired = connection.enter_context(SSAP(profile['host'], directory, installer.progress,
+                                                                   reuse_only=True))
+                        except UserError as pairing_error:
+                            # Only the interactive Restore linked to a confirmed uninstall can ask.
+                            if (not legacy_home or pairing_error.reason_code not in ('pairing-required', 'pairing-rejected')
+                                    or not confirm_pairing or not confirm_pairing()):
+                                raise
+                            paired = connection.enter_context(SSAP(profile['host'], directory, installer.progress))
                     except (OSError, ValueError, UserError, WebSocketException) as exc:
                         if legacy_home and allow_legacy_launch_ack:
                             return None
