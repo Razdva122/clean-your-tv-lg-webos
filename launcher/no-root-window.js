@@ -810,7 +810,7 @@
             // Helper may see the next press before WAM delivers its relaunch.
             // Never use its grant or hide its window during that handoff.
             var pendingFullscreen =
-              webOS5 &&
+              (webOS5 || webOS6Popup) &&
               !card &&
               current === coldRevision &&
               fullscreen &&

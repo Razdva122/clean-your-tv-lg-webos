@@ -2681,6 +2681,54 @@ test('#1228: only the same watched LG browser receives a single early Pause', ()
   }
 });
 
+test('#1121: late browser-only reads preserve a pending YouTube Home without pausing', () => {
+  for (const [gap, firstAck, nextAck] of [
+    [13431, 78, 102],
+    [12608, 102, 68]
+  ]) {
+    let pauses = 0;
+    const player = 'youtube.leanback.v4';
+    const c = controller({
+      apps: [player],
+      pausePlayback() {
+        pauses++;
+        return true;
+      }
+    });
+    c.fg(player);
+    function press(delay) {
+      c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+      const launch = c.homeCalls().at(-1);
+      c.advance(delay);
+      launch.reply();
+      return launch.request.params.cytvHome.generation;
+    }
+    const first = press(firstAck);
+    c.advance(gap - firstAck);
+    const second = press(nextAck);
+    assert.ok(second > first);
+    // Model WAM finishing cold startup after the next press.
+    const read = (id, extra = {}) =>
+      c.ribbonControl('presentationContext', {
+        browserPauseGeneration: id,
+        pauseUntil: c.clock.Date.now() + 1500,
+        ...extra
+      });
+    assert.equal(
+      read(first, { pauseGeneration: first }).pendingGeneration,
+      undefined
+    );
+    const stale = read(first);
+    assert.equal(stale.superseded, true);
+    assert.equal(stale.returnValue, false);
+    assert.equal(stale.session, undefined);
+    assert.equal(stale.pendingGeneration, second);
+    assert.equal(read(second).generation, second);
+    assert.equal(read(first).pendingGeneration, undefined);
+    assert.equal(pauses, 0);
+  }
+});
+
 test('#1079: a delayed fullscreen lookup leaves one Pause for the next physical Home', () => {
   let pauses = 0;
   const c = controller({

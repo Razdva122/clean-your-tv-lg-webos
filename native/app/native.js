@@ -2089,13 +2089,13 @@ function handleHomeRequest(channel, request, respond) {
       var pauseGeneration = browserOnly
         ? request.browserPauseGeneration
         : request.pauseGeneration;
-      // A late BX fullscreen read can reach us before WAM delivers the
+      // A late fullscreen read can reach us before WAM delivers the
       // newer physical launch. Signal only a pending handoff, never a grant.
       var supersededContext = function () {
         var result = { returnValue: false, superseded: true };
         if (
           channel.ribbonOnly &&
-          !browserOnly &&
+          (!browserOnly || request.pauseGeneration === undefined) &&
           typeof pauseGeneration === 'number' &&
           openingHome &&
           openingHome.generation === presentation.generation() &&

@@ -1564,7 +1564,7 @@ test('#1277: only fresh context after a timed-out, busy channel can reveal Home'
   }
 });
 
-test('#1079: a late BX fullscreen refusal must not close the next physical Home', () => {
+function lateFullscreenRefusal(chrome) {
   for (const action of [
     'relaunch',
     'expiry',
@@ -1575,7 +1575,11 @@ test('#1079: a late BX fullscreen refusal must not close the next physical Home'
     'invalid',
     'late'
   ]) {
-    const h = coldHome('Web0S Chrome/68.0 WebAppManager', 'builtin:classic');
+    const h = coldHome(
+      `Web0S Chrome/${chrome}.0 WebAppManager`,
+      'builtin:classic'
+    );
+    assert.equal(h.calls[0].args.browserOnly, chrome === 79 ? true : undefined);
     assert.match(h.calls[0].uri, /\/fullscreenHomeContext$/);
     h.advance(action === 'late' ? 1901 : 125);
     const reply = {
@@ -1614,7 +1618,11 @@ test('#1079: a late BX fullscreen refusal must not close the next physical Home'
       action
     );
   }
-});
+}
+test('#1079: a late BX fullscreen refusal must not close the next physical Home', () =>
+  lateFullscreenRefusal(68));
+test('#1121: a late C1 fullscreen refusal must not close the next physical Home', () =>
+  lateFullscreenRefusal(79));
 
 test('#1121: a late webOS 6 popup must not close ahead of the next Home launch', () => {
   for (const action of [
