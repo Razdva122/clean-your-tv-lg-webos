@@ -60,6 +60,9 @@ settings and Wi-Fi, physical Home and Back over an app, startup after standby
 and AC loss, wallpaper playback, and removal with the matching receipts on
 hardware. Browser results cover the UI and message exchange only.
 
+
+See the [migration sequence](../../homebrew/SPLIT-MIGRATION.md) and [Root OTA proposal](OTA.md) before planning an upgrade.
+
 ## Standard build
 
 Standard Root Home uses one transparent webOS window for the full Home and the

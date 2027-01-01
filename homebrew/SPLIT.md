@@ -42,3 +42,5 @@ cold startup, standby, and cleanup separately on a test TV.
 Test the physical Home button from Media Player. A network Home event can
 take the LG Home fallback, opening CARD with the wallpaper before the strip.
 It does not establish that Helper intercepted the physical button.
+
+See the [migration sequence](SPLIT-MIGRATION.md) and [No-root OTA proposal](SPLIT-OTA.md) before planning an upgrade.
