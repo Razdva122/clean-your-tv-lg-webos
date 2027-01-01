@@ -129,6 +129,11 @@
       "pr": 1401,
       "issues": [],
       "summary": "Correct Windows migration fixture paths and first ARM64 worker read for RC2"
+    },
+    {
+      "pr": 1402,
+      "issues": [],
+      "summary": "Verify the Overlay against the Home version in private System QA signing"
     }
   ],
   "excluded": [],

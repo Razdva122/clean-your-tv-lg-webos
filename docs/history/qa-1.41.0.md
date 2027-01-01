@@ -62,9 +62,15 @@ The release input comparison against RC1 requires a new build for `tests/cytv/te
 
 All 26 cases retained. Ten preliminary passes. A01 blocked by missing signed catalog and 15 downstream cases blocked. Zero planned device failures, reused, deferred or independent untested. No final acceptance. The Windows host suite and Android fresh install on RC2 cannot prove the final signed inventory or Android in-place upgrade. A new signer input requires another full candidate. No TV changes since restoration.
 
+### RC3 preflight
+
+[Correction #1402](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1402), 12:41–12:43 UTC. The QA signer now compares Overlay with the Home version. Verified the legacy and generation 2 signing fixtures, including mismatch rejection, using ephemeral keys. The bound workspace signed the triple and both Root variants before the seven relay replays, 25 bootstrap checks and signed offline product round trip. On the prepared local catalog, verification also passed for all four releases and the complete staging inventory. This evidence does not authorize any device transfer.
+
+Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-candidate.cjs`, `scripts/check-pair-workspace.sh` and `tests/system_updates/candidate-signing.cjs`. Integration policy passed. Use the replacement matrix as the full CI gate. No product, device or package changes. Preserve P01–P10. All 26 cases retained with 10 preliminary passes, 16 blocked on the new complete build, signatures or downstream dependencies, zero current planned failures, reused, deferred or independent untested. No final acceptance.
+
 ```cytv-qa
 {
-  "source": "5f21bea5fa2782e2b4cc462dfdac0ee0c7bf8d17",
+  "source": "3de384ce5fd76309ba938c92f473c8f3987971ee",
   "plan": {
     "P01": [
       "Check published package identities and authenticated Engine transition",
