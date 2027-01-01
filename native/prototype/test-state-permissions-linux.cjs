@@ -361,6 +361,12 @@ if (process.platform !== 'linux' || process.getuid() !== 0) {
       const staleFd = fs.openSync(stale, 'r+');
       try {
         fs.chmodSync(child, mode);
+        if (child === privateChannel && mode === 0o775)
+          run(
+            5431,
+            channelCode +
+              'require("assert").deepStrictEqual(s.channelRequestHints(d),{});'
+          );
         if (mode === 0o775 || mode === 0o777) {
           run(
             5431,
@@ -386,6 +392,7 @@ if (process.platform !== 'linux' || process.getuid() !== 0) {
         run(
           5431,
           channelCode +
+            'require("assert").deepStrictEqual(s.channelRequestHints(d),{catalog:true});' +
             'if(s.readChannelRecord(d,"catalog-request")!=="refreshed")process.exit(8);' +
             's.atomicRecord(d,"catalog-response","new apps");'
         );
