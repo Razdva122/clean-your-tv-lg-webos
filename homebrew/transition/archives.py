@@ -23,6 +23,7 @@ from homebrew.transition.root import ROOT
 # reference data only; never place them in build/root-candidate.
 ROOT_DIRS = {
     'root': 'root-candidate', 'root-720p': 'root-candidate-720p',
+    'root-chooser': 'root-chooser', 'root-chooser-720p': 'root-chooser-720p',
     'root-c1': 'root-c1', 'root-c1-720p': 'root-c1-720p',
     'root-updater': 'root-updater', 'system-updater': 'system-updater',
     'pair-catalog/root': 'pair-catalog/root', 'pair-catalog/root-720p': 'pair-catalog/root-720p',
@@ -177,7 +178,7 @@ def _restore(folder, versions, payload, commit):
     for folder_name in (*ROOT_DIRS, 'pair-system-updater'):
         checked_bundle(payload / folder_name)
     verify_embedded(lambda name: (payload / package.safe_name(name)).read_bytes(), manifest, versions)
-    for folder_name in ('root', 'root-720p', 'root-c1', 'root-c1-720p'):
+    for folder_name in ('root', 'root-720p', 'root-c1', 'root-c1-720p', 'root-chooser', 'root-chooser-720p'):
         source = payload / folder_name
         meta = json.loads((source / 'bundle.json').read_bytes())
         raw = (source / package.safe_name(meta['package'])).read_bytes()

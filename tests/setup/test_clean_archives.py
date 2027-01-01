@@ -29,6 +29,7 @@ class CleanArchives(unittest.TestCase):
         directories = archives.ROOT_DIRS
         self.assertEqual(len(set(directories.values())), len(directories))
         for suffix in ('', '-720p'):
+            self.assertEqual(directories['root-chooser' + suffix], 'root-chooser' + suffix)
             self.assertEqual(directories['root' + suffix], 'root-candidate' + suffix)
             self.assertEqual(directories['pair-catalog/root' + suffix], 'pair-catalog/root' + suffix)
         self.assertNotIn('pair-system-updater', directories)
