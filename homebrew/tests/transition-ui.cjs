@@ -127,7 +127,7 @@ const { chromium } = require('playwright');
     assert(await page.locator('#catalog').isHidden());
     await Promise.all([
       waitForLaunch(),
-      page.getByText('Versions in Homebrew').click()
+      page.getByRole('button', { name: 'Versions in Homebrew' }).click()
     ]);
     assert.deepEqual(launches.pop(), {
       id: 'org.webosbrew.hbchannel',
