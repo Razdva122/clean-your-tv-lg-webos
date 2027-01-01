@@ -244,7 +244,7 @@ Root में [WAM की सफ़ाई](../WAM-CLEANUP.md) के दौर�
 
 डेस्कटॉप इंस्टॉलर में टीवी के सहेजे गए कनेक्शन का इस्तेमाल करके **रखरखाव → उन्नत विकल्प → LG सेटिंग बदलें (Debloat)** खोलें। जिन सेटिंग को बदलना है उन्हें चुनें, **चुनी गई सेटिंग लागू करें** दबाएँ और नतीजे देखें। अगर कोई पिछली कार्रवाई लंबित है, तो पहले उसके मूल सहेजे गए कनेक्शन से **पुनर्प्राप्ति विकल्प जाँचें** चुनें।
 
-- [LG C3 पर बीच में रुका Root सेटअप जारी रखें](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
+- [LG C3 पर बीच में रुका Root सेटअप जारी रखें](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3) कंप्यूटर पर उसी इंस्टॉलर का उपयोग करें जिससे आपने सेटअप शुरू किया था।
 - [बीच में रुका Root अपडेट](../RECOVERY.md#interrupted-standalone-root-update)
 - [कंप्यूटर से रिकवरी के बाद बीच में रुका रोलबैक](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)

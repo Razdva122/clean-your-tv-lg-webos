@@ -238,12 +238,17 @@ routing before normal activation. No package is resubmitted. The report field
 The [December 27 reinstall](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-8117371490)
 reached a completed product operation with stock routing still unverified.
 Polling during delivery cannot resolve an existing host receipt at setup.
-Across desktop builds, **Continue Root reinstallation** can enter the same
-recovery review for a saved native setup after cleanup. The original host key,
+Across desktop builds with the same Root package ID, **Continue Root
+reinstallation** can enter the same recovery review for a saved native setup
+after cleanup. The original host key,
 operation and package hashes remain pinned. A missing terminal observation
 or changed receipt stops review. This path cannot continue removal, install a
 replacement payload or reconcile a pending Root Updater submission.
-The offline replay models the terminal response. The live package and Home
+The clean Desktop build rewrites the passive reader to expect
+`click.cytv.root.home`. A completed `com.cleanyourtv.root.preview` receipt
+from the older installer can only direct the owner back to the original
+installer for review. It cannot authorize staging or activation in the new
+build. The offline replay models the terminal response. The live package and Home
 checks for this interrupted installation remain outstanding.
 
 ### webOS 6 without a defaultApps setting
