@@ -1,8 +1,11 @@
 """Real Qt workers/widgets for the simple same-goal removal presentation."""
 import json
+import os
+import shutil
 import unittest
 from unittest.mock import patch
 
+from cytv.tv import SSAP
 from tests.cytv import test_desktop_recovery as desktop_fixture
 
 
@@ -87,13 +90,12 @@ class SimpleRemovalUITests(unittest.TestCase):
         self.assertEqual(receipt['removal_operation'], operation)
         self.assertIsNone(store.pending(profile))
 
-    def test_legacy_restore_can_pair_only_with_owner_approval_during_removal(self):
-        from cytv.errors import TVRejected, UserError
+    def prepare_legacy_removal(self):
+        from cytv.errors import TVRejected
 
         fixture = self.fixture
-        store, profile = fixture.store, fixture.profile
-        store.finish(profile)
-        operation = store.request_clean_removal(profile)['removal_operation']
+        fixture.store.finish(fixture.profile)
+        operation = fixture.store.request_clean_removal(fixture.profile)['removal_operation']
         original = fixture.remote.luna
 
         def luna(uri, payload, **kwargs):
@@ -103,6 +105,84 @@ class SimpleRemovalUITests(unittest.TestCase):
             return original(uri, payload, **kwargs)
 
         fixture.remote.luna = luna
+        return operation
+
+    @unittest.skipIf(os.name == 'nt' or not shutil.which('node'), 'POSIX TV filesystem model requires Node')
+    def test_recover_offers_legacy_pairing_after_controls_failure(self):
+        from tests.cytv.test_no_root_simple_removal import Remote
+
+        f = self.fixture
+        operation = self.prepare_legacy_removal()
+        f.store.checkpoint(f.profile, removal_reason='controls-unverified',
+                           removal_failure_phase='controls-unverified')
+        for directory in ('developer', 'bus', 'varlib', 'profiles', 'proc'):
+            (f.root / directory).mkdir()
+        device = Remote(f.root.resolve())
+        run = f.remote.run
+        f.remote.run = lambda command, **kw: (device.run if command == '/usr/bin/node' else run)(command, **kw)
+        device.apps.add('com.local.nativehome')
+        luna = f.remote.luna
+
+        def legacy(uri, payload, **kwargs):
+            if uri.endswith(('/dev/listApps', '/dev/remove', '/getAppInfo', '/getAllInputStatus')):
+                f.remote.calls.append(('luna', uri, payload))
+                return device.luna(uri, payload, **kwargs)
+            return luna(uri, payload, **kwargs)
+
+        f.remote.luna = legacy
+        w = f.window()
+
+        def approve(title):
+            f.pump(lambda: w.pending is not None or not w.running, timeout=15, wizard=w)
+            self.assertIsNotNone(w.pending, w.details.toPlainText())
+            self.assertEqual(w.pending.title, title)
+            f.button(w, 'Continue').click()
+
+        with patch('cytv.tv.SSAP', SSAP), patch('websockets.sync.client.connect') as connect:
+            socket = connect.return_value
+            socket.recv.side_effect = [
+                json.dumps({'id': 'register_0', 'type': 'registered', 'payload': {'client-key': 'new-key'}}),
+                json.dumps({'id': 'cytv_1', 'type': 'response', 'payload': {'appId': 'com.webos.app.livetv'}})] * 2
+            w.start('recover', f.profile)
+            approve('Check recovery options?')
+            approve('Continue removing Clean Your TV?')
+            f.pump(lambda: not w.running, timeout=15, wizard=w)
+            self.assertEqual(w.title.text(), 'TV controls could not be verified.', w.details.toPlainText())
+            restore = f.button(w, 'Return to LG Home')
+            self.assertIsNotNone(restore, w.details.toPlainText())
+            restore.click()
+            approve('Restore LG Home?')
+            f.pump(lambda: w.pending is not None or not w.running)
+            connect.assert_not_called()
+            approve('Try pairing again?')
+            f.pump(lambda: not w.running, wizard=w)
+            self.assertIsNotNone(f.button(w, 'Continue removal'), w.details.toPlainText())
+            register, read = [json.loads(call.args[0]) for call in socket.send.call_args_list]
+            self.assertEqual(register['payload']['pairingType'], 'PROMPT')
+            self.assertEqual(read['uri'], 'ssap://com.webos.applicationManager/getForegroundAppInfo')
+            self.assertEqual(f.connections, [f.profile, f.profile])
+            self.assertEqual(w.removal_operation, operation)
+            self.assertEqual(f.store.pending(f.profile)['removal_operation'], operation)
+            self.assertEqual(self.package_removals(), [])
+
+            f.button(w, 'Continue removal').click()
+            f.pump(lambda: not w.running or w.pending is not None, timeout=15, wizard=w)
+            self.assertIsNone(w.pending)
+            reuse, check = [json.loads(call.args[0]) for call in socket.send.call_args_list[2:]]
+            self.assertEqual(reuse['payload']['client-key'], 'new-key')
+            self.assertNotIn('pairingType', reuse['payload'])
+            self.assertEqual(check['uri'], read['uri'])
+            self.assertEqual(self.package_removals(), ['com.local.nativehome'], w.details.toPlainText())
+            self.assertIsNone(f.store.pending(f.profile), w.details.toPlainText())
+            receipt = f.store.device_dir(f.profile) / 'clean-removal.json'
+            self.assertEqual(json.loads(receipt.read_bytes())['removal_operation'], operation)
+
+    def test_legacy_restore_can_pair_only_with_owner_approval_during_removal(self):
+        from cytv.errors import UserError
+
+        fixture = self.fixture
+        store, profile = fixture.store, fixture.profile
+        operation = self.prepare_legacy_removal()
         with patch('cytv.tv.SSAP', side_effect=UserError('Unavailable', reason_code='pairing-required')) as reuse:
             fixture.check(fixture.window(), 'restore')
             reuse.assert_called_once()
