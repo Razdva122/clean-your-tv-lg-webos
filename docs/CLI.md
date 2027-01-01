@@ -683,29 +683,52 @@ self-signed HTTPS endpoint, as the existing installer does; use a trusted LAN.
 Icon retrieval is limited to the selected TV host, has size/time limits, refuses
 redirects and falls back to an embedded icon on failure.
 
-## Legacy Root Beta recovery build
+## Interrupted Root removal with original package IDs
 
-For an [unverified Root Beta submission](RECOVERY.md#check-an-unverified-root-package-request-on-nodejs-0122),
-use the original package IDs throughout recovery. The fresh Desktop build
-omits the legacy runtime. Do not combine its payload with older host code.
+For maintainer review of a pending compositor removal such as
+[#143](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/143),
+match the package generation before staging support. A fresh installer can
+check certain **completed** receipts from before the rename. Its removal
+targets use the new IDs. An unfinished removal of `com.cleanyourtv.root.preview`
+still needs the original IDs and the current recovery code.
 
-From a reviewed checkout containing the direct upload check, use the
-[build prerequisites](#build-from-source) and the default builder on the
-target platform. Omit `--clean-install`. To verify the source CLI locally
-without freezing an executable, use the virtual environment and run
+Use the [build prerequisites](#build-from-source) in a reviewed checkout.
+Build the host and payload together with the default builder, omitting
+`--clean-install`. For the Node 8 compositor path use the ordinary `root-c1`
+bundle. The Node 0.12.2 variant below is a separate case.
 
 ```sh
 python scripts/build-cytv.py --payload-only
-python -m cytv --check-payload --root-variant node012-beta
+python -m cytv --check-payload
+python -m cytv --check-runtime
+python -m cytv.gui --smoke-test
 ```
 
-The variant check verifies the nested payload against the outer inventory.
-It cannot establish the state of a TV or whether an older build includes
-the direct upload check. The default build includes the separate `legacy-root-beta/root-c1` bundle.
-Use the same checkout and payload with `python -m cytv` in place of `cytv`
-for the recovery steps. Keep the original account, data directory and Root
-profile. This is a maintainer recovery path. It does not authorize installation
-over an uncertain submission or transfer of records to new package IDs.
+Check that `build/cytv/payload/root-c1/release.json` identifies
+`com.cleanyourtv.root.preview` and that the packaged
+`root-updater/clean_removal.py` matches `root-edition/clean_removal.py`.
+The corresponding `root-c1/runtime/c1_keyfilter.py` must match
+`root-edition/runtime/compositor_home.py`. A valid inventory alone does
+not distinguish package generations.
+
+These checks do not authorize a TV operation. Preserve the saved account,
+Root connection, removal intent and original lease. If the installer cannot
+verify the stock Home route and visible surface, retain the pending removal.
+Do not edit receipts, substitute packages or begin a new installation.
+
+## Legacy Root Beta recovery build
+
+The next standard installer includes a removal-only bundle for an
+[interrupted Root Beta submission](RECOVERY.md#check-an-unverified-root-package-request-on-nodejs-0122).
+Check the packaged installer offline with
+`cytv --check-payload --root-variant node012-beta`. This checks the inventory.
+It cannot establish the state of a TV.
+
+The clean builder compiles the original compositor and removal coordinator
+before binding the new package IDs. The outer inventory covers both bundles.
+The installer uses the embedded coordinator only for recovery. The normal
+install selector cannot offer a new Root Beta installation. Keep the original
+Root connection and data directory. No separate installer is required.
 
 ## Build from source
 

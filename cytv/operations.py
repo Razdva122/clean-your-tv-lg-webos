@@ -193,6 +193,7 @@ def _unbound_beta_submission(remote, tv_info):
 class Installer:
     home_manager = None  # Home Chooser mode (#997); see __init__
     home_chooser_wait = None
+    confirm_restore_pairing = None
 
     def __init__(self, remote, store, profile, payload, manifest, progress=print, tv_info=None, checks=None, *, homebrew_entry=False):
         self.remote, self.store, self.profile = remote, store, profile
@@ -732,6 +733,11 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         if (self.profile['edition'] != 'root' or self.tv_info.get('home_backend_schema') not in (3, 4, 5)
                 or self.outcome.values['home_button'] != 'not-working'):
             return
+        # The original snapshot predates the physical press. Even if status
+        # fails, retain a stop only from the activation verified above.
+        token = getattr(self, '_verified_home_token', None)
+        if token:
+            self.collect_root_diagnostics(launch_token=token)
         field = 'root_home_button_readback'
         self.tv_info[field] = {'status': 'unavailable'}
         try:
@@ -2979,7 +2985,7 @@ print('CYTV_ROOT_FILES_OK')
                 self.save_eim(False)
                 if observed or live_eim is True:
                     observed_path.unlink(missing_ok=True)
-        stock_evidence = restore_stock_home(self)
+        stock_evidence = restore_stock_home(self, confirm_pairing=self.confirm_restore_pairing)
         if not input_restored:
             raise UserError('LG Home launch was requested, but input restoration removal is unconfirmed. Keep recovery state and run cytv doctor before uninstalling.')
         getattr(self, 'tv_info', {})['removal_evidence'] = {**stock_evidence, 'cleanup':'pending'}
@@ -3204,7 +3210,9 @@ print('CYTV_PROJECT_REMOVED')
                 previous=previous.get('previous')
             # A host hint selects current support only. The TV still fences and
             # proves cleanup; absent device journals never clear this pending.
-            if self.native_root_present() or native_pending:
+            # The original Beta descriptor is retired before final readback.
+            # A retry must keep using the same removal coordinator.
+            if self.manifest.get('beta_removal_only') is True or self.native_root_present() or native_pending:
                 root_bundle=self.payload/'root-c1'
                 if not root_bundle.is_dir():
                     raise UserError('Native C1 recovery could not be verified. Removal has not started.')

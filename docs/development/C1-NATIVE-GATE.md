@@ -238,12 +238,17 @@ routing before normal activation. No package is resubmitted. The report field
 The [December 27 reinstall](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-8117371490)
 reached a completed product operation with stock routing still unverified.
 Polling during delivery cannot resolve an existing host receipt at setup.
-Across desktop builds, **Continue Root reinstallation** can enter the same
-recovery review for a saved native setup after cleanup. The original host key,
+Across desktop builds with the same Root package ID, **Continue Root
+reinstallation** can enter the same recovery review for a saved native setup
+after cleanup. The original host key,
 operation and package hashes remain pinned. A missing terminal observation
 or changed receipt stops review. This path cannot continue removal, install a
 replacement payload or reconcile a pending Root Updater submission.
-The offline replay models the terminal response. The live package and Home
+The clean Desktop build rewrites the passive reader to expect
+`click.cytv.root.home`. A completed `com.cleanyourtv.root.preview` receipt
+from the older installer can only direct the owner back to the original
+installer for review. It cannot authorize staging or activation in the new
+build. The offline replay models the terminal response. The live package and Home
 checks for this interrupted installation remain outstanding.
 
 ### webOS 6 without a defaultApps setting
@@ -453,6 +458,17 @@ reply. A missing filter still stops routing immediately. If both reads time out,
 report adds `controller_timeout_phase: configd-read` to a matching controller
 stop. An optional return-to-Home check skips the return when its filter read
 times out.
+After a failed physical Home check, the development installer takes another
+bounded snapshot even if the status command cannot answer. Only a stop from
+the verified activation can replace its earlier compositor observation.
+With the updated Root runtime, a matching controller stop can include
+`controller_exit_phase` (for example `native-status-timeout`, `filter-read` or
+`filter-missing`). The latest reader fault appears as `last_input_fault`
+and a failed write to a closed guardian pipe as `guardian_pipe_closed`.
+A recovered disconnect can precede an unrelated stop. Pipe closure alone
+does not identify the cause. The bounded log may omit earlier records.
+No token, raw event, device path or key data is exported.
+
 The durable `input_expired` stop still drives the existing recovery contract.
 Older reports can also use `waiting-for-ping` for a startup deadline.
 

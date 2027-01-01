@@ -64,10 +64,10 @@ class NoRootQA(unittest.TestCase):
         plan = list(QA['commands'](set(), 'pair', True))
         self.assertEqual([case for case, _ in plan], ['synthetic-arm', 'network-home'])
         self.assertIn('click.cytv.home', plan[-1][1])
-        valid = dict(status='pass', path='network HOME', start='com.webos.app.mediadiscovery',
+        valid = dict(status='pass', surface='popup', path='network HOME', start='com.webos.app.mediadiscovery',
                      start_confirmed=True, home_sent=True, actual='requested destination',
                      expected='requested destination', first_expected_foreground_ms=20, stable_foreground_ms=1020)
-        for bad in (dict(stable_foreground_ms=1019), dict(home_sent=False),
+        for bad in (dict(surface='card'), dict(stable_foreground_ms=1019), dict(home_sent=False),
                     dict(cleanup='disconnect-unconfirmed'), dict(actual='unknown'), {}):
             reply = SimpleNamespace(returncode=0, stdout=json.dumps(dict(valid, **bad)))
             with patch.object(subprocess, 'run', side_effect=[OSError(), reply]) as run:

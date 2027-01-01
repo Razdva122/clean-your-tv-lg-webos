@@ -206,6 +206,21 @@ def require_managed_updates(installer):
         raise UserError('Use the installer for the installed Clean Your TV version.')
 
 
+def _verified_empty_pair(installer):
+    """Only the current developer profile's completed removal can admit empty slots."""
+    from . import no_root_cleanup as cleanup
+    if installer.profile.get('connection') is not None or cleanup.APPS[:2] != (ids.HELPER, ids.HOME):
+        return False
+    receipt = installer.store.completed_removal(installer.profile)
+    if not receipt or 'hd_slots' in receipt or not isinstance(receipt.get('removals'), dict):
+        return False
+    result = receipt['result']
+    flags = cleanup.RETAINED_DIR_FLAGS
+    if not any(result.get(key) is True for key in flags):
+        return False
+    return cleanup.verify_retained_pair(installer, PAIR, receipt['removals'], result)
+
+
 def require_clean(installer):
     """Allow only an empty installation or an exact missing-panel repair."""
     if installer.profile['edition'] != 'no-root' or installer.store.pending(installer.profile):
@@ -213,9 +228,13 @@ def require_clean(installer):
     present = [a['id'] for a in installer.installed_apps() if a['id'] in CONFLICTS]
     repair = sorted(present) == sorted(PAIR)
     if present and not repair:
-        raise UserError(CONFLICT, reason_code='existing-installation')
+        raise UserError('The TV already has Clean Your TV components. Run Check TV status with the saved connection before installing again.',
+                        reason_code='existing-installation')
     for app in CONFLICTS:
-        if app not in present:
+        if app not in PAIR:
+            installer.verify_absent(app)
+    if not repair and not _verified_empty_pair(installer):
+        for app in PAIR:
             installer.verify_absent(app)
     installer._check_root_routing()
     handoff = installer._read_root_handoff(fresh_only=False) if installer.profile.get('connection') == 'root-ssh' else None

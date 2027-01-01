@@ -208,6 +208,8 @@ Se il TV rifiuta `codecache` durante la [pulizia di WAM](../WAM-CLEANUP.md) con 
 
 ### Rimozione semplice
 
+Se l’installazione di Root Beta si interrompe, conserva la connessione Root salvata e scegli No-root tramite Root SSH per lo stesso TV. Il programma seleziona il ripristino quando riconosce l’interruzione. Salva le preferenze prima di confermare la rimozione. Dopo un eventuale riavvio richiesto, scegli di nuovo la stessa connessione. I file IPK verificati vengono rimossi automaticamente.
+
 Scegli **Disinstalla Clean Your TV** in Manutenzione con la stessa connessione salvata. Conferma una volta. Le app e i file noti del progetto presenti vengono eliminati; gli elementi assenti vengono saltati, anche dopo un’installazione parziale.
 
 Se l’installazione Root propone di riprendere una precedente rimozione No-root e l’accesso SSH tramite Developer Mode non è disponibile, scegli **Disinstalla Clean Your TV** con la connessione Root salvata e conferma la rimozione completa. Dopo la verifica, avvia separatamente l’installazione Root.
@@ -217,6 +219,8 @@ Quando richiesto, scollega l’alimentazione della TV, ricollegala, attendi che 
 Se il programma di installazione sul computer attende la TV, scegli **Continua la rimozione** quando appare. Scegli **Annulla** per interrompere l’attesa o **Riprova** per verificare la connessione manualmente.
 
 Se nella schermata di rimozione appare **Torna a LG Home**, seleziona questa opzione. Dopo che l’installer ha verificato il ripristino, scegli **Continua la rimozione**. Se torni a LG Home direttamente dal menu di manutenzione, le app restano installate.
+
+Se in questo passaggio il programma di installazione No-root sul computer propone di ripetere l’associazione, prosegui e accetta la richiesta di CYTV sul televisore con il telecomando.
 
 Se l’installer non riesce a verificare la rimozione, la pulizia finale, i comandi della TV o l’esito dell’operazione sui pacchetti, oppure segnala percorsi del progetto cambiati, scegli **Esamina le opzioni di ripristino** con la connessione originale salvata. Se l’installer propone di proseguire, conferma a parte. Se il ripristino di un’installazione No-root propone **Controlla lo stato della TV**, scegli questa opzione e conserva i dati di ripristino.
 
@@ -240,7 +244,7 @@ Se la procedura guidata richiede un riavvio completo durante la pulizia, scolleg
 
 Nell’installer desktop apri **Manutenzione → Avanzate → Modifica le impostazioni LG (Debloat)** con la connessione TV salvata. Seleziona le impostazioni da modificare, scegli **Applica le impostazioni selezionate** e controlla i risultati. Se è in sospeso un’operazione precedente, scegli prima **Esamina le opzioni di ripristino** con la connessione originale salvata.
 
-- [Riprendere la configurazione di Root interrotta su LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
+- [Riprendere la configurazione di Root interrotta su LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3) Usa il programma di installazione sul computer con cui hai avviato la configurazione.
 - [Aggiornamento Root interrotto](../RECOVERY.md#interrupted-standalone-root-update)
 - [Ripristino della versione precedente interrotto dopo il recupero dal computer](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)

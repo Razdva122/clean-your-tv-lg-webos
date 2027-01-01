@@ -315,6 +315,32 @@ if(activity)process.on('exit',finish);else finish();
         self.write(self.base+'/request-'+'b'*32+'.json',b'foreign malformed request')
         self.assertEqual(self.collect(),got)
 
+    def test_clean_desktop_distinguishes_previous_native_package_without_admission(self):
+        from unittest.mock import Mock, patch
+        from homebrew.transition.identity import bind_current
+        from cytv.package_identity import ROOT_HOME
+        pending = dict(action='install', stage='setup', home_backend='c1-native-gate',
+                       product_operation=self.identifier)
+        lease = dict(schema=1, id='b'*32, owner='product', journal='product-'+self.identifier+'.json',
+                     stage='complete', terminal=True)
+        self.write(self.base+'/operation.json', json.dumps(lease).encode())
+        self.request.update(lease=lease['id'], home_changed=False, clean_predecessor='c'*32,
+                            state='complete', stage='complete', code='verified')
+        with patch.object(root_passive, 'PROGRAM', bind_current(root_passive.PROGRAM.encode()).decode()):
+            for app, changed, expected in (
+                ('com.cleanyourtv.root.preview', False, 'native-previous'),
+                (ROOT_HOME, False, 'native-complete'),
+                ('com.cleanyourtv.root.preview.extra', False, 'inconsistent'),
+                ('com.cleanyourtv.root.preview', True, 'inconsistent'),
+            ):
+                with self.subTest(app=app, changed=changed):
+                    self.request.update(result=dict(returnValue=True, installed=app, home_changed=changed))
+                    self.records()
+                    remote = Mock()
+                    remote.run.return_value = json.dumps(self.collect(pending=pending))
+                    self.assertEqual(root_passive.collect(remote, self.identifier, pending),
+                                     dict(schema=1, status=expected))
+
     def test_native_completed_after_cleanup_only_offers_verified_inspection(self):
         pending = dict(action='install', stage='setup', home_backend='c1-native-gate',
                        product_operation=self.identifier)

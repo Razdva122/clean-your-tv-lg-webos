@@ -10,6 +10,7 @@ KEY = 'com.webos.surfacemanager.keyFilters'
 W21_HANDLERS = (
     'abbe33ff0b1bc44126f7115cdb51cb7bd5c5d51066504f61a15a19913010e3db',
     '3e6a31ecb65cac7a55adb38ae5c6ceed96675a13d2ae18212a825ccebc0d5743',
+    'c2f58455b1f5255171ede3fe0d27b372f41aa3fef45829376ecc16910f1067df',  # LM21U 03.34.90
 )
 SCRIPTS = ('/usr/lib/qml/KeyFilters/systemUi.js', '/usr/lib/qt5/qml/KeyFilters/systemUi.js')
 FACTORY = '''

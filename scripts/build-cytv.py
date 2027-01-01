@@ -136,18 +136,41 @@ ROOT_BACKENDS = {'c1-native-gate': {'experimental': True, 'hardware_validated': 
 def stage_c1_root(payload, work, version, run=subprocess.run, *, scratch=None):
     """Compile once with the existing pinned build-only Zig dependency."""
     scratch = Path(work if scratch is None else scratch)
-    helper = scratch / 'c1-keyfilter-guard'
-    environment = dict(os.environ, ZIG_GLOBAL_CACHE_DIR=str(Path(work) / 'zig-global-cache'),
-                       ZIG_LOCAL_CACHE_DIR=str(Path(work) / 'zig-cache'))
-    run([sys.executable, '-m', 'ziglang', 'cc', '-target', 'arm-linux-musleabi',
-         '-Os', '-static', '-s', 'root-edition/gate/keyfilter.c', '-o', str(helper)],
-        cwd=ROOT, env=environment, check=True)
+    helper = compile_keyfilter(work, scratch, run)
     recovery = scratch / 'c1-home-gate'
+    environment = zig_environment(work)
     run([sys.executable, '-m', 'ziglang', 'cc', '-target', 'arm-linux-musleabi',
          '-Os', '-static', '-s', 'root-edition/gate/gate.c', '-o', str(recovery)],
         cwd=ROOT, env=environment, check=True)
     stage_keyfilter_variants(payload, version, helper, run=run, mount_recovery=recovery)
     return helper
+
+
+def zig_environment(work):
+    return dict(os.environ, ZIG_GLOBAL_CACHE_DIR=str(Path(work) / 'zig-global-cache'),
+                ZIG_LOCAL_CACHE_DIR=str(Path(work) / 'zig-cache'))
+
+
+def compile_keyfilter(work, scratch, run):
+    helper = scratch / 'c1-keyfilter-guard'
+    environment = zig_environment(work)
+    run([sys.executable, '-m', 'ziglang', 'cc', '-target', 'arm-linux-musleabi',
+         '-Os', '-static', '-s', 'root-edition/gate/keyfilter.c', '-o', str(helper)],
+        cwd=ROOT, env=environment, check=True)
+    return helper
+
+
+def stage_beta_removal(work):
+    # Build with the original package IDs before the isolated Desktop rebinding.
+    target = work / 'beta-removal'
+    target.mkdir()
+    helper = compile_keyfilter(work, work, subprocess.run)
+    version = json.loads((ROOT / 'release-versions.json').read_bytes())['root']
+    subprocess.run([sys.executable, 'root-edition/build.py', '--output', str(target/'root-c1'),
+                    '--version', version, '--resolution', '1920x1080', '--experimental-c1-keyfilter',
+                    str(helper), '--legacy-node-beta'], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, 'root-edition/build_updater.py', '--output', str(target/'root-updater'),
+                    '--legacy-node-beta'], cwd=ROOT, check=True)
 
 
 def stage_keyfilter_variants(payload, version, helper, run=subprocess.run, legacy_node_beta=False, mount_recovery=None):
@@ -577,6 +600,7 @@ def _prepare_payload(payload, work, versions, *, single_tile=False, fresh_pair=N
         if single_tile or package.ROOT_APP != ids.ROOT_HOME:
             raise ValueError('Fresh pair requires the isolated Desktop build')
         shutil.copytree(fresh_pair, payload / 'unified-no-root')
+        shutil.copytree(fresh_pair.parent / 'beta-removal', payload / 'beta-removal')
         launcher = no_root_home_sources()[0]
         (payload / 'fallback.png').write_bytes(launcher['brand-v2-icon.png'])
     from scripts.chinese_fonts import with_fonts
@@ -641,7 +665,7 @@ def _prepare_payload(payload, work, versions, *, single_tile=False, fresh_pair=N
     if fresh_pair is not None:
         for key in ('legacy_root_beta', 'ribbon', 'screensaver', 'screensaver_version', 'lightweight_media'):
             del manifest[key]
-        manifest.update(unified_no_root=True, canonical_root=True, root_chooser=True, pair_catalog=True,
+        manifest.update(unified_no_root=True, canonical_root=True, root_chooser=True, pair_catalog=True, beta_removal=1,
                         home_version=ids.HOME_VERSION, helper_version=ids.HELPER_VERSION)
     if single_tile:
         manifest['single_tile'] = {**package.TILE_FILES, 'version': versions['release']}

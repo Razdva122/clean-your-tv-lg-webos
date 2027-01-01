@@ -88,7 +88,7 @@ def commands(selected, network_home=None, device_replay=False):
     if device_replay:
         yield 'synthetic-arm', [sys.executable, 'scripts/no-root-replay.py', '--device-replay']
     if network_home:
-        target = ['--stock'] if network_home == 'stock' else ['--expect-app', 'click.cytv.home']
+        target = ['--stock'] if network_home == 'stock' else ['--expect-popup', 'click.cytv.home']
         yield 'network-home', [sys.executable, 'scripts/tv-qa.py', 'home', *target]
 
 
@@ -106,6 +106,7 @@ def execute(plan):
                     first, stable = observation['first_expected_foreground_ms'], observation['stable_foreground_ms']
                     if not (observation['status'] == 'pass' and observation['path'] == 'network HOME'
                             and observation['start'] == 'com.webos.app.mediadiscovery'
+                            and ('--expect-popup' not in command or observation.get('surface') == 'popup')
                             and observation['start_confirmed'] is True and observation['home_sent'] is True
                             and observation['actual'] == observation['expected'] == target
                             and type(first) is int and type(stable) is int and 0 <= first <= stable - 1000

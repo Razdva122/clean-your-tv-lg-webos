@@ -326,6 +326,7 @@ class NativeActivationTests(unittest.TestCase):
         self.tv.remote.run.return_value=json.dumps(native)
         self.tv.remote.luna.return_value={'returnValue':True,'appId':'com.webos.app.livetv'}
         self.assertTrue(root_activation.activate(self.tv))
+        self.assertEqual(self.tv._verified_home_token, 'a'*32)
         self.tv.remote.luna.assert_called_once_with('com.webos.applicationManager/getForegroundAppInfo',{},timeout=5)
         self.tv.remote.run.assert_called_once_with('/var/lib/clean-your-tv-root/runtime/c1-keyfilter-guard --home '+'a'*32,timeout=5)
         self.tv.outcome.launch_accepted.assert_called_once()

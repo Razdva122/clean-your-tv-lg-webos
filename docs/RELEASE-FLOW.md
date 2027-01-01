@@ -303,7 +303,15 @@ For releases using this gate, keep the single verification ledger in
 `docs/history/qa-<version>.md` using the version in `release-plan.json`.
 Record the original plan before the first case pass. Keep the dated evidence
 in that file. Include one fenced `cytv-qa` block for the current preliminary
-inventory. The following abbreviated example illustrates a blocked case and
+inventory.
+
+For the next selected Desktop Root mains restart on the project C3 (R05),
+include [the #1227 pre-input capture](development/TV-DEVELOPMENT.md#capture-the-first-root-input-wait-on-the-c3)
+in the original plan. Arm before the same AC cycle. Record the observation
+or its specific blocker separately from the first Back and Home results.
+Keep the original RU-04 failure visible. No extra power cycle is required.
+
+The following abbreviated example illustrates a blocked case and
 cannot serve as release evidence.
 
 ```cytv-qa
@@ -312,7 +320,7 @@ cannot serve as release evidence.
   "plan": {
     "R02": ["Install Desktop Root on a vacant slot", ["@slot"]],
     "R03": ["Wake, first Home and Back", ["R02"]],
-    "R05": ["First Back after mains cycle", ["R02", "@ac"]],
+    "R05": ["Arm #1227, capture Guardian after mains restart before input, then first Back", ["R02", "@ac"]],
     "H03": ["Standalone Setup admission", []]
   },
   "results": {

@@ -193,6 +193,8 @@ Pokud TV při [čištění WAM](../WAM-CLEANUP.md) ve verzi Root odmítne `codec
 
 ### Jednoduché odebrání
 
+Pokud se instalace Root Beta přeruší, ponechte uložené připojení Root a pro stejný televizor vyberte No-root přes Root SSH. Po rozpoznání přerušené instalace vybere instalátor obnovu automaticky. Před potvrzením odebrání zálohujte nastavení. Po vyžádaném restartu vyberte stejné připojení. Ověřené soubory IPK odstraní instalátor automaticky.
+
 Vyberte v Údržbě **Odinstalovat Clean Your TV** se stejným uloženým připojením TV. Potvrďte jednou. Přítomné známé aplikace a soubory projektu se odeberou, chybějící se přeskočí, i po částečné instalaci.
 
 Pokud instalace Root nabídne obnovu dřívějšího odebrání No-root a připojení SSH v Developer Mode už není dostupné, zvolte **Odinstalovat Clean Your TV** s uloženým připojením Root a potvrďte úplné odebrání. Po ověření odebrání spusťte instalaci Root samostatně.
@@ -202,6 +204,8 @@ Na výzvu odpojte TV od napájení, znovu připojte, počkejte na síť. Pohotov
 Pokud instalátor na počítači čeká na TV, vyberte **Pokračovat v odinstalaci**, až se tato možnost zobrazí. Tlačítkem **Zrušit** čekání ukončíte a tlačítkem **Zkusit znovu** spojení ověříte ručně.
 
 Pokud se na obrazovce odinstalace zobrazí **Návrat k LG Home**, zvolte tuto možnost a po ověření obnovení vyberte **Pokračovat v odinstalaci**. Při samostatném návratu k LG Home z nabídky Údržba zůstanou aplikace nainstalované.
+
+Pokud při tomto kroku instalátor No-root v počítači nabídne nové párování, zvolte pokračování a na televizoru potvrďte žádost CYTV dálkovým ovladačem.
 
 Pokud instalátor nemůže ověřit odebrání, závěrečný úklid, ovládání TV či výsledek operace s balíčky nebo hlásí změnu cest projektu, zvolte **Prověřit možnosti obnovy** s původním uloženým připojením. Nabídne-li instalátor pokračování, potvrďte je samostatně. Pokud instalátor při obnově instalace No-root nabídne **Zkontrolovat stav televizoru**, zvolte tuto možnost a zachovejte data obnovy.
 
@@ -225,7 +229,7 @@ Pokud průvodce během čištění požádá o úplný restart, odpojte televizo
 
 V desktopovém instalátoru otevřete **Údržba → Pokročilé → Upravit nastavení LG (Debloat)** a použijte uložené připojení k TV. Vyberte nastavení, která chcete změnit, klikněte na **Použít vybraná nastavení** a zkontrolujte výsledky. Pokud je předchozí operace nedokončená, zvolte nejprve **Prověřit možnosti obnovy** s původním uloženým připojením.
 
-- [Pokračovat v přerušeném nastavení Root na LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
+- [Pokračovat v přerušeném nastavení Root na LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3) Použijte stejný instalační program na počítači, ve kterém jste zahájili nastavení.
 - [Přerušená aktualizace Root](../RECOVERY.md#interrupted-standalone-root-update)
 - [Přerušený návrat k předchozí verzi po obnovení z počítače](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)

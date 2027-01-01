@@ -28,6 +28,9 @@ class CleanArchives(unittest.TestCase):
         self.assertFalse(any(name.startswith('com.') for name in names))
         directories = archives.ROOT_DIRS
         self.assertEqual(len(set(directories.values())), len(directories))
+        for component in ('root-c1', 'root-updater'):
+            recovery = 'beta-removal/' + component
+            self.assertEqual(directories[recovery], recovery)
         for suffix in ('', '-720p'):
             self.assertEqual(directories['root-chooser' + suffix], 'root-chooser' + suffix)
             self.assertEqual(directories['root' + suffix], 'root-candidate' + suffix)

@@ -208,6 +208,8 @@ Jeśli podczas [czyszczenia WAM](../WAM-CLEANUP.md) w wersji Root telewizor odrz
 
 ### Proste usuwanie
 
+Jeśli instalacja Root Beta została przerwana, zachowaj zapisane połączenie Root i wybierz No-root przez Root SSH dla tego samego telewizora. Po wykryciu przerwy instalator sam wybierze tryb odzyskiwania. Zapisz ustawienia przed potwierdzeniem usunięcia. Po wymaganym ponownym uruchomieniu wybierz to samo połączenie. Instalator automatycznie usunie zweryfikowane pliki IPK.
+
 Wybierz **Odinstaluj Clean Your TV** w Konserwacji dla tego samego zapisanego połączenia. Potwierdź raz. Znane aplikacje i pliki projektu, które istnieją, zostaną usunięte; brakujące zostaną pominięte, także po częściowej instalacji.
 
 Jeśli konfiguracja Root wyświetli odzyskiwanie wcześniejszego usuwania No-root, a dostęp SSH przez Developer Mode jest niedostępny, wybierz **Odinstaluj Clean Your TV** przy użyciu zapisanego połączenia Root i potwierdź pełne usunięcie. Po zweryfikowaniu usunięcia uruchom konfigurację Root osobno.
@@ -217,6 +219,8 @@ Gdy pojawi się prośba, odłącz zasilanie TV, podłącz ponownie, poczekaj na 
 Jeśli instalator na komputerze czeka na TV, wybierz **Kontynuuj odinstalowanie**, gdy pojawi się ta opcja. Wybierz **Anuluj**, aby przerwać oczekiwanie, lub **Spróbuj ponownie**, aby ręcznie sprawdzić połączenie.
 
 Jeśli na ekranie odinstalowywania pojawi się opcja **Wróć do LG Home**, wybierz ją. Gdy instalator potwierdzi przywrócenie, wybierz **Kontynuuj odinstalowanie**. Powrót do LG Home bezpośrednio z menu konserwacji pozostawia aplikacje zainstalowane.
+
+Jeśli w tym kroku instalator No-root na komputerze zaproponuje ponowne parowanie, przejdź dalej i zaakceptuj pilotem prośbę CYTV na ekranie telewizora.
 
 Jeśli instalator nie może zweryfikować odinstalowania, końcowego czyszczenia, sterowania telewizorem lub wyniku operacji na pakietach albo zgłasza zmianę ścieżek projektu, wybierz **Sprawdź opcje odzyskiwania** z pierwotnym zapisanym połączeniem. Gdy instalator zaproponuje kontynuację, potwierdź ją osobno. Jeśli podczas odzyskiwania instalacji No-root pojawi się opcja **Sprawdź stan telewizora**, wybierz ją i zachowaj dane odzyskiwania.
 
@@ -240,7 +244,7 @@ Jeśli podczas czyszczenia kreator poprosi o pełny restart, odłącz telewizor 
 
 W instalatorze na komputerze otwórz **Konserwacja → Zaawansowane → Dostosuj ustawienia LG (Debloat)** z zapisanym połączeniem z TV. Wybierz ustawienia do zmiany, kliknij **Zastosuj wybrane ustawienia** i sprawdź wyniki. Jeśli poprzednia operacja pozostaje nierozstrzygnięta, najpierw wybierz **Sprawdź opcje odzyskiwania** z jej pierwotnym zapisanym połączeniem.
 
-- [Wznawianie przerwanej konfiguracji Root na LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
+- [Wznawianie przerwanej konfiguracji Root na LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3) Użyj instalatora na komputerze, w którym rozpoczęto konfigurację.
 - [Przerwana aktualizacja Root](../RECOVERY.md#interrupted-standalone-root-update)
 - [Przerwane wycofywanie aktualizacji po odzyskiwaniu z komputera](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)

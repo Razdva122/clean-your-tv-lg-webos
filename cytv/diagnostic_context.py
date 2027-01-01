@@ -48,7 +48,7 @@ REASONS = ('unknown', 'user-error', 'wam-codecache-unsupported', 'ssh-command-fa
            'ssh-authentication', 'ssh-identity-changed', 'ssh-trust-record', 'ssh-identity-unverified', 'ssh-key-file', 'host-runtime',
            'helper-running', 'helper-state-unverified', 'root-requirements', 'no-root-ribbon-reinstall',
            'pending-operation', 'root-operation-unconfirmed', 'project-apps-remain', 'version-mismatch',
-           'inventory-unavailable', 'graphics-unverified', 'root-home-interfaces', 'native-home-script', 'foreign-home-handoff-required',
+           'existing-installation', 'inventory-unavailable', 'graphics-unverified', 'root-home-interfaces', 'native-home-script', 'foreign-home-handoff-required',
            'root-worker-busy', 'root-access-required', 'removal-failed',
            'cleanup-check-failed', 'cleanup-scratch-unverified', 'controls-unverified', 'ownership-conflict', 'connection-interrupted',
            'operation-timeout', 'tv-storage-full', 'tv-storage-ramfs', 'tv-storage-unavailable', 'storage-preflight-failed',
@@ -167,7 +167,8 @@ def root_diagnostics_summary(value):
     compositor=mapping(value.get('compositor'))
     if compositor:
         from .root_activation_diagnostics import (
-            ACTIVATION_TIMEOUT_PHASES, COMPOSITOR_STOPS, HOME_FAILURE_REASONS, INPUT_TIMEOUT_PHASES)
+            ACTIVATION_TIMEOUT_PHASES, COMPOSITOR_STOPS, HOME_FAILURE_REASONS, INPUT_TIMEOUT_PHASES,
+            CONTROLLER_EXIT_PHASES, INPUT_FAULTS, OBSERVER_STOPS)
         observed={'status':choice(compositor.get('status'),
             ('read','missing','unsafe','unavailable','stale','inconsistent'))}
         if observed['status']=='read':
@@ -188,6 +189,16 @@ def root_diagnostics_summary(value):
                 if (stop in ('controller_lost', 'controller_expired')
                         and compositor.get('controller_timeout_phase') == 'configd-read'):
                     observed['controller_timeout_phase']='configd-read'
+                if stop in OBSERVER_STOPS:
+                    fault = choice(compositor.get('last_input_fault'), INPUT_FAULTS, None)
+                    if fault is not None:
+                        observed['last_input_fault'] = fault
+                    if compositor.get('guardian_pipe_closed') is True:
+                        observed['guardian_pipe_closed'] = True
+                if stop in ('controller_lost', 'controller_expired'):
+                    phase = choice(compositor.get('controller_exit_phase'), CONTROLLER_EXIT_PHASES, None)
+                    if phase is not None:
+                        observed['controller_exit_phase'] = phase
                 if compositor.get('guardian_release')=='ui_release_failed':
                     observed['guardian_release']='ui_release_failed'
                 phase=compositor.get('input_timeout_phase')
@@ -612,7 +623,7 @@ def product_summary(value):
     if 'passive' in value:
         passive=mapping(value['passive'])
         result['passive']={'schema':1,**{key:choice(passive[key],allowed) for key,allowed in (
-            ('status',('read','missing','unsafe','inconsistent','unavailable')),
+            ('status',('read','missing','unsafe','inconsistent','unavailable','native-previous')),
             ('operation',('consistent-not-admission',)),('worker',('unclassified','exception-recorded','not-applicable')),
             ('python',('system-default-unverified','private-bytes-match-unexecuted'))) if key in passive}}
         from .root_passive import package_evidence

@@ -15,6 +15,27 @@ from cytv.terminal import Console
 
 
 class FailureJourneys(unittest.TestCase):
+    def test_previous_native_package_only_directs_review_to_original_installer(self):
+        from cytv.recovery import PREVIOUS_ROOT
+        self.store.checkpoint(self.profile, stage='setup', home_backend='c1-native-gate',
+                              requires_updater=False, migrate=False, release_sha='a'*64, bundle_sha='b'*64,
+                              product_payload='/tmp/cytv-product-'+'d'*32)
+        pending = self.store.pending(self.profile)
+        installer = operations.Installer(Mock(), self.store, self.profile, '.', {}, self.write)
+        with (patch('cytv.root_passive.collect', return_value={'schema':1, 'status':'native-previous'}),
+              patch('cytv.prompts.confirm') as confirm,
+              patch('cytv.root_gate.stage_recovery_support') as stage,
+              patch.object(installer, 'activate_root') as activate):
+            for expected in (None, pending):
+                with self.assertRaisesRegex(UserError, 'original desktop installer'):
+                    recover(installer, Mock(), self.write, review_confirmed=True, expected_native=expected)
+                self.assertEqual(self.events[-1][1]['next_step'], PREVIOUS_ROOT)
+                self.assertEqual(self.store.pending(self.profile), pending)
+            confirm.assert_not_called()
+            stage.assert_not_called()
+            activate.assert_not_called()
+            self.assertFalse(installer.remote.method_calls)
+
     def test_completed_native_setup_requires_check_then_confirmation_and_same_token(self):
         self.store.checkpoint(self.profile, stage='setup', home_backend='c1-native-gate',
                               requires_updater=False, migrate=False, release_sha='a'*64, bundle_sha='b'*64,

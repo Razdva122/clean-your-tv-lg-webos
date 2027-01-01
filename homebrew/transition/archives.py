@@ -23,6 +23,8 @@ from homebrew.transition.root import ROOT
 # reference data only; never place them in build/root-candidate.
 ROOT_DIRS = {
     'root': 'root-candidate', 'root-720p': 'root-candidate-720p',
+    'beta-removal/root-c1': 'beta-removal/root-c1',
+    'beta-removal/root-updater': 'beta-removal/root-updater',
     'root-chooser': 'root-chooser', 'root-chooser-720p': 'root-chooser-720p',
     'root-c1': 'root-c1', 'root-c1-720p': 'root-c1-720p',
     'root-updater': 'root-updater', 'system-updater': 'system-updater',

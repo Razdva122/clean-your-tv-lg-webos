@@ -212,6 +212,8 @@ If the TV rejects `codecache` during [WAM cleanup](../WAM-CLEANUP.md) in Root, y
 
 ### Straightforward removal
 
+If Root Beta stopped during installation, keep the saved Root connection and choose No-root over Root SSH on the same TV. The installer selects recovery automatically when it recognizes the interrupted setup. Back up preferences before confirming removal. After a requested restart, choose the same connection again. Leave IPK files in place for automatic cleanup.
+
 Choose **Uninstall Clean Your TV** in Maintenance with the same saved TV connection. Confirm once. Removal deletes known project apps and files that are present and skips absent items, including after a partial installation.
 
 If Root setup shows recovery for an earlier No-root removal and Developer Mode SSH is unavailable, choose **Uninstall Clean Your TV** with the saved Root connection and confirm full removal. Start Root setup separately after removal is verified.
@@ -221,6 +223,8 @@ When asked, disconnect the TV from power, reconnect it, wait for the network. St
 If the desktop installer waits for the TV, choose **Continue removal** when it appears. Choose **Cancel** to stop waiting or **Try again** to check manually.
 
 If **Return to LG Home** appears on the removal screen, choose it. Once the installer verifies the restoration, select **Continue removal**. Choosing **Return to LG Home** directly from Maintenance keeps the apps installed.
+
+If the No-root desktop installer offers to pair again during this step, choose Continue and approve the CYTV request on the TV with your remote.
 
 If the installer cannot verify removal, final cleanup, TV controls or the package result, or reports changed project paths, choose **Review recovery options** with the original saved connection. Confirm continuation separately if the installer offers it. If No-root installation recovery offers **Check TV status**, choose it and keep the recovery data.
 
@@ -244,7 +248,7 @@ If the wizard requests a full restart during cleanup, disconnect the TV from pow
 
 In the desktop installer, open **Maintenance → Advanced → Adjust LG settings (Debloat)** with your saved TV connection. Select the settings you want to change, choose **Apply selected settings**, then review the results. If an earlier operation is unresolved, choose **Review recovery options** with its original saved connection first.
 
-- [Continue interrupted Root setup on LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
+- [Continue interrupted Root setup on LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3) Use the desktop installer that started setup.
 - [Interrupted Root update](../RECOVERY.md#interrupted-standalone-root-update)
 - [Interrupted rollback after computer recovery](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)

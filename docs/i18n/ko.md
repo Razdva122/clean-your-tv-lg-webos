@@ -208,6 +208,8 @@ Root에서 [WAM 캐시를 지울 때](../WAM-CLEANUP.md) TV가 `codecache`를 �
 
 ### 간단한 제거
 
+Root Beta 설치가 중단되면 저장한 Root 연결을 유지하고 같은 TV에서 Root SSH를 통한 No-root를 선택하세요. 설치 프로그램이 중단된 설치를 감지하면 복구 방법을 자동으로 선택합니다. 삭제를 확인하기 전에 설정을 백업하세요. 다시 시작하라는 안내가 나오면 재시작 후 같은 연결을 선택하세요. 검증된 IPK 파일은 자동으로 삭제됩니다.
+
 동일한 저장된 TV 연결로 유지관리의 **Clean Your TV 제거**를 선택하세요. 한 번 확인하면 존재하는 알려진 프로젝트 앱과 파일을 제거하고 없는 항목은 건너뜁니다. 부분 설치 후에도 사용할 수 있습니다.
 
 Root 설정에서 이전 No-root 제거의 복구가 표시되고 Developer Mode SSH를 사용할 수 없으면, 저장된 Root 연결에서 **Clean Your TV 제거**을 선택하고 전체 제거를 확인하세요. 제거가 확인되면 Root 설정을 별도로 시작하세요.
@@ -217,6 +219,8 @@ Root 설정에서 이전 No-root 제거의 복구가 표시되고 Developer Mode
 데스크톱 설치 프로그램이 TV를 기다리는 중이면 **제거 계속**이 나타날 때 선택하세요. 대기를 중지하려면 **취소**, 연결을 직접 확인하려면 **다시 시도**를 선택하세요.
 
 제거 화면에 **LG Home으로 돌아가기**가 표시되면 선택하세요. 설치 프로그램에서 복원을 확인한 후 **제거 계속**을 선택하세요. 유지 관리 메뉴에서 바로 LG Home으로 돌아가면 앱은 설치된 상태로 유지됩니다.
+
+이 단계에서 컴퓨터의 No-root 설치 프로그램이 다시 페어링할지 묻는다면 계속 진행하고 리모컨으로 TV에 표시된 CYTV 요청을 승인하세요.
 
 설치 프로그램에서 제거, 최종 정리, TV 제어 또는 패키지 작업 결과를 확인할 수 없거나 프로젝트 경로가 변경되었다고 표시되면 원래 저장된 연결로 **복구 옵션 확인**을 선택하세요. 계속 진행할 수 있다는 안내가 나오면 별도로 확인하세요. No-root 설치 복구 중에 **TV 상태 확인**이 표시되면 선택하고 복구 데이터를 보관하세요.
 
@@ -240,7 +244,7 @@ Root 설정에서 이전 No-root 제거의 복구가 표시되고 Developer Mode
 
 데스크톱 설치 프로그램에서 저장된 TV 연결로 **유지 관리 → 고급 → LG 설정 조정 (Debloat)**을 엽니다. 변경할 설정을 선택하고 **선택한 설정 적용**을 누른 다음 결과를 확인하세요. 이전 작업이 해결되지 않았다면 먼저 원래 저장된 연결로 **복구 옵션 확인**을 선택하세요.
 
-- [LG C3에서 중단된 Root 설정 계속하기](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
+- [LG C3에서 중단된 Root 설정 계속하기](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3) 설정을 시작할 때 사용한 데스크톱 설치 프로그램을 사용하세요.
 - [중단된 Root 업데이트](../RECOVERY.md#interrupted-standalone-root-update)
 - [컴퓨터에서 복구한 후 중단된 롤백](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)

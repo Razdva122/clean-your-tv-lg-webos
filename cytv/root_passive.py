@@ -162,10 +162,13 @@ PROGRAM = READERS + CLIENT_RECEIPT + r'''
    if(request.stage!=='complete'||request.code!=='verified'||request.home_changed!==false||
       typeof request.clean_predecessor!=='string'||!/^[a-f0-9]{32}$/.test(request.clean_predecessor)||
       request.clean_predecessor===identifier||!r||r.returnValue!==true||r.home_changed!==false||
-      r.installed!=='com.cleanyourtv.root.preview'||Object.keys(r).length!==3||
+      Object.keys(r).length!==3||
       !read(requestPath,65536).bytes.equals(requestRaw.bytes)||!read(leasePath,65536).bytes.equals(done.bytes))
      fail('inconsistent');
-   return {schema:1,status:'native-complete'};
+   if(r.installed==='com.cleanyourtv.root.preview')return {schema:1,status:'native-complete'};
+   // A previous package is a hint to switch installers, never admission.
+   if(r.installed===PREVIOUS_ROOT_APP)return {schema:1,status:'native-previous'};
+   fail('inconsistent');
   }
   var leaseRaw=originalLease(request);
   if(request.state!=='recovery_required'||request.stage!=='root-deploy'||request.home_changed!==false)fail('unavailable');
@@ -626,10 +629,15 @@ def beta_program(pending=None):
     return BETA_PROGRAM.replace('NATIVE_EXPECTED', json.dumps(expected))
 
 
-def collect_beta(remote, pending=None):
+def collect_beta(remote, pending=None, *, original_ids=False):
     try:
+        source = beta_program(pending)
+        if original_ids:
+            from .beta_removal import OLD_ROOT
+            from .package import ROOT_APP
+            source = source.replace(ROOT_APP, OLD_ROOT)
         raw = remote.run('env -u NODE_OPTIONS -u NODE_PATH /usr/bin/node',
-                         data=beta_program(pending).encode(), timeout=15)
+                         data=source.encode(), timeout=15)
         if len(raw) <= 4096:
             return beta_summary(json.loads(raw))
     except (OSError, RuntimeError, ValueError, TypeError):
@@ -653,12 +661,15 @@ def program(operation, pending=None):
                     raise ValueError('original_archive_path_required')
                 states.append(archived)
     from .root_staging import product_path
+    from .package_identity import CURRENT_COMPONENTS, ROOT_HOME
+    previous_root = next(old for old, current in CURRENT_COMPONENTS.items() if current == ROOT_HOME)
     stage = (pending or {}).get('product_payload')
     pin = None
     if pending and 'release_sha' in pending:
         value = pending['release_sha']
         pin = value if isinstance(value, str) and re.fullmatch('[a-f0-9]{64}', value) else ''
     return (PROGRAM.replace('PRODUCT_STAGE', json.dumps(stage if product_path(stage) else None)).replace('OPERATION',json.dumps(operation)).replace('STATES',json.dumps(states))
+            .replace('PREVIOUS_ROOT_APP', json.dumps(previous_root))
             .replace('PRODUCT_RELEASE', json.dumps(pin))
             .replace('HOME_CONFLICT_PATHS', json.dumps(HOME_CONFLICT_PATHS))
             .replace('WORKER_EXCEPTIONS', json.dumps(WORKER_EXCEPTIONS))
@@ -694,7 +705,7 @@ def collect(remote, operation, pending=None):
         value=json.loads(raw)
         if value in [dict(schema=1,status=s) for s in ('missing','unsafe','inconsistent','unavailable')]:return value
         if is_native_pending(pending):
-            if value == {'schema':1, 'status':'native-complete'}:
+            if value in ({'schema':1, 'status':'native-complete'}, {'schema':1, 'status':'native-previous'}):
                 return value
             if (isinstance(value,dict) and value.get('schema')==1 and value.get('status')=='read'
                     and value.get('operation')=='consistent-not-admission' and value.get('worker')=='not-applicable'

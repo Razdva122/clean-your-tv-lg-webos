@@ -148,6 +148,9 @@ def _build_home(api, resolution, clean, *, split_inventory=None, public_split=Fa
         info['cytvTripleOTA'] = 1
     info['requiredACG'].append('application.query')
     app['appinfo.json'] = json.dumps(dict(info, cytvTwoPackage=True)).encode()
+    cold = (ROOT / 'homebrew/cold-launch.js').read_bytes()
+    app['index.html'] = api['replace_home_source'](app['index.html'], b'<head>',
+        b'<head><script>' + cold + b'</script>')
     app['screensaver-host.js'] = (ROOT / 'homebrew/screensaver-host.js').read_bytes()
     entry = b'<script src="no-root-window.js"></script>' if not split else b'<script src="split-routing.js"></script>'
     app['index.html'] = api['replace_home_source'](app['index.html'], entry,

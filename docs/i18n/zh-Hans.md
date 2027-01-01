@@ -208,6 +208,8 @@ No-root: 要重新启动 Home 控制，请打开 Home Helper，选择启动 Help
 
 ### 简单移除
 
+如果 Root Beta 安装中断，请保留已保存的 Root 连接，为同一台电视选择通过 Root SSH 安装 No-root。安装程序识别出中断的安装后会自动选择恢复方式。确认移除前请备份设置。如提示重启，请在重启后再次选择同一连接。安装程序会自动清理已验证的 IPK 文件。
+
 请使用同一保存的电视连接，在维护中选择**卸载 Clean Your TV**。确认一次后，移除实际存在的已知项目应用和文件，跳过不存在的项目；部分安装后也可使用。
 
 如果 Root 安装显示先前 No-root 卸载的恢复选项，且 Developer Mode 的 SSH 已不可用，请使用保存的 Root 连接选择 **卸载 Clean Your TV**，并确认完整卸载。卸载验证通过后，再单独开始 Root 安装。
@@ -217,6 +219,8 @@ No-root: 要重新启动 Home 控制，请打开 Home Helper，选择启动 Help
 如果桌面安装程序正在等待电视上线，请在出现**继续卸载**时选择它。选择**取消**可停止等待，选择**重试**可手动检查连接。
 
 如果卸载页面显示 **返回 LG Home**，请选择它。安装程序验证恢复成功后，选择 **继续卸载**。直接从维护菜单返回 LG Home 会保留已安装的应用。
+
+在此步骤中，如果电脑上的 No-root 安装程序询问是否重新配对，请选择继续，然后用遥控器在电视上确认 CYTV 的请求。
 
 如果安装程序无法验证卸载、最终清理、电视控制或软件包操作结果，或报告项目路径已更改，请使用原有的已保存连接选择 **检查恢复选项**。如果安装程序提供继续选项，请另行确认。 如果恢复 No-root 安装时出现**检查电视状态**选项，请选择该选项并保留恢复数据。
 
@@ -240,7 +244,7 @@ No-root: 要重新启动 Home 控制，请打开 Home Helper，选择启动 Help
 
 在桌面安装程序中，使用已保存的电视连接打开 **维护 → 高级选项 → 调整 LG 设置（Debloat）**。选中要更改的设置，选择 **应用选中的设置**，然后查看结果。如果之前的操作尚未解决，请先使用原有的已保存连接选择 **检查恢复选项**。
 
-- [在 LG C3 上继续中断的 Root 设置](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
+- [在 LG C3 上继续中断的 Root 设置](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3) 请使用最初启动设置的电脑端安装程序。
 - [Root 更新中断](../RECOVERY.md#interrupted-standalone-root-update)
 - [通过电脑恢复后回滚中断](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
