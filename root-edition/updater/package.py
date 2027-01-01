@@ -15,7 +15,10 @@ SERVICE = 'usr/palm/services/' + APP + '.service/'
 INFO = 'usr/palm/packages/' + APP + '/packageinfo.json'
 SCREENSAVER = 'com.cleanyourtv.screensaver'
 RIBBON = 'com.cleanyourtv.root.ribbon.popup'
+OVERLAY = 'click.cytv.root.overlay'
 COMPANIONS = {SCREENSAVER: 'screensaver', RIBBON: 'ribbon'}
+if APP == 'click.cytv.root.home':
+    COMPANIONS[OVERLAY] = 'overlay'
 NO_ROOT_RIBBON = 'com.gathin.tvhome.ribbon'
 NO_ROOT_COMPANIONS = (SCREENSAVER, NO_ROOT_RIBBON)
 COMPANION_NAMES = {**COMPANIONS, NO_ROOT_RIBBON: 'noroot-ribbon'}
@@ -91,8 +94,8 @@ def _verified_package_files(raw, manifest):
 
 def inspect_package(raw, manifest):
     files = _verified_package_files(raw, manifest)
-    companion_files(files)
-    companion_files(files, app_id=RIBBON)
+    for app_id in COMPANIONS:
+        companion_files(files, app_id=app_id)
     return {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
 
 
@@ -102,12 +105,21 @@ def companion_files(files, prefix=PREFIX, app_id=SCREENSAVER):
     # that must not change the independently fixed companion parent allowlist.
     if prefix not in ('usr/palm/applications/com.cleanyourtv.root.preview/', 'usr/palm/applications/com.gathin.tvhome/'):
         raise ValueError('Foreign companion parent')
+    if app_id == OVERLAY and (OVERLAY not in COMPANIONS or prefix != 'usr/palm/applications/click.cytv.root.home/'):
+        raise ValueError('Overlay requires current Root Home')
     if app_id == RIBBON and prefix != 'usr/palm/applications/com.cleanyourtv.root.preview/':
         raise ValueError('Ribbon requires Root Home')
     if app_id == NO_ROOT_RIBBON and prefix != 'usr/palm/applications/com.gathin.tvhome/':
         raise ValueError('No-root Ribbon requires No-root Home')
     slug = 'ribbon' if app_id == NO_ROOT_RIBBON else COMPANIONS[app_id]
     recipe = files.get(prefix + slug + '-companion/manifest.json')
+    if app_id == OVERLAY:
+        split = ('split-card.js', 'split-routing.js', 'overlay-companion/manifest.json')
+        if any(prefix + item in files for item in split):
+            if (not all(prefix + item in files for item in split)
+                    or prefix + 'ribbon-companion/manifest.json' in files
+                    or prefix + 'root-window.js' in files):
+                raise ValueError('Incomplete or conflicting Root Overlay recipe')
     if recipe is None:
         if app_id == NO_ROOT_RIBBON and any(prefix + name in files for name in ('no-root-entry.js', 'ribbon-card.js')):
             raise ValueError('Routed No-root Home is missing its Ribbon recipe')
@@ -140,7 +152,14 @@ def companion_files(files, prefix=PREFIX, app_id=SCREENSAVER):
     if app_id in (RIBBON, NO_ROOT_RIBBON):
         if not {'index.html', 'appinfo.json', 'ribbon-popup.js', 'apps.js', 'config.js'} <= resources.keys():
             raise ValueError('Incomplete Ribbon companion')
-    if app_id == RIBBON:
+    if app_id == OVERLAY:
+        required = {'index.html', 'appinfo.json', 'apps.js', 'config.js', 'app-library.js',
+                    'home-root-icon.png', 'home-root-largeIcon.png', 'split-overlay.css',
+                    'split-overlay.js', 'compat-polyfills.js', 'compat-LICENSE.txt'}
+        if set(resources) != required or any(resources[name] != prefix + name
+                                             for name in ('apps.js', 'config.js', 'app-library.js')):
+            raise ValueError('Invalid Root Overlay resource set')
+    if app_id in (RIBBON, OVERLAY):
         # Desktop personalization may add icons after the generic recipe was built.
         for source in files:
             if source.startswith(prefix + 'icons/'):
@@ -155,9 +174,22 @@ def companion_files(files, prefix=PREFIX, app_id=SCREENSAVER):
         result[app_prefix + name] = files[source]
     info = json.loads(result[app_prefix + 'appinfo.json'])
     permissions = ['application.launcher', 'network.query'] if app_id in (RIBBON, NO_ROOT_RIBBON) else []
+    window = 'popup'
+    if app_id == OVERLAY:
+        window = 'overlay'
+        permissions = ['application.launcher']
+        parent = json.loads(files[prefix + 'appinfo.json'])
+        if (not isinstance(info, dict) or parent.get('id') != 'click.cytv.root.home'
+                or parent.get('cytvProductGeneration') != 2 or parent.get('defaultWindowType') != 'card'
+                or parent.get('version') != version or parent.get('transparent') is not False
+                or parent.get('appCategory') != ['home'] or info.get('appCategory') != ['home']
+                or parent.get('resolution') not in ('1280x720', '1920x1080')
+                or info.get('resolution') != parent['resolution'] or info.get('requiredPermissions')
+                or any(info.get(key) is not True for key in ('transparent', 'handlesRelaunch', 'keepAlive'))):
+            raise ValueError('Overlay does not match Root CARD')
     if (not isinstance(info, dict) or info.get('id') != app_id
             or info.get('version') != version or info.get('type') != 'web'
-            or info.get('main') != 'index.html' or info.get('defaultWindowType') != 'popup'
+            or info.get('main') != 'index.html' or info.get('defaultWindowType') != window
             or info.get('visible') is not False or info.get('requiredACG', []) != permissions or info.get('privilegedJail')):
         raise ValueError('Unexpected companion app identity')
     metadata = {'id': app_id, 'version': version, 'app': app_id, 'services': []}

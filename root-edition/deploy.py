@@ -347,15 +347,24 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
         from provision import require_home_interfaces
         require_home_interfaces()
         manifest = verify_bundle(bundle)
-    from updater.package import RIBBON, root_companions
+    from updater.package import RIBBON, OVERLAY, installed_companion, root_companions
     root = Path(bundle).resolve()
     release = json.loads(checked_file(root, 'release.json'))
     raw = checked_file(root, manifest['package'])
     single_tile = release.get('product_generation') == 2
     if single_tile and migrate:
         raise ValueError('Personalize the single-tile Root package before installation')
-    has_ribbon = root_companions(raw, {'version': release['version'], 'size': len(raw),
-                                      'sha256': manifest['files'][manifest['package']]})[RIBBON] is not None
+    selected = root_companions(raw, {'version': release['version'], 'size': len(raw),
+                                     'sha256': manifest['files'][manifest['package']]})
+    split = selected.get(OVERLAY) is not None
+    if split != ('companion' in release) or (split and (
+            release['companion'] != OVERLAY or not single_tile or release.get('home_chooser_required') is not True)):
+        raise ValueError('Root Overlay release and installer contract disagree')
+    if OVERLAY in selected and any(not installed_companion(INSTALLED, None, app_id=app_id)
+                                   for app_id in (OVERLAY, RIBBON)):
+        raise FileExistsError('Existing Root window package requires verified removal')
+    has_ribbon = selected[RIBBON] is not None or split
+    del selected
     # Validate and retain the exact migration bytes before any install mutation.
     if homebrew_settings is not None:
         prepared, _ = homebrew_migration(expected=homebrew_settings)

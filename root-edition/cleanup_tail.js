@@ -25,6 +25,7 @@ var apps = [
   'com.cleanyourtv.root.ribbon.popup',
   'com.gathin.tvhome.ribbon'
 ];
+if (apps[0] === 'click.cytv.root.home') apps.push('click.cytv.root.overlay');
 var opened = [],
   directory,
   record,
@@ -142,12 +143,9 @@ function object(value) {
 function packageReceipts() {
   if (!object(record.packages)) throw Error('incomplete-removal-receipts');
   var keys = Object.keys(record.packages).sort();
-  var compatible = [
-    apps,
-    apps.slice(0, -1),
-    apps.slice(0, -2),
-    apps.slice(0, -3)
-  ];
+  var compatible = [];
+  for (var size = 6; size <= apps.length; size++)
+    compatible.push(apps.slice(0, size));
   if (
     !compatible.some(function (ids) {
       return ids.slice().sort().join(',') === keys.join(',');
@@ -1275,7 +1273,14 @@ async function absent() {
     !Array.isArray(inputs) ||
     inputs.some(function (item) {
       return (
-        item.id === 'com.gathin.tvhome' || item.appId === 'com.gathin.tvhome'
+        !object(item) ||
+        [apps[0], 'com.gathin.tvhome'].some(function (home) {
+          return (
+            item.id === home ||
+            item.id === 'MVPD_IP-' + home ||
+            item.appId === home
+          );
+        })
       );
     })
   )

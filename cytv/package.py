@@ -117,6 +117,10 @@ def ipk(app, version, files, executable=(), helper_state=False, architecture='al
 
 def companion_protocol(files, app):
     prefix = 'usr/palm/applications/' + app + '/'
+    if app == 'click.cytv.root.home' and prefix + 'overlay-companion/manifest.json' in files:
+        if prefix + 'ribbon-companion/manifest.json' in files or prefix + 'split-card.js' not in files:
+            raise ValueError('Inconsistent Root Overlay recipe')
+        return 3
     if app in (ROOT_APP, 'com.gathin.tvhome') and prefix + 'ribbon-companion/manifest.json' in files:
         return 3
     if app == 'com.gathin.tvhome' and (prefix + 'no-root-entry.js' in files or prefix + 'ribbon-card.js' in files):
@@ -227,6 +231,10 @@ def personalize(data, app, inventory, *, no_root_connection=None, home_window='p
         popup_inventory = 'usr/palm/applications/' + app + '/ribbon-companion/files/apps.js'
         if popup_inventory in files:
             files[popup_inventory] = script
+    if app == 'click.cytv.root.home':
+        overlay_inventory = 'usr/palm/applications/' + app + '/overlay-companion/files/apps.js'
+        if overlay_inventory in files:
+            files[overlay_inventory] = script
     if no_root_connection is not None:
         script += connection_marker(no_root_connection)
         if len(script) > MAX_INVENTORY_BYTES:

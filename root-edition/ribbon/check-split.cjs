@@ -2,7 +2,8 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const [cardDir, overlayDir] = process.argv.slice(2);
+const [cardDir, overlayDir, edition] = process.argv.slice(2);
+const noRoot = edition === '--no-root';
 async function check(browser) {
   const errors = [];
   async function load(dir, theme, params) {
@@ -17,7 +18,12 @@ async function check(browser) {
       return route.fulfill({ path: path.join(dir, url.pathname) });
     });
     await page.addInitScript(
-      ({ theme, params }) => {
+      ({ theme, params, noRoot }) => {
+        if (noRoot) localStorage.setItem('tvhome.helper.configured', '1');
+        window.overlayID = noRoot
+          ? 'click.cytv.overlay'
+          : 'click.cytv.root.overlay';
+        window.routes = [];
         window.calls = [];
         if (theme)
           localStorage.setItem(
@@ -33,6 +39,8 @@ async function check(browser) {
           this.cancel = () => {};
           this.call = (uri, b) => {
             calls.push(JSON.parse(b));
+            if (uri === 'luna://click.cytv.home.renewal/setSplitRoute')
+              routes.push(JSON.parse(b));
             setTimeout(
               () =>
                 this.onservicecallback(JSON.stringify({ returnValue: true })),
@@ -41,7 +49,7 @@ async function check(browser) {
           };
         };
       },
-      { theme, params }
+      { theme, params, noRoot }
     );
     await page.goto('http://localhost/index.html');
     return page;
@@ -55,10 +63,10 @@ async function check(browser) {
   }
   const home = await load(cardDir, 'builtin:ribbon', {});
   await home.waitForFunction(
-    () => calls.filter((c) => c.id === 'click.cytv.root.overlay').length === 2
+    () => calls.filter((c) => c.id === window.overlayID).length === 2
   );
   const [preload, show] = await home.evaluate(() =>
-    calls.filter((c) => c.id === 'click.cytv.root.overlay')
+    calls.filter((c) => c.id === window.overlayID)
   );
   assert.equal(preload.preload, 'full');
   const overlay = await load(overlayDir, null, preload.params);
@@ -70,7 +78,9 @@ async function check(browser) {
   const ack = await overlay.evaluate(() =>
     calls.find((c) => c.params?.ribbonPainted)
   );
-  assert.equal(ack.id, 'click.cytv.root.home');
+  assert.equal(ack.id, noRoot ? 'click.cytv.home' : 'click.cytv.root.home');
+  if (noRoot)
+    assert.deepEqual(await home.evaluate(() => routes), [{ ribbon: true }]);
   const selector = '[data-ribbon-slot="0"] .card';
   const first = await home.locator(selector).boundingBox();
   const second = await overlay.locator(selector).boundingBox();
@@ -98,10 +108,10 @@ async function check(browser) {
   await home.keyboard.press('Escape');
   await home.waitForFunction(() => !RenewalPanel.isOpen());
   await home.waitForFunction(
-    () => calls.filter((c) => c.id === 'click.cytv.root.overlay').length > 2
+    () => calls.filter((c) => c.id === window.overlayID).length > 2
   );
   const updated = await home.evaluate(
-    () => calls.filter((c) => c.id === 'click.cytv.root.overlay').pop().params
+    () => calls.filter((c) => c.id === window.overlayID).pop().params
   );
   await send(overlay, updated);
   await overlay.waitForFunction(
@@ -122,10 +132,10 @@ async function check(browser) {
   await home.close();
   const classic = await load(cardDir, null, {});
   await classic.waitForFunction(() => window.RootLauncherRendered);
+  if (noRoot)
+    assert.deepEqual(await classic.evaluate(() => routes), [{ ribbon: false }]);
   assert.equal(
-    await classic.evaluate(() =>
-      calls.some((c) => c.id === 'click.cytv.root.overlay')
-    ),
+    await classic.evaluate(() => calls.some((c) => c.id === window.overlayID)),
     false
   );
   for (const keyCode of [461, 1005, 403]) {

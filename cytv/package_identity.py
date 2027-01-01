@@ -14,7 +14,9 @@ GRAPHICS = {'1920x1080': 'launcher.ipk', '1280x720': 'launcher-720p.ipk'}
 ROOT_HOME = 'click.cytv.root.home'
 ROOT_UPDATER = 'click.cytv.root.updater'
 SYSTEM_UPDATER = 'click.cytv.system.updater'
+ROOT_OVERLAY = 'click.cytv.root.overlay'
 ROOT_RIBBON = 'click.cytv.root.ribbon.popup'
+HOME_OVERLAY = 'click.cytv.overlay'
 HOME_RIBBON = 'click.cytv.ribbon'
 SCREENSAVER = 'click.cytv.screensaver'
 
@@ -30,5 +32,5 @@ CURRENT_COMPONENTS = {
     'com.gathin.tvhome': HOME,
     'com.local.nativehome': HELPER,
 }
-ROOT_CONFLICTS = (ROOT_HOME, ROOT_UPDATER, SYSTEM_UPDATER, ROOT_RIBBON, HOME_RIBBON,
+ROOT_CONFLICTS = (ROOT_HOME, ROOT_UPDATER, SYSTEM_UPDATER, ROOT_RIBBON, ROOT_OVERLAY, HOME_RIBBON, HOME_OVERLAY,
                   SCREENSAVER, ROOT_INSTALLER)

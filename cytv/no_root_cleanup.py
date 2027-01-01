@@ -244,9 +244,10 @@ if(input.action.indexOf('boot-')===0){
  process.stdout.write(JSON.stringify(reply));return;
 }
 if(input.action==='root-package'){
- var ribbonPopup='com.cleanyourtv.root.ribbon.popup';
- if(uid!==0||apps.concat(['com.cleanyourtv.root.preview','com.cleanyourtv.root.updater','com.cleanyourtv.system.updater',ribbonPopup]).indexOf(input.app)<0)throw Error('invalid-root-package');
- var service=apps.indexOf(input.app)>=0?services[apps.indexOf(input.app)]:input.app!==ribbonPopup&&input.app+'.service';
+ var strips=['com.cleanyourtv.root.ribbon.popup'];
+ if('com.cleanyourtv.root.preview'==='click.cytv.root.home')strips.push('click.cytv.root.overlay');
+ if(uid!==0||apps.concat(['com.cleanyourtv.root.preview','com.cleanyourtv.root.updater','com.cleanyourtv.system.updater'],strips).indexOf(input.app)<0)throw Error('invalid-root-package');
+ var service=apps.indexOf(input.app)>=0?services[apps.indexOf(input.app)]:strips.indexOf(input.app)<0&&input.app+'.service';
  if(input.checked_preview===true){
   if(input.app!=='com.cleanyourtv.root.preview')fail();
   // Before provisioning there may be no package receipt. Validate every

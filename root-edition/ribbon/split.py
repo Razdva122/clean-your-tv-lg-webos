@@ -14,16 +14,21 @@ def once(source, marker, replacement):
     return source.replace(marker, replacement)
 
 
-def configure(files):
+def configure(files, *, no_root=False):
     info = json.loads(files['appinfo.json'])
-    if info['id'] != 'click.cytv.root.home' or info['defaultWindowType'] != 'card':
-        raise ValueError('Split Home requires current Root CARD sources')
+    expected = 'com.gathin.tvhome' if no_root else 'click.cytv.root.home'
+    if info['id'] != expected or info['defaultWindowType'] != 'card':
+        raise ValueError('Unexpected split CARD identity or window type')
     info.update(handlesRelaunch=True, keepAlive=True)
     files['appinfo.json'] = encoded(info)
     files['app-library.js'] = once(files['app-library.js'], b'var internal = [',
                                    b"var internal = ['click.cytv.root.overlay',")
     for name in ('split-card.js', 'split-routing.js'):
         files[name] = (HERE / name).read_bytes()
+    if no_root:
+        files['split-card.js'] = files['split-card.js'].replace(OVERLAY.encode(), b'click.cytv.overlay')
+        files['split-routing.js'] = (HERE / 'helper-routing.js').read_bytes()
+        files['app-library.js'] = files['app-library.js'].replace(OVERLAY.encode(), b'click.cytv.overlay')
     files['index.html'] = once(prefetch_bundled_appearance(files['index.html']), b'</head>', b"""
     <script src="split-routing.js"></script>
     <script src="split-card.js"></script>
@@ -72,7 +77,7 @@ def configure(files):
         b"if (!root.SplitCard || !root.SplitCard.presenting()) suspend('window-focus');")
 
 
-def overlay_files(files):
+def overlay_files(files, *, no_root=False):
     info = json.loads(files['appinfo.json'])
     info.update(id=OVERLAY, title='Clean Your TV Overlay', visible=False,
                 defaultWindowType='overlay', transparent=True, bgColor='transparent',
@@ -83,4 +88,10 @@ def overlay_files(files):
     overlay['index.html'] = (HERE / 'split-overlay.html').read_bytes()
     for name in ('split-overlay.css', 'split-overlay.js'):
         overlay[name] = (HERE / name).read_bytes()
+    if no_root:
+        info.update(id='click.cytv.overlay')
+        overlay['appinfo.json'] = encoded(info)
+        overlay['split-overlay.js'] = (overlay['split-overlay.js']
+            .replace(OVERLAY.encode(), b'click.cytv.overlay')
+            .replace(b'click.cytv.root.home', b'click.cytv.home'))
     return overlay

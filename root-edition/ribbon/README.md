@@ -12,18 +12,35 @@ python3 root-edition/ribbon/build_split.py --inventory /path/to/inventory.json -
 node --test root-edition/ribbon/split-*.test.cjs
 ```
 
-The pair uses current Root identities. Do not install it over an existing
-installation. Keep personalized packages private. The standard installer,
-wire-3 companion receipt, update and removal paths still require the standard
-build. This pair does not register EIM, edit SAM profiles or restart SAM.
+For a fresh Root Homebrew test, append `--installer-cache /private/cache` and
+`--version X.Y.Z` to the build command. Use the private cache for the pinned
+Python archive. The output includes a single offline `click.cytv.installer`
+IPK. Install only that IPK through Homebrew after supported cleanup of any
+previous edition. Standalone Home and Overlay archives are inspection outputs.
+Keep the personalized build private. Do not publish it to the standard OTA feed.
+See [No-root development catalog](../../homebrew/SPLIT.md) for the Helper variant.
 
-* The startup target is `click.cytv.root.home` (CARD). Set up EIM separately
-  in an authorized test environment. CARD owns the wallpaper, normal themes,
+Select LG Home in Home Chooser before running Setup. Setup verifies the embedded
+Overlay recipe, installs it with an independent receipt and rechecks the owner
+before registering the startup input. It never writes the Home Chooser selection
+or restarts SAM. Return to LG Home in the chooser before supported removal.
+In the same Setup open Settings and choose Remove entire product. Keep Setup
+installed until verification finishes. If prompted, restart the TV, open Setup
+again and continue the existing removal. Older installers may leave the
+Overlay and its receipt behind.
+
+* The startup target is `click.cytv.root.home` (CARD). When Home auto launch is
+  enabled, Setup registers the CARD through EIM, saves the previous input in
+  `native-input.json` and verifies selection. Restore only reselects the saved
+  input if CARD is still selected. A newer HDMI selection survives removal.
+  CARD owns the wallpaper, normal themes,
   settings and tile editor. Grid Back and system shortcuts pass through.
 * After a saved transition to built-in Ribbon, CARD requests
   `click.cytv.root.overlay` from Home Chooser. Returning to a regular theme
   requests CARD. The owner confirms the route. A cancelled preview does
   nothing. A declined prompt can leave the previous Home target selected.
+  While leaving the chooser, CARD keeps its local grid until the next launch
+  so it cannot cover the chooser with a second overlay.
 * The first Ribbon row in CARD is temporarily inert. A matching paint receipt
   hides the row and releases video playback. Keys are never replayed. A launch
   refusal or missing receipt restores local interaction within 6.5 seconds.
@@ -32,7 +49,7 @@ build. This pair does not register EIM, edit SAM profiles or restart SAM.
   to edit in CARD. The gear opens CARD settings. Back closes the input list
   first, then the strip. The overlay has no service or video decoder.
 
-Before installer integration verify owner-confirmed routes, actual system
+For hardware acceptance verify owner-confirmed routes, actual system
 settings and Wi-Fi, physical Home and Back over an app, startup after standby
 and AC loss, wallpaper playback, and removal with the matching receipts on
 hardware. Browser results cover the UI and message exchange only.

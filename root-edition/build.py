@@ -202,10 +202,11 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     if screensaver_enabled:
         from scripts.screensaver_package import add_root_resources
         add_root_resources(payload, 'usr/palm/applications/' + app_id + '/')
-    if companions_enabled and not split_overlay:
+    if companions_enabled:
         from scripts.screensaver_package import add_companion_resources
+        directory, companion_files = ('overlay-companion', overlay) if split_overlay else ('ribbon-companion', popup)
         add_companion_resources(payload, 'usr/palm/applications/' + app_id + '/',
-                                'ribbon-companion', json.loads(popup['appinfo.json']), popup)
+                                directory, json.loads(companion_files['appinfo.json']), companion_files)
     if legacy_node_beta:
         private_service['service.js'] = b"require('./startup-diagnostics');\n" + private_service['service.js']
     if legacy_node_prototype or legacy_node_beta:
@@ -247,7 +248,7 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     if home_chooser:
         release['home_chooser_required'] = True
     if split_overlay:
-        release.update(experimental=True, automatic_updates=False,
+        release.update(automatic_updates=False,
                        inventory='personalized', companion='click.cytv.root.overlay')
     if screensaver_enabled:
         release['capabilities'].append('screensaver-v1')
@@ -262,6 +263,11 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     source = Path(__file__).resolve().parent
     support = {name: checked_file(source, name) for name in SUPPORT_FILES}
     support.update({'runtime/' + name: checked_file(source, 'runtime/' + name) for name in RUNTIME_FILES})
+    if split_overlay:
+        marker = b'SPLIT_CARD_INPUT = False'
+        if support['runtime/cli.py'].count(marker) != 1:
+            raise ValueError('Split CARD startup input gate changed')
+        support['runtime/cli.py'] = support['runtime/cli.py'].replace(marker, b'SPLIT_CARD_INPUT = True')
     if native_gate is not None:
         helper_name = 'c1-keyfilter-guard' if keyfilter else 'c1-home-gate'
         support['runtime/' + helper_name] = native_gate
@@ -304,12 +310,12 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
                                  for relative, data in sorted(bundle_files.items())}
     }, indent=2) + '\n')
     if split_overlay:
-        from cytv.package import ipk
-        from ribbon.split import OVERLAY, encoded
-        data = {'usr/palm/applications/' + OVERLAY + '/' + key: value for key, value in overlay.items()}
-        data['usr/palm/packages/' + OVERLAY + '/packageinfo.json'] = encoded(
-            dict(id=OVERLAY, version=version, app=OVERLAY, services=[]))
-        companion = ipk(OVERLAY, version, data, shared_directories=True)
+        # The offline copy must match what the installer projects from the
+        # reviewed Home package, down to its service-free package metadata.
+        from updater.package import OVERLAY, companion_archive, root_companions
+        descriptor = dict(version=version, size=len(package), sha256=hashlib.sha256(package).hexdigest())
+        selected = root_companions(package, descriptor)[OVERLAY]
+        companion = companion_archive(*selected, app_id=OVERLAY)
         other = OVERLAY + '_' + version + '_all.ipk'
         (output.parent / other).write_bytes(companion)
         (output.parent / 'SHA256SUMS').write_text(

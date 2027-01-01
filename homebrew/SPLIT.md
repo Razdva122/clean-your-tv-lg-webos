@@ -1,0 +1,44 @@
+# No-root CARD and Overlay development catalog
+
+Use the repository Python environment, npm dependencies and the TV build
+prerequisites. The following creates a private Homebrew Channel catalog in a
+new directory. Supply a private inventory in installer format containing
+at least one visible app. The address must match the private server used
+for this test. Building the catalog never starts a server or installs apps.
+
+```sh
+python -m homebrew.split_no_root --inventory /path/to/inventory.json \
+  --output build/split-no-root --base-url http://HOST:PORT --check
+node --test homebrew/tests/split-route.cjs
+```
+
+The optional check uses locally installed Chrome and simulated platform
+replies. It also checks the compiled Helper stop and pairing modules. Keep
+the feed private because the packages contain the supplied app inventory.
+
+Use only a clean QA environment with no active CYTV edition or competing Home
+route. Install **1. CYTV Home**, **2. CYTV Overlay**, then **3. CYTV Helper**
+from the private catalog. Open Helper to pair. Each package uses ordinary
+app privileges. The build reuses the shared Home and Helper identifiers
+and omits the standard pair OTA marker. Never mix this catalog with the
+two-package feed or update an active Helper in place.
+
+Home owns the theme, editor and wallpaper. The Home renewal service
+authorizes only its own application to write the committed Ribbon boolean
+to the fixed `split-route-request.json` record through the existing protected
+channel. Helper reads that preference for a Home press. Startup, wake and
+recovery still target CARD. An absent preference uses CARD. Overlay caches
+the layout for use after CARD unloads and receives no service or credentials.
+An explicit launch refusal can fall back to CARD while the same press still
+owns the relay. A timeout does not replay the key.
+
+Helper keeps the existing startup-input receipt and emergency release.
+Before removing the standalone test packages, stop Helper, verify its input
+and boot activity are gone, and check LG Home. Remove Helper, Overlay and
+Home with the package manager. Preserve any Stop latch during recovery.
+Verify theme changes, cached Home after CARD unload, the actual remote,
+cold startup, standby, and cleanup separately on a test TV.
+
+Test the physical Home button from Media Player. A network Home event can
+take the LG Home fallback, opening CARD with the wallpaper before the strip.
+It does not establish that Helper intercepted the physical button.

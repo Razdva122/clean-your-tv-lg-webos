@@ -280,6 +280,9 @@ def reconcile_firmware_access():
 # once, after a verified installation, while Change Home is off, and is removed
 # with the Root state directory. It stays inside cli.py so retained runtime
 # inventories of earlier versions remain unchanged.
+# Bound only by the split builder. Neither a launch parameter nor a preference
+# can opt an existing installation into EIM registration.
+SPLIT_CARD_INPUT = False
 EXTERNAL_HOME = 'external-home.json'
 EXTERNAL_HOME_MANAGERS = {'home-chooser': 'org.webosbrew.homechooser'}
 # Every mode that can start, confirm or trial Clean Your TV Home routing.
@@ -473,6 +476,48 @@ def external_home_setup_lease(root, operation, manager):
             or record.get('lease') != value.get('id') or record.get('home_manager') != manager):
         raise refused
     return value
+
+
+def split_card_input(operation, manager):
+    """Prepare a fresh CARD input inside the verified installer readback.
+
+    Home Chooser continues to own the Home button. No guardian or persistent
+    routing intent is started. Explicit restore and removal already unwind a
+    native-input receipt without a routing journal via intent_runtime.restore.
+    """
+    from helper_bridge import require_idle
+    from package_identity import identity
+    from persistent_recovery import Coordinator
+    from persistent_store import Store
+
+    # Serialise with the same explicit Off/recovery path that removes the
+    # input. A previous explicit withdrawal must win over a late setup retry.
+    with Coordinator(Store(d.STATE)).locked(None):
+        status = execute('status')
+        if (d.CANDIDATE != 'click.cytv.root.home' or status.get('candidate') != d.CANDIDATE
+                or not external_home_routing_off(status) or status.get('intent') is not None
+                or status.get('journal_exists') is not False
+                or any(os.path.lexists(path) for path in (
+                    d.TARGET, d.FAILSAFE, d.STATE/'persistent-binding.json',
+                    d.STATE/'boot-continuation.json', d.STATE/'profile-candidate.stage'))):
+            raise ValueError('Split startup requires fresh, inactive Root routing')
+        app = identity(d.CANDIDATE, installed=d.APPLICATIONS.parents[2], uid=d.EXPECTED_UID)
+        if (app.get('id') != d.CANDIDATE or app.get('defaultWindowType') != 'card'
+                or app.get('supportGIP') is not True or app.get('appCategory') != ['home']
+                or app.get('cytvProductGeneration') != 2 or app.get('transparent') is not False):
+            raise ValueError('Verified Root CARD required for startup input')
+        receipt = d._native_read()
+        if receipt is not None and receipt['phase'] != 'active':
+            raise ValueError('Previous startup input operation requires recovery')
+        if require_idle().get('blocked') or os.path.lexists(d.FAILSAFE):
+            raise ValueError('Startup input blocked by recovery')
+        external_home_setup_lease(d.STATE, operation, manager)
+        result = external_home_record(manager, status)
+        # Registration has its own durable inverse before the first EIM write.
+        # A lost reply is recovered through explicit restore, never by replaying
+        # an uncertain addDevice or replacing a newer selected HDMI input.
+        result['native_input'] = d.native_input_enable()
+        return result
 
 
 def external_home_boot():
@@ -726,6 +771,8 @@ def main(mode, transaction=None, operation=None):
             with locked(d.STATE,d.EXPECTED_UID):
                 if os.path.lexists(d.STATE/'update-block.json'):
                     raise RuntimeError('Software update pending; use Root Updater Recovery before enabling Root')
+                if SPLIT_CARD_INPUT:
+                    return split_card_input(operation, transaction)
                 return external_home_record(transaction, execute('status'))
     if mode in ('enable','setup-enable','intent-trial','confirm','trial','emergency-trial','boot'):
         from update_guard import control, ProductPending, ProductLocked

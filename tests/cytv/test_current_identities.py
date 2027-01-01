@@ -15,10 +15,27 @@ from homebrew.transition import components, identity, root
 
 class CurrentIdentities(unittest.TestCase):
     def test_no_opkg_prefix_collision(self):
-        apps = (*ids.CURRENT_COMPONENTS.values(), ids.NO_ROOT_SETUP, ids.ROOT_INSTALLER)
+        apps = (*ids.CURRENT_COMPONENTS.values(), ids.NO_ROOT_SETUP, ids.ROOT_INSTALLER,
+                ids.ROOT_OVERLAY, ids.HOME_OVERLAY)
         for app in apps:
             self.assertTrue(app.startswith('click.cytv.'))
             self.assertEqual([x for x in apps if x == app or x.startswith(app + '.')], [app])
+
+    def test_split_companions_are_exclusive_and_share_the_reviewed_inventory(self):
+        prefix = 'usr/palm/applications/' + ids.ROOT_HOME + '/'
+        manifest = prefix + 'overlay-companion/manifest.json'
+        overlay = prefix + 'overlay-companion/files/apps.js'
+        files = {manifest: b'{}', overlay: b'old', prefix + 'split-card.js': b'split'}
+        self.assertEqual(package.companion_protocol(files, ids.ROOT_HOME), 3)
+        inventory = {'apps': [{'id': 'test.app', 'title': 'Example'}]}
+        raw = package.ipk(ids.ROOT_HOME, '0.0.1', files)
+        data, _ = package.personalize(raw, ids.ROOT_HOME, inventory)
+        actual = package.data_files(data)
+        self.assertEqual(actual[overlay], actual[prefix + 'apps.js'])
+        self.assertEqual(actual[overlay], package.inventory_script(inventory))
+        files[prefix + 'ribbon-companion/manifest.json'] = b'{}'
+        with self.assertRaises(ValueError):
+            package.companion_protocol(files, ids.ROOT_HOME)
 
     def test_historical_and_nearby_ids_are_not_aliases(self):
         names = ('com.cleanyourtv.updater.service', 'com.cleanyourtv.root.preview_0.4.0_all.ipk',

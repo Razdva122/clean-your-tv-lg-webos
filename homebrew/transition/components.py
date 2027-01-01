@@ -85,7 +85,7 @@ def bind_text(path, text):
         conflicts = (*ids.CURRENT_COMPONENTS, 'com.cleanyourtv.updater',
                      'io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper',
                      'io.github.razdva122.cytvinstaller', 'io.github.razdva122.cytvdesktopsetup',
-                     ids.HOME, ids.HELPER, ids.NO_ROOT_SETUP, ids.HOME_RIBBON)
+                     ids.HOME, ids.HELPER, ids.NO_ROOT_SETUP, ids.HOME_RIBBON, ids.HOME_OVERLAY)
         before = '            if TV_INSTALLER not in apps or '
         text = replace_once(text, before, f"            if apps.intersection({conflicts!r}):\n"
                             "                raise ValueError('Remove the previous installation first')\n" + before)
@@ -99,7 +99,7 @@ def bind_sources(tree):
             path.write_bytes(bind_text(folder + '/' + name, path.read_bytes().decode('utf-8')).encode('utf-8'))
 
 
-def verify_ipk(raw, app, service=None, resolution=None):
+def verify_ipk(raw, app, service=None, resolution=None, *, split=False):
     files = package.data_files(raw)
     prefix = 'usr/palm/applications/' + app + '/'
     info = json.loads(files[prefix + 'appinfo.json'])
@@ -123,7 +123,11 @@ def verify_ipk(raw, app, service=None, resolution=None):
     if any(not key.startswith(tuple(allowed)) for key in files):
         raise ValueError('Foreign package owner')
     if app == ids.ROOT_HOME:
-        for directory, expected in [('screensaver', ids.SCREENSAVER), ('ribbon', ids.ROOT_RIBBON)]:
+        strip = ('overlay', ids.ROOT_OVERLAY) if split else ('ribbon', ids.ROOT_RIBBON)
+        if split and (info.get('defaultWindowType') != 'card' or
+                      package.companion_protocol(files, app) != 3):
+            raise ValueError('Wrong split Home window')
+        for directory, expected in [('screensaver', ids.SCREENSAVER), strip]:
             companion = json.loads(files[prefix + directory + '-companion/manifest.json'])
             info = json.loads(files[companion['files']['appinfo.json']])
             if info['id'] != expected or info['version'] != companion['version']:

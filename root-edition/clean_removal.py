@@ -25,6 +25,8 @@ APPS = ('com.cleanyourtv.root.preview', 'com.cleanyourtv.root.updater',
         'com.cleanyourtv.system.updater', 'com.cleanyourtv.updater',
         'com.local.nativehome', 'com.gathin.tvhome', 'com.cleanyourtv.screensaver',
         'com.cleanyourtv.root.ribbon.popup', 'com.gathin.tvhome.ribbon')
+if APPS[0] == 'click.cytv.root.home':
+    APPS += ('click.cytv.root.overlay',)
 # Presence (including dangling links) requires the original routing backend.
 ROUTING_EVIDENCE=('profile-trial.json','persistent-intent.json','persistent-binding.json','boot-continuation.json',
                   'profile-candidate.stage','home-backend.json','c1-gate','c1-keyfilter')
@@ -599,7 +601,7 @@ def validate_package_receipts(record):
     packages=record.get('packages')
     # Older receipts lack the companion. The caller still checks the current
     # catalogue and filesystem for every known app, including the companion.
-    compatible = (set(APPS), set(APPS[:-1]), set(APPS[:-2]), set(APPS[:-3]))
+    compatible = tuple(set(APPS[:size]) for size in range(6, len(APPS) + 1))
     # A completed pre-rename removal proves absence under its original
     # names only. Require the entire generation, including the retired updater.
     if (PREVIOUS_COMPONENTS and record.get('stage') == 'verified-clean'
