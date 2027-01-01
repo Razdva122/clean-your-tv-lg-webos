@@ -72,6 +72,15 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
 
 [53140339597:1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53140339597), b9df8175ee703dfc5ae01c4db15cf18fca1db565. 12:45:16–13:05:19 UTC, 20m03s. Full matrix successful. The protected workspace preflight passed the new split signing fixture. Reviewed [ARM64 child](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53140441487/job/164556752006), macos-15 queue 12:46:11–12:47:10 (59s). Delivery receipt source and route matched, with 214 entries. All five No-root component hashes matched the preliminary catalog. Receipt CLI SHA-256 0aabf78b5af4afd64042f3c90a18bf1ec1f37eb6d0aa178c56061e7ad46d9821, Desktop archive 88ac8573297b874570039907fac1f533c7c05aaf6b294ac6dd9f1897a1179609. Homebrew download SHA-256 44397df40ffa976e57fdb7ce1e264b581285a39db256435bccf10ab8b4ac4fa4 verified with all 17 reviewed entries. [Windows](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53140339597/job/164556583230) passed host and build checks. [Android API 35](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53140339597/job/164558703152) passed fresh installation, both editions, synthetic status, bounded replay and recovery data retention. The local host lacks an Android emulator for in-place upgrade. Pin verified 13:05 UTC. No final acceptance.
 
+
+### RC3 private signing and device pass, 2027-01-01 UTC
+
+- 13:05:59–13:07:23. [Private signing 53142606066](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53142606066) succeeded. Publication and maintenance skipped. Downloaded archive SHA-256 23295b0c36cde114eeee917b8580beb1b6808900dda2e470058e6b86a9aa215f matched GitHub. At 13:16:30 the offline verifier accepted the signature, provenance and all four variants. Compared all signed IPKs and tarballs to the local rehearsal including Engine 2.0.5. At 13:22:16 the macOS ARM64 CLI digest matched its receipt and all 678 embedded payload hashes passed, including both Home and Overlay variants and Helper. A01 passed. [Linux host checks](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53140339597/job/164556583289) included install conflict, protected empty service directories, identity changes and interrupted Root Beta recovery. A03 passed with the Windows checks. A02 remains incomplete.
+- Project OLED55C3RLA, firmware 43.21.71, SDK 11.2.0, macOS ARM64 CLI 0.35.0, saved Root SSH, paired network remote. 13:22–13:24. Confirmed both profiles idle. Installed the missing Supervisor 1.2.13 through enable-system-updates. Published Home 1.30.0 and Helper 0.11.32 remained installed. From Media Player the published Home registered after 4800 ms, stable at 5828 ms. Russian Classic layout with five columns, automatic clock, Home enabled and retain source off.
+- 13:24:58–13:27:58 N01. Matched the on-screen offer to source b9df8175 and 53140339597:1. Confirmed install on the TV. Engine completed before the package transaction. Observed suspending, installation of Overlay then Home then Helper, verifying and complete. All 12 Overlay, 193 Home and 97 Helper static files matched the signed FHD payload. Both installer samples showed running, PID present and no stop/watchdog. Service booleans were null. Closed the offer via qa-cancel. Temporary staging expires on restart. Initial CARD preserved tile order and preferences without another pairing request. Media Player → one network Home → stable Home CARD, first seen at 1066 ms and stable at 2334 ms.
+- 13:28–13:30 N02 failed. Selecting the installed Ribbon theme reported that a compatible Overlay was required. Home stayed on Classic. Root getAppInfo confirmed click.cytv.overlay 1.31.0, transparent Overlay, 1920×1080. The installed CARD checks this exact ID and version. Public shell getAppInfo and listApps returned access denied (-1). This is a separate caller from the CARD, whose own reply remains unknown. N03 cannot establish the required starting layer. The protected Stop and Start observation is pending physical input. No fixes or rollback yet.
+- Interim inventory. 26 selected, 13 passed, one failed, seven blocked, five outstanding, zero deferred. The forward state remains required for physical emergency exit before N04. This is not an exit reconciliation or acceptance.
+
 ```cytv-qa
 {
   "source": "3de384ce5fd76309ba938c92f473c8f3987971ee",
@@ -269,44 +278,44 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
       "Verified restored files, Start, network Home and clean compatibility record"
     ],
     "A01": [
-      "blocked",
-      "Requires @build"
+      "passed",
+      "RC3 host gates, macOS CLI inventory, signed assets, both graphics variants and catalog audit below"
     ],
     "A02": [
       "blocked",
-      "Requires A01"
+      "Fresh API 35 smoke passed. No local Android emulator or SDK system image to exercise in-place upgrade with synthetic profiles."
     ],
     "A03": [
-      "blocked",
-      "Requires A01"
+      "passed",
+      "Frozen Windows host and Linux fixtures incl. protected empty services, identity and interrupted Beta recovery"
     ],
     "N01": [
-      "blocked",
-      "Requires A01 P09 @feed"
+      "passed",
+      "13:27:58 UTC, signed transition complete, 302 static files, CARD and original preferences verified"
     ],
     "N02": [
-      "blocked",
-      "Requires N01 @physical"
+      "failed",
+      "Ribbon activation refused despite a verified Overlay. Physical emergency Stop and Start pending."
     ],
     "N03": [
       "blocked",
-      "Requires N01"
+      "Cannot establish the required visible Overlay over LG because Ribbon activation failed in N02"
     ],
     "N04": [
-      "blocked",
-      "Requires N01"
+      "untested",
+      "Open after current No-root forward checks and necessary state transitions"
     ],
     "N05": [
       "blocked",
-      "Requires A01 @devmode"
+      "No verified Developer Mode target. Project C3 uses Root SSH."
     ],
     "N06": [
-      "blocked",
-      "Requires A01"
+      "untested",
+      "Open after current No-root forward checks and necessary state transitions"
     ],
     "R02": [
-      "blocked",
-      "Requires A01"
+      "untested",
+      "Open after current No-root forward checks and necessary state transitions"
     ],
     "C3-ROOT-1189": [
       "blocked",
@@ -322,31 +331,31 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
     ],
     "R06": [
       "blocked",
-      "Requires A01 @c1"
+      "No C1 test device available"
     ],
     "H01": [
-      "blocked",
-      "Requires A01 @feed"
+      "untested",
+      "Open after current No-root forward checks and necessary state transitions"
     ],
     "H02": [
-      "blocked",
-      "Requires A01"
+      "untested",
+      "Open after current No-root forward checks and necessary state transitions"
     ],
     "@c3": [
       "available",
       "Maintainer authorized the project C3 QA window"
     ],
     "@build": [
-      "unavailable",
-      "No signed candidate artifacts yet"
+      "available",
+      "Pinned 53140339597:1 at 05033627"
     ],
     "@feed": [
-      "unavailable",
-      "No reviewed signed candidate feed yet."
+      "available",
+      "Private QA 53142606066, dry-run verified at 13:16:30 UTC"
     ],
     "@physical": [
       "unavailable",
-      "No physical remote observations on the selected build yet"
+      "Awaiting actual Magic Remote triple Home observation from Media Player"
     ],
     "@ac": [
       "unavailable",
