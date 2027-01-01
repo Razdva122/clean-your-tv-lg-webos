@@ -413,9 +413,10 @@ check. The coordinator must verify all of the following against actual packages:
    bundle, verifies the latest stable release's signed bootstrap catalog and
    published archive, and checks the transition. The full candidate workflow
    runs this check in `scope` before starting validation and package jobs.
-4. Audit any other selected signing/promotion approval, including a selected
-   Homebrew Installer record. Mandatory evidence must already exist; explicitly
-   deferred product limitations must be documented rather than marked passed.
+4. Complete the [Homebrew catalog check](#homebrew-installer-candidate-and-promotion-gate)
+   before full dispatch. Audit any other selected signing or promotion approval.
+   Confirm that required evidence exists and document any explicitly deferred
+   product limitations.
 5. Confirm the intended frozen commit is clean and contains all required inputs.
    Check the candidate README against the `validate_readme` implementation on
    the current `main` as well as against the candidate’s own setup test. The
@@ -929,9 +930,22 @@ physical-device follow-up and the mandatory final signed-artifact upgrade checks
 
 ## Homebrew Installer candidate and promotion gate
 
-For the first shared-pair release, the maintainer chose to pin all fourteen
-[catalog hashes](../homebrew/catalog-candidate.json) before dispatch. The
-full Homebrew job checks the exact files. After signed update and rollback,
+Before full dispatch, use the build steps in the
+[Homebrew catalogs job](../.github/workflows/cytv.yml) to prepare both catalogs
+from the final package inputs. Review the release tag and update the
+[candidate hashes](../homebrew/catalog-candidate.json) from the generated
+`SHA256SUMS`. The split catalog requires 17 entries across both feeds.
+Count two `apps.json` files, five manifests, five PNGs and five IPKs.
+Include `ipk/overlay.json`, `ipk/overlay.png` and the matching
+`packages/click.cytv.overlay_<version>_all.ipk`. Exclude `build.json` because
+the verifier checks its source commit separately.
+
+Run `PYTHONPATH=. python homebrew/tests/catalogs.py dist/homebrew-catalogs`
+on the prepared bundle. Resolve any missing file or digest mismatch before
+dispatch. Commit the reviewed pins with the candidate inputs and record the
+check in the release PR. The full job verifies the files again.
+
+After signed update and rollback,
 test both Setup packages on a clean C3. Record explicit human review and
 hardware results in `release-plan.json` under `homebrew_acceptance`, with
 `build` set to the pinned run and attempt, `sha256` equal to the full pinned
