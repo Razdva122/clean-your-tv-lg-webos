@@ -83,7 +83,7 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
 
 ```cytv-qa
 {
-  "source": "aec9efb29971daf2733412df13bc456e26e08601",
+  "source": "ec4db9872596ed63b0cd0a90497b606376a8c433",
   "plan": {
     "P01": [
       "Check published package identities and authenticated Engine transition",
@@ -243,115 +243,115 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
   "results": {
     "P01": [
       "passed",
-      "Published and candidate hashes below"
+      "RC5 preflight below. Stable 1.40.0 ZIP and signed Engine verified against both candidate archives."
     ],
     "P02": [
       "passed",
-      "RC4 preflight below. 17 reviewed files, reference comparison and archive checks below"
+      "RC5 preflight below. 17 reviewed catalog files and five packages. Independent reference matched Desktop and Setup."
     ],
     "P03": [
       "passed",
-      "RC4 preflight below. Root Setup audit repeated on the same bytes with the correct split contract"
+      "RC5 preflight below. clean-root.py verified Root Setup, Overlay and recovery inventory."
     ],
     "P04": [
       "passed",
-      "RC4 preflight below. Signed fixture transition, offline rollback, removal and Root reinstall"
+      "RC5 preflight below. Signed fixture, installation handoff, interruption, rollback and reinstall passed."
     ],
     "P05": [
       "passed",
-      "RC4 preflight below. pair-ota.py and schema 2 comparison below"
+      "RC5 preflight below. Both resolutions passed triple OTA and pair migration with state restoration."
     ],
     "P06": [
       "passed",
-      "RC4 preflight below. Policy and focused gates below"
+      "RC5 preflight below. Protected README and four setup tests passed. Guarded changes require a rebuild. Unchanged Guardian coverage retained."
     ],
     "P07": [
       "reused",
       "Published baseline installed after verified removal, both profiles idle and LG routing confirmed"
     ],
     "P08": [
-      "passed",
+      "reused",
       "RC4 preflight below. Verified mixed-pair files, explicit Start without a pairing prompt, stable network Home and Stop to LG"
     ],
     "P09": [
-      "passed",
+      "reused",
       "RC4 preflight below. Verified restored files, Start, network Home and clean compatibility record"
     ],
     "A01": [
-      "passed",
-      "All nine packaged applications and both catalogs checked. See RC4 artifact and receipt evidence below."
+      "blocked",
+      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. All nine packaged applications and both catalogs checked. See RC4 artifact and receipt evidence below."
     ],
     "A02": [
       "blocked",
-      "Clean Android smoke only. No local emulator or SDK system image to verify signed upgrade with saved profiles."
+      "RC5 signed artifacts unavailable. Additional dependency. Clean Android smoke only. No local emulator or SDK system image to verify signed upgrade with saved profiles."
     ],
     "A03": [
-      "passed",
-      "RC4 Windows and Linux host suites passed. Frozen package checks below."
+      "blocked",
+      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. RC4 Windows and Linux host suites passed. Frozen package checks below."
     ],
     "N01": [
-      "passed",
-      "Published pair to signed RC4 via private offer. Verified Supervisor, Engine, files, preferences and retained pairing."
+      "blocked",
+      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. Published pair to signed RC4 via private offer. Verified Supervisor, Engine, files, preferences and retained pairing."
     ],
     "N02": [
-      "failed",
-      "Ribbon selection, simulated Home and Stop/Start passed. Ribbon covered update controls on CARD. Network fallback and unverified physical path detailed below."
+      "blocked",
+      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. Ribbon selection, simulated Home and Stop/Start passed. Ribbon covered update controls on CARD. Network fallback and unverified physical path detailed below."
     ],
     "N03": [
-      "failed",
-      "One visible Overlay after wake but black CARD retained Ribbon after Back. LG background not preserved."
+      "blocked",
+      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. One visible Overlay after wake but black CARD retained Ribbon after Back. LG background not preserved."
     ],
     "N04": [
-      "passed",
-      "Signed rollback verified, both original packages and routing restored. Overlay removed."
+      "blocked",
+      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. Signed rollback verified, both original packages and routing restored. Overlay removed."
     ],
     "N05": [
       "blocked",
-      "No verified Developer Mode target for this transition."
+      "RC5 signed artifacts unavailable. Additional dependency. No verified Developer Mode target for this transition."
     ],
     "N06": [
-      "passed",
-      "CLI Restore, removal, confirmed restart, clean profiles and stock routing."
+      "blocked",
+      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. CLI Restore, removal, confirmed restart, clean profiles and stock routing."
     ],
     "R02": [
-      "passed",
-      "Desktop native install, CARD and Ribbon, Back, simulated emergency, confirmed removal and LG routing."
+      "blocked",
+      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. Desktop native install, CARD and Ribbon, Back, simulated emergency, confirmed removal and LG routing."
     ],
     "C3-ROOT-1189": [
-      "passed",
-      "Seven registrations and dismissals, timing table below. Original setting restored."
+      "blocked",
+      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. Seven registrations and dismissals, timing table below. Original setting restored."
     ],
     "R03": [
-      "failed",
-      "Same visible Ribbon after Overlay dismissal on wake. Simulated Home and LG fallback covered. Physical remote not observed."
+      "blocked",
+      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. Same visible Ribbon after Overlay dismissal on wake. Simulated Home and LG fallback covered. Physical remote not observed."
     ],
     "R05": [
       "blocked",
-      "Initial Guardian observer failed before armed and no remote mains control is available."
+      "RC5 signed artifacts unavailable. Additional dependency. Initial Guardian observer failed before armed and no remote mains control is available."
     ],
     "R06": [
       "blocked",
-      "C1-specific compositor requires a C1 test TV."
+      "RC5 signed artifacts unavailable. Additional dependency. C1-specific compositor requires a C1 test TV."
     ],
     "H01": [
       "blocked",
-      "Generation 2 private staging only supports No-root. Root Setup and Chooser observations below."
+      "RC5 signed artifacts unavailable. Additional dependency. Generation 2 private staging only supports No-root. Root Setup and Chooser observations below."
     ],
     "H02": [
-      "passed",
-      "All counts, restricted version guidance, SAM and file checks, missing Overlay repair and removal on C3."
+      "blocked",
+      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. All counts, restricted version guidance, SAM and file checks, missing Overlay repair and removal on C3."
     ],
     "@c3": [
       "available",
-      "Project C3 verified for RC4 with paired remote and pinned SSH"
+      "Project C3 checked during focused follow-up, stock Home restored and both profiles idle."
     ],
     "@build": [
-      "available",
-      "53164312191:2 signed for private QA by 53168355343"
+      "unavailable",
+      "RC4 superseded by changed product inputs. No verified RC5 artifacts yet."
     ],
     "@feed": [
-      "available",
-      "Verified private No-root offer. No supported Root generation 2 staging."
+      "unavailable",
+      "RC5 private signatures depend on successful build and artifact audit. Root staging remains unavailable."
     ],
     "@physical": [
       "unavailable",
@@ -535,3 +535,13 @@ The graph reopens A02 and H01 because the original dependencies do not separatel
 - Repeated the previously failing uninstall. The installer validated the successor and matching package, recorded a terminal removal of the Overlay and reached restart-required without manual package removal. Only Home and Helper remained. Readback confirmed the original operation and intent, retained lease evidence, inactive Chooser and stock LG Home.
 - Focused local regression checks across ten Python suites, 320 passed and eight skipped (Linux, Node 0.12.2 and privileged fixtures). Counted the latest run of each suite once. Root update dialog and settings badge tests passed. Coverage includes refusal after a changed target, unknown removal terminal, package mismatch and a reappearing panel.
 - 18:31–18:33 UTC. Required software restart confirmed by marker disappearance and uptime 310.52 → 34.92 s. Resumed through the same No-root installer command. Final cleanup verified, no product apps or startup hooks and both profiles idle. Network Home from Media Player reached LG at 294 ms, stable at 1533 ms. C3 released on LG Home. No owner actions. Both follow-up findings passed on the focused build (product changes through 0ff6dcf2). Recheck the affected paths on final candidate bytes.
+
+### RC5 preflight on 2027-01-01 UTC
+
+- 18:34:59 UTC handoff. [#1408](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1408), reviewed head 73e1904f. The RC4 exit reconciliation and all observations above remain historical evidence. No independent RC4 case outstanding. N02, N03 and R03 need affected final checks after the preliminary fixes. Physical input, Android upgrade, Developer Mode, mains, C1 and private Root staging gaps remain open.
+- 18:35–18:38 UTC. The first ledger check correctly rejected stale RC4 inputs. Local catalog and reference builds encountered npm DNS restrictions and succeeded with dependency access. Both Setup validators passed. Reviewed 17 catalog hashes. Only Home and Root Setup IPKs and their two manifests changed. Matched the Desktop payload, independent schema 2 reference and both catalogs. Pair migration, triple update and state restoration passed in HD and FHD.
+- The authenticated v1.40.0 ZIP matched the original SHA-256. verify_baseline matched the original Home and Helper with the unchanged candidate Helper archive 3b6261dbe76a7d870371d998af5c4e85a15ca5b6f1c501c74088664a47882cf3. Reuse P07–P09 and P10. Signed Engine 2.0.4 transition to both Engine archives passed with the original digests. Signed fixture workspace and protected README policy 76f1fc28 passed at c4003916. Four local README tests passed.
+- release-inputs.py rejected reuse of 53164312191:2 because the following guarded files changed. No acceptance or publication.
+  cytv/no_root_cleanup.py, cytv/operations.py, cytv/root_policy.py, homebrew/catalog-candidate.json, launcher/renewal-panel.js, root-edition/build.py, root-edition/ribbon/check-split.cjs, root-edition/ribbon/split-card.js, root-edition/ribbon/split-card.test.cjs, root-edition/tests/test_update_device.py, root-edition/ui/root-settings.js, root-edition/updater/device.py, tests/cytv/test_no_root_fence_removal.py, tests/cytv/test_root_policy.py
+- 18:38 UTC. The pre-merge gate at d4b23cb5 passed. 26 selected, 6 preliminary passes, 4 reused, 16 blocked on final artifacts or hardware, no deferrals or independent untested cases. RC5 acceptance remains open.
+- 18:48–18:49 UTC. [PR checks](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53181340596) finished with 14 passes and 4 conditional skips across #1408. Merge 96285a57 matches the tested tree. Collected the inventory against origin/main. The reviewed catalog pins and release notes at ec4db987 match the preflight tree at c4003916 exactly.

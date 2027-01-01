@@ -151,13 +151,13 @@
       "pr": 1406,
       "issues": [],
       "summary": "Use bundled Root registration checks, provide manual Homebrew version guidance and automate C3 emergency Home QA"
+    },
+    {
+      "pr": 1408,
+      "issues": [],
+      "summary": "Keep Ribbon clear of update dialogs, restore CARD focus, limit split Desktop Root to recovery and remove the verified No-root Overlay after Root"
     }
   ],
   "excluded": [],
-  "acceptance": "",
-  "build": {
-    "run_id": 53164312191,
-    "attempt": 2,
-    "source": "3f6ac889488993b87e8583e02bde3997bb7eca1b"
-  }
+  "acceptance": ""
 }
