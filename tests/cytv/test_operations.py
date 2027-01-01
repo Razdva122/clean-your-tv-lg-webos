@@ -969,66 +969,67 @@ class OperationTests(unittest.TestCase):
                 self.assertEqual(result['device'].get('home_input'), expected)
 
     def test_missing_home_report_separates_registration_from_last_input(self):
-        from cytv import diagnostics
+        from unittest.mock import Mock
+        from cytv import diagnostics, transport
 
         remote = Remote()
         installer = self.installer(remote)
-        replies = {
-            'com.webos.service.eim/getAllInputStatus': {'returnValue': True, 'devices': []},
-            'com.webos.service.eim/getLastInput': {'returnValue': True, 'lastSourceAppId': operations.HOME,
-                                                 'lastSourceId': 'PRIVATE'},
-            'com.webos.settingsservice/getSystemSettings': {
-                'returnValue': True, 'settings': {'lastInputApp': 'com.webos.app.home'}}
-        }
+        ssh = transport.SSH(None)
+        ssh.channel = Mock()
+        # webOS 26 EIM handler response shape, with synthetic source values.
+        reply = {'returnValue': True, 'lastSourceId': 'PRIVATE', 'lastSourceAppId': operations.HOME,
+                 'physicalLastSourceId': 'PRIVATE', 'physicalLastSourceAppId': 'private.hdmi'}
+        ssh.chunks = Mock(return_value=[json.dumps(reply).encode()])
 
         def luna(uri, payload, **kwargs):
             if uri.endswith('/dev/listApps'):
                 return {'returnValue': True, 'apps': []}
-            if uri.endswith('/getSystemSettings'):
-                self.assertEqual(payload, {'category': 'general', 'keys': ['lastInputApp']})
-            else:
-                self.assertEqual(payload, {})
-            return replies[uri]
+            if uri.endswith('/getAllInputStatus'):
+                return {'returnValue': True, 'devices': []}
+            return ssh.luna(uri, payload, **kwargs)
 
         remote.luna = luna
         result = installer.status(read_only=True)
+        self.assertEqual(ssh.channel.call_count, 1)
+        self.assertEqual(shlex.split(ssh.channel.call_args.args[0]), [
+            '/usr/bin/luna-send-pub', '-n', '1', 'luna://com.webos.service.eim/getLastInput', '{}'])
         path = diagnostics.create_report(self.store, 'status', installer.profile, 'status', status=result)
         saved = json.loads(path.read_text())['status']
         self.assertEqual(saved['home_input'], 'absent')
         self.assertEqual(saved['eim_last_input'], 'cytv-home')
-        self.assertEqual(saved['settings_last_input'], 'lg-home')
+        self.assertEqual(saved['eim_physical_last_input'], 'other')
+        self.assertNotIn('private.hdmi', path.read_text())
         self.assertNotIn('PRIVATE', path.read_text())
         self.assertIsNone(self.store.pending(installer.profile))
 
-    def test_last_input_probes_fail_independently_and_redact_app_ids(self):
+    def test_last_input_fields_fail_independently_and_redact_app_ids(self):
         from cytv.diagnostic_context import status_summary
 
-        for eim, setting, expected in (
-                (TimeoutError(), operations.HOME, ('unknown', 'cytv-home')),
-                ('private.app', UserError('unavailable'), ('other', 'unknown')),
-                (['private.app'], '   ', ('unknown', 'unknown')),
-                (operations.HOME, 'private.app', ('cytv-home', 'other'))):
+        for reply, expected in (
+                (TimeoutError(), ('unknown', 'unknown')),
+                (UserError('unavailable'), ('unknown', 'unknown')),
+                ({'returnValue': False, 'lastSourceAppId': operations.HOME}, ('unknown', 'unknown')),
+                ({'returnValue': True, 'lastSourceAppId': 'private.app'}, ('other', 'unknown')),
+                ({'returnValue': True, 'lastSourceAppId': ['private.app'],
+                  'physicalLastSourceAppId': 'com.webos.app.home'}, ('unknown', 'lg-home'))):
             with self.subTest(expected=expected):
                 remote = Remote()
                 original = remote.luna
 
                 def luna(uri, payload, **kwargs):
                     if uri.endswith('/getLastInput'):
-                        if isinstance(eim, Exception):
-                            raise eim
-                        return {'returnValue': True, 'lastSourceAppId': eim}
-                    if uri.endswith('/getSystemSettings'):
-                        if isinstance(setting, Exception):
-                            raise setting
-                        return {'returnValue': True, 'settings': {'lastInputApp': setting}}
+                        if isinstance(reply, Exception):
+                            raise reply
+                        return reply
                     return original(uri, payload, **kwargs)
 
                 remote.luna = luna
                 result = self.installer(remote).status()
                 self.assertNotIn('private.app', json.dumps(result))
                 summary = status_summary(result)
-                self.assertEqual((summary['eim_last_input'], summary['settings_last_input']), expected)
-        self.assertEqual(status_summary({'eim_last_input': 'private.app'})['eim_last_input'], 'unknown')
+                self.assertEqual((summary['eim_last_input'], summary['eim_physical_last_input']), expected)
+        for key in ('eim_last_input', 'eim_physical_last_input'):
+            self.assertEqual(status_summary({key: 'private.app'})[key], 'unknown')
 
     def test_installed_home_skips_missing_home_probes(self):
         remote = Remote()

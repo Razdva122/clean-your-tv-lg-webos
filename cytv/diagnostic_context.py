@@ -715,7 +715,7 @@ def status_summary(value):
         result['helper_state'] = choice(device['helper_state'], HELPER_STATES)
     if 'home_input' in device:
         result['home_input'] = choice(device['home_input'], ('orphaned', 'absent', 'unknown'))
-    for key in ('eim_last_input', 'settings_last_input'):
+    for key in ('eim_last_input', 'eim_physical_last_input'):
         if key in device:
             result[key] = choice(device[key], ('cytv-home', 'lg-home', 'other', 'unknown'))
     if 'product' in device:
