@@ -435,6 +435,21 @@ briefly on this C3 without triggering native emergency Stop. The relay
 simulation covers valid timed down/up pairs and release behavior.
 [Recorded C3 comparison](../history/2026-11-11-release-1.17.1-candidate.md#c3-software-restart-versus-ac-power-cycle)
 
+### Next C3 Desktop Root mains restart (R05)
+
+1. Include [#1227 capture](#capture-the-first-root-input-wait-on-the-c3)
+   in the same planned cold start. Verify active Root and wait for `armed`
+   before requesting the AC cycle. Record a failed preflight as a blocker
+   for this observation. Keep independent R05 checks in scope.
+2. After power returns, collect the idle window before physical or network
+   input, except required power-on. Record any early input or missing interval.
+   In the verification ledger note the build, first sample uptime, held channel,
+   CHECK followed by PING or WAIT, strict Guardian, pulse and lease transitions
+   for the same attempt. Mark missing evidence unknown. Keep raw output private.
+3. Inspect the cover and popup before the first Back, then complete the
+   planned controls and recovery checks. A successful Home route cannot
+   establish active protection. Do not repeat the cycle for missing samples.
+
 ## Network readiness and Home routing
 
 Run these checks only on a maintainer-owned or project-owned test TV within an
