@@ -1627,6 +1627,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         debloat.offer_restore(remote, store, profile, ask, write)
                     result = installer.uninstall(full_project=True)
                 else:
+                    if (args.command == 'restore' and removal_operation is not None
+                            and profile['edition'] == 'no-root' and write.frontend == 'desktop'
+                            and not args.yes and not args.non_interactive):
+                        installer.confirm_restore_pairing = lambda: prompts.confirm('Try pairing again?', ask, write)
                     result = getattr(installer, args.command)()
                 if args.command == 'restore' and removal_operation is not None:
                     from .recovery import restored_for_uninstall
