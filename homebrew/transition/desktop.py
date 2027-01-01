@@ -78,6 +78,9 @@ def verify_embedded(read, manifest, versions):
             or any(name in inventory for name in (*ids.GRAPHICS.values(), 'helper.ipk', 'updater.ipk'))
             or any(name.startswith('legacy-root-beta/') for name in inventory)):
         raise ValueError('Incorrect clean installer baseline')
+    from cytv import beta_removal
+    if 'beta_removal' in manifest or any(name.startswith(beta_removal.PREFIX) for name in inventory):
+        beta_removal.verify(member, manifest, versions['root'])
     prefix = 'unified-no-root/'
     pair = json.loads(member(prefix + 'manifest.json'))
     hashes = {name: inventory[prefix + name] for name in (*ids.GRAPHICS.values(), 'helper.ipk')}
@@ -140,8 +143,9 @@ def verify_embedded(read, manifest, versions):
 
 def assemble(tree, *, freeze, desktop=False):
     # Compile the shared pair once, from the original guarded source tree.
-    stage = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))['stage_unified_no_root_packages']
-    stage(tree / 'build')
+    builder = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
+    builder['stage_beta_removal'](tree / 'build')
+    builder['stage_unified_no_root_packages'](tree / 'build')
     prepare(tree)
     run_tree(tree, '-c', """import json, runpy, sys, shutil, tempfile
 from pathlib import Path
@@ -153,6 +157,8 @@ payload.mkdir(parents=True)
 versions = json.loads(Path('release-versions.json').read_bytes())
 tools['_prepare_payload'](payload, work, versions, fresh_pair=Path('build/unified-no-root'))
 manifest = package.verify_payload(payload)
+from cytv import beta_removal
+beta_removal.verify(lambda name: (payload/name).read_bytes(), manifest, versions['root'])
 updaters = root_policy.verify_root_build(lambda name: (payload/name).read_bytes(), manifest,
                                          versions['root'], variant=None)
 if (updaters['root-updater'] != versions['updater'] or package.ROOT_APP != ids.ROOT_HOME

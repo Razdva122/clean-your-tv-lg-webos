@@ -483,7 +483,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
     remote = failure = None
     store, profile, phase, tv_info = state.Store(args.data_dir), None, 'select-tv', {'frontend':getattr(write,'frontend','console')}
     partial = False
-    saved_review = None
+    saved_review = beta_switch = None
     if args.command == 'trust-root-ssh':
         if args.non_interactive:
             write.command_outcome('owner-input-required', 'review-ssh-identity')
@@ -503,7 +503,11 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             manifest = package.verify_payload(payload)
             if args.root_variant == 'node012-beta':
                 from .root_runtime import select_payload
-                _, manifest = select_payload(payload, manifest)
+                from . import beta_removal
+                if beta_removal.available(manifest):
+                    manifest = dict(files=beta_removal.check(payload, manifest))
+                else:
+                    _, manifest = select_payload(payload, manifest)
             write(f"Embedded payload verified: {len(manifest['files'])} public files; no TV contacted.")
             return 0
         if args.migrate_home and (args.command != 'install' or args.edition == 'no-root'):
@@ -586,6 +590,9 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             from .root_runtime import saved_operation_for_review
             phase = 'review-saved-operation'
             saved_review = saved_operation_for_review(store, profile)
+            from .beta_removal import continuation
+            if continuation(saved_review, profile):
+                beta_switch, saved_review = saved_review, None
             if saved_review:
                 guidance = 'An earlier operation is unresolved. Choose Review recovery options or run cytv recover with the original TV connection.'
                 if args.non_interactive:
@@ -832,6 +839,9 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 if not prompts.confirm('Reinstall Root using this installer', ask, write):
                     return 130
                 replacement_receipt = pending
+            if beta_switch and (saved_operation_for_review(store, profile) != beta_switch
+                                or store.saved_profile(profile) != profile):
+                raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
             if args.command == 'debloat':
                 from .root_runtime import require_idle
                 phase = 'debloat'
@@ -880,7 +890,13 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     and (profile['edition'] == 'root' or profile.get('connection') == 'root-ssh')
                     and (store.pending(profile) or {}).get('recovery_protocol') == 'clean-removal-v1')):
                 profile = dict(profile, identity=str(args.identity.expanduser().resolve()))
-            if args.command=='uninstall':
+            from . import beta_removal
+            defer_beta = (profile.get('root_variant') == 'node012-beta' and beta_removal.available(manifest))
+            if defer_beta and args.command in ('uninstall', 'recover'):
+                saved = store.saved_profile(profile)
+                if not saved or saved.get('root_variant') != 'node012-beta':
+                    raise UserError('Use the installer for the installed Clean Your TV version.')
+            if args.command == 'uninstall' and not defer_beta:
                 # Resolve the original profile first. A fresh-ID build cannot
                 # service a legacy Beta goal, even if SSH would succeed.
                 if profile.get('root_variant') == 'node012-beta':
@@ -946,7 +962,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         remote = reconnect(store, profile, lambda directory, confirm: connect_tv(False, directory, confirm),
                                            trust, old_pins)
                     else:
-                        remote = connect_tv(recovering or partial or read_only or args.command == 'update-root',
+                        remote = connect_tv(recovering or partial or read_only or defer_beta or bool(beta_switch) or args.command == 'update-root',
                                             finish_login=resume_login)
                     break
                 except Exception as error:
@@ -1011,6 +1027,27 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         diagnostics.save_result(write, store, args.command, profile, phase, tv_info,
                                                 checks=checks)
                 return 0
+            legacy = None
+            if not saved_review and not args.reconnect_after_reset:
+                legacy = beta_removal.prepare(remote, store, profile, payload, manifest, write, ask,
+                                              args.command, not args.non_interactive)
+            if beta_switch and legacy is None:
+                raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
+            if legacy is not None:
+                from .recovery import removal_plan, verified_removal_plan
+                phase = 'uninstall'
+                removed = legacy.uninstall_project()
+                evidence = legacy.tv_info.get('removal_evidence')
+                if removed.get('restart_required') is True:
+                    removal_plan(write, store, legacy.profile, state='waiting',
+                                 restart_observed=removed.get('restart_required') is True, evidence=evidence)
+                    return 0
+                if args.command != 'install':
+                    verified_removal_plan(write, legacy.profile, removed, evidence=evidence)
+                    diagnostics.save_result(write, store, args.command, legacy.profile, phase, legacy.tv_info,
+                                            checks=legacy.checks, status=removed)
+                    return 0
+                # A switch must still pass fresh package, routing and handoff checks.
             installer = Installer(remote, store, profile, payload, manifest, write, tv_info=tv_info, checks=checks)
             from . import package_identity as ids
             if package.ROOT_APP == ids.ROOT_HOME:

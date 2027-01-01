@@ -685,27 +685,17 @@ redirects and falls back to an embedded icon on failure.
 
 ## Legacy Root Beta recovery build
 
-For an [unverified Root Beta submission](RECOVERY.md#check-an-unverified-root-package-request-on-nodejs-0122),
-use the original package IDs throughout recovery. The fresh Desktop build
-omits the legacy runtime. Do not combine its payload with older host code.
+The next standard installer includes a removal-only bundle for an
+[interrupted Root Beta submission](RECOVERY.md#check-an-unverified-root-package-request-on-nodejs-0122).
+Check the packaged installer offline with
+`cytv --check-payload --root-variant node012-beta`. This checks the inventory.
+It cannot establish the state of a TV.
 
-From a reviewed checkout containing the direct upload check, use the
-[build prerequisites](#build-from-source) and the default builder on the
-target platform. Omit `--clean-install`. To verify the source CLI locally
-without freezing an executable, use the virtual environment and run
-
-```sh
-python scripts/build-cytv.py --payload-only
-python -m cytv --check-payload --root-variant node012-beta
-```
-
-The variant check verifies the nested payload against the outer inventory.
-It cannot establish the state of a TV or whether an older build includes
-the direct upload check. The default build includes the separate `legacy-root-beta/root-c1` bundle.
-Use the same checkout and payload with `python -m cytv` in place of `cytv`
-for the recovery steps. Keep the original account, data directory and Root
-profile. This is a maintainer recovery path. It does not authorize installation
-over an uncertain submission or transfer of records to new package IDs.
+The clean builder compiles the original compositor and removal coordinator
+before binding the new package IDs. The outer inventory covers both bundles.
+The installer uses the embedded coordinator only for recovery. The normal
+install selector cannot offer a new Root Beta installation. Keep the original
+Root connection and data directory. No separate installer is required.
 
 ## Build from source
 

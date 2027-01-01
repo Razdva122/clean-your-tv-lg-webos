@@ -626,10 +626,15 @@ def beta_program(pending=None):
     return BETA_PROGRAM.replace('NATIVE_EXPECTED', json.dumps(expected))
 
 
-def collect_beta(remote, pending=None):
+def collect_beta(remote, pending=None, *, original_ids=False):
     try:
+        source = beta_program(pending)
+        if original_ids:
+            from .beta_removal import OLD_ROOT
+            from .package import ROOT_APP
+            source = source.replace(ROOT_APP, OLD_ROOT)
         raw = remote.run('env -u NODE_OPTIONS -u NODE_PATH /usr/bin/node',
-                         data=beta_program(pending).encode(), timeout=15)
+                         data=source.encode(), timeout=15)
         if len(raw) <= 4096:
             return beta_summary(json.loads(raw))
     except (OSError, RuntimeError, ValueError, TypeError):

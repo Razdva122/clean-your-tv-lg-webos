@@ -21,9 +21,10 @@ process.stdin.on('end', function () {
 
 
 def gate_bytes(installer):
-    name='installer-support/lifecycle-gate';path=installer.payload/name
+    payload, inventory = getattr(installer, 'removal_gate', (installer.payload, installer.manifest))
+    name='installer-support/lifecycle-gate';path=payload/name
     raw=path.read_bytes();digest=hashlib.sha256(raw).hexdigest()
-    if any(p.is_symlink() for p in (path,*path.parents)) or digest!=installer.manifest.get('files',{}).get(name):
+    if any(p.is_symlink() for p in (path,*path.parents)) or digest!=inventory.get('files',{}).get(name):
         raise UserError('Recovery support code is missing or changed. Use a complete installer build.',reason_code='pending-operation')
     return raw,digest
 

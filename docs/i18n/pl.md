@@ -208,6 +208,8 @@ Jeśli podczas [czyszczenia WAM](../WAM-CLEANUP.md) w wersji Root telewizor odrz
 
 ### Proste usuwanie
 
+Jeśli instalacja Root Beta została przerwana, zachowaj zapisane połączenie Root i wybierz No-root przez Root SSH dla tego samego telewizora. Po wykryciu przerwy instalator sam wybierze tryb odzyskiwania. Zapisz ustawienia przed potwierdzeniem usunięcia. Po wymaganym ponownym uruchomieniu wybierz to samo połączenie. Instalator automatycznie usunie zweryfikowane pliki IPK.
+
 Wybierz **Odinstaluj Clean Your TV** w Konserwacji dla tego samego zapisanego połączenia. Potwierdź raz. Znane aplikacje i pliki projektu, które istnieją, zostaną usunięte; brakujące zostaną pominięte, także po częściowej instalacji.
 
 Jeśli konfiguracja Root wyświetli odzyskiwanie wcześniejszego usuwania No-root, a dostęp SSH przez Developer Mode jest niedostępny, wybierz **Odinstaluj Clean Your TV** przy użyciu zapisanego połączenia Root i potwierdź pełne usunięcie. Po zweryfikowaniu usunięcia uruchom konfigurację Root osobno.

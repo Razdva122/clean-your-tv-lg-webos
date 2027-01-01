@@ -2210,6 +2210,14 @@ def luna(uri, payload, **kwargs):
                 self.assertEqual(held['last_failure']['cleanup_step'],'provision-rollback',held)
                 self.assertFalse(held['packages'])
                 alias.side_effect=None
+            if direct:
+                import copy
+                retire = device.retire_beta_upload
+                before_compaction = []
+                def capture(record):
+                    before_compaction.append(copy.deepcopy(record))
+                    retire(record)
+                device.retire_beta_upload = capture
             if scenario=='lost-terminal':
                 with patch.object(observed_install,'remove',side_effect=observed_install.OutcomeUnknown('lost terminal')):
                     held=retry.clean_remove(identifier)
@@ -2247,6 +2255,13 @@ def luna(uri, payload, **kwargs):
             self.assertEqual(result['routes'],dict(proof,embedded_qml=True))
             if direct:
                 self.assertFalse(submitted[0].exists())
+                self.assertFalse(ipk.exists())
+                self.assertNotIn('beta_upload', result)
+                retire(before_compaction[-1])  # Lost response after unlink.
+                ipk.write_bytes(b'other upload')
+                with self.assertRaisesRegex(ValueError, 'preview_fence_unverified'):
+                    retire(before_compaction[-1])
+                self.assertEqual(ipk.read_bytes(), b'other upload')
                 self.assertEqual(result['original']['components']['deploy']['stage'], 'install-submitting')
             self.assertTrue(retry.inspect(for_install=True)['can_install'])
             self.assertFalse(descriptor.exists())

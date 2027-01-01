@@ -3198,7 +3198,9 @@ print('CYTV_PROJECT_REMOVED')
                 previous=previous.get('previous')
             # A host hint selects current support only. The TV still fences and
             # proves cleanup; absent device journals never clear this pending.
-            if self.native_root_present() or native_pending:
+            # The original Beta descriptor is retired before final readback.
+            # A retry must keep using the same removal coordinator.
+            if self.manifest.get('beta_removal_only') is True or self.native_root_present() or native_pending:
                 root_bundle=self.payload/'root-c1'
                 if not root_bundle.is_dir():
                     raise UserError('Native C1 recovery could not be verified. Removal has not started.')

@@ -108,6 +108,8 @@ class UnifiedPackages(unittest.TestCase):
         from unittest.mock import Mock
         pair = self.root / 'pair'
         pair.mkdir()
+        (self.root / 'beta-removal').mkdir()
+        (self.root / 'beta-removal/fixture').write_bytes(b'recovery')
         payload = self.root / 'payload'
         payload.mkdir()
         versions = dict(root='0.7.8', helper=ids.HELPER_VERSION)
@@ -137,6 +139,9 @@ class UnifiedPackages(unittest.TestCase):
             self.api['_prepare_payload'](payload, self.root, versions, fresh_pair=pair)
         manifest = package.verify_payload(payload)
         self.assertIs(manifest['pair_catalog'], True)
+        self.assertEqual(manifest['beta_removal'], 1)
+        self.assertIn('beta-removal/fixture', manifest['files'])
+        self.assertNotIn('legacy_root_beta', manifest)
         self.assertNotIn('single_tile', manifest)
         self.assertEqual(len(builds), 4)
         for graphics, name in [('1920x1080', 'root'), ('1280x720', 'root-720p')]:

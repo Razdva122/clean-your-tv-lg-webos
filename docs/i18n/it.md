@@ -208,6 +208,8 @@ Se il TV rifiuta `codecache` durante la [pulizia di WAM](../WAM-CLEANUP.md) con 
 
 ### Rimozione semplice
 
+Se l’installazione di Root Beta si interrompe, conserva la connessione Root salvata e scegli No-root tramite Root SSH per lo stesso TV. Il programma seleziona il ripristino quando riconosce l’interruzione. Salva le preferenze prima di confermare la rimozione. Dopo un eventuale riavvio richiesto, scegli di nuovo la stessa connessione. I file IPK verificati vengono rimossi automaticamente.
+
 Scegli **Disinstalla Clean Your TV** in Manutenzione con la stessa connessione salvata. Conferma una volta. Le app e i file noti del progetto presenti vengono eliminati; gli elementi assenti vengono saltati, anche dopo un’installazione parziale.
 
 Se l’installazione Root propone di riprendere una precedente rimozione No-root e l’accesso SSH tramite Developer Mode non è disponibile, scegli **Disinstalla Clean Your TV** con la connessione Root salvata e conferma la rimozione completa. Dopo la verifica, avvia separatamente l’installazione Root.
