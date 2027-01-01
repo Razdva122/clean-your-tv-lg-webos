@@ -19,26 +19,11 @@ Weather opt-in uses the existing automatic location mode when no city has been
 saved; it creates no new endpoint. A saved city and other weather preferences
 remain intact. An edition fallback determines the final mode before customization.
 
-## Full-screen Home
+## Home and Ribbon
 
-During version review for a No-root Developer Mode install, the desktop
-wizard offers **Full-screen Home**. Use `cytv install --edition no-root
---home-window fullscreen` or `--home-window popup` in the CLI. This is a
-package choice before storage review. A tile-only repair does not rebuild Home.
-
-A fresh install defaults to the transparent popup. On an in-place upgrade the
-installer preselects full screen only when the installed Home manifest matches
-the catalog version and carries the explicit `cytvHomeWindow` marker on an
-opaque card. Older cards or unreadable metadata default to popup. Clear the
-checkbox on a supported update to restore overlays. The same-version Home and
-Ribbon reinstall restriction on SDK 4.10.0 / firmware 05.40.97 still applies.
-
-The installer personalizes the verified Home payload before computing receipt
-hashes. It preserves the app ID, profile origin, inventory format, renewal
-service, companion and resolution. Full screen disables passive popup startup.
-It covers video even with Ribbon selected. Back can close the card during startup. Root SSH,
-Homebrew and signed updater packages have no new window selector. Do not assume
-that a separate install or rollback with a stock package preserves the choice.
+The installer supplies a Home CARD and a separate Overlay. Choose the theme
+in Home settings. Ribbon uses the Overlay while editing stays in the CARD.
+Window type is no longer an installation choice.
 
 ## Debloat
 

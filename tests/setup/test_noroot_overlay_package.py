@@ -102,24 +102,6 @@ class NoRootWindowPackageTests(unittest.TestCase):
                 inventory = {'apps': [{'id': 'example.player', 'title': 'Player'}]}
                 dev_home, _ = package.personalize(home, 'com.gathin.tvhome', inventory,
                                                    no_root_connection='developer-mode')
-                card, _ = package.personalize(home, 'com.gathin.tvhome', inventory,
-                                              no_root_connection='developer-mode', home_window='fullscreen')
-                card_files = package.data_files(card)
-                card_info = json.loads(card_files[home_prefix + 'appinfo.json'])
-                expected_card = dict(installed, defaultWindowType='card', transparent=False,
-                                     cytvHomeWindow='fullscreen')
-                expected_card.pop('cytvPreparesHome', None)
-                self.assertEqual(card_info, expected_card)
-                original = package.data_files(dev_home)
-                self.assertEqual(set(card_files), set(original))
-                self.assertEqual({name for name in original if original[name] != card_files[name]},
-                                 {home_prefix + 'appinfo.json', home_prefix + 'index.html'})
-                self.assertIn(b'data-cytv-window="card"', card_files[home_prefix + 'index.html'])
-                self.assertTrue(card_files[home_prefix+'apps.js'].endswith(package.connection_marker('developer-mode')))
-                for target, connection in ((popup, 'developer-mode'), (home, 'root-ssh')):
-                    with self.assertRaises(ValueError):
-                        package.personalize(target, package.RIBBON_APP if target == popup else 'com.gathin.tvhome',
-                                            inventory, no_root_connection=connection, home_window='fullscreen')
                 dev_popup, _ = package.personalize(popup, package.RIBBON_APP, inventory)
                 full = {'launcher.ipk': dev_home, package.SCREENSAVER_IPK: saver, package.RIBBON_IPK: dev_popup}
                 light = lightweight.compact(full)

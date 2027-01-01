@@ -225,7 +225,7 @@ function authorizedCaller(message, caller) {
     id = raw && raw.applicationID && raw.applicationID();
   return typeof id === 'string' && id.split(' ')[0] === caller;
 }
-// One visible canonical popup. Only changes to the checked channel record
+// One visible Home surface. Only changes to the checked channel record
 // matter; an idle Home never polls Helper or the foreground app.
 var handoff;
 function rejectHandoff(message) {
@@ -350,7 +350,7 @@ service.register(
       stopHandoff(true);
   }
 );
-// One bounded physical-Home attempt. The popup receives only a yes/no permit.
+// One bounded physical-Home attempt. The Home surface receives only a yes/no permit.
 var ribbonDisplay = null;
 function finishDisplay(attempt, shown) {
   if (ribbonDisplay !== attempt) return;

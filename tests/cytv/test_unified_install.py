@@ -49,7 +49,7 @@ class UnifiedDelivery(unittest.TestCase):
                 self.i._read_root_handoff.return_value = None
             for resolution, filename in unified.ids.GRAPHICS.items():
                 with self.subTest(root=root, resolution=resolution), patch.object(unified.graphics, 'probe', return_value=resolution), \
-                        patch.object(unified.graphics, 'popup_resolution', return_value=resolution), \
+                        patch.object(unified.graphics, 'compositor_resolution', return_value=resolution), \
                         patch.object(unified.storage, 'install', return_value=False), patch.object(observer, 'begin') as begin:
                     self.assertTrue(unified.install(self.i, Mock(), Mock(), True))
                     args = begin.call_args.args
@@ -120,7 +120,7 @@ class SplitDesktop(unittest.TestCase):
         self.i.manifest = dict(unified_no_root=True, files={
             'unified-no-root/'+p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in directory.iterdir()})
         self.enterContext(patch.object(unified.graphics, 'probe', return_value='1920x1080'))
-        self.enterContext(patch.object(unified.graphics, 'popup_resolution', side_effect=lambda r,*args:r))
+        self.enterContext(patch.object(unified.graphics, 'compositor_resolution', side_effect=lambda r,*args:r))
         self.enterContext(patch.object(unified.storage, 'install', return_value=False))
         self.begin = self.enterContext(patch.object(observer, 'begin'))
 

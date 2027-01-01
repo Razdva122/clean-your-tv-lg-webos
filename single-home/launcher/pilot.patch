@@ -77,8 +77,8 @@ diff --git a/app.js b/app.js
 +    });
 +  }
    function openPicker() {
-     if (window.RibbonPopup) {
-       window.RibbonPopup.openHome(callLuna, { ribbonEdit: null });
+     if (moveState || pickerOpen) {
+       return;
 @@ -1394,7 +1399,7 @@
      picker.open();
      setFocusZone('picker');

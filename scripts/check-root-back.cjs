@@ -1,140 +1,86 @@
-// Exercise the packaged Back action against the service's real frame classifier.
+// Exercise the Overlay Back path without a TV or a browser in the RC preflight.
 'use strict';
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const test = require('node:test');
-const { execFileSync } = require('node:child_process');
-const handlers = require('../root-edition/service/handlers');
-const code = JSON.parse(
-  execFileSync(
-    process.env.PYTHON || 'python3',
-    [
-      '-c',
-      `
-import json, runpy
-from pathlib import Path
-from homebrew.transition.components import bind_text
-files = {name: (Path('launcher') / name).read_bytes() for name in ('app.js', 'appinfo.json', 'index.html')}
-runpy.run_path('root-edition/ribbon/package_home.py')['configure_root_window'](files)
-service = 'root-edition/service/presentation-context.js'
-print(json.dumps(dict(app=files['app.js'].decode(), window=files['root-window.js'].decode(),
-                      service=bind_text(service, Path(service).read_text()))))
-`
-    ],
-    { encoding: 'utf8' }
-  )
+const fs = require('node:fs');
+const source = fs.readFileSync(
+  require.resolve('../root-edition/ribbon/split-overlay.js'),
+  'utf8'
 );
-const action = code.app.match(
-  /if \(!event\.repeat\) window\.RootHomeWindow\.\w+\(\);/g
-);
-assert.equal(action?.length, 1, 'Expected one packaged Back action');
-const service = { exports: {} };
-vm.runInNewContext(code.service, { module: service, require, process });
-const surface = (appId, type) => ({
-  appId,
-  displayId: 0,
-  windowType: '_WEBOS_WINDOW_TYPE_' + type
-});
-const popup = surface('click.cytv.root.home', 'POPUP');
-const cover = surface('com.webos.app.cpcover', 'COVERUI');
-const player = surface('com.webos.app.mediadiscovery', 'CARD');
-
-async function replay(wake, underlying, accepted = true) {
-  const events = {},
-    calls = [],
-    pending = [];
-  let launch;
-  const query = service.exports(
-    (file, args, options, done) => {
-      assert.equal(
-        args[2],
-        'luna://com.webos.surfacemanager/getForegroundAppInfo'
-      );
-      done(
-        null,
-        JSON.stringify({
-          returnValue: true,
-          foregroundAppInfo: [popup, ...underlying]
-        })
-      );
-    },
-    () => 0
-  );
-  const api = handlers(null, null, null, query);
-  const document = {
-    addEventListener(name, callback) {
-      events[name] = callback;
-    },
-    documentElement: { setAttribute() {} }
-  };
-  const window = {
-    addEventListener() {},
-    webOSSystem: {
-      launchParams: '{}',
-      activate() {},
-      hide() {
-        calls.push('hide');
-      }
-    },
-    ThemeManager: { current: () => ({ id: 'builtin:ribbon' }) }
-  };
-  const view = vm.createContext({
-    window,
-    document,
-    clearTimeout,
-    setTimeout,
-    event: { repeat: false }
-  });
-  vm.runInContext(code.window, view);
-  window.RootHomeWindow = window.installRootWindow((uri, payload, callback) => {
-    if (uri.endsWith('/status')) {
-      pending.push(api.status({ ...payload }).then(callback));
-    } else {
-      assert.equal(uri, 'luna://com.webos.applicationManager/launch');
-      assert.deepEqual({ ...payload }, { id: 'com.webos.app.home' });
-      calls.push('launch');
-      launch = callback;
+function element() {
+  return {
+    children: [],
+    style: {},
+    classList: { toggle() {} },
+    setAttribute() {},
+    appendChild(child) {
+      this.children.push(child);
     }
-  });
-  events.webOSLaunch({ detail: {} });
-  events['ribbon-rendered']();
-  if (wake === 'webOSRelaunch') {
-    // Resume a resident window that was hidden before standby.
-    assert.ok(window.RootHomeWindow.dismiss());
-    assert.deepEqual(calls.splice(0), ['hide']);
-    events.webOSRelaunch({ detail: {} });
-  }
-  assert.ok(window.RootHomeWindow.acceptsInput());
-  vm.runInContext(action[0], view);
-  view.event.repeat = true;
-  vm.runInContext(action[0], view);
-  await Promise.all(pending);
-  if (underlying.length === 1 && underlying[0] === cover) {
-    assert.deepEqual(
-      calls,
-      ['launch'],
-      wake + ' Back exposed the loading cover'
-    );
-    launch({ returnValue: accepted });
-    assert.deepEqual(calls, accepted ? ['launch', 'hide'] : ['launch']);
-    assert.equal(window.RootHomeWindow.acceptsInput(), !accepted);
-  } else {
-    assert.deepEqual(
-      calls,
-      ['hide'],
-      'Do not replace an existing CARD with LG Home'
-    );
-  }
+  };
 }
-for (const wake of ['webOSLaunch', 'webOSRelaunch']) {
-  test(wake + ' first Back recovers a loading cover', () =>
-    replay(wake, [cover])
+for (const keyCode of [461, 27])
+  test(
+    'Back closes Overlay once without launching another app, key ' + keyCode,
+    () => {
+      const handlers = {};
+      const elements = {
+        homeSurface: element(),
+        tiles: element(),
+        topButtons: element()
+      };
+      elements.topButtons.children = [element(), element(), element()];
+      const detail = {
+        ribbonToken: 'a'.repeat(32),
+        ribbonLayout: { cards: [['app.test', 'Player']], showAddApp: true }
+      };
+      let closed = 0,
+        prevented = 0,
+        launches = 0;
+      const window = {
+        webOSSystem: {
+          launchParams: JSON.stringify({ ...detail, ribbonPreload: true })
+        },
+        addEventListener() {},
+        close() {
+          closed++;
+        }
+      };
+      const document = {
+        getElementById(id) {
+          return elements[id];
+        },
+        createElement: element,
+        addEventListener(name, fn) {
+          handlers[name] = fn;
+        }
+      };
+      vm.runInNewContext(source, {
+        window,
+        document,
+        innerWidth: 1920,
+        requestAnimationFrame() {},
+        PalmServiceBridge: function () {
+          launches++;
+        },
+        clearTimeout
+      });
+      const back = () =>
+        handlers.keydown({
+          keyCode,
+          preventDefault() {
+            prevented++;
+          }
+        });
+      back();
+      assert.equal(closed, 0);
+      handlers.webOSRelaunch({ detail });
+      assert.equal(elements.homeSurface.style.visibility, 'visible');
+      back();
+      back();
+      assert.equal(elements.homeSurface.style.visibility, 'hidden');
+      assert.equal(closed, 1);
+      assert.equal(prevented, 1);
+      assert.equal(launches, 0);
+    }
   );
-  test(wake + ' refused recovery keeps CYTV visible', () =>
-    replay(wake, [cover], false)
-  );
-  test(wake + ' Back preserves the player', () => replay(wake, [player]));
-  test(wake + ' a CARD behind the cover prevents fallback', () =>
-    replay(wake, [cover, player])
-  );
-}

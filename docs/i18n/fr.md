@@ -82,8 +82,6 @@ Le lien avec une étoile sur l’écran des résultats ouvre le projet sur GitHu
 
 **Maintenance → Vérifier l’espace uniquement**. Choisissez un téléviseur No-root associé (Developer Mode). Estimations uniquement. Aucun paquet ne sera envoyé.
 
-Si Home reste invisible après l’installation No-root avec Developer Mode, cochez **Home en plein écran** lors de la vérification des versions sur l’ordinateur. Ribbon masquera la vidéo. Pour revenir au mode précédent, décochez cette option lors de la prochaine mise à jour compatible.
-
 Une seule estimation couvre Home et Helper. Seuls les programmes d’installation avec un paquet distinct pour l’économiseur d’écran proposent l’option 1080p.
 
 Si le paquet complet ne tient pas lors de la première installation de No-root via Developer Mode, CYTV peut afficher deux estimations. Confirmez uniquement si vous souhaitez les vidéos 1080p et les images fixes sans les vidéos 4K fournies. Entrée annule. En cas d’interruption, conservez la connexion enregistrée et les données de récupération. La configuration ne peut se terminer qu’après vérification de tous les paquets. Une interruption peut nécessiter une désinstallation distincte. Seuls les paquets vérifiés de cette installation peuvent être supprimés.

@@ -99,7 +99,7 @@ Home sequence and launch sequence.
 
 - `home-window` samples the existing SSAP connection about 0.8, 2.2 and
   4.2 seconds after dispatch, even if the foreground card never changes.
-  `popup` and `listed` identify a reported CYTV popup or another CYTV window.
+  `overlay` and `listed` identify a reported CYTV overlay or another CYTV window.
   `hidden` includes obscured windows. `not-listed` means a nonempty window
   list omitted CYTV. `unavailable` means there was no usable list.
 - `presentation-outcome` reports the renderer's choice of `full` or
@@ -293,7 +293,7 @@ See the [webOS 5.6.2 replay](history/2026-12-26-issue1179-home.md).
 
 For **Back when exiting an app**, distinguish a foreground change from a
 successful launch. In the development Helper, a watched app can return to
-Clean Your TV during the seven seconds after popup dismissal only if Helper
+Clean Your TV during the seven seconds after overlay dismissal only if Helper
 observes the app after dismissal and receives a short Back tap in it. The tap
 can precede LG Home by up to 2.5 seconds. If LG Home appears while Back is
 still down, Helper waits for the release to distinguish a tap from a hold.
@@ -303,7 +303,7 @@ On the scalar foreground stream, if the app remains current for 250 ms after
 the last tap, Helper can request one window snapshot on its paired connection.
 Only a single visible LG Home CARD or Full Home HOME window can fill a missing
 exit event. A newer foreground observation, Home or Back invalidates the pending
-read. The read expires after one second. A silent response, a popup over LG
+read. The read expires after one second. A silent response, an overlay over LG
 Home or an app in front of resident Full Home cannot confirm the exit.
 Normal app navigation and exit dialogs remain with webOS.
 
@@ -328,9 +328,9 @@ cannot trigger an automatic return between a confirmed power-off indication
 and settled Active. A rejected power subscription cannot start a cycle.
 The recorder also accepts the fixed state names `Standby` and `Power Off`.
 
-LG Home can remain the primary app underneath a visible Clean Your TV popup.
+LG Home can remain the primary app underneath a visible Clean Your TV overlay.
 After a stable LG Home observation, Helper checks the windows before opening
-Home on wake and before a delayed retry. A visible popup keeps its place.
+Home on wake and before a delayed retry. A visible overlay keeps its place.
 An app in front of LG Home cancels the retry. On firmware without window
 information, Helper uses a fresh foreground read. An inconclusive retry waits
 for another LG Home observation. A manual Home launch cancels outstanding
@@ -351,13 +351,13 @@ this setting.
 The development No-root Helper forwards Magic Remote Settings and Input
 events unchanged. After a successful key-down write, the relay can send
 the current controller a panel timestamp. The controller accepts an event
-only after the current popup requested a handoff and for at most 1.5 seconds.
+only after the current overlay requested a handoff and for at most 1.5 seconds.
 It uses the same session and generation checks as the streaming handoff.
 LG still handles short and long presses. Helper sends no synthetic key.
 
 A separate window observation can confirm Quick Input Picker, Quick Settings
 or Settings above the original card. That path still requires a matching
-window read and, for physical Home, a matching popup generation. A missing
+window read and, for physical Home, a matching overlay generation. A missing
 generation alone never authorizes dismissal. During an opt-in recording,
 `published` means Helper wrote the handoff request. Only the TV can show
 whether the LG panel opened and accepted input.
@@ -372,10 +372,10 @@ See the [G6 comparison and remaining checks](history/2026-12-25-issue1182-g6-rem
 
 In the development build, the No-root window subscribes to
 `presentationHandoff` on its own renewal service. Helper watches the
-foreground on its existing SSAP connection. Each popup gets a separate
+foreground on its existing SSAP connection. Each overlay gets a separate
 window subscription. A matching one-shot window read within 400 ms confirms
 the initial card. A later change requires another matching read on the same
-display. Physical Home also requires the popup generation in both observations.
+display. Physical Home also requires the overlay generation in both observations.
 A primary app ID alone cannot dismiss Home. No shortcut key is intercepted.
 
 The checked Home channel carries a single replaceable
@@ -386,7 +386,7 @@ event, an unchanged player or a hidden window cannot dismiss Home. A paired
 development Home and Helper are required. If the event cannot be confirmed,
 Back remains available. See the [G6 replay and limits](history/2026-12-17-c1-boot-g6-shortcuts.md).
 
-### No-root popup handoff evidence (#1136)
+### No-root overlay handoff evidence (#1136)
 
 The [G6 retest](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1136#issuecomment-7834905701)
 used 1.34.1143 on Apple Silicon (Desktop 0.28.143, original Helper 0.11.13,
@@ -400,20 +400,20 @@ includes OLED55G64LW. The archive header names O26 Qilian 3526 but does
 not establish the DEUQLJP variant or runtime replies on SDK 11.2.0.
 
 Existing foreground-windows records describe a separate subscription.
-They cannot prove that the popup observer confirmed the same card twice.
+They cannot prove that the overlay observer confirmed the same card twice.
 With matching Helper and desktop diagnostics, an observer armed during a
-recording emits each popup-handoff state at most once per activation.
+recording emits each overlay-handoff state at most once per activation.
 Correlate handoffState with launchSequence and the existing window timeline.
 
 - subscribing means the subscription was sent. unavailable or rejected
   indicates that observation could not start or was refused.
 - layout-unconfirmed means the subscription did not identify a usable
-  popup/card pair. retired ends observation after the popup leaves the layout.
+  overlay/card pair. retired ends observation after the overlay leaves the layout.
 - read-replaced, read-timeout, read-failed, read-invalid and read-mismatch
   describe the separate confirmation request.
 - missing-generation and wrong-generation cannot identify this opening.
   missing-generation-card-changed records at most once when the physical
-  popup observer confirms a non-player-list card and then a listed player,
+  overlay observer confirms a non-player-list card and then a listed player,
   both without a generation on the default display (zero or unspecified).
   Each observation requires a matching read. Neither a Settings overlay nor
   the shared foreground stream can set this flag. Other transitions can go
@@ -425,7 +425,7 @@ Correlate handoffState with launchSequence and the existing window timeline.
   receipt, dismissal or visible pixels. write-failed means the write failed.
 
 Absence of an event is inconclusive. These records contain no application
-identity, raw window parameters or popup grant. The existing window records
+identity, raw window parameters or overlay grant. The existing window records
 still contain observed application IDs. No extra foreground request is sent.
 
 ## When Helper becomes unavailable after Home

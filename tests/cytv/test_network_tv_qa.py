@@ -477,7 +477,7 @@ class CaptureTests(unittest.TestCase):
                 self.qa.parse_args(args)
 
 
-class PopupTests(unittest.TestCase):
+class OverlayTests(unittest.TestCase):
     def setUp(self):
         self.qa = importlib.util.module_from_spec(SPEC)
         SPEC.loader.exec_module(self.qa)
@@ -485,35 +485,43 @@ class PopupTests(unittest.TestCase):
         self.qa.STABLE_FOR = 0.01
         self.qa.POLL_INTERVAL = 0.005
         self.start = {'appId': self.qa.MEDIA_PLAYER, 'windowType': '_WEBOS_WINDOW_TYPE_CARD'}
-        self.popup = {'appId': 'click.cytv.home', 'windowType': '_WEBOS_WINDOW_TYPE_POPUP'}
+        self.overlay = {'appId': 'click.cytv.overlay', 'windowType': '_WEBOS_WINDOW_TYPE_OVERLAY'}
 
-    def invoke(self, before, after):
-        client = FakeClient(after=[self.qa.STOCK_HOME])
+    def invoke(self, before, after, surface='overlay', app='click.cytv.overlay'):
+        client = FakeClient(after=[app if surface == 'card' else self.qa.STOCK_HOME])
         async def layers(uri, payload):
             self.assertEqual('com.webos.applicationManager/getForegroundAppInfo', uri)
             self.assertEqual({'extraInfo': True}, payload)
             return {'foregroundAppInfo': after if client.home else before}
         client.request = layers
-        args = self.qa.parse_args(['home', '--expect-popup', 'click.cytv.home'])
+        args = self.qa.parse_args(['home', '--expect-' + surface, app])
         result = asyncio.run(self.qa.check(client, args))
         self.assertEqual('disconnect', client.calls[-1])
         self.assertEqual(int(result['home_sent']), client.calls.count(('button', 'HOME')))
         return result
 
-    def test_popup_above_lg_card(self):
-        result = self.invoke([self.start], [dict(self.start, appId='private.other'), self.popup])
+    def test_card_must_be_the_only_visible_surface(self):
+        for app in ('click.cytv.home', 'click.cytv.root.home'):
+            card = dict(self.start, appId=app)
+            self.assertEqual('pass', self.invoke([self.start], [card], 'card', app)['status'])
+            self.assertEqual('fail', self.invoke([self.start], [card, self.overlay], 'card', app)['status'])
+
+    def test_overlay_above_player(self):
+        result = self.invoke([self.start], [self.start, self.overlay])
         self.assertEqual('pass', result['status'])
-        self.assertEqual('popup', result['surface'])
+        self.assertEqual('overlay', result['surface'])
         self.assertNotIn('private.other', str(result))
 
     def test_dirty_start_never_sends_home(self):
-        result = self.invoke([self.start, self.popup], [self.popup])
+        result = self.invoke([self.start, self.overlay], [self.overlay])
         self.assertFalse(result['home_sent'])
 
     def test_missing_duplicate_hidden_and_card(self):
-        for layers, status in [([], 'blocked'), ([self.popup]*2, 'fail'),
-                               ([self.start, dict(self.popup, hidden=True)], 'fail'),
-                               ([dict(self.start, appId='click.cytv.home')], 'fail')]:
+        for layers, status in [([], 'blocked'), ([self.overlay]*2, 'fail'),
+                               ([self.start, dict(self.overlay, hidden=True)], 'fail'),
+                               ([dict(self.start, appId='click.cytv.overlay')], 'fail'),
+                               ([dict(self.start, appId='private.other'), self.overlay], 'fail'),
+                               ([self.start, dict(self.overlay, displayId=1)], 'fail')]:
             with self.subTest(layers=layers):
                 self.assertEqual(status, self.invoke([self.start], layers)['status'])
 

@@ -20,7 +20,7 @@ function controller({
   startupForeground = (done) => done(LG),
   homeManifest,
   foregroundRead,
-  homePopup,
+  homeSurface,
   pausePlayback,
   apps = ['com.example.video'],
   bound = false,
@@ -31,7 +31,7 @@ function controller({
     worker,
     watch,
     receiveWindows,
-    popupObserver,
+    overlayObserver,
     requestId = 0,
     currentForeground;
   const timers = new Map(),
@@ -156,9 +156,9 @@ function controller({
       if (n === './screen-watch')
         return (d, l, fg, reset, power) => {
           watch = {
-            fg(id, popup) {
+            fg(id, overlay) {
               currentForeground = id;
-              fg(id, popup);
+              fg(id, overlay);
             },
             reset() {
               currentForeground = null;
@@ -169,7 +169,7 @@ function controller({
           };
           return {
             close: reset,
-            homePopup,
+            homeSurface,
             pausePlayback,
             foreground(done) {
               if (currentForeground === undefined) startupForeground(done);
@@ -179,8 +179,8 @@ function controller({
             setForegroundDiagnostics(callback) {
               receiveWindows = callback;
             },
-            setPopupObserver(callback) {
-              popupObserver = callback;
+            setOverlayObserver(callback) {
+              overlayObserver = callback;
             }
           };
         };
@@ -262,7 +262,7 @@ function controller({
     },
     resume,
     rpc,
-    fg: (id, popup) => watch.fg(id, popup),
+    fg: (id, overlay) => watch.fg(id, overlay),
     io: fakefs,
     clock: {
       Date: context.Date,
@@ -271,7 +271,7 @@ function controller({
     },
     watchLog: (x) => watch.log(x),
     receiveWindows: () => receiveWindows,
-    popupObserver: () => popupObserver,
+    overlayObserver: () => overlayObserver,
     command(cmd, options = {}) {
       files.set(
         dir + 'control.json',
@@ -305,11 +305,11 @@ test('standby teardown of an app cannot start an app-exit launch before settled 
   assert.equal(c.homeCalls()[1].request.params.reason, 'wake');
 });
 
-test('a restored popup over LG Home also suppresses the first wake launch', () => {
+test('a restored overlay over LG Home also suppresses the first wake launch', () => {
   for (const result of [true, 'other', false, null]) {
     let checks = 0;
     const c = controller({
-      homePopup(done) {
+      homeSurface(done) {
         checks++;
         done(result);
       }
@@ -335,7 +335,7 @@ test('first wake window check cannot outlive the observed screen', () => {
   for (const change of ['app', 'back', 'off', 'standby', 'timeout', 'reset']) {
     let reply;
     const c = controller({
-      homePopup(done) {
+      homeSurface(done) {
         reply = done;
       }
     });
@@ -360,7 +360,7 @@ test('wake retry leaves a new app alone when the LG subscription lags', () => {
   for (const windows of ['other', null]) {
     let active = LIVE_TV;
     const c = controller({
-      homePopup: (done) => done(windows),
+      homeSurface: (done) => done(windows),
       foregroundRead: (done) => done(active)
     });
     c.resume();
@@ -399,7 +399,7 @@ test('wake retry ignores obsolete window and fallback reads', () => {
     ]) {
       let reply;
       const c = controller({
-        homePopup(done) {
+        homeSurface(done) {
           if (phase === 'windows') reply = () => done(false);
           else done(null);
         },
@@ -435,7 +435,7 @@ test('wake retry ignores obsolete window and fallback reads', () => {
 test('a failed fallback read cannot retry wake over an unconfirmed screen', () => {
   let active = LIVE_TV;
   const c = controller({
-    homePopup: (done) => done(null),
+    homeSurface: (done) => done(null),
     foregroundRead: (done) => done(active)
   });
   c.resume();
@@ -1260,13 +1260,13 @@ test('#1182: a late refusal cannot disconnect a Live TV Home already received by
   }
 });
 
-test('#1182: a tuner exit before the refusal needs a fresh matching popup', () => {
+test('#1182: a tuner exit before the refusal needs a fresh matching overlay', () => {
   for (const mode of ['visible', 'absent', 'unknown', 'other', 'stale']) {
     let finish,
       ended = false;
     const c = controller({
       apps: [LIVE_TV],
-      homePopup(done) {
+      homeSurface(done) {
         finish = done;
       }
     });
@@ -1284,7 +1284,7 @@ test('#1182: a tuner exit before the refusal needs a fresh matching popup', () =
     c.advance(5000);
     c.fg(LG);
     first.reply(false);
-    assert.equal(ended, false, 'check whether the previous popup survived');
+    assert.equal(ended, false, 'check whether the previous overlay survived');
     if (mode === 'stale') c.fg('com.example.other');
     finish(
       mode === 'unknown' ? null : mode === 'other' ? 'other' : mode !== 'absent'
@@ -1308,7 +1308,7 @@ test('#1182: delayed tuner exit must not relaunch over a delivered fullscreen Ho
     let finish;
     const c = controller({
       apps: [LIVE_TV],
-      homePopup(done) {
+      homeSurface(done) {
         finish = done;
       }
     });
@@ -1324,7 +1324,7 @@ test('#1182: delayed tuner exit must not relaunch over a delivered fullscreen Ho
     assert.equal(grant.generation, generation);
     c.advance(6500);
     c.fg(LG);
-    assert.equal(c.homeCalls().length, 2, 'wait for popup visibility');
+    assert.equal(c.homeCalls().length, 2, 'wait for overlay visibility');
     if (mode === 'Back')
       c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
     if (mode === 'reset') c.reset();
@@ -1396,7 +1396,7 @@ test('#1182: physical Home from Live TV survives a late LG takeover before the c
     assert.equal(c.homeCalls().length, 2);
   }
 });
-test('#1182: a Magic Home received during a tuner transition still owns the first popup', () => {
+test('#1182: a Magic Home received during a tuner transition still owns the first overlay', () => {
   for (const gap of ['', COVER]) {
     for (const before of [true, false]) {
       const c = controller({ apps: [LIVE_TV] });
@@ -1653,13 +1653,13 @@ test('#1229: LG and tuner cards cannot create or renew an opening', () => {
   );
 });
 
-test('#1182: a forwarded Magic panel key releases only the subscribed popup even without SSAP params', () => {
+test('#1182: a forwarded Magic panel key releases only the subscribed overlay even without SSAP params', () => {
   for (const ordinary of [false, true]) {
     const c = controller();
     c.command('diagnostics-start');
     const grant = ordinary
       ? c.ribbonControl('handoffSession')
-      : physicalPopup(c);
+      : physicalOverlay(c);
     observedCard(c, LG, undefined);
     assert(!c.files.has(handoffPath));
     c.advance(500);
@@ -1672,7 +1672,7 @@ test('#1182: a forwarded Magic panel key releases only the subscribed popup even
       observedAt: down
     };
     assert.deepEqual(JSON.parse(c.files.get(handoffPath)), expected);
-    assert.equal(c.popupObserver(), null);
+    assert.equal(c.overlayObserver(), null);
     assert.equal(c.logs.at(-1).handoffState, 'published');
     c.worker().stdout.emit('data', Buffer.from('PANEL ' + (down + 1) + '\n'));
     assert.deepEqual(JSON.parse(c.files.get(handoffPath)), expected);
@@ -1695,10 +1695,10 @@ test('#1182: stale or unowned panel keys cannot dismiss Home', () => {
     'off'
   ]) {
     const c = controller();
-    const grant = mode === 'none' ? null : physicalPopup(c);
+    const grant = mode === 'none' ? null : physicalOverlay(c);
     c.advance(500);
     const down = c.clock.Date.now();
-    if (mode === 'reopen') physicalPopup(c);
+    if (mode === 'reopen') physicalOverlay(c);
     if (mode === 'dismiss') {
       c.files.set(
         handoffPath.replace('presentation-handoff', 'home-request'),
@@ -1710,7 +1710,7 @@ test('#1182: stale or unowned panel keys cannot dismiss Home', () => {
         })
       );
       c.advance(400);
-      assert.equal(c.popupObserver(), null);
+      assert.equal(c.overlayObserver(), null);
     }
     if (mode === 'reset') c.reset();
     if (mode === 'blocked') c.files.set(c.dir + 'blocked', 'stop');
@@ -1741,13 +1741,13 @@ test('#1182: a confirmed Home Hub or AirPlay card uncovers only a new destinatio
       const grant =
         mode === 'ordinary'
           ? c.ribbonControl('handoffSession')
-          : physicalPopup(c);
+          : physicalOverlay(c);
       const generation = ['ordinary', 'unbound'].includes(mode)
         ? undefined
         : grant.generation;
       if (mode !== 'initial')
         observedCard(c, mode === 'unchanged' ? id : LG, generation);
-      c.popupObserver()({
+      c.overlayObserver()({
         appId: id,
         generation: mode === 'wrong' ? generation + 1 : generation,
         displayId: mode === 'display' ? 1 : undefined,
@@ -1762,7 +1762,7 @@ test('#1182: a confirmed Home Hub or AirPlay card uncovers only a new destinatio
   }
 });
 
-test('#1182: a verified settings overlay releases only the matching popup over its original card', () => {
+test('#1182: a verified settings overlay releases only the matching overlay over its original card', () => {
   for (const mode of [
     'physical',
     'ordinary',
@@ -1775,10 +1775,10 @@ test('#1182: a verified settings overlay releases only the matching popup over i
     const ordinary = mode === 'ordinary';
     const reply = ordinary
       ? c.ribbonControl('handoffSession')
-      : physicalPopup(c);
+      : physicalOverlay(c);
     const generation = ordinary ? undefined : reply.generation;
     if (mode !== 'initial') observedCard(c, LG, generation);
-    c.popupObserver()({
+    c.overlayObserver()({
       appId: mode === 'different' ? LIVE_TV : LG,
       generation: mode === 'stale' ? generation + 1 : generation,
       displayId: mode === 'display' ? 1 : undefined,
@@ -1866,7 +1866,7 @@ test('#687: retry once only for a persistent LG ribbon over the original YouTube
       const reads = [];
       const c = controller({
         twoPackage,
-        homePopup(done, generation, origin) {
+        homeSurface(done, generation, origin) {
           assert.equal(origin, source);
           reads.push(c.clock.Date.now() - start);
           if (reads.length === 1 && scenario === 'missing') return done(null);
@@ -2021,7 +2021,7 @@ test('IR recovery cancels when an in-flight request outlives emergency release',
 
 const handoffPath =
   '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control/presentation-handoff.json';
-function physicalPopup(c, source = LG) {
+function physicalOverlay(c, source = LG) {
   c.fg(source);
   c.worker().stdout.emit('data', Buffer.from('HOME\n'));
   const launch = c.homeCalls().at(-1);
@@ -2031,21 +2031,21 @@ function physicalPopup(c, source = LG) {
   return result;
 }
 function observedCard(c, appId, generation) {
-  c.popupObserver()({ appId, generation, observedAt: c.clock.Date.now() });
+  c.overlayObserver()({ appId, generation, observedAt: c.clock.Date.now() });
 }
-test('#1136: opt-in popup evidence distinguishes missing generation and an unknown player without granting either', () => {
+test('#1136: opt-in overlay evidence distinguishes missing generation and an unknown player without granting either', () => {
   const c = controller();
   const states = () =>
     c.logs
-      .filter((x) => x.trigger === 'popup-handoff')
+      .filter((x) => x.trigger === 'overlay-handoff')
       .map((x) => x.handoffState);
-  physicalPopup(c);
+  physicalOverlay(c);
   observedCard(c, 'youtube.leanback.v4', undefined);
   assert.deepEqual(states(), []);
   c.advance(1000);
   c.command('diagnostics-start');
-  const { generation } = physicalPopup(c, 'stremio');
-  const old = c.popupObserver();
+  const { generation } = physicalOverlay(c, 'stremio');
+  const old = c.overlayObserver();
   for (let i = 0; i < 30; i++)
     observedCard(c, 'youtube.leanback.v4', undefined);
   observedCard(c, 'stremio', generation);
@@ -2059,11 +2059,11 @@ test('#1136: opt-in popup evidence distinguishes missing generation and an unkno
   assert(!JSON.stringify(c.logs).includes('com.example.privateplayer'));
   assert(
     c.logs
-      .filter((x) => x.trigger === 'popup-handoff')
+      .filter((x) => x.trigger === 'overlay-handoff')
       .every((x) => x.foreground === null)
   );
   c.advance(1000);
-  const next = physicalPopup(c, 'stremio');
+  const next = physicalOverlay(c, 'stremio');
   old({ appId: 'youtube.leanback.v4', generation });
   observedCard(c, 'youtube.leanback.v4', generation);
   observedCard(c, 'stremio', next.generation);
@@ -2084,14 +2084,14 @@ test('#1136: only the private observer reports a confirmed unbound card change',
   const player = 'youtube.leanback.v4';
   const changes = () =>
     c.logs.filter((x) => x.handoffState === 'missing-generation-card-changed');
-  physicalPopup(c);
+  physicalOverlay(c);
   observedCard(c, 'com.example.private', undefined);
   observedCard(c, player, undefined);
   assert.equal(changes().length, 0);
   c.advance(1000);
   c.command('diagnostics-start');
-  const { generation } = physicalPopup(c);
-  const old = c.popupObserver();
+  const { generation } = physicalOverlay(c);
+  const old = c.overlayObserver();
   const overlay = { panelOverlay: 'com.palm.app.settings' };
   old({ ...overlay, appId: 'com.example.private' });
   observedCard(c, player, undefined);
@@ -2112,7 +2112,7 @@ test('#1136: only the private observer reports a confirmed unbound card change',
   assert.equal(c.logs.at(-1).handoffState, 'baseline');
   assert(!c.files.has(handoffPath));
   c.advance(1000);
-  physicalPopup(c);
+  physicalOverlay(c);
   old({ appId: player });
   observedCard(c, player, undefined);
   assert.equal(changes().length, 1);
@@ -2126,13 +2126,13 @@ test('#1136: only the private observer reports a confirmed unbound card change',
 test('#1136: a delayed observation cannot enter a replacement recording', () => {
   const c = controller();
   c.command('diagnostics-start');
-  const { generation } = physicalPopup(c);
+  const { generation } = physicalOverlay(c);
   c.command('diagnostics-stop');
   c.command('diagnostics-start');
   observedCard(c, 'stremio', generation);
-  assert(!c.logs.some((x) => x.trigger === 'popup-handoff'));
+  assert(!c.logs.some((x) => x.trigger === 'overlay-handoff'));
 });
-test('#1136: only a new streaming foreground hands off the current Home popup once', () => {
+test('#1136: only a new streaming foreground hands off the current Home overlay once', () => {
   for (const id of [
     'youtube.leanback.v4',
     'netflix',
@@ -2140,7 +2140,7 @@ test('#1136: only a new streaming foreground hands off the current Home popup on
     'lovefilm.de'
   ]) {
     const c = controller();
-    const reply = physicalPopup(c);
+    const reply = physicalOverlay(c);
     assert.equal(reply.handoffSupported, true);
     c.fg(LG);
     c.fg(HOME);
@@ -2149,7 +2149,7 @@ test('#1136: only a new streaming foreground hands off the current Home popup on
     c.fg(id);
     assert(
       !c.files.has(handoffPath),
-      'scalar foreground has no popup identity'
+      'scalar foreground has no overlay identity'
     );
     observedCard(c, LG, reply.generation);
     observedCard(c, id, reply.generation);
@@ -2188,7 +2188,7 @@ test('#1136: ordinary cold Home may request a handoff before the input relay is 
   observedCard(c, 'amazon');
   assert(c.files.has(handoffPath));
 });
-test('#1136: foregrounding the popup before the context reply preserves its original player', () => {
+test('#1136: foregrounding the overlay before the context reply preserves its original player', () => {
   for (const mode of ['ordinary', 'physical', 'windows']) {
     const c = controller();
     c.fg('netflix');
@@ -2224,21 +2224,21 @@ test('#1136: the original player and unverified foreground cannot dismiss Home',
     null
   ]) {
     const c = controller();
-    physicalPopup(c, 'netflix');
+    physicalOverlay(c, 'netflix');
     c.fg(HOME);
     c.fg(id);
     assert(!c.files.has(handoffPath), id);
   }
 });
-test('#1136: a verified card underneath the same popup is independent of Home routing', () => {
+test('#1136: a verified card underneath the same overlay is independent of Home routing', () => {
   const c = controller();
-  const reply = physicalPopup(c);
+  const reply = physicalOverlay(c);
   c.fg(null, { appId: 'amazon', generation: reply.generation + 1 });
   assert(!c.files.has(handoffPath));
   observedCard(c, LG, reply.generation);
   observedCard(c, 'amazon');
   observedCard(c, 'amazon', reply.generation + 1);
-  c.popupObserver()({
+  c.overlayObserver()({
     appId: 'amazon',
     generation: reply.generation,
     displayId: 1,
@@ -2252,25 +2252,25 @@ test('#1136: a verified card underneath the same popup is independent of Home ro
     reply.generation
   );
 });
-test('#1136: late LG foreground leaves the popup watching for its next shortcut', () => {
+test('#1136: late LG foreground leaves the overlay watching for its next shortcut', () => {
   const c = controller();
-  const { generation } = physicalPopup(c, 'netflix');
+  const { generation } = physicalOverlay(c, 'netflix');
   c.fg(HOME);
-  const observe = c.popupObserver();
+  const observe = c.overlayObserver();
   observe({ appId: 'netflix', generation });
   c.fg(LG);
-  assert.equal(c.popupObserver(), observe);
+  assert.equal(c.overlayObserver(), observe);
   observedCard(c, 'amazon', generation);
-  assert.equal(c.popupObserver(), null);
+  assert.equal(c.overlayObserver(), null);
   assert.equal(JSON.parse(c.files.get(handoffPath)).generation, generation);
 });
 test('#1136: a reopened Home ignores delayed scalar, old observer and first snapshot', () => {
   const c = controller();
-  const first = physicalPopup(c);
-  const old = c.popupObserver();
+  const first = physicalOverlay(c);
+  const old = c.overlayObserver();
   observedCard(c, LG, first.generation);
   c.advance(1000);
-  const { generation } = physicalPopup(c);
+  const { generation } = physicalOverlay(c);
   assert.notEqual(generation, first.generation);
   old({
     appId: 'netflix',
@@ -2296,8 +2296,8 @@ test('#1136: revoked presentations never signal an external launch', () => {
     (c) => c.files.set(c.dir + 'blocked', 'stopped')
   ]) {
     const c = controller();
-    const { generation } = physicalPopup(c);
-    const old = c.popupObserver();
+    const { generation } = physicalOverlay(c);
+    const old = c.overlayObserver();
     observedCard(c, LG, generation);
     stop(c);
     old({ appId: 'netflix', generation, observedAt: c.clock.Date.now() });
@@ -2306,183 +2306,19 @@ test('#1136: revoked presentations never signal an external launch', () => {
   }
 });
 const preservedSource = 'youtube.leanback.v4';
-const capable = {
-  id: HOME,
-  type: 'web',
-  defaultWindowType: 'popup',
-  handlesRelaunch: true,
-  transparent: true,
-  cytvPreparesHome: true
-};
-
-function prepareController({
-  source = preservedSource,
-  bound = true,
-  info = capable,
-  ...options
-} = {}) {
-  return controller({
-    bound,
-    homeManifest: info,
-    startupForeground: (done) => done(source),
-    ...options
+test('a preserved player does not start a second Home window before a real press', () => {
+  const c = controller({
+    bound: true,
+    startupForeground: (done) => done(preservedSource)
   });
-}
-test('after READY Helper issues one ordinary SAM preload for an opt-in Home over any preserved external app', () => {
-  for (const source of [
-    preservedSource,
-    'com.webos.app.hdmi2',
-    'com.example.video'
-  ]) {
-    const c = prepareController({ source, deferStartup: true });
-    assert.deepEqual(c.homeCalls(), []);
-    c.fg(source);
-    c.worker().stdout.emit('data', Buffer.from('READY\nREADY\n'));
-    const requests = c.homeCalls().map((call) => call.request);
-    assert.equal(requests.length, 1);
-    const generation = requests[0].params.cytvPrepareGeneration;
-    assert.ok(Number.isSafeInteger(generation));
-    assert.deepEqual(requests[0], {
-      id: HOME,
-      preload: 'full',
-      params: { cytvPrepareHome: true, cytvPrepareGeneration: generation }
-    });
-    assert.ok(
-      !c.endpoints.some(
-        (uri) =>
-          uri.includes('/dev/') ||
-          uri.endsWith('/running') ||
-          uri.endsWith('/closeByAppId')
-      )
-    );
-    const context = c.ribbonControl('presentationContext');
-    assert.equal(context.generation, generation);
-    assert.match(context.session, /^[a-f0-9]{32}$/);
-    assert.equal(
-      c.ribbonControl('ribbonSession').returnValue,
-      false,
-      'legacy companion cannot acquire the preparation session'
-    );
-    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
-    assert.equal(c.homeCalls()[1].request.params.cytvHome.reason, 'home');
-    assert.equal(c.homeCalls()[1].request.preload, undefined);
-    assert.notEqual(
-      c.ribbonControl('presentationContext').session,
-      context.session
-    );
-  }
-});
-test('Home preparation requires a bound relay, external foreground and opt-in popup, retaining ordinary cold Home', () => {
-  for (const options of [
-    { bound: false },
-    { source: HOME },
-    { source: 'com.local.nativehome' },
-    { source: 'com.cleanyourtv.screensaver' },
-    { info: null },
-    { info: { ...capable, cytvPreparesHome: false } },
-    { info: { ...capable, type: 'native' } },
-    { info: { ...capable, id: 'another.app' } }
-  ]) {
-    const c = prepareController(options);
-    assert.equal(c.homeCalls().length, 0);
-    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
-    assert.equal(c.homeCalls().length, 1);
-    assert.equal(c.homeCalls()[0].request.preload, undefined);
-  }
-});
-test('a late source confirmation after Stop, Home, owner switch, disable, source switch or timeout cannot preload', () => {
-  for (const interrupt of [
-    'Stop',
-    'Home',
-    'source',
-    'timeout',
-    'generation',
-    'owner',
-    'disable'
-  ]) {
-    let count = 0,
-      deliver;
-    const c = prepareController({
-      startupForeground: (done) => {
-        if (++count === 1) done(preservedSource);
-        else deliver = done;
-      }
-    });
-    assert.equal(typeof deliver, 'function');
-    if (interrupt === 'Stop')
-      c.files.set(c.dir + 'control.json', JSON.stringify({ cmd: 'stop' }));
-    if (interrupt === 'Home')
-      c.worker().stdout.emit('data', Buffer.from('HOME\n'));
-    if (interrupt === 'source') c.fg('com.example.other');
-    if (interrupt === 'timeout') c.advance(5000);
-    if (interrupt === 'generation')
-      c.files.set(c.dir + 'stop-generation', 'S' + '2'.repeat(32));
-    if (interrupt === 'owner') c.files.set(c.dir + 'controller.pid', '999');
-    if (interrupt === 'disable') c.rpc('setHomeControl', false);
-    deliver(preservedSource);
-    assert.equal(
-      c.homeCalls().filter((x) => x.request.preload).length,
-      0,
-      interrupt
-    );
-  }
-});
-test('Stop or visit LG revokes a passive window without sending a cancellation launch or claiming a legacy popup', () => {
-  for (const timing of ['pending', 'accepted', 'timed-out']) {
-    for (const action of ['Stop', 'visitLG', 'generation', 'disable']) {
-      const c = prepareController();
-      const preload = c.homeCalls()[0];
-      const initial = c.ribbonControl('presentationContext');
-      assert.match(initial.session, /^[a-f0-9]{32}$/);
-      if (timing === 'accepted') preload.reply();
-      if (timing === 'timed-out') c.advance(3200);
-      if (action === 'Stop') c.command('stop');
-      if (action === 'visitLG') {
-        c.rpc('openLGHome');
-        c.calls.find((call) => call.id === LG).reply();
-      }
-      if (action === 'disable') c.rpc('setHomeControl', false);
-      if (action === 'generation')
-        c.files.set(c.dir + 'stop-generation', 'S' + '2'.repeat(32));
-      const later = c.ribbonControl('presentationContext');
-      preload.reply();
-      assert.ok(!later || later.session !== initial.session, action);
-      const final = c.ribbonControl('presentationContext');
-      assert.ok(!final || final.session !== initial.session, action);
-      assert.equal(c.homeCalls().length, 1, action);
-      assert.ok(
-        !c.endpoints.some(
-          (uri) => uri.includes('/dev/') || uri.endsWith('/running')
-        )
-      );
-      if (action === 'Stop')
-        assert.ok(!c.endpoints.some((uri) => uri.endsWith('/closeByAppId')));
-    }
-  }
-});
-test('SAM refusal retires the passive grant, ordinary physical activation still works', () => {
-  const c = prepareController();
-  const generation = c.homeCalls()[0].request.params.cytvPrepareGeneration;
-  c.homeCalls()[0].reply(false);
-  assert.notEqual(
-    c.ribbonControl('presentationContext').generation,
-    generation
-  );
+  c.advance(5000);
+  assert.deepEqual(c.homeCalls(), []);
   c.worker().stdout.emit('data', Buffer.from('HOME\n'));
-  assert.equal(c.homeCalls()[1].request.params.cytvHome.reason, 'home');
+  assert.equal(c.homeCalls()[0].request.params.cytvHome.reason, 'home');
 });
 
-test('expired preparation cannot mint an old companion grant or close another popup on a later Stop', () => {
-  const c = prepareController();
-  c.advance(3100);
-  assert.equal(c.ribbonControl('presentationContext').session, null);
-  assert.equal(c.ribbonControl('ribbonSession').returnValue, false);
-  c.command('stop');
-  assert.ok(!c.endpoints.some((uri) => uri.endsWith('/closeByAppId')));
-});
-
-function popupPress(homePopup) {
-  const c = controller({ homePopup });
+function overlayPress(homeSurface) {
+  const c = controller({ homeSurface });
   c.fg('youtube.leanback.v4');
   irPress(c);
   c.advance(83);
@@ -2492,24 +2328,24 @@ function popupPress(homePopup) {
   return c;
 }
 
-test('C6: visible popup over LG vetoes retries without diagnostics or fast recovery', () => {
+test('C6: visible overlay over LG vetoes retries without diagnostics or fast recovery', () => {
   let queries = 0;
-  const c = popupPress((done) => {
+  const c = overlayPress((done) => {
     queries++;
     done(true);
   });
   c.advance(5700);
-  assert(queries > 0 && queries <= 7, 'bounded early popup checks');
+  assert(queries > 0 && queries <= 7, 'bounded early overlay checks');
   c.advance(5000);
   assert.equal(c.homeCalls().length, 2, 'only startup and physical press');
-  assert(queries <= 10, 'stay within the previous steady popup query budget');
+  assert(queries <= 10, 'stay within the previous steady overlay query budget');
   const total = queries;
   c.advance(20000);
   assert.equal(queries, total);
 });
-test('LG takes over after a popup veto without changing the primary app id', () => {
+test('LG takes over after a overlay veto without changing the primary app id', () => {
   let visible = true;
-  const c = popupPress((done) => done(visible));
+  const c = overlayPress((done) => done(visible));
   c.advance(6500);
   assert.equal(c.homeCalls().length, 2);
   visible = false;
@@ -2520,7 +2356,7 @@ test('LG takes over after a popup veto without changing the primary app id', () 
   assert.equal(c.homeCalls().length, 3);
 });
 test('unavailable window info retains bounded IR recovery', () => {
-  const c = popupPress((done) => done(null));
+  const c = overlayPress((done) => done(null));
   c.advance(6500);
   assert.equal(c.homeCalls().length, 3);
 });
@@ -2531,9 +2367,9 @@ for (const cancel of [
   'new press',
   'superseded foreground'
 ]) {
-  test('late popup reply after ' + cancel + ' cannot retry Home', () => {
+  test('late overlay reply after ' + cancel + ' cannot retry Home', () => {
     let resolve;
-    const c = popupPress((done) => {
+    const c = overlayPress((done) => {
       resolve = done;
     });
     c.advance(6200);
@@ -2892,7 +2728,7 @@ test('#1277: a slow full-screen Magic Home survives only its own empty transitio
     'delayed-cutoff',
     'delayed-event',
     'delayed-expired',
-    'delayed-popup',
+    'delayed-overlay',
     'late-home',
     'expired',
     'other',
@@ -2909,7 +2745,7 @@ test('#1277: a slow full-screen Magic Home survives only its own empty transitio
     'expired-request',
     'unaccepted',
     'ir',
-    'popup',
+    'overlay',
     'unknown',
     'stock',
     'stop',
@@ -2926,8 +2762,8 @@ test('#1277: a slow full-screen Magic Home survives only its own empty transitio
     let pauses = 0;
     const c = controller({
       homeManifest:
-        mode === 'popup' || mode === 'delayed-popup'
-          ? { ...card, defaultWindowType: 'popup' }
+        mode === 'overlay' || mode === 'delayed-overlay'
+          ? { ...card, defaultWindowType: 'overlay' }
           : mode === 'unknown'
             ? null
             : card,
@@ -3097,7 +2933,13 @@ test('#1179: a repeated press cannot disconnect the live Magic context watch', (
 });
 
 test('#1179: a press on the same screen supersedes only an explicitly rejected wake', () => {
-  for (const outcome of ['rejected', 'accepted', 'timeout', 'stop', 'popup']) {
+  for (const outcome of [
+    'rejected',
+    'accepted',
+    'timeout',
+    'stop',
+    'overlay'
+  ]) {
     const c = controller();
     c.power({ state: 'Standby' });
     c.fg(LG);
@@ -3108,7 +2950,7 @@ test('#1179: a press on the same screen supersedes only an explicitly rejected w
     c.worker().stdout.emit('data', Buffer.from('HOME\n'));
     if (outcome === 'stop')
       c.files.set(c.dir + 'control.json', '{"cmd":"stop"}');
-    if (outcome === 'popup') c.fg(LG, { appId: LG });
+    if (outcome === 'overlay') c.fg(LG, { appId: LG });
     if (outcome === 'timeout') c.advance(1100);
     c.homeCalls()[1].reply(outcome === 'accepted');
     if (outcome !== 'rejected') {
@@ -3125,7 +2967,7 @@ test('#1179: a press on the same screen supersedes only an explicitly rejected w
 
 test('#1179: confirmed wake takeover retries once without the five-second cold wait', () => {
   for (const visible of [false, null, true, 'other']) {
-    const c = controller({ homePopup: (done) => done(visible) });
+    const c = controller({ homeSurface: (done) => done(visible) });
     c.resume();
     c.homeCalls()[1].reply();
     c.fg(HOME);
@@ -3239,10 +3081,10 @@ test('#1179: Magic Home handles atomic request before heartbeat with polling fal
 });
 
 test('#1179: duplicate stock snapshots do not starve a wake window read', () => {
-  for (const change of ['same', 'app', 'gap', 'reset', 'popup']) {
+  for (const change of ['same', 'app', 'gap', 'reset', 'overlay']) {
     let finish;
     const c = controller({
-      homePopup(done) {
+      homeSurface(done) {
         finish = done;
       }
     });
@@ -3253,7 +3095,7 @@ test('#1179: duplicate stock snapshots do not starve a wake window read', () => 
     if (change === 'app') c.fg('youtube.leanback.v4');
     if (change === 'gap') c.fg('');
     if (change === 'reset') c.reset();
-    if (change === 'popup') c.fg(null, { appId: LG });
+    if (change === 'overlay') c.fg(null, { appId: LG });
     c.fg(LG);
     finish(false);
     assert.equal(c.homeCalls().length, change === 'same' ? 2 : 1, change);
@@ -3374,9 +3216,9 @@ for (const event of ['reply', 'cancel', 'deadline', 'magic']) {
   });
 }
 
-test('missing SSAP observations after a visible popup do not prove a takeover', () => {
+test('missing SSAP observations after a visible overlay do not prove a takeover', () => {
   let visible = true;
-  const c = popupPress((done) => done(visible));
+  const c = overlayPress((done) => done(visible));
   c.advance(6400);
   visible = null;
   c.advance(1600);
@@ -3386,7 +3228,7 @@ test('missing SSAP observations after a visible popup do not prove a takeover', 
 });
 test('a real primary CYTV to LG transition still recovers if extraInfo stops working', () => {
   let visible = true;
-  const c = popupPress((done) => done(visible));
+  const c = overlayPress((done) => done(visible));
   c.advance(6400);
   c.fg(HOME);
   visible = null;
@@ -3400,7 +3242,7 @@ test('#1084: repeated LG Home snapshots cannot exhaust the first IR recovery win
     let start,
       switched = false;
     const c = controller({
-      homePopup(done) {
+      homeSurface(done) {
         if (!switched) c.clock.setTimeout(() => c.fg(LG), 50);
         c.clock.setTimeout(() => {
           const elapsed = c.clock.Date.now() - start;
@@ -3417,7 +3259,7 @@ test('#1084: repeated LG Home snapshots cannot exhaust the first IR recovery win
     c.fg('com.example.video');
     start = c.clock.Date.now();
     irPress(c);
-    // The later recording shows LG at +2319 ms and the first popup
+    // The later recording shows LG at +2319 ms and the first overlay
     // listed at +3588, absent at +7492. Duplicate notices are simulated.
     c.advance(1431);
     c.homeCalls()[1].reply();
@@ -3435,7 +3277,7 @@ test('#1084: repeated LG Home snapshots cannot exhaust the first IR recovery win
   }
 });
 
-test('#1084: recheck IR popup loss when the first context reply overtakes the window read', () => {
+test('#1084: recheck IR overlay loss when the first context reply overtakes the window read', () => {
   for (const result of ['visible', 'lost', 'other', 'back']) {
     let start,
       staleRead = false;
@@ -3444,7 +3286,7 @@ test('#1084: recheck IR popup loss when the first context reply overtakes the wi
       foregroundRead(done) {
         c.clock.setTimeout(() => done(LG), 117);
       },
-      homePopup(done) {
+      homeSurface(done) {
         const elapsed = c.clock.Date.now() - start;
         if (elapsed < 2787) return done(false);
         if (elapsed < 6947) return done(true);
@@ -3482,9 +3324,9 @@ test('#1084: recheck IR popup loss when the first context reply overtakes the wi
   }
 });
 
-test('#1084: sustained early popup loss recovers before the cold retry', () => {
+test('#1084: sustained early overlay loss recovers before the cold retry', () => {
   let visible = false;
-  const c = controller({ homePopup: (done) => done(visible) });
+  const c = controller({ homeSurface: (done) => done(visible) });
   c.fg('fixture.player');
   irPress(c);
   c.advance(380);
@@ -3568,10 +3410,10 @@ test('#1084: a boot transition cannot overrule a fresh app or revive a cancelled
   }
 });
 
-test('#1084: an early probe cannot turn a missing or flickering popup into a cold retry', () => {
+test('#1084: an early probe cannot turn a missing or flickering overlay into a cold retry', () => {
   for (const result of [null, false, true]) {
     let visible = result;
-    const c = popupPress((done) => done(visible));
+    const c = overlayPress((done) => done(visible));
     c.advance(1600);
     visible = false;
     c.advance(550);
@@ -3593,7 +3435,7 @@ test('#1084: early loss cannot revive a dismissed or superseded IR launch', () =
     'other'
   ]) {
     let visible = true;
-    const c = popupPress((done) => done(visible));
+    const c = overlayPress((done) => done(visible));
     c.advance(1600);
     visible = false;
     c.advance(800);
@@ -3642,180 +3484,11 @@ test('#1084: monitor reconnect needs a proven wake, fresh Active and stable LG H
   }
 });
 
-// Exercise the real Helper, renewal broker and WAM renderer together. Only the
-// TV clock, file system, SSAP replies and native window APIs are simulated.
-for (const timing of ['before', 'after'])
-  test(
-    '#1084: obsolete preload reply ' +
-      timing +
-      ' relaunch cannot starve the first physical Home',
-    async (t) => {
-      const events = [];
-      let delayed,
-        pressedAt,
-        activatedAt,
-        handoff,
-        oldReply,
-        cStarted = false;
-      const c = prepareController({
-        initialControl: JSON.stringify({
-          cmd: 'diagnostics-start',
-          nonce: 'd'.repeat(32),
-          expires: 180000
-        }),
-        homePopup: (done) => done(events.at(-1) === 'show'),
-        startupForeground(done) {
-          // The first two reads authorize startup and background preparation.
-          if (cStarted) delayed = done;
-          else done(preservedSource);
-        }
-      });
-      cStarted = true;
-      const { clock, io } = c;
-      const storage = require('./storage-fixture.cjs');
-      const broker = storage.load(
-        require.resolve('../renewal-service/home-control'),
-        storage.create(io)
-      )(io, irChannel.slice(0, irChannel.lastIndexOf('/')), {
-        ribbon: true,
-        now: clock.Date.now,
-        monotonic: clock.Date.now,
-        later: clock.setTimeout
-      });
-      const doc = new EventTarget();
-      let mode;
-      doc.documentElement = doc.body = {
-        setAttribute: (_, v) => {
-          mode = v;
-        }
-      };
-      c.homeCalls()[0].reply();
-      const win = Object.assign(new EventTarget(), {
-        document: doc,
-        HomePresentation: require('../launcher/home-presentation'),
-        ThemeManager: { current: () => ({ id: 'builtin:classic' }) },
-        localStorage: { getItem: () => null },
-        close: () => events.push('close'),
-        webOSSystem: {
-          launchParams: c.homeCalls()[0].request.params,
-          activate() {
-            events.push('show');
-            activatedAt = clock.Date.now();
-          },
-          hide: () => events.push('hide')
-        },
-        PalmServiceBridge: class {
-          call(uri, raw) {
-            if (uri.endsWith('/presentationHandoff')) {
-              handoff = this;
-              this.lease = JSON.parse(raw);
-              assert.equal(this.lease.subscribe, true);
-              this.onservicecallback(
-                JSON.stringify({
-                  returnValue: true,
-                  subscribed: true,
-                  session: this.lease.session,
-                  generation: this.lease.generation
-                })
-              );
-              return;
-            }
-            assert.ok(uri.endsWith('/ribbonPresentationContext'));
-            broker('presentationContext', {}).then((reply) => {
-              oldReply = reply;
-              if (!this.cancelled)
-                this.onservicecallback(JSON.stringify(reply));
-            });
-          }
-          cancel() {
-            this.cancelled = true;
-          }
-        }
-      });
-      for (const file of ['page-visibility', 'no-root-window']) {
-        vm.runInNewContext(
-          fs.readFileSync(require.resolve('../launcher/' + file), 'utf8'),
-          { ...clock, window: win, document: doc }
-        );
-      }
-      win.installNoRootWindow((uri, payload, callback) => {
-        if (uri.endsWith('/presentationDismissed')) {
-          assert.equal(payload.generation, handoff.lease.generation);
-          return;
-        }
-        assert.ok(uri.endsWith('/ribbonPresentationContext'));
-        broker('presentationContext', payload).then(callback);
-      });
-      doc.dispatchEvent(new Event('ribbon-rendered'));
-      // Place a background read across the launch. The issue's offsets
-      // anchor the LG transition, SAM reply and assumed WAM delivery.
-      c.advance(40);
-      pressedAt = clock.Date.now();
-      irPress(c);
-      c.advance(380);
-      assert.equal(typeof delayed, 'function');
-      c.fg(LG);
-      c.advance(186);
-      c.homeCalls()[1].reply();
-      if (timing === 'before') delayed(preservedSource);
-      c.advance(241);
-      await new Promise((resolve) => setImmediate(resolve));
-      doc.dispatchEvent(
-        Object.assign(new Event('webOSRelaunch'), {
-          detail: c.homeCalls()[1].request.params
-        })
-      );
-      if (timing === 'after') delayed(preservedSource);
-      // Let Promise continuations run between timer turns.
-      for (let ms = 0; ms < 4000; ms += 5) {
-        await new Promise((resolve) => setImmediate(resolve));
-        c.advance(5);
-      }
-      c.advance(6000); // Include the remaining IR fallback window.
-      assert.deepEqual(events, ['show']);
-      t.diagnostic(
-        'activation after ' + (activatedAt - pressedAt) + ' virtual ms'
-      );
-      assert.ok(activatedAt - pressedAt < 1800);
-      assert.deepEqual(Object.keys(oldReply).sort(), [
-        'id',
-        'returnValue',
-        'superseded'
-      ]);
-      assert.equal(oldReply.returnValue, false);
-      assert.equal(oldReply.superseded, true);
-      const trace = c.logs.filter(
-        (event) => event.trigger === 'presentation-context'
-      );
-      assert.deepEqual(
-        trace.map((event) => [event.launchSequence, event.contextState]),
-        [
-          [0, 'requested'],
-          [0, 'superseded'],
-          [1, 'requested'],
-          [1, 'replied']
-        ]
-      );
-      assert.equal(mode, 'full');
-      assert.equal(c.homeCalls().length, 2, 'one preload and one launch only');
-      // The next shortcut is an independent operation on the same popup.
-      observedCard(c, LG, handoff.lease.generation);
-      observedCard(c, 'netflix', handoff.lease.generation);
-      const event = JSON.parse(c.files.get(handoffPath));
-      assert.equal(event.session, handoff.lease.session);
-      assert.equal(event.generation, handoff.lease.generation);
-      handoff.onservicecallback(
-        JSON.stringify({ returnValue: true, subscribed: true, ...event })
-      );
-      assert.deepEqual(events, ['show', 'hide']);
-      assert.equal(handoff.cancelled, true);
-    }
-  );
-
 test('#1084: a superseded context must never overwrite a newer response', () => {
   let delayed,
     started = false;
-  const c = prepareController({
+  const c = controller({
+    bound: true,
     startupForeground: (done) => {
       if (started) delayed = done;
       else done(preservedSource);
@@ -3827,7 +3500,7 @@ test('#1084: a superseded context must never overwrite a newer response', () => 
   assert.equal(typeof delayed, 'function');
   irPress(c);
   c.fg(LG);
-  c.homeCalls()[1].reply();
+  c.homeCalls()[0].reply();
   requestIrContext(c, 'b'.repeat(32));
   c.advance(80);
   const latest = c.files.get(irChannel + 'response.json');
@@ -3842,7 +3515,7 @@ test('#1084: a superseded context must never overwrite a newer response', () => 
 for (const arrival of [380, 701, 940]) {
   test('#1084: first IR window survives LG Home at +' + arrival + ' ms', () => {
     let visible = false;
-    const c = controller({ homePopup: (done) => done(visible) });
+    const c = controller({ homeSurface: (done) => done(visible) });
     c.fg('com.example.video');
     const start = c.clock.Date.now();
     irPress(c);
@@ -4137,16 +3810,16 @@ for (const twoPackage of [true, false]) {
       'repeated Home retains the frame over the same card only',
     () => {
       const c = controller({ twoPackage });
-      const first = physicalPopup(c, 'com.example.video');
+      const first = physicalOverlay(c, 'com.example.video');
       c.advance(3000);
-      const next = physicalPopup(c, 'com.example.video');
+      const next = physicalOverlay(c, 'com.example.video');
       assert.equal(first.generation === next.generation, twoPackage);
       assert.equal(
         c.homeCalls().at(-1).request.params.cytvHome.previousFrame,
         twoPackage ? undefined : first.generation
       );
       c.advance(3000);
-      const changed = physicalPopup(c, 'youtube.leanback.v4');
+      const changed = physicalOverlay(c, 'youtube.leanback.v4');
       assert.notEqual(changed.generation, next.generation);
       assert.equal(
         c.homeCalls().at(-1).request.params.cytvHome.previousFrame,
@@ -4243,7 +3916,7 @@ test('#1084: retain a late renderer outcome before a retry replaces it', () => {
     'already read'
   ]) {
     let visible = true;
-    const c = controller({ homePopup: (done) => done(visible) });
+    const c = controller({ homeSurface: (done) => done(visible) });
     c.fg('com.example.video');
     c.command('diagnostics-start');
     irPress(c);
@@ -4300,7 +3973,7 @@ test('#1179: refusing a retired physical launch preserves only a fresh press on 
       'reset',
       'expired',
       'stop',
-      'popup',
+      'overlay',
       'unknown'
     ]) {
       const c = controller({ twoPackage: true });
@@ -4322,7 +3995,7 @@ test('#1179: refusing a retired physical launch preserves only a fresh press on 
       if (action === 'expired') c.advance(2501);
       if (action === 'stop')
         c.files.set(c.dir + 'control.json', '{"cmd":"stop"}');
-      if (action === 'popup')
+      if (action === 'overlay')
         c.fg('com.example.other', { appId: 'com.example.other' });
       assert.equal(c.homeCalls().length, 2);
       old.reply(action === 'unknown' ? null : false);
@@ -4346,7 +4019,7 @@ test('#1179: refusing a retired physical launch preserves only a fresh press on 
 });
 
 test('#1179: a late wake acknowledgement waits for settlement after a confirmed takeover', () => {
-  const c = controller({ homePopup: (done) => done(false) });
+  const c = controller({ homeSurface: (done) => done(false) });
   c.resume();
   c.fg(HOME);
   c.advance(100);
@@ -4380,17 +4053,17 @@ test('#1182: a G6 two-card baseline authorizes only a subsequent matching AirPla
     const ordinary = mode === 'ordinary';
     const grant = ordinary
       ? c.ribbonControl('handoffSession')
-      : physicalPopup(c, LIVE_TV);
+      : physicalOverlay(c, LIVE_TV);
     const generation = ordinary ? undefined : grant.generation;
     const pair = {
       tunerPair: true,
       generation: mode === 'missing' ? undefined : generation,
       observedAt: c.clock.Date.now()
     };
-    c.popupObserver()(pair);
+    c.overlayObserver()(pair);
     c.advance(mode === 'physical' ? 65000 : 500);
     assert.equal(pauses, 0);
-    c.popupObserver()(
+    c.overlayObserver()(
       mode === 'repeat'
         ? pair
         : {
@@ -4408,11 +4081,14 @@ test('#1182: a G6 two-card baseline authorizes only a subsequent matching AirPla
   }
 });
 
-test('early popup Back cancels the matching automatic retry over LG only', () => {
+test('early overlay Back cancels the matching automatic retry over LG only', () => {
   for (const reason of ['wake', 'return'])
     for (const twoPackage of [false, true])
       for (const stale of [false, true]) {
-        const c = controller({ twoPackage, homePopup: (done) => done(false) });
+        const c = controller({
+          twoPackage,
+          homeSurface: (done) => done(false)
+        });
         c.fg('com.example.video');
         if (reason === 'wake') c.power({ state: 'Active Standby' });
         c.fg(LG);
@@ -4526,7 +4202,7 @@ test('#1179: a retired refusal during the next IR delay leaves the original time
       'input',
       'lost',
       'stop',
-      'popup',
+      'overlay',
       'app',
       'reset',
       'emergency'
@@ -4547,7 +4223,7 @@ test('#1179: a retired refusal during the next IR delay leaves the original time
       if (action === 'sleep') c.power({ state: 'Suspend' });
       if (action === 'input') send('INPUT_WAIT');
       if (action === 'lost') send('IR_LOST');
-      if (action === 'popup')
+      if (action === 'overlay')
         c.fg('com.example.other', { appId: 'com.example.other' });
       if (action === 'stop')
         c.files.set(c.dir + 'control.json', '{"cmd":"stop"}');

@@ -106,7 +106,7 @@ JavaScript preserves query strings and fragments and handles unknown paths
 through the custom 404 page. The redirect list is independent of site releases.
 Publish Homebrew catalogs only on cytv.click.
 
-- [Ribbon presentation](RIBBON-PRESENTATION.md): the single full-screen Home lifecycle, own wallpaper and acceptance scope.
+- [Ribbon presentation](RIBBON-PRESENTATION.md): Home CARD, Overlay routing and acceptance scope.
 
 - [Single Home C3 regression QA, 2026-11-05](../history/2026-11-05-single-home-regressions.md)
 

@@ -77,8 +77,6 @@ def parser(desktop=False):
     result.add_argument('--edition', choices=('no-root', 'root'))
     result.add_argument('--home-scenario', choices=tuple(home_scenarios.SCENARIOS),
                         help=i18n.translate('Select a Home diagnostic scenario'))
-    result.add_argument('--home-window', choices=('popup', 'fullscreen'),
-                        help=i18n.translate('Home window (No-root, Developer Mode)'))
     result.add_argument('--tv-name', type=home_screen_name_arg, help=i18n.translate('Home screen name (Root Edition only)'))
     result.add_argument('--connection', choices=('root-ssh',), help=i18n.translate('No-root: use existing root SSH without Developer Mode'))
     result.add_argument('--root-variant', choices=('node012-beta',), help=argparse.SUPPRESS)
@@ -416,11 +414,9 @@ def _validate_before_standalone_modes(args, write):
             or args.connection or args.identity or args.non_interactive or args.yes):
         raise UserError('Start a new No-root connection interactively with the saved TV address.')
     if getattr(args, 'migrate_no_root_from', None) and (args.command != 'install' or args.edition != 'no-root'
-            or args.connection or args.home_window or args.migrate_home or args.reconnect_after_reset
+            or args.connection or args.migrate_home or args.reconnect_after_reset
             or args.non_interactive or args.yes or not args.host):
         raise UserError('Select the saved No-root Developer Mode TV and confirm the migration interactively.')
-    if args.home_window and (args.command != 'install' or args.edition == 'root' or args.connection):
-        raise UserError('--home-window requires No-root installation with Developer Mode.')
     if args.tv_name is not None and args.command != 'install':
         raise UserError('--tv-name applies only to installation.')
     if args.home_scenario and args.command != 'home-diagnostics':
@@ -437,27 +433,7 @@ def _validate_before_standalone_modes(args, write):
 
 
 def _approve_versions(installer, args, ask, write):
-    profile = installer.profile
-    developer = profile['edition'] == 'no-root' and not profile.get('connection')
-    review = ask
-    if developer:
-        installer.home_window = args.home_window or installer.home_window
-        if write.frontend == 'desktop' and not args.yes:
-            write.option(installer.home_window, 'Full-screen Home')
-
-            def review(question):
-                value = ask(question)
-                if value in ('fullscreen', 'popup'):
-                    installer.home_window = value
-                    return 'y'
-                return value
-        elif installer.home_window == 'fullscreen':
-            write('Full-screen Home')
-    if not args.yes and not prompts.confirm('Install these versions?', review, write, default=True):
-        return False
-    if developer:
-        installer.tv_info['home_window'] = installer.home_window
-    return True
+    return args.yes or prompts.confirm('Install these versions?', ask, write, default=True)
 
 
 def _run(args, ask, write, connect, secret, search, inspect, payload_root, check_updates):
@@ -580,8 +556,6 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             tv_info['partial_profile_observation'] = True
             # Root status can stage support code and ordinary status may
             # reconcile receipts. Partial selection only admits SSH metadata.
-        if args.home_window and (profile['edition'] != 'no-root' or profile.get('connection')):
-            raise UserError('--home-window requires No-root installation with Developer Mode.')
         if args.tv_name is not None and profile['edition'] != 'root':
             raise UserError('--tv-name requires Root Edition.')
         desktop_install = desktop and args.command == 'install' and not args.non_interactive
@@ -860,7 +834,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             migration_pin = None
             guided = (args.command == 'install' and not args.migrate_no_root_from
                       and not args.yes and not args.non_interactive and not args.reconnect_after_reset
-                      and not args.home_window and not args.tv_name and profile['edition'] == 'no-root'
+                      and not args.tv_name and profile['edition'] == 'no-root'
                       and not profile.get('connection') and manifest.get('canonical_root') is True
                       and manifest.get('unified_no_root') is True and not store.pending(profile)
                       and not manifest.get('single_tile') and not partial)
@@ -1131,7 +1105,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 if profile['edition'] == 'no-root' and manifest.get('unified_no_root') and not pending:
                     from . import unified_no_root
                     from .outcomes import START_HELPER, summary
-                    if args.home_window or args.migrate_home or args.tv_name or manifest.get('single_tile'):
+                    if args.migrate_home or args.tv_name or manifest.get('single_tile'):
                         raise UserError('Use the installer for the installed Clean Your TV version.')
                     phase = 'install-packages'
                     if not unified_no_root.install(installer, ask, write, args.yes):

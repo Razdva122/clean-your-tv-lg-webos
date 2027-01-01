@@ -143,9 +143,9 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
         configure(files, native=native_split)
         overlay = compile_web(overlay_files(files))
     elif companions_enabled:
-        from ribbon.package_home import configure_root_window, limit_root_screensaver, popup_files
+        from ribbon.package_home import configure_root_window, limit_root_screensaver, compatibility_files
         limit_root_screensaver(files)
-        popup = compile_web(popup_files(files, version, compatibility=True))
+        popup = compile_web(compatibility_files(files, version))
         # The close-only entry needs no polyfills and loads no other code.
         polyfills = b'<script src="compat-polyfills.js"></script>'
         if popup['index.html'].count(polyfills) != 1:
@@ -190,6 +190,10 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
         if SERVICE_SOURCE.is_symlink() or path.is_symlink() or not path.is_file():
             raise ValueError('Missing or indirect service source: ' + service_file)
         payload[service_prefix + service_file] = path.read_bytes()
+    if split_overlay:
+        # Keep the fixed service inventory for recovery. No presentation
+        # observer or retirement endpoint is needed for an independent Overlay.
+        payload[service_prefix + 'presentation-context.js'] = b'module.exports = function () { return null; };\n'
     from startup_hook import packaged_content
     payload['usr/palm/applications/'+app_id+'/startup.sh']=packaged_content(app_id)
     from scripts.theme_receiver import inject

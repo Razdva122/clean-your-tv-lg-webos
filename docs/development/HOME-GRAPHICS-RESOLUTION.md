@@ -61,13 +61,10 @@ false or exact `false` defaults to 1280×720. Missing, denied or malformed capab
 stops the operation without guessing. Status and retained recovery remain available
 without a new capability query.
 
-### No-root popup coverage
+### No-root output coverage
 
 On a verified non-UHD **Developer Mode** install, read the current graphics
-output before choosing the Home and Ribbon pair. The native popup can keep its
-source dimensions even when a regular card is scaled to fill the display.
-Fitting the browser content alone cannot enlarge that surface. See the
-[W22L investigation and acceptance gaps](../history/2026-12-15-issue1096-popup.md).
+output before choosing the matching Home CARD and Overlay packages.
 
 The installer sends a bounded Node program through the existing SSH session.
 It connects to the local Wayland socket `/tmp/xdg/wayland-0`, enumerates at
@@ -80,7 +77,7 @@ normal orientation and unit scale changes the selection to the existing
 1080p pair. A portrait auxiliary output is allowed. A 720p output, missing
 access, unsupported protocol, incomplete result or ambiguous layout keeps
 the default 720p pair. Model, SDK, firmware and panel dimensions play no role.
-See `tv.popup_output` and `tv.graphics_resolution` in the installation report.
+See `tv.compositor_output` and `tv.graphics_resolution` in the installation report.
 The observation cannot confirm how WAM sized the new window.
 
 Root, No-root over Root SSH, signed update feeds and retained recovery keep

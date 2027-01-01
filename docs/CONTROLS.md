@@ -89,18 +89,10 @@ remove stop files to force activation.
 
 ## Back, app exits and startup
 
-With **Ribbon** selected and confirmed in **Settings → Themes**, press Home from a compatible full-screen app or HDMI input on a supported TV to show the strip over the current picture. Press Back to dismiss the strip and return control to the same app or input. Opening Home normally shows your saved wallpaper and cards. Root with compositor routing opens Home full-screen. See [Ribbon over applications](THEMES.md#ribbon-over-applications) and the [v1.32.0 release notes](RELEASE-1.32.0.md).
-
-**Single Home in 1.8.2:** Ribbon is an ordinary theme of the same
-full-screen Home in both editions, with its own background. Home opens or
-reactivates that window. Back closes menus/editing first; on the input shelf it
-returns focus to the app cards. It does not dismiss a transparent bar or reveal
-video/HDMI underneath. Selecting an app uses normal TV app switching, without
-Home forcing its own window to close. See the [1.8.2 tested scope and known limits](RELEASE-1.8.2.md); new candidate artifacts need their own affected acceptance.
+With **Ribbon** selected and confirmed in **Settings → Themes**, press Home from a compatible full-screen app or HDMI input on a supported TV to show the strip over the current picture. Press Back to dismiss the strip and return control to the same app or input. Opening Home normally shows your saved wallpaper and cards. See [Ribbon over applications](THEMES.md#ribbon-over-applications) and the [v1.32.0 release notes](RELEASE-1.32.0.md).
 
 The Back button follows the current app and LG firmware. To visit LG Home once,
-choose **Open LG Home once** in Home settings. In No-root, Clean Your TV releases its
-popup after LG Home accepts the request. The next Home visit restores your saved
+choose **Open LG Home once** in Home settings. The next Home visit restores your saved
 card focus. Use triple Home to stop Home control.
 In [Home Chooser mode](INSTALL.md#home-chooser), select **Clean Your TV Home**
 in Home Chooser. Settings hides **Change Home** and its startup choices. To switch

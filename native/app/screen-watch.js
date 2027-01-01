@@ -5,9 +5,10 @@ var fs = require('fs'),
   foregroundUri = 'ssap://com.webos.applicationManager/getForegroundAppInfo',
   backPrefix = 'home-layout-after-back-',
   pausePrefix = 'cytv-home-pause-',
-  popupPrefix = 'cytv-ir-popup-',
-  cardPrefix = 'cytv-popup-card-',
+  surfacePrefix = 'cytv-ir-surface-',
+  cardPrefix = 'cytv-overlay-card-',
   diagnosticPrefix = 'cytv-foreground-windows-';
+var ribbonOverlay = 'click.cytv.overlay';
 var fullHome = 'com.webos.app.fullhome',
   stockHome = 'com.webos.app.home';
 // Only the reported CARD/HOME layout establishes an app or Home transition.
@@ -40,19 +41,20 @@ function windowForeground(windows) {
   if (card && home && card.displayId !== home.displayId) return null;
   return (card || home).appId;
 }
-// A CYTV popup over a single CARD is not a routing origin. Only the
-// popup's own subscription may use the card change to dismiss itself.
-function popupCard(payload) {
+// A CYTV overlay over a single CARD is not a routing origin. Only the
+// overlay's own subscription may use the card change to dismiss itself.
+function overlayCard(payload) {
   var list = payload.foregroundAppInfo;
   if (!Array.isArray(list) || list.length < 2 || list.length > 3) return;
   for (var i = 0; i < list.length; i++) {
-    var popup = list[i];
-    if (!popup || popup.windowType !== '_WEBOS_WINDOW_TYPE_POPUP') continue;
+    var overlay = list[i];
+    if (!overlay || overlay.windowType !== '_WEBOS_WINDOW_TYPE_OVERLAY')
+      continue;
     if (
-      popup.appId !== 'com.gathin.tvhome' ||
-      popup.hidden === true ||
-      popup.obscured === true ||
-      popup.visible === false
+      overlay.appId !== ribbonOverlay ||
+      overlay.hidden === true ||
+      overlay.obscured === true ||
+      overlay.visible === false
     )
       return;
     var underlay = list.slice();
@@ -68,11 +70,11 @@ function popupCard(payload) {
           (item.viewType === undefined || item.viewType === 'normal')
         );
       }) ||
-      popup.displayId !== underlay[0].displayId ||
-      (payload.appId && payload.appId !== popup.appId && payload.appId !== id)
+      overlay.displayId !== underlay[0].displayId ||
+      (payload.appId && payload.appId !== overlay.appId && payload.appId !== id)
     )
       return;
-    var hint = popup.params && popup.params.cytvHome;
+    var hint = overlay.params && overlay.params.cytvHome;
     if (
       hint !== undefined &&
       (!hint || !Number.isSafeInteger(hint.generation) || hint.generation < 0)
@@ -80,21 +82,26 @@ function popupCard(payload) {
       return;
     return {
       appId: id,
-      displayId: popup.displayId,
+      displayId: overlay.displayId,
       generation: hint ? hint.generation : undefined
     };
   }
 }
-// Only the popup's private observer may use an LG panel overlay. The shared
+// Only the overlay's private observer may use an LG panel overlay. The shared
 // foreground stream must never turn it into an app switch or Back origin.
 function handoffWindow(payload) {
   var list = payload.foregroundAppInfo;
-  // A resident LG HOME may accompany the single CARD and CYTV popup.
+  // A resident LG HOME may accompany the single CARD and CYTV overlay.
   if (!Array.isArray(list) || list.length < 3 || list.length > 4)
-    return popupCard(payload);
+    return overlayCard(payload);
   for (var i = 0; i < list.length; i++) {
     var item = list[i];
-    if (!item || item.windowType !== '_WEBOS_WINDOW_TYPE_OVERLAY') continue;
+    if (
+      !item ||
+      item.appId === ribbonOverlay ||
+      item.windowType !== '_WEBOS_WINDOW_TYPE_OVERLAY'
+    )
+      continue;
     if (
       (item.appId !== 'com.palm.app.settings' &&
         item.appId !== 'com.webos.app.quicksettings' &&
@@ -107,7 +114,7 @@ function handoffWindow(payload) {
       return;
     var pair = list.slice();
     pair.splice(i, 1);
-    var card = popupCard({
+    var card = overlayCard({
       appId: payload.appId === item.appId ? undefined : payload.appId,
       foregroundAppInfo: pair
     });
@@ -119,25 +126,25 @@ function handoffWindow(payload) {
   // reliable foreground origin. Only the private observer may confirm
   // this exact stack as a baseline for incoming AirPlay.
   if (list.length === 3) {
-    var lg, tuner, popup;
+    var lg, tuner, overlay;
     for (var j = 0; j < list.length; j++) {
       var win = list[j];
       if (!win) return;
       if (win.appId === stockHome) lg = win;
       if (win.appId === 'com.webos.app.livetv') tuner = win;
-      if (win.appId === 'com.gathin.tvhome') popup = win;
+      if (win.appId === ribbonOverlay) overlay = win;
     }
     if (
       lg &&
       tuner &&
-      popup &&
+      overlay &&
       (!payload.appId ||
         payload.appId === lg.appId ||
         payload.appId === tuner.appId ||
-        payload.appId === popup.appId)
+        payload.appId === overlay.appId)
     ) {
-      var pair = popupCard({ foregroundAppInfo: [lg, popup] });
-      if (pair && popupCard({ foregroundAppInfo: [tuner, popup] }))
+      var pair = overlayCard({ foregroundAppInfo: [lg, overlay] });
+      if (pair && overlayCard({ foregroundAppInfo: [tuner, overlay] }))
         return {
           tunerPair: true,
           displayId: pair.displayId,
@@ -145,10 +152,10 @@ function handoffWindow(payload) {
         };
     }
   }
-  return popupCard(payload);
+  return overlayCard(payload);
 }
 // Return only a routing fact. Do not retain the list or log other apps.
-function currentHomePopup(payload, generation, ribbonSource) {
+function currentHomeSurface(payload, generation, ribbonSource) {
   if (
     !payload ||
     (payload.returnValue !== undefined && payload.returnValue !== true)
@@ -183,10 +190,13 @@ function currentHomePopup(payload, generation, ribbonSource) {
     payload.appId !== stockHome &&
     payload.appId !== fullHome
   )
-    return payload.appId === 'com.gathin.tvhome' ? true : 'other';
+    return payload.appId === 'com.gathin.tvhome' ||
+      payload.appId === ribbonOverlay
+      ? true
+      : 'other';
   var windows = payload.foregroundAppInfo,
     card,
-    popup;
+    overlay;
   if (!Array.isArray(windows) || !windows.length || windows.length > 16)
     return null;
   // A resident LG HOME window can sit behind a newly opened CARD even
@@ -220,17 +230,17 @@ function currentHomePopup(payload, generation, ribbonSource) {
       card = item;
     }
     if (
-      item.appId === 'com.gathin.tvhome' &&
-      item.windowType === '_WEBOS_WINDOW_TYPE_POPUP'
+      item.appId === ribbonOverlay &&
+      item.windowType === '_WEBOS_WINDOW_TYPE_OVERLAY'
     ) {
       var hint = item.params && item.params.cytvHome;
-      if (popup || (hint && hint.generation !== generation)) return null;
-      popup = item;
+      if (overlay || (hint && hint.generation !== generation)) return null;
+      overlay = item;
     }
   }
   if (!card)
-    return popup && windows.length === 1 && !payload.appId ? true : null;
-  return !!popup && popup.displayId === card.displayId;
+    return overlay && windows.length === 1 && !payload.appId ? true : null;
+  return !!overlay && overlay.displayId === card.displayId;
 }
 // Local self-connection: the TV rejects loopback, but accepts its own LAN address.
 // Never accepts a remote endpoint or launches anything itself.
@@ -252,12 +262,12 @@ module.exports = function (
     registered = false,
     pending = null,
     pauseReplies = [],
-    popupRequest = null,
+    surfaceRequest = null,
     cardId = null,
     cardRead = null,
     cardObserver = null,
     cardDiagnostic = null,
-    popupSeen = false,
+    overlaySeen = false,
     displacedId = null,
     diagnosticId = null,
     diagnosticRead = null,
@@ -341,31 +351,31 @@ module.exports = function (
   }
   // Optional, one-shot SSAP read. Never compete for the foreground slot
   // used by the renderer.
-  function settlePopup(value) {
-    var request = popupRequest;
+  function settleSurface(value) {
+    var request = surfaceRequest;
     if (!request) return;
-    popupRequest = null;
+    surfaceRequest = null;
     clearTimeout(request.timer);
     request.done(value);
   }
-  function homePopup(done, generation, ribbonSource) {
+  function homeSurface(done, generation, ribbonSource) {
     if (
       !registered ||
       !socket ||
       closed ||
-      popupRequest ||
+      surfaceRequest ||
       requestSequence >= 9007199254740991
     )
       return done(null);
     var request = {
-      id: popupPrefix + ++requestSequence,
+      id: surfacePrefix + ++requestSequence,
       ribbonSource: ribbonSource,
       done: done,
       generation: generation
     };
-    popupRequest = request;
+    surfaceRequest = request;
     request.timer = setTimeout(function () {
-      if (popupRequest === request) settlePopup(null);
+      if (surfaceRequest === request) settleSurface(null);
     }, 400);
     try {
       socket.send(
@@ -377,7 +387,7 @@ module.exports = function (
         })
       );
     } catch (ignore) {
-      if (popupRequest === request) settlePopup(null);
+      if (surfaceRequest === request) settleSurface(null);
     }
   }
   // The recorder must never occupy a routing, IR retry or renderer slot.
@@ -475,10 +485,10 @@ module.exports = function (
       cardState('read-failed');
     }
   }
-  function setPopupObserver(callback, report) {
+  function setOverlayObserver(callback, report) {
     cancelCardRead();
     unsubscribeWindows(cardId);
-    popupSeen = false;
+    overlaySeen = false;
     cardId = callback ? subscribeWindows(cardPrefix) : null;
     cardObserver = cardId ? callback : null;
     cardDiagnostic = cardId ? report : null;
@@ -619,6 +629,7 @@ module.exports = function (
       backProbed = true;
       backProbeCanRoute =
         !!scalarForeground &&
+        scalarForeground !== ribbonOverlay &&
         scalarForeground !== stockHome &&
         scalarForeground !== fullHome &&
         scalarForeground !== 'com.gathin.tvhome' &&
@@ -702,16 +713,16 @@ module.exports = function (
       }
       if (
         typeof m.id === 'string' &&
-        m.id.indexOf(popupPrefix) === 0 &&
+        m.id.indexOf(surfacePrefix) === 0 &&
         !(m.payload && m.payload.pairingType)
       ) {
-        if (registered && popupRequest && m.id === popupRequest.id)
-          settlePopup(
+        if (registered && surfaceRequest && m.id === surfaceRequest.id)
+          settleSurface(
             m.type === 'response'
-              ? currentHomePopup(
+              ? currentHomeSurface(
                   m.payload,
-                  popupRequest.generation,
-                  popupRequest.ribbonSource
+                  surfaceRequest.generation,
+                  surfaceRequest.ribbonSource
                 )
               : null
           );
@@ -768,16 +779,16 @@ module.exports = function (
           var observed = handoffWindow(m.payload);
           if (!observed) cardState('layout-unconfirmed');
           if (observed) {
-            popupSeen = true;
+            overlaySeen = true;
             confirmCard(observed);
           } else if (
-            popupSeen &&
+            overlaySeen &&
             windowForeground(m.payload.foregroundAppInfo)
           ) {
             // Ordinary startup windows may close without a physical Home
             // dismissal message. Retire only this optional subscription.
             cardState('retired');
-            setPopupObserver(null);
+            setOverlayObserver(null);
           }
         }
         return;
@@ -911,7 +922,7 @@ module.exports = function (
           s.send(JSON.stringify({ type: 'unsubscribe', id: 'foreground' }));
           onForeground(null); // Do not join transitions across subscription snapshots.
         }
-        var card = !active && popupCard(m.payload);
+        var card = !active && overlayCard(m.payload);
         m = { id: 'foreground', type: 'response', payload: { appId: active } };
       } else if (
         m.id === 'foreground' &&
@@ -1022,7 +1033,7 @@ module.exports = function (
       pauseReplies.length = 0;
       settle(null);
       onReset();
-      settlePopup(null);
+      settleSurface(null);
       finishDiagnosticRead(null);
       log({ event: 'screen-watch-disconnected', code: code });
       later();
@@ -1031,8 +1042,8 @@ module.exports = function (
   connect();
   return {
     foreground: foreground,
-    homePopup: homePopup,
-    setPopupObserver: setPopupObserver,
+    homeSurface: homeSurface,
+    setOverlayObserver: setOverlayObserver,
     readDiagnosticWindows: readDiagnosticWindows,
     pausePlayback: pausePlayback,
     probeHomeLayout: function (current) {
@@ -1047,7 +1058,7 @@ module.exports = function (
       clearTimeout(retry);
       if (cleanup) cleanup();
       onReset();
-      settlePopup(null);
+      settleSurface(null);
       finishDiagnosticRead(null);
       if (socket) socket.terminate();
     }

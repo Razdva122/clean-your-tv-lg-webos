@@ -270,7 +270,7 @@ def selected_packages(installer):
     if not resolution:
         raise UserError('TV graphics capability could not be verified. Installation has not started.',
                         reason_code='graphics-unverified')
-    resolution = graphics.popup_resolution(resolution, installer.profile, installer.remote, installer.tv_info)
+    resolution = graphics.compositor_resolution(resolution, installer.profile, installer.remote, installer.tv_info)
     installer.tv_info['graphics_resolution'] = resolution
     try:
         return packages(installer, resolution)
