@@ -26,6 +26,7 @@ ROOT_SSH_PRIVATE = '/tmp/.cytv-installer-root'
 ROOT_SSH_PUBLIC = '/var/lib/clean-your-tv-installer'
 ROOT_SSH_DISK = ROOT_SSH_PUBLIC + '/private'
 APPS = ('com.local.nativehome', 'com.gathin.tvhome')
+MIGRATION_FILES = ['overlay.ipk', 'launcher.ipk', 'helper.ipk']
 
 # Read-only selection before pending. Never rediscover a root for recovery.
 STORAGE_SELECT = r'''
@@ -551,6 +552,10 @@ PACKAGED_STATE_PROGRAM = PROGRAM.replace(
 
 def installation_components(screensaver=False, tile=False, maintenance=None, ribbon=False):
     from .package import TILE_APP, TILE_FILES
+    if maintenance in (['launcher.ipk', 'overlay.ipk', 'helper.ipk'], ['overlay.ipk'], MIGRATION_FILES) and not (screensaver or tile or ribbon):
+        from .package_identity import HOME, HELPER, HOME_OVERLAY
+        slots = {'launcher.ipk': HOME, 'overlay.ipk': HOME_OVERLAY, 'helper.ipk': HELPER}
+        return [(slots[name], name) for name in maintenance]
     if maintenance == ['launcher.ipk', 'helper.ipk'] and not (screensaver or tile or ribbon):
         from .package_identity import HOME, HELPER
         return [(HOME, 'launcher.ipk'), (HELPER, 'helper.ipk')]
@@ -620,18 +625,24 @@ def _source_for_plan(plan, root_ssh):
                       plan.get('maintenance'), plan.get('ribbon') is True)
 
 
-def make_plan(operation, diagnostic_id, action, artifacts, versions, public_root=PUBLIC_ROOT, configuration_sha256=None, root_ssh=False, private_root=None, root_handoff=None, setup_start=None, configuration_directory=None, maintenance=None):
+def make_plan(operation, diagnostic_id, action, artifacts, versions, public_root=PUBLIC_ROOT, configuration_sha256=None, root_ssh=False, private_root=None, root_handoff=None, setup_start=None, configuration_directory=None, maintenance=None, migration_sha256=None):
     if root_ssh:
         public_root = ROOT_SSH_PUBLIC
+    if maintenance == MIGRATION_FILES:
+        if root_ssh or not isinstance(migration_sha256, str) or not re.fullmatch('[a-f0-9]{64}', migration_sha256):
+            refuse()
+    elif migration_sha256 is not None:
+        refuse()
     slots = []
     include_screensaver = action == 'install' and SCREENSAVER_IPK in artifacts
     from .package import TILE_FILES
     include_tile = action == 'install' and TILE_FILES['no-root'] in artifacts
     include_ribbon = action == 'install' and RIBBON_IPK in artifacts
     if maintenance is not None:
-        pair = maintenance == ['launcher.ipk', 'helper.ipk']
+        unified = maintenance in (['launcher.ipk', 'helper.ipk'],
+                                  ['launcher.ipk', 'overlay.ipk', 'helper.ipk'], ['overlay.ipk'])
         updater = maintenance == ['updater.ipk']
-        if ((root_ssh and not (pair or updater)) or (updater and not root_ssh)
+        if ((root_ssh and not (unified or updater)) or (updater and not root_ssh)
                 or action != 'install' or set(maintenance) != set(artifacts)
                 or setup_start is not None or configuration_directory is not None):
             refuse()
@@ -650,6 +661,8 @@ def make_plan(operation, diagnostic_id, action, artifacts, versions, public_root
                 configuration_sha256=configuration_sha256 or hashlib.sha256(b'{}').hexdigest())
     if maintenance is not None:
         plan['maintenance'] = maintenance
+    if migration_sha256:
+        plan['migration_sha256'] = migration_sha256
     if include_screensaver:
         plan['screensaver'] = True
     if include_tile:
@@ -856,17 +869,18 @@ def inspect_root_ssh_storage(installer, bundles, ramfs):
     invoke(installer.remote, plan, 'storage-inspect')
 
 
-def begin(installer, action, artifacts, versions, expected, configuration, setup_activation=False, ramfs=False, maintenance=None):
+def begin(installer, action, artifacts, versions, expected, configuration, setup_activation=False, ramfs=False, maintenance=None, migration=None):
     if installer.store.pending(installer.profile):
         refuse()
     operation = uuid.uuid4().hex
+    migration_hash = hashlib.sha256(canonical(migration).encode()).hexdigest() if migration else None
     installer.store.check_capsule_storage(installer.profile)
     # No package request or durable pending receipt until storage is usable.
     root_ssh = installer.profile.get('connection') == 'root-ssh'
     handoff=getattr(installer,'_root_handoff',None)
     selected = root_ssh_storage(installer, ramfs) if root_ssh else None
     check_plan = make_plan(operation, uuid.uuid4().hex, action, artifacts, versions, PUBLIC_ROOT, root_ssh=root_ssh,
-                           private_root=selected, root_handoff=handoff, maintenance=maintenance)
+                           private_root=selected, root_handoff=handoff, maintenance=maintenance, migration_sha256=migration_hash)
     fresh_install = action == 'install'
     review = getattr(installer, 'storage_preflight_review', None) if fresh_install else None
     needs_selection = not root_ssh
@@ -920,17 +934,22 @@ def begin(installer, action, artifacts, versions, expected, configuration, setup
     hd = possible_hd_install({'action': action, 'expected': expected})
     installer.store.begin(installer.profile, 'install' if action == 'install' else 'uninstall',
                           recovery_protocol=PROTOCOL, observer_operation=operation,
-                          expected=expected, versions=versions, **({'hd_only': True} if hd else {}))
+                          expected=expected, versions=versions, **({'hd_only': True} if hd else {}),
+                          **({'maintenance':maintenance} if migration else {}))
     pending = installer.store.pending(installer.profile)
     config_hash=hashlib.sha256(canonical({name:hashlib.sha256(raw).hexdigest() for name,raw in configuration.items()}).encode()).hexdigest()
     configuration_directory = HELPER_STATE if expanded_state else None
     plan = make_plan(operation, pending['diagnostic_id'], action, artifacts, versions, PUBLIC_ROOT,config_hash,
                      root_ssh=root_ssh,private_root=selected,root_handoff=handoff,setup_start=setup_start,
-                     configuration_directory=configuration_directory, maintenance=maintenance)
+                     configuration_directory=configuration_directory, maintenance=maintenance, migration_sha256=migration_hash)
     capsule = dict(schema=1, profile=installer.profile, plan=plan,
                    source=_source_for_plan(plan, root_ssh), expected=expected,
                    artifacts={name: base64.b64encode(raw).decode() for name, raw in artifacts.items()},
                    configuration={name: raw.decode('utf8') for name, raw in configuration.items()})
+    if migration:
+        capsule['migration'] = migration
+        if len(canonical(capsule).encode()) > 190 * 1024 * 1024:
+            refuse()
     digest = installer.store.save_capsule(installer.profile, operation, capsule)
     installer.store.checkpoint(installer.profile, capsule_sha256=digest,
                                **({'setup_cancelled':True} if start_cancelled else {}),
@@ -1014,9 +1033,11 @@ def capsule(installer, pending):
             refuse()
         artifacts = {name: base64.b64decode(raw, validate=True) for name, raw in value['artifacts'].items()}
         config_hash=hashlib.sha256(canonical({name:hashlib.sha256(raw.encode()).hexdigest() for name,raw in value['configuration'].items()}).encode()).hexdigest()
+        migration_hash = hashlib.sha256(canonical(value['migration']).encode()).hexdigest() if 'migration' in value else None
         rebuilt = make_plan(plan['operation'], plan['diagnostic_id'], plan['action'], artifacts, pending['versions'], PUBLIC_ROOT,config_hash,
                             root_ssh=installer.profile.get('connection') == 'root-ssh', private_root=plan.get('private_root'),root_handoff=plan.get('root_handoff'),setup_start=plan.get('setup_start'),
-                            configuration_directory=plan.get('configuration_directory'), maintenance=plan.get('maintenance'))
+                            configuration_directory=plan.get('configuration_directory'), maintenance=plan.get('maintenance'),
+                            migration_sha256=migration_hash)
         rebuilt['source_sha256'] = plan['source_sha256']
         if rebuilt != plan:
             refuse()
@@ -1185,6 +1206,16 @@ def readback(installer, value, index, allow_empty=False):
              if ('/'+app+'/' in name or '/'+app+'.service/' in name or '/'+app+'.renewal/' in name)
              and '/state/' not in name}
     files_match(installer, paths)
+    if 'overlay.ipk' in (plan.get('maintenance') or ()):
+        from .package_identity import HOME, HOME_OVERLAY
+        if app in (HOME, HOME_OVERLAY):
+            expected_type = 'card' if app == HOME else 'overlay'
+            matches = [item for item in observed if item['id'] == app]
+            if len(matches) != 1 or matches[0].get('defaultWindowType') != expected_type:
+                refuse()
+        if plan['maintenance'] == ['overlay.ipk']:
+            from .unified_no_root import verify_repair_source
+            verify_repair_source(installer, value['expected'])
 
 
 def snapshot(installer, value):
@@ -1578,6 +1609,18 @@ def continue_operation(installer, expected_pending, *, initial=False):
                 else:
                     if not initial and value.get('hd_only'):
                         refuse()
+                    if plan.get('maintenance') == MIGRATION_FILES:
+                        from .no_root_migration import before_slot
+                        before_slot(installer, value, index)
+                    elif 'overlay.ipk' in (plan.get('maintenance') or ()):
+                        # A paused operation cannot replace an unrelated package
+                        # that appeared in an unclaimed slot after preflight.
+                        app = plan['slots'][index]['app']
+                        from .unified_no_root import verify_install_slot
+                        verify_install_slot(installer, pending, app)
+                        if plan['maintenance'] == ['overlay.ipk']:
+                            from .unified_no_root import verify_repair_source
+                            verify_repair_source(installer, value['expected'])
                     invoke(installer.remote,plan,'start',index)
                     deadline=time.monotonic()+155
                     while True:
@@ -1599,6 +1642,9 @@ def continue_operation(installer, expected_pending, *, initial=False):
             invoke(installer.remote,plan,'readback',index)
         # Re-read all packages; earlier success is historical, not current state.
         for index in range(len(plan['slots'])):readback(installer,value,index)
+        if plan.get('maintenance') == MIGRATION_FILES:
+            from .no_root_migration import finish
+            finish(installer, value)
         if plan['action']=='install':
             installer.outcome.packages_verified()
             if not plan.get('maintenance'):

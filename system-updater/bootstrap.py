@@ -114,9 +114,12 @@ class LocalQA:
 
     def check(self, engine, candidate):
         items = [engine, *candidate['components']]
+        expected = {'home': 'click.cytv.home', 'helper': 'click.cytv.helper'}
+        if candidate.get('supervisor') == 4:
+            expected['overlay'] = 'click.cytv.overlay'
         if (candidate['edition'] != 'no-root' or candidate['schema'] != 2
                 or {c['name']: c['application'] for c in candidate['components']} !=
-                {'home': 'click.cytv.home', 'helper': 'click.cytv.helper'}
+                expected
                 or not re.fullmatch(r'Unpublished System QA only; source [a-f0-9]{40}; build [1-9][0-9]*:[1-9][0-9]*; artifact [a-f0-9]{64}\.', candidate['notes'])):
             raise ValueError('Expected an unpublished signed pair candidate')
         directory = self.directory()
@@ -309,7 +312,7 @@ class Bootstrap:
             if component['installed'] and version(component['version'])<version(component['installed']):raise ValueError('Component downgrade refused')
         product = version(candidate['release'][1:]) > version(baseline['release'][1:]) and any(c['installed']!=c['version'] for c in components)
         if qa:
-            if not product or seen != {'home', 'helper'} or qa['release'] != candidate['release']:
+            if not product or seen not in ({'home', 'helper'}, {'home','helper','overlay'}) or qa['release'] != candidate['release']:
                 raise ValueError('QA requires a newer pair release')
             source.check(engine, candidate)
         engine_update = offered_engine > installed_engine

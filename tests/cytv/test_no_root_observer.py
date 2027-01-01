@@ -168,7 +168,8 @@ class ObserverProcesses(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=PROCESS_TMP) as directory:
             h = Harness(directory)
             h.plan = observer.make_plan('a'*32, 'b'*32, 'install', {'ribbon.ipk': b'paired'},
-                                        {popup: '2'}, public_root=h.config['public_root'], maintenance=selected)
+                                        {popup: '2'}, public_root=h.config['public_root'], maintenance=selected,
+                                            migration_sha256='a'*64 if selected == observer.MIGRATION_FILES else None)
             self.assertEqual([slot['app'] for slot in h.plan['slots']], [popup])
             h.source = observer.source_for(False, maintenance=selected, ribbon=True)
             h.call('prepare')
@@ -730,6 +731,40 @@ fs.openSync=function(name){
                 self.assertEqual(status['slots'][1]['submission'], 'prepared')
                 call('start', 0)
                 self.assertEqual((root / 'requests').read_text(), 'request\n')
+
+
+@unittest.skipIf(os.name=='nt','The TV observer uses POSIX process and filesystem primitives')
+class SplitDesktopObserver(unittest.TestCase):
+    def test_triple_and_panel_only_recovery_have_independent_receipts_and_no_launch(self):
+        from cytv import unified_no_root as u
+        for selected in (u.TRIPLE_FILES,['overlay.ipk'],observer.MIGRATION_FILES):
+            with self.subTest(selected=selected), tempfile.TemporaryDirectory(dir=PROCESS_TMP) as directory:
+                h = Harness(directory)
+                artifacts = {name:name.encode() for name in selected}
+                versions = dict.fromkeys(u.TRIPLE, '1')
+                h.plan = observer.make_plan('a'*32, 'b'*32, 'install', artifacts, versions,
+                                            public_root=h.config['public_root'], maintenance=selected,
+                                            migration_sha256='a'*64 if selected == observer.MIGRATION_FILES else None)
+                h.source = observer.source_for(False, maintenance=selected)
+                h.call('prepare')
+                self.assertIn('invalid-configuration-step', h.call('config-claim','launch',ok=False))
+                stage = h.root/'public'/('cytv-' + h.plan['operation'])
+                for name, raw in artifacts.items():
+                    (stage/name).write_bytes(raw)
+                    (stage/name).chmod(0o644)
+                if len(selected) > 1:
+                    self.assertIn('predecessor-unverified', h.call('start',2,ok=False))
+                for i in range(len(selected)):
+                    h.call('start',i)
+                    self.assertEqual(h.wait(i)['terminal'],'success')
+                    h.call('readback',i)
+                    h.call('start',i)
+                self.assertEqual((h.root/'requests').read_text().splitlines(),
+                                 [u.TRIPLE[u.TRIPLE_FILES.index(name)] for name in selected])
+                h.call('configured')
+                h.call('release')
+                h.call('retire')
+                self.assertFalse(stage.exists())
 
 
 if __name__ == '__main__':

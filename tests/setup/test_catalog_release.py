@@ -27,7 +27,8 @@ class CatalogTests(unittest.TestCase):
         build = dict(tag=pin['release'], build_source_commit='a'*40, acceptance_build='21:3')
         plan = dict(version=pin['release'][1:], build=dict(source='a'*40, run_id=21, attempt=3),
                     acceptance_build='21:3')
-        self.assertEqual(len(release.pinned_catalog(pin, build['tag'])['sha256']), 14)
+        expected = 17 if 'ipk/overlay.json' in pin['sha256'] else 14
+        self.assertEqual(len(release.pinned_catalog(pin, build['tag'])['sha256']), expected)
         with self.assertRaises(ValueError):
             release.approved_catalog(pin, plan, build)
         result = dict(build='21:3', approved=True, root_setup=True, no_root_setup=True,
@@ -89,3 +90,19 @@ class CatalogTests(unittest.TestCase):
             (root / 'get/apps.json').write_bytes(b'changed')
             with self.assertRaises(ValueError):
                 release.verify_bundle(root, self.record, 'a'*40)
+
+    def test_split_catalog_requires_same_version_distinct_overlay_and_both_cards(self):
+        pin = copy.deepcopy(self.record)
+        hashes = pin['sha256']
+        home, = [name for name in hashes if name.startswith('packages/click.cytv.home_')]
+        overlay = home.replace('.home_', '.overlay_')
+        hashes.update({'ipk/overlay.json': '1'*64, 'ipk/overlay.png': '2'*64, overlay:'3'*64})
+        release.checked_inventory(pin)
+        for key in (overlay, 'ipk/overlay.png', 'ipk/overlay.json'):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                release.checked_inventory(dict(pin, sha256={k:v for k,v in hashes.items() if k != key}))
+        with self.assertRaisesRegex(ValueError, 'distinct'):
+            release.checked_inventory(dict(pin, sha256={**hashes, overlay:hashes[home]}))
+        hashes['packages/click.cytv.overlay_0.0.1_all.ipk'] = hashes.pop(overlay)
+        with self.assertRaisesRegex(ValueError, 'match'):
+            release.checked_inventory(pin)

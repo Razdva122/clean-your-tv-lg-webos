@@ -139,7 +139,21 @@ def write_catalog(output, base, entries, *, setup_version=None, resolution=None,
             from homebrew.pair_identity import CLEAN_HOME as HOME, CLEAN_HELPER as HELPER, CLEAN_WEBOS
             if not pair_setup:
                 raise ValueError('Clean Setup requires standalone pair')
-        if pair_setup and (not setup_version or [c['id'] for c in cards] != [HOME, HELPER]):
+        expected = [HOME, HELPER]
+        if clean and len(cards) == 3:
+            from cytv.package_identity import HOME_OVERLAY
+            expected.insert(1, HOME_OVERLAY)
+            for raw, meta, *_ in entries:
+                prefix = 'usr/palm/applications/' + meta['id'] + '/'
+                files = package.data_files(raw)
+                info = json.loads(files[prefix + 'appinfo.json'])
+                if (type(info.get('cytvTripleOTA')) is not int or info['cytvTripleOTA'] != 1
+                        or type(info.get('cytvSplitOverlay')) is not int or info['cytvSplitOverlay'] != 1
+                        or 'cytvPairOTA' in info or info['id'] != meta['id']
+                        or (info['id'] != HELPER and (info['resolution'] != resolution
+                            or files[prefix + 'apps.js'] != b'window.TV_APPS = {apps:[],inputs:[]};\n'))):
+                    raise ValueError('Unverified public split component')
+        if pair_setup and (not setup_version or [c['id'] for c in cards] != expected):
             raise ValueError('Pair Setup needs exactly Home followed by Home Helper')
         if clean:
             for card in cards:
@@ -184,7 +198,8 @@ def desktop_setup_entry(stage, base, cards, version, resolution, *, pair_setup=F
         assets[name] = (source / 'app' / name).read_bytes()
     assets['style.css'] += b'\n' + (source / 'desktop-setup/style.css').read_bytes()
     assets['components.js'] = setup_script(base, components, pair_setup=pair_setup,
-                                           short=clean and base == 'https://cytv.click')
+                                           short=clean and base == 'https://cytv.click',
+                                           resolution=resolution if clean and len(cards) == 3 else None)
     from scripts.tv_web_build import compile_web
     if pair_setup:
         assets['icon.png'] = (ROOT / 'assets/icons/setup-no-root.png').read_bytes()
@@ -192,6 +207,9 @@ def desktop_setup_entry(stage, base, cards, version, resolution, *, pair_setup=F
     if clean:
         from homebrew.pair_identity import HOME, HELPER
         from cytv.package_identity import ROOT_CONFLICTS
+        if len(components) == 3:
+            from cytv.package_identity import HOME_OVERLAY
+            ROOT_CONFLICTS = tuple(k for k in ROOT_CONFLICTS if k != HOME_OVERLAY)
         # Treat previous standalone apps as conflicts, never read their data.
         anchor = b"          'com.gathin.tvhome.ribbon',"
         if assets['ui.js'].count(anchor) != 1:
@@ -207,7 +225,8 @@ def desktop_setup_entry(stage, base, cards, version, resolution, *, pair_setup=F
     description = ('Install CYTV Home and CYTV Helper using Developer Mode and Homebrew Channel.'
                    if pair_setup else 'Open the desktop component catalog in Homebrew Channel and set up Helper.')
     if clean:
-        description = 'Install Home and Helper through Homebrew Channel, then approve LG pairing.'
+        packages = 'Home, Overlay and Helper' if len(cards) == 3 else 'Home and Helper'
+        description = 'Install ' + packages + ' through Homebrew Channel, then approve LG pairing.'
     return raw, info, assets['icon.png'], sum(map(len, files.values())), 'all', description
 
 

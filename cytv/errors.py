@@ -151,6 +151,8 @@ class TVRejected(UserError):
                           and reply.get('returnValue') is False and type(reply.get('errorCode')) is int)
         self.ribbon_not_running = (closing_ribbon and reply['errorCode'] == 40
                                    and reply.get('errorText') == 'com.gathin.tvhome.ribbon is not running')
+        self.overlay_not_running = (closing_ribbon and reply['errorCode'] == 40
+                                    and reply.get('errorText') == 'click.cytv.overlay is not running')
         self.close_method_missing = (closing_ribbon and reply['errorCode'] == -1
                                      and reply.get('errorText') in ('Unknown method closeByAppId',
                                                                    'Unknown method "closeByAppId" for category "/"'))

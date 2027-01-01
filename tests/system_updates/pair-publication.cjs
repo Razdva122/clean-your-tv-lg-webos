@@ -65,7 +65,8 @@ try {
   function verify(
     change = () => {},
     adjust = () => {},
-    key = bootstrap.publicKey
+    key = bootstrap.publicKey,
+    split = false
   ) {
     const files = {};
     function content(name) {
@@ -125,12 +126,24 @@ try {
                 ...content('click.cytv.helper_' + versions.helper + '_arm.ipk')
               }
         ];
+        if (split && !isRoot)
+          components.unshift({
+            name: 'overlay',
+            application: 'click.cytv.overlay',
+            version: versions.home,
+            kind: 'ipk',
+            ...content('click.cytv.overlay_' + versions.home + ext)
+          });
         system[edition + suffix] = {
           schema: 2,
           release,
           edition,
-          supervisor: isRoot ? 3 : 1,
-          ...(isRoot ? { minimumSupervisorVersion: '1.2.12' } : {}),
+          supervisor: split ? 4 : isRoot ? 3 : 1,
+          ...(split
+            ? { minimumSupervisorVersion: '1.2.13' }
+            : isRoot
+              ? { minimumSupervisorVersion: '1.2.12' }
+              : {}),
           notes: 'Changes',
           components
         };
@@ -195,6 +208,20 @@ try {
     verifyCleanRelease(build, assets, (n) => files[n], signing.publicKey, key);
   }
   verify();
+  verify(undefined, undefined, undefined, true);
+  assert.throws(
+    () =>
+      verify(
+        (f) => {
+          f['click.cytv.overlay_' + versions.home + '_720p_all.ipk'] =
+            Buffer.from('changed');
+        },
+        undefined,
+        undefined,
+        true
+      ),
+    /package-mismatch/
+  );
   assert.throws(
     () =>
       verify((f) => {

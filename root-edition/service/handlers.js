@@ -119,6 +119,13 @@ module.exports = function (execute, audio, startup, presentation) {
           operation = 'status';
         if (
           command === 'enable' &&
+          startupKeys.length === 1 &&
+          startupKeys[0] === 'startup' &&
+          (payload.startup === 'card-on' || payload.startup === 'card-off')
+        )
+          operation = payload.startup;
+        if (
+          command === 'enable' &&
           startupKeys.length === 2 &&
           payload.startup === 'configure' &&
           startupKeys.indexOf('sources') >= 0 &&

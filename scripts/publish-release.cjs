@@ -153,14 +153,14 @@ function verifySystemRelease(
     manifest.edition === 'root' &&
     systemPolicy.compare(manifest.release.slice(1), '1.4.1') >= 0 &&
     manifest.minimumSupervisorVersion !==
-      { 1: '1.1.1', 2: '1.2.10', 3: '1.2.12' }[manifest.supervisor]
+      { 1: '1.1.1', 2: '1.2.10', 3: '1.2.12', 4: '1.2.13' }[manifest.supervisor]
   )
     throw Error('root-minimum-supervisor-required');
   if (
     manifest.edition === 'no-root' &&
-    [2, 3].includes(manifest.supervisor) &&
+    [2, 3, 4].includes(manifest.supervisor) &&
     manifest.minimumSupervisorVersion !==
-      (manifest.supervisor === 3 ? '1.2.12' : '1.2.11')
+      { 2: '1.2.11', 3: '1.2.12', 4: '1.2.13' }[manifest.supervisor]
   )
     throw Error('no-root-minimum-supervisor-required');
   if (manifest.release !== build.tag)
@@ -168,15 +168,17 @@ function verifySystemRelease(
   for (const item of manifest.components) {
     const version =
       build.versions[
-        { 'root-infrastructure': 'root', 'root-updater': 'updater' }[
-          item.name
-        ] || item.name
+        {
+          'root-infrastructure': 'root',
+          'root-updater': 'updater',
+          overlay: 'home'
+        }[item.name] || item.name
       ];
     if (typeof version !== 'string' || item.version !== version)
       throw Error('system-release-version-mismatch');
     const filename = path.basename(new URL(item.url).pathname),
       raw = assets[filename];
-    if (item.name === 'root' || item.name === 'home') {
+    if (['root', 'home', 'overlay'].includes(item.name)) {
       const suffix = graphics === '1280x720' ? '_720p_all.ipk' : '_all.ipk';
       if (
         !['1280x720', '1920x1080'].includes(graphics) ||
@@ -603,7 +605,14 @@ function verifyCleanRelease(build, assets, read, key, bootstrapKey) {
     const graphics = hd ? '1280x720' : '1920x1080';
     if (
       manifest.edition !== variant.replace(/-720p$/, '') ||
-      manifest.supervisor !== (manifest.edition === 'root' ? 3 : 1) ||
+      manifest.supervisor !==
+        (build.system_ota['no-root'].components.some(
+          (c) => c.name === 'overlay'
+        )
+          ? 4
+          : manifest.edition === 'root'
+            ? 3
+            : 1) ||
       manifest.notes !== notes ||
       manifest.notes.startsWith('Unpublished System QA only;') ||
       !equal(build.system_ota[variant], {
@@ -620,6 +629,7 @@ function verifyCleanRelease(build, assets, read, key, bootstrapKey) {
       const app = {
         root: 'click.cytv.root.home',
         home: 'click.cytv.home',
+        overlay: 'click.cytv.overlay',
         helper: 'click.cytv.helper'
       }[item.name];
       if (item.name === 'root-infrastructure') {

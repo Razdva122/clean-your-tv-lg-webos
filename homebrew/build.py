@@ -30,7 +30,7 @@ NO_ROOT_MODULES = (
     '__init__', 'checks', 'contract_events', 'debloat', 'debloat_policy', 'diagnostic_context',
     'diagnostics', 'doctor_mrcu', 'doctor_webos6', 'errors', 'failure_help', 'firmware_access', 'graphics',
     'helper_startup', 'helper_stop', 'i18n', 'home_chooser', 'legacy_permissions_remove', 'lightweight', 'no_root_cancellation',
-    'no_root_cleanup', 'no_root_observer', 'operations', 'outcomes', 'package', 'prompts',
+    'no_root_cleanup', 'no_root_observer', 'operations', 'outcomes', 'package', 'package_identity', 'prompts',
     'python_runtime', 'recovery', 'recovery_state', 'recovery_ui', 'rollback_recovery_sources',
     'root_action_failure', 'root_activation', 'root_activation_diagnostics', 'root_activation_recovery',
     'root_archive', 'root_capabilities', 'root_catalog', 'root_clean_tail', 'root_gate',

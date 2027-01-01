@@ -413,7 +413,7 @@ def stage_system_rollback_anchor(transaction,root=STATE,uid=0):
             else:sys.modules[name]=value
 
 
-def suspend(transaction,root=STATE,uid=0):
+def suspend(transaction,root=STATE,uid=0,*,preserve_card_input=False):
     root=Path(root)
     with locked(root,uid):
         reservation(transaction,root,uid)
@@ -430,7 +430,15 @@ def suspend(transaction,root=STATE,uid=0):
             if 'outcome' in t:raise ValueError('Update Home suspension already finished')
             fresh=False
         # A retry must retain the verified disabled intent used by finish().
-        result=_restore(cancel_rearm=t['suspended'] is None)
+        if preserve_card_input:
+            # There is no native Home intent to suspend. Running the normal
+            # explicit restore would withdraw the independent, owned EIM entry.
+            # Do not recreate an entry after an explicit Off or a power loss.
+            if t['before'] is not None or _intent() is not None or t['desired']:
+                raise ValueError('Native Home intent conflicts with Home Chooser')
+            result='absent'
+        else:
+            result=_restore(cancel_rearm=t['suspended'] is None)
         # Capture the owner's preference and restore routing before the retained
         # rollback anchor changes package authority. Active health must not see
         # an intentionally retargeted current descriptor before ticket capture.

@@ -280,6 +280,9 @@ def reconcile_firmware_access():
 # once, after a verified installation, while Change Home is off, and is removed
 # with the Root state directory. It stays inside cli.py so retained runtime
 # inventories of earlier versions remain unchanged.
+# Bound only by the split builder. Neither a launch parameter nor a preference
+# can opt an existing installation into EIM registration.
+SPLIT_CARD_INPUT = False
 EXTERNAL_HOME = 'external-home.json'
 EXTERNAL_HOME_MANAGERS = {'home-chooser': 'org.webosbrew.homechooser'}
 # Every mode that can start, confirm or trial Clean Your TV Home routing.
@@ -370,6 +373,9 @@ def external_home_annotate(status, root=None):
         return dict(status, home_chooser_detected=True, persistent_enable_available=False)
     if manager in EXTERNAL_HOME_MANAGERS:
         status = external_home_project(status)
+        if SPLIT_CARD_INPUT and status.get('intent') is None and chooser_present():
+            receipt = d._native_read()
+            status = dict(status, card_startup=bool(receipt and receipt['phase'] != 'disabled'))
     return dict(status, external_home=manager, persistent_enable_available=False)
 
 
@@ -473,6 +479,71 @@ def external_home_setup_lease(root, operation, manager):
             or record.get('lease') != value.get('id') or record.get('home_manager') != manager):
         raise refused
     return value
+
+
+def manual_card_input(action):
+    """Explicit startup choice, independent of Home routing or an OTA lease."""
+    from update_guard import control
+    if os.geteuid() != 0 or not SPLIT_CARD_INPUT or action not in ('card-on', 'card-off') or gate_backend() is not None:
+        raise ValueError('Startup selection requires split Root')
+    with control(d.STATE, d.EXPECTED_UID):
+        if external_home_read() != 'home-chooser' or not CHOOSER_APP.is_dir() or CHOOSER_APP.is_symlink():
+            raise ValueError('Home Chooser setup required')
+        return split_card_input(None, 'home-chooser', manual=action)
+
+
+def split_card_input(operation, manager, *, manual=None):
+    """Prepare a fresh CARD input inside the verified installer readback.
+
+    Home Chooser continues to own the Home button. No guardian or persistent
+    routing intent is started. Explicit restore and removal already unwind a
+    native-input receipt without a routing journal via intent_runtime.restore.
+    """
+    from helper_bridge import require_idle
+    from package_identity import identity
+    from persistent_recovery import Coordinator
+    from persistent_store import Store
+
+    # Serialise with the same explicit Off/recovery path that removes the
+    # input. A previous explicit withdrawal must win over a late setup retry.
+    with Coordinator(Store(d.STATE)).locked(None):
+        status = execute('status')
+        if (d.CANDIDATE != 'click.cytv.root.home' or status.get('candidate') != d.CANDIDATE
+                or not external_home_routing_off(status) or status.get('intent') is not None
+                or status.get('journal_exists') is not False
+                or any(os.path.lexists(path) for path in (
+                    d.TARGET, d.FAILSAFE, d.STATE/'persistent-binding.json',
+                    d.STATE/'boot-continuation.json', d.STATE/'profile-candidate.stage'))):
+            raise ValueError('Split startup requires fresh, inactive Root routing')
+        app = identity(d.CANDIDATE, installed=d.APPLICATIONS.parents[2], uid=d.EXPECTED_UID)
+        if (app.get('id') != d.CANDIDATE or app.get('defaultWindowType') != 'card'
+                or app.get('supportGIP') is not True or app.get('appCategory') != ['home']
+                or not (app.get('cytvProductGeneration') == 2 or
+                        'cytvProductGeneration' not in app and app.get('cytvSplitDesktop') is True
+                        and app.get('visible') is True and app.get('requiredPermissions') ==
+                        ['org.webosbrew.homechooser.applications'])
+                or app.get('transparent') is not False):
+            raise ValueError('Verified Root CARD required for startup input')
+        receipt = d._native_read()
+        if manual == 'card-off':
+            return dict(native_input=d.native_input_disable())
+        if receipt is not None and receipt['phase'] != ('disabled' if manual else 'active'):
+            raise ValueError('Previous startup input operation requires recovery')
+        if require_idle().get('blocked') or os.path.lexists(d.FAILSAFE):
+            raise ValueError('Startup input blocked by recovery')
+        if manual == 'card-on':
+            if (external_home_read() != manager or not CHOOSER_APP.is_dir() or CHOOSER_APP.is_symlink()
+                    or os.path.lexists('/var/lib/webosbrew/homechooser/home')):
+                raise ValueError('Home Chooser ownership changed')
+            result = {}
+        else:
+            external_home_setup_lease(d.STATE, operation, manager)
+            result = external_home_record(manager, status)
+        # Registration has its own durable inverse before the first EIM write.
+        # A lost reply is recovered through explicit restore, never by replaying
+        # an uncertain addDevice or replacing a newer selected HDMI input.
+        result['native_input'] = d.native_input_enable(check_selection=True)
+        return result
 
 
 def external_home_boot():
@@ -726,6 +797,8 @@ def main(mode, transaction=None, operation=None):
             with locked(d.STATE,d.EXPECTED_UID):
                 if os.path.lexists(d.STATE/'update-block.json'):
                     raise RuntimeError('Software update pending; use Root Updater Recovery before enabling Root')
+                if SPLIT_CARD_INPUT:
+                    return split_card_input(operation, transaction)
                 return external_home_record(transaction, execute('status'))
     if mode in ('enable','setup-enable','intent-trial','confirm','trial','emergency-trial','boot'):
         from update_guard import control, ProductPending, ProductLocked
@@ -778,13 +851,28 @@ def execute(mode, transaction=None):
             except Exception:ready=False
         return {'returnValue':True,'permissions_installed':ready}
     gate = gate_backend()
+    popup_rollback = mode == 'suspend-popup-rollback'
+    if popup_rollback:
+        if gate is not None or not SPLIT_CARD_INPUT:
+            raise ValueError('Expected split rollback source')
+        mode = 'suspend-update'
     if mode in ('suspend-update','finish-update','abort-update'):
         if gate is not None:
             result = gate.execute(mode, transaction, d.STATE, d.EXPECTED_UID)
         else:
             from update_guard import suspend, finish, abort
             operation = {'suspend-update':suspend,'finish-update':finish,'abort-update':abort}[mode]
-            result = operation(transaction,d.STATE,d.EXPECTED_UID)
+            if mode == 'suspend-update' and SPLIT_CARD_INPUT:
+                status = execute('status')
+                if (external_home_read() != 'home-chooser' or not external_home_routing_off(status)
+                        or status.get('intent') is not None or status.get('journal_exists') is not False):
+                    raise ValueError('Select LG Home in Home Chooser before updating')
+                receipt = d._native_read()
+                if receipt and receipt['phase'] not in ('active', 'disabled'):
+                    raise ValueError('Startup input recovery required before updating')
+                result = operation(transaction,d.STATE,d.EXPECTED_UID,preserve_card_input=not popup_rollback)
+            else:
+                result = operation(transaction,d.STATE,d.EXPECTED_UID)
         if mode == 'suspend-update':
             domain_blocking('off', d.STATE, required=True)
             # Retained updaters call this current, verified runtime before
@@ -1444,7 +1532,9 @@ if __name__ == '__main__':
         print(json.dumps(audio_entry(sys.argv[2:])), flush=True)
     elif len(sys.argv) > 1 and sys.argv[1] == 'startup':
         try:
-            if gate_backend() is not None:
+            if len(sys.argv) == 3 and sys.argv[2] in ('card-on', 'card-off'):
+                result = manual_card_input(sys.argv[2])
+            elif gate_backend() is not None:
                 from c1_keyfilter import startup_entry
                 result = startup_entry(sys.argv[2:], d.STATE, d.EXPECTED_UID)
             else:

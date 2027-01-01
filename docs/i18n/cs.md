@@ -14,7 +14,9 @@ Klikněte na obrázek svého zařízení. Tlačítka stahují nejnovější zve�
 
 CYTV No-root Setup vyžaduje webOS 4.0 nebo novější. Na starších televizorech použijte instalační program v počítači.
 
-Pokud [Homebrew Channel](../../README.md#install-with-homebrew-channel) nabízí oba instalátory, zvolte **CYTV Root Setup** pouze na televizoru s přístupem root. V režimu Developer Mode bez přístupu root otevřete **CYTV No-root Setup**. Potvrďte přidání katalogu a nainstalujte nejprve CYTV Home a poté CYTV Helper. Po každé instalaci se vraťte do Setup. Při zobrazení 2/2 otevřete Helper a potvrďte párování LG.
+Pokud [Homebrew Channel](../../README.md#install-with-homebrew-channel) nabízí oba instalátory, zvolte **CYTV Root Setup** pouze na televizoru s přístupem root. V režimu Developer Mode bez přístupu root otevřete **CYTV No-root Setup**. Potvrďte přidání katalogu. Při nové instalaci postupujte podle seznamu v Setup. Nainstalujte CYTV Home, poté CYTV Overlay, pokud je v seznamu, a nakonec CYTV Helper. Po každé instalaci se vraťte do Setup. Při zobrazení 3/3 (2/2 bez Overlay) otevřete Helper a potvrďte párování LG.
+
+Pokud ze tří součástí chybí pouze Overlay a Setup nabízí jeho instalaci, nainstalujte ho ze stejného katalogu. Pokud již máte sestavu se dvěma součástmi, ponechte Home a Helper a nepřidávejte Overlay ručně. Pokud Setup nabídne přechod, podle pokynů ověřte v počítači, zda je možný.
 
 Pokud Setup nemůže ověřit stav předchozího Helperu, ujistěte se, že je zastavený, a vyberte **Check again**.
 

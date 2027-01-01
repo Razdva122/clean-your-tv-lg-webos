@@ -38,33 +38,41 @@ def require_home(*,purpose='current'):
 
 
 def close_root_ribbon(*, confirm=None):
-    """Close only the popup identified by the current Root package's recipe."""
+    """Close only the window identified by the current Root package's recipe."""
     from package_data import read_verified
     from package_identity import digest, inventory
-    from updater.package import RIBBON
-    if not os.path.lexists(APPLICATIONS/RIBBON/'appinfo.json'):
+    from updater.package import RIBBON, COMPANIONS
+    overlays = [app for app in COMPANIONS if COMPANIONS[app] == 'overlay']
+    choices = [app for app in [RIBBON] + overlays
+               if os.path.lexists(APPLICATIONS/app/'appinfo.json')]
+    if not choices:
         return False
     installed = APPLICATIONS.parents[2]
     files = inventory(CANDIDATE, uid=EXPECTED_UID)
     prefix = 'usr/palm/applications/' + CANDIDATE + '/'
-    recipe = prefix + 'ribbon-companion/manifest.json'
-    if recipe not in files:
+    owned = [(app, prefix + COMPANIONS[app] + '-companion/manifest.json') for app in choices]
+    owned = [(app, path) for app, path in owned if path in files]
+    if not owned:
         return False
+    if len(owned) != 1:
+        raise ValueError('Ambiguous Root window recipe')
+    target, recipe = owned[0]
+    window_type = 'popup' if target == RIBBON else 'overlay'
     def verified(name, expected):
         return read_verified(installed/name, sha256=expected, uid=EXPECTED_UID, installed=installed)
     spec = json.loads(verified(recipe, files[recipe]))
     source = spec['files']['appinfo.json']
     if spec['schema'] != 1 or not source.startswith(prefix):
         raise ValueError('Unexpected Root Ribbon recipe')
-    app = json.loads(verified('usr/palm/applications/' + RIBBON + '/appinfo.json', files[source]))
-    if (app.get('id') != RIBBON or app.get('type') != 'web' or app.get('defaultWindowType') != 'popup'
+    app = json.loads(verified('usr/palm/applications/' + target + '/appinfo.json', files[source]))
+    if (app.get('id') != target or app.get('type') != 'web' or app.get('defaultWindowType') != window_type
             or app.get('visible') is not False or app.get('version') != spec['version']):
         raise ValueError('Unexpected Root Ribbon identity')
-    metadata = {'id': RIBBON, 'version': spec['version'], 'app': RIBBON, 'services': []}
-    verified('usr/palm/packages/' + RIBBON + '/packageinfo.json', digest(json.dumps(metadata).encode()))
+    metadata = {'id': target, 'version': spec['version'], 'app': target, 'services': []}
+    verified('usr/palm/packages/' + target + '/packageinfo.json', digest(json.dumps(metadata).encode()))
     if confirm is not None and confirm() is not True:
         return False
-    sam_transport().call('luna://com.webos.applicationManager/closeByAppId', {'id': RIBBON}, timeout=.5)
+    sam_transport().call('luna://com.webos.applicationManager/closeByAppId', {'id': target}, timeout=.5)
     return True
 
 
@@ -314,7 +322,7 @@ def _native_set(pair,deadline):
   if attempt<4:time.sleep(.05)
  raise ValueError('Native remembered input was not verified')
 
-def native_input_enable():
+def native_input_enable(*,check_selection=False):
  """Explicit healthy enable only; uncertain operations must recover first."""
  deadline=time.monotonic()+1.5
  saved=_native_read();present=_native_entry(deadline)
@@ -331,6 +339,12 @@ def native_input_enable():
  _native_save(saved)  # A timeout is uncertainty, not permission to replay addDevice.
  _native_call('addDevice',{'appId':CANDIDATE,'pigImage':'','mvpdIcon':''},deadline)
  if not _native_entry(deadline):raise ValueError('Native input registration was not verified')
+ if check_selection:
+  startup=_native_call('startupSettings',{'category':'general','keys':['homeAutoLaunch']},deadline)
+  if (startup.get('settings',{}).get('homeAutoLaunch')!='on'
+      or _native_pair(_native_call('getLastInput',{},deadline))!=baseline):
+   native_input_disable()
+   return 'preserved-startup-setting'
  _native_set({'type':'MVPD_IP','appId':CANDIDATE},deadline)
  _native_save(dict(saved,phase='active'))
  return 'active'

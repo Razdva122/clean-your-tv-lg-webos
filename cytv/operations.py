@@ -567,6 +567,9 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                 args+=['--payload',payload]
                 candidate=getattr(self,'_product_candidates',{}).get(payload)
                 if candidate: args+=['--candidate',candidate]
+            if (action == 'install' and not resume and payload and self.home_manager == 'home-chooser'
+                    and self.manifest.get('root_chooser') is True):
+                args.append('--home-chooser')
             if migrate: args.append('--migrate-packaged-home')
             if verify_current:args.append('--verify-current')
             if for_install:args.append('--for-install')
@@ -1499,7 +1502,10 @@ printf '%s' "$cytv_state"
             raise UserError('Root Updater bundle is missing or invalid. Use a complete installer build.') from error
         with tempfile.TemporaryDirectory(prefix='cytv-root-') as tmp:
             bundle = Path(tmp).resolve() / 'root'
-            shutil.copytree(self.payload / self._graphics_paths['root'], bundle)
+            folder = self._graphics_paths['root']
+            if self.home_manager == 'home-chooser' and self.manifest.get('root_chooser') is True:
+                folder = folder.replace('root', 'root-chooser')
+            shutil.copytree(self.payload / folder, bundle)
             if not migrate:
                 package.personalize_root(bundle, inventory)
             manifest = json.loads((bundle / 'bundle.json').read_text())

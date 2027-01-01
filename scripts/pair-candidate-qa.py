@@ -24,6 +24,7 @@ FEEDS = runpy.run_path(str(ROOT / 'scripts/root-candidate-feeds.py'))
 ENVELOPE = 'system-bootstrap-v2.json'
 STAGE = r'/(?:tmp|var/lib/clean-your-tv-root-staging)/cytv-system-updater-[0-9a-f]{32}'
 PAIR = {'home': 'click.cytv.home', 'helper': 'click.cytv.helper'}
+TRIPLE = {**PAIR, 'overlay': 'click.cytv.overlay'}
 VARIANTS = {'1920x1080': 'no-root', '1280x720': 'no-root-720p'}
 
 
@@ -64,6 +65,9 @@ def verify_files(folder, metadata, catalog):
     """Match all four signed variants and the engine to the exact pinned build."""
     if set(catalog['releases']) != {'root', 'root-720p', *VARIANTS.values()} or catalog['schema'] != 2:
         raise ValueError('Expected four generation 2 variants')
+    split = [catalog['releases'][key].get('supervisor') == 4 for key in VARIANTS.values()]
+    if any(split) and not all(split):
+        raise ValueError('Inconsistent No-root graphics variants')
     inventory = metadata['files']
     used = set()
 
@@ -81,10 +85,15 @@ def verify_files(folder, metadata, catalog):
     for variant, manifest in catalog['releases'].items():
         if manifest['release'] != metadata['release'] or manifest['notes'] != FEEDS['system_notes'](metadata):
             raise ValueError('Signed catalog does not identify this build')
-        if variant in VARIANTS.values() and {c['name']: c['application'] for c in manifest['components']} != PAIR:
+        expected = TRIPLE if manifest.get('supervisor') == 4 else PAIR
+        if variant in VARIANTS.values() and (len(manifest['components']) != len(expected)
+                or {c['name']: c['application'] for c in manifest['components']} != expected):
             raise ValueError('Unsupported No-root pair')
+        if (variant in VARIANTS.values() and expected is TRIPLE
+                and [item['name'] for item in manifest['components']] != ['overlay', 'home', 'helper']):
+            raise ValueError('No-root packages out of migration order')
         for component in manifest['components']:
-            key = 'root' if component['name'] == 'root-infrastructure' else component['name']
+            key = {'root-infrastructure': 'root', 'overlay': 'home'}.get(component['name'], component['name'])
             if component['version'] != metadata['versions'][key]:
                 raise ValueError('Unexpected component version')
             asset(component['url'].rsplit('/', 1)[1], component)
@@ -140,22 +149,34 @@ def check_device(installer, catalog, *, cancelling):
     from cytv.single_tile_setup import app_metadata
     from cytv.single_tile_maintenance import version
     installed = [item['id'] for item in installer.installed_apps()]
-    blocked = set(unified_no_root.HISTORICAL) | (set(ids.ROOT_CONFLICTS) - {ids.SYSTEM_UPDATER})
+    source = TRIPLE if ids.HOME_OVERLAY in installed else PAIR
+    blocked = set(unified_no_root.HISTORICAL) | (set(ids.ROOT_CONFLICTS) - {ids.SYSTEM_UPDATER, *source.values()})
     if (blocked.intersection(installed)
-            or any(installed.count(app) != 1 for app in (*PAIR.values(), ids.SYSTEM_UPDATER))):
+            or any(installed.count(app) != 1 for app in (*source.values(), ids.SYSTEM_UPDATER))):
         raise ValueError('Expected only the new pair and its prepared System Updater')
     current = {}
-    for key, app in PAIR.items():
+    for key, app in source.items():
         info = app_metadata(installer, app)
-        if (info.get('id') != app or info.get('cytvTwoPackage') is not True
+        if source is TRIPLE:
+            if (not unified_no_root.split_component(app, info) or key == 'overlay' and
+                    (info.get('resolution') != home['resolution'] or info['version'] != home['version'])):
+                raise ValueError('Incomplete Overlay installation')
+        elif ('cytvSplitOverlay' in info or 'cytvTripleOTA' in info
+                or info.get('id') != app or info.get('cytvTwoPackage') is not True
                 or type(info.get('cytvPairOTA')) is not int or info['cytvPairOTA'] != 1
                 or 'cytvProductGeneration' in info or info.get('visible', True) is not True):
             raise ValueError('The installed pair is not OTA-capable')
         current[key] = version(info['version'])
         if key == 'home':
+            home = info
             variant = VARIANTS[info['resolution']]
     release = catalog['releases'][variant]
     target = {c['name']: version(c['version']) for c in release['components']}
+    if source is TRIPLE and release.get('supervisor') != 4:
+        raise ValueError('A split installation cannot consume a pair offer')
+    if source is PAIR and release.get('supervisor') == 4 and not cancelling:
+        if any(target[k] <= current[k] for k in current):
+            raise ValueError('Overlay migration requires a newer Home and Helper')
     if not cancelling and (target == current or any(target[k] < current[k] for k in current)):
         raise ValueError('A newer offer without component downgrades is required')
     return release

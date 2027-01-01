@@ -14,7 +14,9 @@ Click the picture for your device. The buttons download the latest published rel
 
 CYTV No-root Setup requires webOS 4.0 or later. On older versions, use the computer installer.
 
-If [Homebrew Channel](../../README.md#install-with-homebrew-channel) lists both installers, choose **CYTV Root Setup** only on a rooted TV. With Developer Mode and no root, open **CYTV No-root Setup**. Confirm adding the catalog, install CYTV Home and then CYTV Helper, and reopen Setup after each installation. At 2/2 open Helper and approve LG pairing.
+If [Homebrew Channel](../../README.md#install-with-homebrew-channel) lists both installers, choose **CYTV Root Setup** only on a rooted TV. With Developer Mode and no root, open **CYTV No-root Setup**. Confirm the catalog. For a fresh install, follow Setup’s list. Install CYTV Home, then CYTV Overlay if listed, then CYTV Helper. Reopen Setup after each installation. At 3/3 (2/2 without Overlay), open Helper and approve LG pairing.
+
+If only Overlay is missing from a three-component installation, install it from the same catalog when Setup offers it. For an existing two-component installation, keep Home and Helper. Do not add Overlay manually. If Setup offers migration, follow its instructions to check eligibility on your computer.
 
 If Setup cannot check the previous Helper, make sure it is stopped and select **Check again**.
 

@@ -14,7 +14,7 @@ import uuid
 from .support.store import encode
 from .support.profile import validate as validate_root_profile
 
-IDENTITIES = {'home':'com.gathin.tvhome','helper':'com.local.nativehome','updater':'com.cleanyourtv.updater',
+IDENTITIES = {'overlay':'click.cytv.overlay','home':'com.gathin.tvhome','helper':'com.local.nativehome','updater':'com.cleanyourtv.updater',
               'root':'com.cleanyourtv.root.preview','root-updater':'com.cleanyourtv.root.updater','root-infrastructure':None}
 SETS = {'no-root':('home','helper','updater'),'root':('root','root-updater','root-infrastructure')}
 SINGLE_TILE_SETS = {'no-root': ('home', 'helper'), 'root': ('root', 'root-infrastructure')}
@@ -61,6 +61,11 @@ def release_set(value,edition):
     schema = value.get('schema')
     if type(schema) is not int or schema not in (1, 2):raise ValueError('Unknown product generation')
     required = (SINGLE_TILE_SETS if schema == 2 else SETS)[edition]
+    if value.get('supervisor') == 4:
+        if schema != 2 or IDENTITIES['home'] != 'click.cytv.home':
+            raise ValueError('Split release requires a compatible generation 2 engine')
+        if edition == 'no-root':
+            required = ('overlay', 'home', 'helper')
     release=value.get('release')
     if not isinstance(release,str) or not release.startswith('v'):raise ValueError('Invalid release')
     version(release[1:]);components=value.get('components')
@@ -73,7 +78,30 @@ def release_set(value,edition):
         if not isinstance(c.get('sha256'),str) or not re.fullmatch('[a-f0-9]{64}',c['sha256']) or type(c.get('size')) is not int or not 0<c['size']<=64*1024*1024:raise ValueError('Invalid component digest/size')
     if len(set(names))!=len(names):raise ValueError('Duplicate component')
     result=copy.deepcopy(value);result['components'].sort(key=lambda c:required.index(c['name']))
+    if 'overlay' in names and result['components'][0]['version'] != result['components'][1]['version']:
+        raise ValueError('Home and Overlay versions differ')
     return result
+
+
+def adding_overlay(prior, candidate):
+    return (candidate['edition'] == 'no-root' and candidate['schema'] == 2 and
+            candidate.get('supervisor') == 4 and prior.get('supervisor') != 4)
+
+
+def check_topology(prior, candidate):
+    if prior['schema'] != candidate['schema']:
+        raise ValueError('Change product generation with the installer')
+    previous = {c['name']: c for c in prior['components']}
+    adding = adding_overlay(prior, candidate)
+    if adding:
+        previous['overlay'] = None
+    if set(previous) != {c['name'] for c in candidate['components']}:
+        raise ValueError('Unsupported topology change')
+    for item in candidate['components']:
+        old = previous[item['name']]
+        if old is not None and (version(item['version']) < version(old['version'])
+                                or adding and item['version'] == old['version']):
+            raise ValueError('Component downgrade is not permitted')
 
 
 _BROWSER_KEYS = frozenset('tvhome.' + name for name in (
@@ -262,7 +290,9 @@ class Manager:
         for key in ('created','updated'):
             if type(tx.get(key)) not in (int,float) or not math.isfinite(tx[key]) or tx[key]<0:raise ValueError('Corrupt journal clock')
         prior=release_set(tx.get('prior'),tx['edition']);candidate=release_set(tx.get('candidate'),tx['edition'])
-        if prior['schema'] != candidate['schema']:raise ValueError('Invalid journal product generation')
+        check_topology(prior, candidate)
+        if adding_overlay(prior, candidate) != (tx.get('overlayPreviouslyAbsent') is True):
+            raise ValueError('Missing prior Overlay absence proof')
         if tx.get('release')!=candidate['release'] or len(tx.get('components',[]))!=len(candidate['components']):raise ValueError('Corrupt journal release')
         for c,trusted in zip(tx['components'],candidate['components']):
             if c.get('name')!=trusted['name'] or c.get('version')!=trusted['version']:raise ValueError('Corrupt component journal')
@@ -323,7 +353,9 @@ class Manager:
             if prior['schema'] == 1 and 'browserState' in snapshot:
                 raise ValueError('Browser profile belongs to another product generation')
             if candidate['release']!=release or version(release[1:])<=version(prior['release'][1:]) or not self.io.verify_baseline(prior):raise ValueError('Installed baseline or signed offer changed')
-            if any(version(c['version'])<version(p['version']) for c,p in zip(candidate['components'],prior['components'])):raise ValueError('Component downgrade is not permitted')
+            check_topology(prior, candidate)
+            if adding_overlay(prior, candidate):
+                self.io.require_overlay_absent()
             identifier=operation or uuid.uuid4().hex
             if not re.fullmatch('[a-f0-9]{32}',identifier):raise ValueError('Invalid reserved operation')
             name='profile-'+identifier
@@ -335,6 +367,8 @@ class Manager:
             now=self._now();tx={'schema':1,'id':identifier,'edition':edition,'release':release,'candidate':candidate,'prior':prior,
                 'profile':name,'profileDigest':hashlib.sha256(encode(snapshot)).hexdigest(),'phase':'preparing','created':now,'updated':now,
                 'rollbackAttempted':False,'components':[{'name':c['name'],'version':c['version'],'phase':'pending','installEvidence':evidence(),'rollbackEvidence':evidence()} for c in candidate['components']]}
+            if adding_overlay(prior, candidate):
+                tx['overlayPreviouslyAbsent'] = True
             if local_qa:
                 tx['localQA'] = True
             return self._save(tx)
@@ -351,6 +385,8 @@ class Manager:
         if key not in self._launched:self.io.launch(tx['edition']);self._launched.add(key)
 
     def _begin_health(self,tx,rollback):
+        if rollback and adding_overlay(tx['prior'],tx['candidate']):
+            self.io.require_overlay_absent()
         if hasattr(self.io, 'sync_screensaver'):
             self.io.sync_screensaver(tx, rollback)
         selected=tx['prior' if rollback else 'candidate']
@@ -363,7 +399,9 @@ class Manager:
         if e['intent'] and c['name']!='root-infrastructure':
             if e['terminal'] is None:return self._save(tx,'recovery-required','Installer outcome unknown; no replay or rollback permitted')
             return tx
-        selected=tx['prior' if rollback else 'candidate']['components'][index]
+        removing = rollback and c['name'] == 'overlay' and adding_overlay(tx['prior'], tx['candidate'])
+        selected = next(item for item in tx['prior' if rollback and not removing else 'candidate']['components']
+                        if item['name'] == c['name'])
         self.io.check_legacy()
         resuming_local=c['name']=='root-infrastructure' and e['intent']
         if not resuming_local and not self.io.routing_safe():raise ValueError('LG Home routing and input suspension unconfirmed')
@@ -388,7 +426,10 @@ class Manager:
             if e['submitted'] is None or e['terminal'] is not None or not isinstance(value,dict) or type(value.get('success')) is not bool:raise ValueError('Invalid terminal proof')
             e['terminal']=copy.deepcopy(value);self._save(tx)
         try:
-            self.io.install(copy.deepcopy(selected),submitted,terminal,intent)
+            if removing:
+                self.io.remove_new_overlay(copy.deepcopy(selected),submitted,terminal,intent)
+            else:
+                self.io.install(copy.deepcopy(selected),submitted,terminal,intent)
             if not intent_recorded:raise ValueError('Installer intent callback was not invoked')
         except Exception as error:
             tx=self._load();e=tx['components'][index][leg]
@@ -396,7 +437,9 @@ class Manager:
             raise
         if e['terminal'] is None:return self._save(tx,'recovery-required','Installer outcome unknown; no replay or rollback permitted')
         if not self._success(e):return self._save(tx,'recovery-required' if rollback else 'rolling-back','Component installation failed')
-        if not self.io.verify_installed(selected):return self._save(tx,'recovery-required' if rollback else 'rolling-back','Installed component verification failed')
+        if removing:
+            self.io.require_overlay_absent()
+        elif not self.io.verify_installed(selected):return self._save(tx,'recovery-required' if rollback else 'rolling-back','Installed component verification failed')
         tx['components'][index]['phase']='rolled-back' if rollback else 'installed';return self._save(tx)
 
     def run(self):
@@ -449,6 +492,8 @@ class Manager:
                     if receipt is not None:
                         if receipt.get('transaction')!=tx['id'] or receipt.get('version')!=self._launcher_version(tx,rollback) or type(receipt.get('at')) not in (int,float) or not tx['launched']<=receipt['at']<tx['deadline']:raise ValueError('Invalid health receipt')
                         selected=tx['prior' if rollback else 'candidate']
+                        if rollback and adding_overlay(tx['prior'],tx['candidate']):
+                            self.io.require_overlay_absent()
                         if not self._verify_set(selected):raise ValueError('Health component verification failed')
                         if hasattr(self.io, 'verify_screensaver') and not self.io.verify_screensaver(tx, rollback):
                             raise ValueError('Companion package verification failed during the health check')

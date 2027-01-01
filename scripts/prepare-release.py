@@ -250,34 +250,56 @@ def verify_system_assets(manifests,build,files,*,single_tile=False,clean_pair=Fa
         from cytv import package_identity as ids
         if not single_tile or set(manifests) != {'root','no-root','root-720p','no-root-720p'}:
             raise ValueError('Complete clean generation 2 catalog required')
-        apps = {'home': ids.HOME, 'helper': ids.HELPER, 'root': ids.ROOT_HOME}
+        apps = {'home': ids.HOME, 'helper': ids.HELPER, 'root': ids.ROOT_HOME, 'overlay': ids.HOME_OVERLAY}
+    split = any(m.get('supervisor') == 4 for m in manifests.values())
+    if split:
+        if not clean_pair or not all(type(m.get('supervisor')) is int and m['supervisor'] == 4
+                                      for m in manifests.values()):
+            raise ValueError('Split requires four compatible generation 2 releases')
+        from cytv.unified_no_root import verify_split_package
+        from homebrew.transition.components import verify_ipk
+        expected['no-root'] = {'home', 'helper', 'overlay'}
     if set(manifests) not in (set(expected),set(expected)|{'root-720p','no-root-720p'}):raise ValueError('Both system release sets required')
     for key,manifest in manifests.items():
         edition=key.removesuffix('-720p');names=expected[edition]
         graphics='1280x720' if key.endswith('-720p') else '1920x1080'
-        expected_supervisor = {1: '1.1.1', 2: '1.2.10', 3: '1.2.12'}.get(manifest.get('supervisor'))
+        expected_supervisor = {1: '1.1.1', 2: '1.2.10', 3: '1.2.12', 4: '1.2.13'}.get(manifest.get('supervisor'))
         if edition=='root' and manifest.get('minimumSupervisorVersion')!=expected_supervisor:raise ValueError('Root minimum supervisor mismatch')
-        if edition=='no-root' and manifest.get('minimumSupervisorVersion')!={2:'1.2.11',3:'1.2.12'}.get(manifest.get('supervisor')):raise ValueError('No-root minimum supervisor mismatch')
-        if manifest.get('edition')!=edition or manifest.get('release')!=build['tag'] or manifest.get('schema')!=schema or manifest.get('supervisor') not in (1, 2, 3) or {c['name'] for c in manifest['components']}!=names or len(manifest['components'])!=len(names):raise ValueError('Invalid system release set')
+        if edition=='no-root' and manifest.get('minimumSupervisorVersion')!={2:'1.2.11',3:'1.2.12',4:'1.2.13'}.get(manifest.get('supervisor')):raise ValueError('No-root minimum supervisor mismatch')
+        if manifest.get('edition')!=edition or manifest.get('release')!=build['tag'] or manifest.get('schema')!=schema or manifest.get('supervisor') not in (1, 2, 3, 4) or {c['name'] for c in manifest['components']}!=names or len(manifest['components'])!=len(names):raise ValueError('Invalid system release set')
+        if (split and edition == 'no-root'
+                and [c['name'] for c in manifest['components']] != ['overlay', 'home', 'helper']):
+            raise ValueError('No-root migration requires Overlay before Home and Helper')
         for item in manifest['components']:
             filename=item['url'].rsplit('/',1)[1]
             if item['url']!=URL+build['tag']+'/'+filename or not re.fullmatch(r'[A-Za-z0-9._-]+',filename):raise ValueError('Invalid system release asset')
             raw=files[filename]
             if digest(raw)!=item['sha256'] or len(raw)!=item['size']:raise ValueError('System release asset hash mismatch')
-            if item['name'] in ('root', 'home'):
+            if split and edition == 'no-root':
+                slot = {'home': ids.GRAPHICS[graphics], 'overlay': ids.OVERLAY_GRAPHICS[graphics],
+                        'helper': 'helper.ipk'}[item['name']]
+                verify_split_package(slot, raw)
+            elif item['name'] in ('root', 'home'):
                 protocol = companion_protocol(data_files(raw), apps[item['name']])
+                if split:
+                    verify_ipk(raw, ids.ROOT_HOME, ids.ROOT_HOME + '.service', graphics, split=True)
+                    if data_files(raw)['usr/palm/applications/' + ids.ROOT_HOME + '/apps.js'] != b'window.TV_APPS = {apps: [], inputs: []};\n':
+                        raise ValueError('Personalized Root is not eligible for OTA')
                 if manifest['supervisor'] != protocol:
                     raise ValueError('System release screensaver protocol mismatch')
                 if item['name'] == 'home' and protocol == 3:
                     legacy_home_fields(data_files(raw))
-            key={'root-infrastructure':'root','root-updater':'updater'}.get(item['name'],item['name'])
+            key={'root-infrastructure':'root','root-updater':'updater','overlay':'home'}.get(item['name'],item['name'])
             if not isinstance(build['versions'].get(key),str) or item['version']!=build['versions'][key]:raise ValueError('System component version mismatch')
             if item['name']!='root-infrastructure':
                 app=apps[item['name']]
                 if item.get('application')!=app or item.get('kind')!='ipk':raise ValueError('System component identity mismatch')
                 info=json.loads(data_files(raw)['usr/palm/applications/'+app+'/appinfo.json'])
                 if info.get('id')!=app or info.get('version')!=item['version']:raise ValueError('System package version mismatch')
-                if clean_pair and item['name'] in ('home', 'helper'):
+                if split and edition == 'no-root':
+                    if item['name'] == 'helper' and filename != app+'_'+item['version']+'_arm.ipk':
+                        raise ValueError('Unexpected Helper filename')
+                elif clean_pair and item['name'] in ('home', 'helper'):
                     if (info.get('cytvTwoPackage') is not True or 'cytvProductGeneration' in info
                             or type(info.get('cytvPairOTA')) is not int or info['cytvPairOTA'] != 1
                             or info.get('visible', True) is not True
@@ -288,7 +310,7 @@ def verify_system_assets(manifests,build,files,*,single_tile=False,clean_pair=Fa
                 elif item['name'] in ('home','root','helper'):
                     generation=info.get('cytvProductGeneration',1)
                     if type(generation) is not int or generation!=schema or single_tile and info.get('visible') is not False:raise ValueError('System package generation mismatch')
-                if item['name'] in ('home','root'):
+                if item['name'] in ('home','root','overlay'):
                     suffix='_720p_all.ipk' if graphics=='1280x720' else '_all.ipk'
                     if filename!=app+'_'+item['version']+suffix or info.get('resolution','1920x1080')!=graphics:raise ValueError('System package resolution mismatch')
             else:

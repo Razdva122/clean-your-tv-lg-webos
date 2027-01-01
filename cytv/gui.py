@@ -1868,6 +1868,10 @@ class Wizard(QMainWindow):
             self.preparation_return_step = self.current_step
             self.show_preparation(0, prompt)
             return
+        from .no_root_migration import FOLDER
+        if prompt.label == FOLDER + ': ':
+            self.submit(QFileDialog.getExistingDirectory(self, tr(FOLDER)) or None)
+            return
         if prompt.label == SSH_COMMAND_PROMPT and self.command == 'ssh-command':
             self.show_ssh_command_prompt()
             return

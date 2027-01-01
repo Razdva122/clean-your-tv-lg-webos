@@ -15,7 +15,8 @@ OMITTED = ('backgrounds/alpine-video.mp4', 'backgrounds/ribbon-video.mp4')
 def _project_apps():
     from .no_root_cleanup import APPS
     return (*APPS, package.TILE_APP, package.ROOT_APP, 'com.cleanyourtv.root.updater',
-            'com.cleanyourtv.system.updater', 'com.cleanyourtv.root.ribbon.popup')
+            'com.cleanyourtv.system.updater', 'com.cleanyourtv.root.ribbon.popup',
+            'click.cytv.overlay', 'click.cytv.root.overlay')
 
 
 def clear_catalog(rows):

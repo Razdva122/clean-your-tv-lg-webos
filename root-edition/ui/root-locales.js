@@ -3775,6 +3775,8 @@ if (window.HomeI18n)
 if (window.HomeI18n)
   window.HomeI18n.add({
     'en': {
+      'Startup choices are unavailable. Check status before retrying.':
+        'Startup choices are unavailable. Check status before retrying.',
       'Open Clean Your TV first': 'Open Clean Your TV first',
       'LG Channels / Live TV': 'LG Channels / Live TV',
       'YouTube': 'YouTube',
@@ -3785,6 +3787,8 @@ if (window.HomeI18n)
         'Choose which previous sources open Clean Your TV first.'
     },
     'cs': {
+      'Startup choices are unavailable. Check status before retrying.':
+        'Možnosti spuštění nejsou dostupné. Před dalším pokusem zkontrolujte stav.',
       'Open Clean Your TV first': 'Otevřít Clean Your TV jako první',
       'LG Channels / Live TV': 'LG Channels / Živé TV',
       'YouTube': 'YouTube',
@@ -3796,6 +3800,8 @@ if (window.HomeI18n)
         'Vyberte předchozí zdroje, po kterých se jako první otevře Clean Your TV.'
     },
     'de': {
+      'Startup choices are unavailable. Check status before retrying.':
+        'Die Startoptionen sind nicht verfügbar. Prüfen Sie vor einem erneuten Versuch den Status.',
       'Open Clean Your TV first': 'Clean Your TV zuerst öffnen',
       'LG Channels / Live TV': 'LG Channels / Live-TV',
       'YouTube': 'YouTube',
@@ -3807,6 +3813,8 @@ if (window.HomeI18n)
         'Wählen Sie, nach welchen Quellen Clean Your TV zuerst geöffnet wird.'
     },
     'es': {
+      'Startup choices are unavailable. Check status before retrying.':
+        'Las opciones de inicio no están disponibles. Comprueba el estado antes de volver a intentarlo.',
       'Open Clean Your TV first': 'Abrir Clean Your TV primero',
       'LG Channels / Live TV': 'LG Channels / TV en directo',
       'YouTube': 'YouTube',
@@ -3818,6 +3826,8 @@ if (window.HomeI18n)
         'Elige tras qué fuentes se abre primero Clean Your TV.'
     },
     'pt-BR': {
+      'Startup choices are unavailable. Check status before retrying.':
+        'As opções de inicialização não estão disponíveis. Verifique o status antes de tentar novamente.',
       'Open Clean Your TV first': 'Abrir Clean Your TV primeiro',
       'LG Channels / Live TV': 'LG Channels / TV ao vivo',
       'YouTube': 'YouTube',
@@ -3829,6 +3839,8 @@ if (window.HomeI18n)
         'Escolha após quais fontes abrir Clean Your TV primeiro.'
     },
     'fr': {
+      'Startup choices are unavailable. Check status before retrying.':
+        'Options de démarrage indisponibles. Vérifiez l’état avant de réessayer.',
       'Open Clean Your TV first': 'Ouvrir Clean Your TV en premier',
       'LG Channels / Live TV': 'LG Channels / TV en direct',
       'YouTube': 'YouTube',
@@ -3840,6 +3852,8 @@ if (window.HomeI18n)
         'Choisissez après quelles sources ouvrir Clean Your TV en premier.'
     },
     'it': {
+      'Startup choices are unavailable. Check status before retrying.':
+        'Le opzioni di avvio non sono disponibili. Controlla lo stato prima di riprovare.',
       'Open Clean Your TV first': 'Apri prima Clean Your TV',
       'LG Channels / Live TV': 'LG Channels / TV in diretta',
       'YouTube': 'YouTube',
@@ -3851,6 +3865,8 @@ if (window.HomeI18n)
         'Scegli dopo quali sorgenti aprire prima Clean Your TV.'
     },
     'ko': {
+      'Startup choices are unavailable. Check status before retrying.':
+        '시작 옵션을 사용할 수 없습니다. 상태를 확인한 후 다시 시도하세요.',
       'Open Clean Your TV first': 'Clean Your TV 먼저 열기',
       'LG Channels / Live TV': 'LG Channels / 실시간 TV',
       'YouTube': 'YouTube',
@@ -3862,6 +3878,8 @@ if (window.HomeI18n)
         '어떤 이전 소스에서 Clean Your TV를 먼저 열지 선택하세요.'
     },
     'hi': {
+      'Startup choices are unavailable. Check status before retrying.':
+        'स्टार्टअप विकल्प उपलब्ध नहीं हैं। फिर से कोशिश करने से पहले स्थिति जाँचें।',
       'Open Clean Your TV first': 'पहले Clean Your TV खोलें',
       'LG Channels / Live TV': 'LG Channels / लाइव TV',
       'YouTube': 'YouTube',
@@ -3872,6 +3890,8 @@ if (window.HomeI18n)
         'चुनें कि किन पिछले स्रोतों के बाद पहले Clean Your TV खुले।'
     },
     'pl': {
+      'Startup choices are unavailable. Check status before retrying.':
+        'Opcje uruchamiania są niedostępne. Przed kolejną próbą sprawdź stan.',
       'Open Clean Your TV first': 'Otwórz Clean Your TV jako pierwsze',
       'LG Channels / Live TV': 'LG Channels / Telewizja na żywo',
       'YouTube': 'YouTube',
@@ -3883,6 +3903,8 @@ if (window.HomeI18n)
         'Wybierz, po których źródłach najpierw otworzyć Clean Your TV.'
     },
     'ru': {
+      'Startup choices are unavailable. Check status before retrying.':
+        'Настройки запуска недоступны. Проверьте состояние и повторите попытку.',
       'Open Clean Your TV first': 'Сначала открывать Clean Your TV',
       'LG Channels / Live TV': 'LG Channels / Эфирное ТВ',
       'YouTube': 'YouTube',
@@ -3894,6 +3916,8 @@ if (window.HomeI18n)
         'Выберите, после каких источников сначала открывать Clean Your TV.'
     },
     'zh-Hans': {
+      'Startup choices are unavailable. Check status before retrying.':
+        '启动选项不可用。请先检查状态，然后重试。',
       'Open Clean Your TV first': '优先打开 Clean Your TV',
       'LG Channels / Live TV': 'LG Channels / 直播电视',
       'YouTube': 'YouTube',
@@ -3904,6 +3928,8 @@ if (window.HomeI18n)
         '选择在哪些来源之后优先打开 Clean Your TV。'
     },
     'zh-Hant': {
+      'Startup choices are unavailable. Check status before retrying.':
+        '啟動選項無法使用。請先檢查狀態，然後再試一次。',
       'Open Clean Your TV first': '優先開啟 Clean Your TV',
       'LG Channels / Live TV': 'LG Channels / 直播電視',
       'YouTube': 'YouTube',
@@ -4416,6 +4442,8 @@ if (window.HomeI18n)
         'Setare nevalidă pentru afișarea dalei Adaugă aplicație',
       'Show inputs on Home': 'Arată intrările în Home',
       'Preview inputs on focus': 'Previzualizează intrările la selectare',
+      'Startup choices are unavailable. Check status before retrying.':
+        'Opțiunile de pornire nu sunt disponibile. Verifică starea înainte de a încerca din nou.',
       'Open Clean Your TV first': 'Deschide mai întâi Clean Your TV',
       'LG Channels / Live TV': 'LG Channels / TV în direct',
       'YouTube': 'YouTube',

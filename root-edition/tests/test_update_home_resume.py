@@ -31,6 +31,18 @@ class ResumeTests(unittest.TestCase):
     def suspend(self):return guard.suspend(self.tx,self.root,self.uid)
     def finish(self):return guard.finish(self.tx,self.root,self.uid)
 
+    def test_chooser_suspend_never_withdraws_or_reselects_the_startup_input(self):
+        with patch.object(guard, '_intent', return_value=None):
+            for _ in range(2):
+                self.assertEqual(guard.suspend(self.tx, self.root, self.uid, preserve_card_input=True), 'absent')
+            self.assertEqual(self.finish(), {'status': 'skipped'})
+            self.assertEqual((self.restores, self.enables), (0, 0))
+
+    def test_preserving_chooser_input_requires_no_native_intent(self):
+        with self.assertRaisesRegex(ValueError, 'Native Home intent'):
+            guard.suspend(self.tx, self.root, self.uid, preserve_card_input=True)
+        self.assertEqual((self.restores, self.enables), (0, 0))
+
     def test_active_resumes_once_and_finish_receipt_survives_restart(self):
         self.assertEqual(self.suspend(),'restored')
         self.assertFalse(self.intent['enabled'])

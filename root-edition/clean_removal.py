@@ -25,6 +25,8 @@ APPS = ('com.cleanyourtv.root.preview', 'com.cleanyourtv.root.updater',
         'com.cleanyourtv.system.updater', 'com.cleanyourtv.updater',
         'com.local.nativehome', 'com.gathin.tvhome', 'com.cleanyourtv.screensaver',
         'com.cleanyourtv.root.ribbon.popup', 'com.gathin.tvhome.ribbon')
+if APPS[0] == 'click.cytv.root.home':
+    APPS += ('click.cytv.root.overlay',)
 # Presence (including dangling links) requires the original routing backend.
 ROUTING_EVIDENCE=('profile-trial.json','persistent-intent.json','persistent-binding.json','boot-continuation.json',
                   'profile-candidate.stage','home-backend.json','c1-gate','c1-keyfilter')
@@ -599,13 +601,19 @@ def validate_package_receipts(record):
     packages=record.get('packages')
     # Older receipts lack the companion. The caller still checks the current
     # catalogue and filesystem for every known app, including the companion.
-    compatible = (set(APPS), set(APPS[:-1]), set(APPS[:-2]), set(APPS[:-3]))
+    compatible = tuple(set(APPS[:size]) for size in range(6, len(APPS) + 1))
     # A completed pre-rename removal proves absence under its original
     # names only. Require the entire generation, including the retired updater.
     if (PREVIOUS_COMPONENTS and record.get('stage') == 'verified-clean'
             and record.get('state') == 'complete' and record.get('current') is True
             and record.get('result', {}).get('private_cleanup_verified') is True):
         compatible += (set(PREVIOUS_COMPONENTS) | {'com.cleanyourtv.updater'},)
+    if record.get('root_layout') == 'popup':
+        compatible = (set(APPS[:9]),)
+    elif record.get('root_layout') == 'expanded':
+        compatible = (set(APPS),)
+    elif 'root_layout' in record:
+        raise ValueError('incomplete_removal_receipts')
     if not isinstance(packages,dict) or set(packages) not in compatible:
         raise ValueError('incomplete_removal_receipts')
     for app,item in packages.items():
@@ -637,6 +645,13 @@ def remove_packages(device, record, save, *, present=None, evidence=None, previe
     checked = {}
     changed = False
     for app in APPS:
+        if app == 'click.cytv.root.overlay' and record.get('root_layout') == 'popup':
+            # Keep the nine original receipts, but always check the live
+            # inventory. Never acquire a new target during a resumed cleanup.
+            if app in present or app in record['packages']:
+                raise ValueError('project_apps_remain')
+            device.absent(app)
+            continue
         receipt = {'state': 'absent', 'readback': {'app': app, 'absent': True}}
         preview = app == APPS[0] and preview_state is not None
         # The absent-preview recovery can only observe this app. Never send

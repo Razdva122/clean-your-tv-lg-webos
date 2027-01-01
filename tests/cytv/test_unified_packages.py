@@ -127,6 +127,9 @@ class UnifiedPackages(unittest.TestCase):
             self.assertEqual(command[command.index('--version') + 1], versions['root'])
             graphics = command[command.index('--resolution') + 1]
             builds[name] = (graphics, '--single-tile' in command)
+            split = name.startswith(('pair-catalog/', 'root-chooser'))
+            self.assertEqual('--home-chooser' in command, split)
+            self.assertEqual('--split-overlay' in command, split)
             (folder / 'release.json').write_bytes(json.dumps(builds[name]).encode())
 
         stubs = {name: Mock() for name in ('stage_installer_support', 'stage_theme_previews',
@@ -143,10 +146,14 @@ class UnifiedPackages(unittest.TestCase):
         self.assertIn('beta-removal/fixture', manifest['files'])
         self.assertNotIn('legacy_root_beta', manifest)
         self.assertNotIn('single_tile', manifest)
-        self.assertEqual(len(builds), 4)
+        self.assertIs(manifest['root_chooser'], True)
+        self.assertEqual(len(builds), 6)
         for graphics, name in [('1920x1080', 'root'), ('1280x720', 'root-720p')]:
             self.assertEqual(manifest['graphics'][graphics]['root'], name)
             self.assertEqual(builds[name], (graphics, False))
+            chooser = name.replace('root', 'root-chooser')
+            self.assertEqual(builds[chooser], (graphics, False))
+            self.assertIn(chooser + '/release.json', manifest['files'])
             self.assertEqual(builds['pair-catalog/' + name], (graphics, True))
             self.assertIn('pair-catalog/' + name + '/release.json', manifest['files'])
         (payload / 'pair-catalog/root-720p/release.json').write_bytes(b'changed')

@@ -36,7 +36,7 @@ def native_tree(scratch, target_pair=False):
     return scratch
 
 
-def standalone(raw, app, version):
+def standalone(raw, app, version, *, split=False):
     target_pair = app in (CLEAN_HOME, CLEAN_HELPER)
     helper = app in (HELPER, CLEAN_HELPER)
     prefix = 'usr/palm/applications/' + app + '/'
@@ -53,7 +53,9 @@ def standalone(raw, app, version):
     if target_pair and not helper:
         # Keep embedded host assets but never publish a third package recipe.
         del files[prefix + 'screensaver-companion/manifest.json']
-    if target_pair:
+    if split:
+        info['cytvSplitOverlay'] = 1
+    elif target_pair:
         info['cytvPairOTA'] = 1
     info.update(title='CYTV Helper' if helper else 'CYTV Home', vendor='Clean Your TV')
     files[prefix + 'appinfo.json'] = json.dumps(info).encode()

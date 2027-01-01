@@ -22,13 +22,17 @@ VERSIONS = json.loads((ROOT / 'release-versions.json').read_bytes())
 class CleanArchives(unittest.TestCase):
     def test_pair_and_root_layouts_are_disjoint(self):
         names = archives.zip_paths(VERSIONS)
-        self.assertEqual(len(names), 4)
+        self.assertEqual(len(names), 6)
         self.assertEqual(set(names.values()), {'unified-no-root/' + name for name in (
-            'manifest.json', 'launcher.ipk', 'launcher-720p.ipk', 'helper.ipk')})
+            'manifest.json', 'launcher.ipk', 'launcher-720p.ipk', 'overlay.ipk', 'overlay-720p.ipk', 'helper.ipk')})
         self.assertFalse(any(name.startswith('com.') for name in names))
         directories = archives.ROOT_DIRS
         self.assertEqual(len(set(directories.values())), len(directories))
+        for component in ('root-c1', 'root-updater'):
+            recovery = 'beta-removal/' + component
+            self.assertEqual(directories[recovery], recovery)
         for suffix in ('', '-720p'):
+            self.assertEqual(directories['root-chooser' + suffix], 'root-chooser' + suffix)
             self.assertEqual(directories['root' + suffix], 'root-candidate' + suffix)
             self.assertEqual(directories['pair-catalog/root' + suffix], 'pair-catalog/root' + suffix)
         self.assertNotIn('pair-system-updater', directories)

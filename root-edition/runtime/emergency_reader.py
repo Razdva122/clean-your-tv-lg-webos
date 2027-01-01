@@ -62,7 +62,7 @@ class InputChannels:
             added = candidate.devices.keys() - self.devices.keys()
             for name in added:
                 source = candidate.devices[name]
-                if any(button_state(name, source)):
+                if name == NAME and any(magic_button_state(source)):
                     raise ValueError('New emergency input has a held key')
                 self.devices[name] = candidate.devices.pop(name)
             return bool(added)
@@ -92,25 +92,20 @@ def read_remote(remote):
     return remote, os.read(remote, EVENT.size * 64)
 
 
-def button_state(name, source):
+def magic_button_state(source):
     bits = query(source, 0x18, 256)
-    if name == NAME:
-        # Magic Remote cursor-show is a notification, as in TripleHome.
-        # Filter before combining channels so no IR bit is ever cleared.
-        bits[1198 // 8] &= ~(1 << (1198 % 8))
+    # Magic Remote cursor-show is a notification, as in TripleHome.
+    bits[1198 // 8] &= ~(1 << (1198 % 8))
     return bits
 
 
-def pressed_keys(remote, *, held_channels=None):
-    result = bytearray(256)
-    sources = remote.devices.items() if isinstance(remote, InputChannels) else ((None, remote),)
-    for name, source in sources:
-        bits = button_state(name, source)
-        if held_channels is not None and name in NAMES and any(bits):
-            held_channels.append('magic' if name == NAME else 'ir')
-        for index, value in enumerate(bits):
-            result[index] |= value
-    return result
+def pressed_keys(remote):
+    if not isinstance(remote, InputChannels):
+        return query(remote, 0x18, 256)
+    # The passive IR channel can retain stale key bits after a cold boot.
+    # Only complete events on its own descriptor count toward TripleHome.
+    magic = remote.devices.get(NAME)
+    return magic_button_state(magic) if magic is not None else bytearray(256)
 
 
 def require_emergency_keys(remote):
@@ -221,7 +216,7 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
         wait_trace = reason
         report('rescan', reason, event='input-observer-progress')
 
-    def waiting(reason=None, held_channels=None):
+    def waiting(reason=None, channel=None):
         nonlocal last_wait, wait_started, wait_trace
         now = time.monotonic()
         if last_wait is None:
@@ -235,9 +230,6 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
             # the heartbeat. A WAIT must never authorize the active route.
             if recover_profile_input and reason and wait_trace is None and now - wait_started >= 5:
                 wait_trace = 'waiting'
-                channel = None
-                if held_channels:
-                    channel = 'both' if len(held_channels) == 2 else held_channels[0]
                 report('rescan', reason, event='input-observer-wait', channel=channel)
 
     validation_stamp = None
@@ -476,9 +468,9 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                     if persistent or validation_stamp is None or stamp() - validation_stamp >= 250:
                         try:
                             require_emergency_keys(fd)
-                            held = [] if recover_profile_input and wait_trace is None else None
-                            if any(pressed_keys(fd, held_channels=held)):
-                                if persistent: waiting('keys_held', held)
+                            if any(pressed_keys(fd)):
+                                if persistent:
+                                    waiting('keys_held', 'magic' if isinstance(fd, InputChannels) else None)
                                 continue
                         except OSError as exc:
                             if exc.errno not in DISCONNECTED: raise

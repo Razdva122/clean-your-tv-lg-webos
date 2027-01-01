@@ -123,8 +123,17 @@ function early(...replies) {
       return reply;
     },
     null,
-    async () => {
+    async (operation) => {
       await pause();
+      if (operation === 'card-on' || operation === 'card-off') {
+        methods.push(operation);
+        return {
+          returnValue: true,
+          result: {
+            native_input: operation === 'card-on' ? 'active' : 'disabled'
+          }
+        };
+      }
       return { sources: { tv: true, youtube: false }, active: false };
     }
   );
@@ -172,6 +181,11 @@ function early(...replies) {
     methods,
     message: () =>
       own.find((e) => e.className === 'settings-status').textContent,
+    startup: () =>
+      own.find(
+        (e) =>
+          e.textContent === 'Open Clean Your TV first' && e.tag === 'button'
+      ),
     change: () => own.find((e) => e.textContent === 'Change Home'),
     visit: () => own.find((e) => e.className === 'home-visit-button'),
     launched,
@@ -309,6 +323,18 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
   );
   assert(change.hidden && change.disabled);
   assert.equal(selected, visit);
+  for (const active of [false, true]) {
+    const run = early({ ...status, intent: null, card_startup: active });
+    run.panel.open();
+    await run.settle();
+    const startup = run.startup();
+    assert(!startup.hidden && !startup.disabled);
+    assert.equal(startup.attrs['aria-checked'], String(active));
+    startup.onclick();
+    await run.settle();
+    assert(run.methods.includes(active ? 'card-off' : 'card-on'));
+    assert(!run.methods.includes('enable') && !run.methods.includes('restore'));
+  }
   const ordinary = { intent: { phase: 'disabled' }, effective: {} };
   for (const [reply, id] of [
     [ordinary, 'com.webos.app.home'],

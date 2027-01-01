@@ -79,7 +79,7 @@ CODES = ('unknown_operation', 'operation_pending', 'verified', 'installation_req
          'operation_requires_recovery', 'recovery_evidence_required', 'continuation_requires_recovery',
          'historical_completion_is_not_current', 'installer-runtime-mismatch', 'clean-handoff-refused')
 COMPONENTS = {'com.gathin.tvhome': 'home', 'com.local.nativehome': 'helper',
-              'com.gathin.tvhome.ribbon': 'ribbon',
+              'com.gathin.tvhome.ribbon': 'ribbon', 'click.cytv.overlay': 'overlay',
               'com.cleanyourtv.root.preview': 'root', 'com.cleanyourtv.root.updater': 'root_updater',
               'com.cleanyourtv.system.updater': 'system_updater'}
 HELPER_STATES = ('running', 'stopped', 'stale', 'uncertain', 'unknown')

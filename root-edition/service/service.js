@@ -204,7 +204,7 @@ var handlers = require('./handlers')(
     return new Promise(function (resolve, reject) {
       if (
         process.getuid() !== 0 ||
-        ['status', 'configure'].indexOf(command) < 0
+        ['status', 'configure', 'card-on', 'card-off'].indexOf(command) < 0
       )
         return reject(Error('Root startup settings unavailable'));
       var child = execFile(

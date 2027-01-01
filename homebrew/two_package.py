@@ -25,7 +25,7 @@ def entry(raw, app, version, architecture, title, description):
     return raw, dict(info, title=title), icon, sum(map(len, files.values())), architecture, description
 
 
-def _build_helper(api, clean):
+def _build_helper(api, clean, *, split=False, public_split=False):
     helper_id = unified.HELPER if clean else HELPER
     app, service = api['helper_sources']()
     helper_version = unified.HELPER_VERSION if clean else versions.HELPER
@@ -91,14 +91,28 @@ def _build_helper(api, clean):
         app['native.js'] = api['replace_home_source'](app['native.js'], anchor,
             anchor + b"\n  if (!bootOff) require('./external-stop')(storage, data, startGeneration, startupInput, disableBoot);")
         app['legacy-guard.js'] += b'\n' + (ROOT / 'homebrew/transition/peer-guard.js').read_bytes()
+    if public_split:
+        if not split:
+            raise ValueError('Public Helper requires split packaging')
+        meta = json.loads(app['appinfo.json'])
+        meta['cytvTripleOTA'] = 1
+        app['appinfo.json'] = json.dumps(meta).encode()
+    if split:
+        if not clean:
+            raise ValueError('Split Helper requires current identity')
+        from homebrew.split_no_root import configure_helper
+        configure_helper(app)
     work = ROOT / 'build'
     work.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work) as scratch:
         helper = api['compile_no_root_helper'](app, service, work, Path(scratch), source_root=native_tree(Path(scratch), clean))
-    return standalone(helper, helper_id, helper_version)
+    return standalone(helper, helper_id, helper_version, split=split)
 
 
-def _build_home(api, resolution, clean):
+def _build_home(api, resolution, clean, *, split_inventory=None, public_split=False):
+    if public_split and split_inventory is not None:
+        raise ValueError('Personalized input is not eligible for public distribution')
+    split = public_split or split_inventory is not None
     home_id = unified.HOME if clean else HOME
     launcher, renewal = api['no_root_home_sources']()
     if clean:
@@ -107,12 +121,19 @@ def _build_home(api, resolution, clean):
         renewal['service.js'] = api['replace_home_source'](renewal['service.js'],
             b"raw.senderServiceName() === 'com.cleanyourtv.updater.service'", b"false")
     home_version = unified.HOME_VERSION if clean else versions.HOME
-    app, _ = api['no_root_web_apps'](launcher, resolution, version=home_version)
+    if split:
+        if not clean:
+            raise ValueError('Split Home requires current identity')
+        from homebrew.split_no_root import configure_home
+        app = configure_home(api, launcher, renewal, resolution, home_version, split_inventory)
+    else:
+        app, _ = api['no_root_web_apps'](launcher, resolution, version=home_version)
+        if clean:
+            # The shared pair never shipped a separate Ribbon application.
+            for marker in ('no-root-entry.js', 'ribbon-card.js'):
+                if app.pop(marker) != b'void 0;\n':
+                    raise ValueError('Unexpected active Ribbon entry')
     if clean:
-        # The shared pair never shipped a separate Ribbon application.
-        for marker in ('no-root-entry.js', 'ribbon-card.js'):
-            if app.pop(marker) != b'void 0;\n':
-                raise ValueError('Unexpected active Ribbon entry')
         # Only the shared System Updater may restore a browser transaction.
         app['no-root-profile-request.js'] = b'window.CYTVStandalonePair = true;\n'
         for before, after in (
@@ -123,18 +144,21 @@ def _build_home(api, resolution, clean):
         ):
             app['profile-bootstrap.js'] = api['replace_home_source'](app['profile-bootstrap.js'], before, after)
     info = json.loads(app['appinfo.json'])
+    if public_split:
+        info['cytvTripleOTA'] = 1
     info['requiredACG'].append('application.query')
     app['appinfo.json'] = json.dumps(dict(info, cytvTwoPackage=True)).encode()
     cold = (ROOT / 'homebrew/cold-launch.js').read_bytes()
     app['index.html'] = api['replace_home_source'](app['index.html'], b'<head>',
         b'<head><script>' + cold + b'</script>')
     app['screensaver-host.js'] = (ROOT / 'homebrew/screensaver-host.js').read_bytes()
-    app['index.html'] = api['replace_home_source'](app['index.html'], b'<script src="no-root-window.js"></script>',
-        b'<script src="host-assets.js"></script><script src="screensaver-host.js"></script>'
-        b'<script src="no-root-window.js"></script>')
+    entry = b'<script src="no-root-window.js"></script>' if not split else b'<script src="split-routing.js"></script>'
+    app['index.html'] = api['replace_home_source'](app['index.html'], entry,
+        b'<script src="host-assets.js"></script><script src="screensaver-host.js"></script>' + entry)
     renewal['package.json'] = json.dumps(dict(json.loads(renewal['package.json']), version=home_version)).encode()
-    app['helper-control.js'] = app['helper-control.js'].replace(b'2. Home Helper', b'2. CYTV Helper')
-    return standalone(api['pack_app'](app, renewal), home_id, home_version)
+    label = b'2. CYTV Helper' if not split else b'3. CYTV Helper'
+    app['helper-control.js'] = app['helper-control.js'].replace(b'2. Home Helper', label)
+    return standalone(api['pack_app'](app, renewal), home_id, home_version, split=split)
 
 
 def build(resolution, *, clean=False):

@@ -600,9 +600,14 @@ class Store:
             return None, None
         return raw, receipt
 
-    def completed_removal(self, profile):
+    def completed_removal(self, profile, *, install_id=None):
         directory = self.device_path(profile)
         completed = directory / 'clean-removal.json'
+        if install_id is not None:
+            # begin() moves the receipt to this install's own history before submission.
+            if not isinstance(install_id, str) or not re.fullmatch('[a-f0-9]{32}', install_id):
+                return None
+            completed = directory / ('clean-removal-history-' + install_id + '.json')
         review = directory / SSH_IDENTITY_REVIEW
         if directory.is_symlink() or completed.is_symlink() or review.exists() or review.is_symlink():
             return None

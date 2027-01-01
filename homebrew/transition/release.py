@@ -1,4 +1,4 @@
-"""Pin both short catalogs and four public assets to one reviewed build."""
+"""Pin both short catalogs and their public assets to one reviewed build."""
 import hashlib
 import json
 from pathlib import Path
@@ -26,7 +26,10 @@ def selected(record, tag):
 def checked_inventory(record):
     hashes = record['sha256']
     expected = {'get/apps.json', 'ipk/apps.json'}
-    for app, path in APPS.items():
+    apps = dict(APPS)
+    if 'ipk/overlay.json' in hashes:
+        apps['overlay'] = 'ipk/overlay'
+    for app, path in apps.items():
         expected.update({path + '.json', path + '.png'})
         arch = 'arm' if app == 'helper' else 'all'
         pattern = rf'packages/click\.cytv\.{app}_(?!0\.0\.0_)\d+\.\d+\.\d+_{arch}\.ipk'
@@ -34,6 +37,11 @@ def checked_inventory(record):
         expected.add(name)
     if set(hashes) != expected or not all(re.fullmatch('[a-f0-9]{64}', h) for h in hashes.values()):
         raise ValueError('Invalid reviewed catalog inventory')
+    if 'overlay' in apps:
+        home, = [name for name in hashes if name.startswith('packages/click.cytv.home_')]
+        overlay = home.replace('click.cytv.home_', 'click.cytv.overlay_')
+        if overlay not in hashes or hashes[overlay] == hashes[home]:
+            raise ValueError('Overlay must be distinct and match the Home version')
     return record
 
 
@@ -74,10 +82,15 @@ def verify_public(build, committed, names, read, checksums):
         manifests = json.loads(read('system-manifests.json'))
         if set(manifests) != {'root', 'no-root', 'root-720p', 'no-root-720p'}:
             raise ValueError('Missing clean release variant')
+        split = 'ipk/overlay.json' in (record or {}).get('sha256', {})
+        if any((m.get('supervisor') == 4) != split for m in manifests.values()):
+            raise ValueError('Homebrew and System packages disagree on Overlay support')
         for variant, manifest in manifests.items():
             edition = variant.removesuffix('-720p')
             expected = {'home': ids.HOME, 'helper': ids.HELPER} if edition == 'no-root' else {
                 'root': ids.ROOT_HOME, 'root-infrastructure': None}
+            if edition == 'no-root' and manifest.get('supervisor') == 4:
+                expected['overlay'] = ids.HOME_OVERLAY
             if (manifest['schema'] != 2 or manifest['release'] != build['tag'] or manifest['edition'] != edition
                     or len(manifest['components']) != len(expected)
                     or {c['name']: c.get('application') for c in manifest['components']} != expected):
@@ -85,7 +98,7 @@ def verify_public(build, committed, names, read, checksums):
             for item in manifest['components']:
                 if item['name'] == 'root-infrastructure':
                     continue
-                version = build['versions'][item['name']]
+                version = build['versions']['home' if item['name'] == 'overlay' else item['name']]
                 suffix = '_arm.ipk' if item['name'] == 'helper' else (
                     '_720p_all.ipk' if variant.endswith('-720p') else '_all.ipk')
                 name = item['application'] + '_' + version + suffix
@@ -139,7 +152,7 @@ def _compare_clean_reference(reference, ipk, stable):
         if desktop['files'].get(name) != digest(raw) or stable.get(name) != raw:
             raise ValueError('Unexpected Desktop component: ' + name)
 
-    for name in (*ids.GRAPHICS.values(), 'helper.ipk'):
+    for name in (*ids.GRAPHICS.values(), *ids.OVERLAY_GRAPHICS.values(), 'helper.ipk'):
         match_desktop('unified-no-root/' + name, read_file(reference / name))
     if desktop.get('pair_catalog') is True:
         expected = set()
@@ -154,7 +167,7 @@ def _compare_clean_reference(reference, ipk, stable):
             if filename not in bundle:
                 raise ValueError('Missing catalog Root IPK')
             raw = read_file(source / filename)
-            version = verify_ipk(raw, ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution)
+            version = verify_ipk(raw, ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution, split=True)
             info = json.loads(package.data_files(raw)['usr/palm/applications/' + ids.ROOT_HOME + '/appinfo.json'])
             if version != versions['root'] or info.get('cytvProductGeneration') != 2 or info.get('visible') is not False:
                 raise ValueError('Wrong Homebrew Root generation: ' + folder)
@@ -195,7 +208,7 @@ def _compare_clean_reference(reference, ipk, stable):
         filename = package.safe_name(manifest['packages'][key])
         data = read_file(reference / folder / filename)
         app = builder['IDENTITIES'][key]
-        version = verify_ipk(data, app, app + '.service', '1920x1080' if key == 'root' else None)
+        version = verify_ipk(data, app, app + '.service', '1920x1080' if key == 'root' else None, split=key == 'root')
         if (manifest['versions'][key] != version or key == 'root' and version != versions['root']
                 or key == 'root-updater' and version != versions['updater']):
             raise ValueError('Unexpected Root Setup component version: ' + key)
@@ -247,7 +260,7 @@ def assemble(root, artifacts, output, build, stable):
     compare_reference(reference, folder / 'packages' / name, stable)
     if (reference / 'manifest.json').exists():
         from cytv import package_identity as ids
-        for app, member in [(ids.HOME, 'launcher.ipk'), (ids.HELPER, 'helper.ipk')]:
+        for app, member in [(ids.HOME, 'launcher.ipk'), (ids.HOME_OVERLAY, 'overlay.ipk'), (ids.HELPER, 'helper.ipk')]:
             asset, = [name for name in packages(record) if name.startswith(app + '_')]
             if (folder / 'packages' / asset).read_bytes() != (reference / member).read_bytes():
                 raise ValueError('Catalog differs from independent Desktop reference: ' + app)

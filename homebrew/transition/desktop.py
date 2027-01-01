@@ -83,8 +83,20 @@ def verify_embedded(read, manifest, versions):
         beta_removal.verify(member, manifest, versions['root'])
     prefix = 'unified-no-root/'
     pair = json.loads(member(prefix + 'manifest.json'))
-    hashes = {name: inventory[prefix + name] for name in (*ids.GRAPHICS.values(), 'helper.ipk')}
-    if pair != dict(schema=1, files=hashes, graphics=ids.GRAPHICS, home=ids.HOME, helper=ids.HELPER,
+    if pair.get('schema') == 2:
+        from cytv.unified_no_root import SPLIT_NAMES, split_manifest, verify_split_package
+        hashes = {name: inventory[prefix + name] for name in SPLIT_NAMES}
+        if (pair != split_manifest(hashes) or
+                {name[len(prefix):] for name in inventory if name.startswith(prefix)} != {*hashes, 'manifest.json'}):
+            raise ValueError('Inconsistent No-root split manifest')
+        for name in hashes:
+            raw = member(prefix + name)
+            app, version = verify_split_package(name, raw)
+            verify_no_root_control(raw, app, version, 'arm' if app == ids.HELPER else 'all')
+        hashes = {}
+    else:
+        hashes = {name: inventory[prefix + name] for name in (*ids.GRAPHICS.values(), 'helper.ipk')}
+    if hashes and pair != dict(schema=1, files=hashes, graphics=ids.GRAPHICS, home=ids.HOME, helper=ids.HELPER,
                     home_version=ids.HOME_VERSION, helper_version=ids.HELPER_VERSION):
         raise ValueError('Inconsistent No-root pair manifest')
     for name in hashes:
@@ -131,7 +143,7 @@ def verify_embedded(read, manifest, versions):
                 or any(inventory.get(folder + key) != sha for key, sha in bundle['files'].items())):
             raise ValueError('Incorrect generation 2 Root inventory')
         raw = member(folder + name)
-        version = verify_ipk(raw, ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution)
+        version = verify_ipk(raw, ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution, split=True)
         files = package.data_files(raw)
         info = json.loads(files['usr/palm/applications/' + ids.ROOT_HOME + '/appinfo.json'])
         if (version != versions['root'] or info.get('visible') is not False
@@ -142,10 +154,10 @@ def verify_embedded(read, manifest, versions):
 
 
 def assemble(tree, *, freeze, desktop=False):
-    # Compile the shared pair once, from the original guarded source tree.
+    # Compile the shared Home, Overlay and Helper once, from the original guarded source tree.
     builder = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
     builder['stage_beta_removal'](tree / 'build')
-    builder['stage_unified_no_root_packages'](tree / 'build')
+    builder['stage_unified_no_root_packages'](tree / 'build', split=True)
     prepare(tree)
     run_tree(tree, '-c', """import json, runpy, sys, shutil, tempfile
 from pathlib import Path
@@ -165,7 +177,7 @@ if (updaters['root-updater'] != versions['updater'] or package.ROOT_APP != ids.R
         or not manifest['canonical_root'] or not manifest['unified_no_root']):
     raise ValueError('Incorrect Desktop component baseline')
 # Exercise the exact Desktop personalization and rollback checks on copies.
-for relative in ('root', 'root-720p', 'root-c1', 'root-c1-720p'):
+for relative in ('root', 'root-720p', 'root-c1', 'root-c1-720p', 'root-chooser', 'root-chooser-720p'):
     with tempfile.TemporaryDirectory() as tmp:
         selected = Path(tmp) / 'root'
         shutil.copytree(payload / relative, selected)

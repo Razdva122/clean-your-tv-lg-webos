@@ -20,6 +20,22 @@
       'Open Homebrew and install the highlighted app. If its card is missing, choose Add catalog again. Return to Setup after installation.'
     ],
     versions: ['Версии в Homebrew', 'Versions in Homebrew'],
+    splitReady: [
+      'CYTV Home, Overlay и Helper установлены',
+      'CYTV Home, Overlay and Helper are installed'
+    ],
+    previousPair: [
+      'Уже установлены Home и Helper',
+      'Home and Helper are already installed'
+    ],
+    migration: [
+      'Сохраните Home и Helper. Не добавляйте Overlay вручную. Вернитесь в LG Home и удалите только Setup. На компьютере выберите «Установить» для сохранённого подключения Developer Mode. Установщик проверит возможность переноса.',
+      'Keep Home and Helper. Do not add Overlay manually. Return to LG Home and remove only Setup. In the desktop installer, select Install on your saved Developer Mode connection to check whether migration is available.'
+    ],
+    mismatch: [
+      'Компоненты из разных комплектов. Сохраните установку и обновите её через исходный установщик.',
+      'The components do not match. Keep the installation intact and use the original installer to update it.'
+    ],
     ready: [
       'CYTV Home и CYTV Helper установлены',
       'CYTV Home and CYTV Helper are installed'
@@ -39,8 +55,8 @@
       'To check versions in Homebrew, press Back on the Setup card.'
     ],
     conflict: [
-      'Обнаружена другая установка CYTV. Проверьте её в исходном установщике перед переходом на два приложения.',
-      'Another CYTV installation was detected. Check the original installer before switching to two apps.'
+      'Обнаружена другая установка CYTV. Проверьте её в исходном установщике перед переходом.',
+      'Another CYTV installation was detected. Check the original installer before switching.'
     ],
     failed: [
       'Не удалось открыть приложение. Проверьте его установку в Homebrew Channel.',
@@ -142,8 +158,9 @@
     pair.parentNode.insertBefore(versions, pair.nextSibling);
   }
   const components = window.desktopComponents;
+  const split = guided && components.length === 3;
   const helper = guided
-    ? components[1]
+    ? components[components.length - 1]
     : components.find((c) => c.id === 'com.local.nativehome');
   function supportsPairing(version) {
     const [major, minor, patch] = version.split('.').map(Number);
@@ -215,7 +232,7 @@
       return;
     }
     versions.textContent = t('versions');
-    heading.textContent = t('ready');
+    heading.textContent = t(split ? 'splitReady' : 'ready');
     message.textContent = t('last') + ' ' + t('checkVersions');
     catalog.textContent = t('openHome');
     pair.textContent = t('finish');
@@ -317,6 +334,60 @@
         ) {
           message.textContent = t('oldUnavailable');
           return;
+        }
+      }
+      if (split) {
+        const metadata = [];
+        for (const [i, component] of components.entries()) {
+          if (!statuses[i]) continue;
+          let info;
+          try {
+            info = (await request('getAppInfo', { id: component.id })).appInfo;
+          } catch (ignore) {}
+          if (current !== generation) return;
+          if (!info) {
+            message.textContent = t('unavailable');
+            return;
+          }
+          metadata[i] = info;
+        }
+        if (
+          statuses[0] &&
+          !statuses[1] &&
+          statuses[2] &&
+          [0, 2].every((i) => {
+            const info = metadata[i];
+            return (
+              info.id === components[i].id &&
+              info.cytvTwoPackage === true &&
+              info.cytvPairOTA === 1 &&
+              !('cytvSplitOverlay' in info) &&
+              !('cytvTripleOTA' in info) &&
+              !('cytvProductGeneration' in info)
+            );
+          })
+        ) {
+          heading.textContent = t('previousPair');
+          message.textContent = t('migration');
+          list.children[1].lastChild.textContent = '—';
+          return;
+        }
+        for (const [i, component] of components.entries()) {
+          if (!statuses[i]) continue;
+          const info = metadata[i];
+          if (
+            info.id !== component.id ||
+            info.version !== component.version ||
+            info.cytvSplitOverlay !== 1 ||
+            info.cytvTripleOTA !== 1 ||
+            'cytvPairOTA' in info ||
+            (i < 2 &&
+              (info.defaultWindowType !== (i === 0 ? 'card' : 'overlay') ||
+                info.resolution !== window.splitResolution))
+          ) {
+            message.textContent = t('mismatch');
+            return;
+          }
         }
       }
       showStep(statuses);

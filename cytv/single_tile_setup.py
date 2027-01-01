@@ -47,7 +47,8 @@ def read_app_file(installer, app, name, *, inventory=False):
     marker = (app, name) == (HOME, 'apps.js')
     if inventory and not marker:
         raise ValueError('Inventory must come from the installed Home')
-    if not marker and (app not in (HOME, HELPER, package.TILE_APP) or name != 'appinfo.json'):
+    from .package_identity import HOME_OVERLAY
+    if not marker and (app not in (HOME, HELPER, package.TILE_APP, HOME_OVERLAY) or name != 'appinfo.json'):
         raise ValueError('Unexpected application file')
     path = BASE + '/applications/' + app + '/' + name
     script = r"""

@@ -85,7 +85,7 @@ def bind_text(path, text):
         conflicts = (*ids.CURRENT_COMPONENTS, 'com.cleanyourtv.updater',
                      'io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper',
                      'io.github.razdva122.cytvinstaller', 'io.github.razdva122.cytvdesktopsetup',
-                     ids.HOME, ids.HELPER, ids.NO_ROOT_SETUP, ids.HOME_RIBBON)
+                     ids.HOME, ids.HELPER, ids.NO_ROOT_SETUP, ids.HOME_RIBBON, ids.HOME_OVERLAY)
         before = '            if TV_INSTALLER not in apps or '
         text = replace_once(text, before, f"            if apps.intersection({conflicts!r}):\n"
                             "                raise ValueError('Remove the previous installation first')\n" + before)
@@ -99,7 +99,7 @@ def bind_sources(tree):
             path.write_bytes(bind_text(folder + '/' + name, path.read_bytes().decode('utf-8')).encode('utf-8'))
 
 
-def verify_ipk(raw, app, service=None, resolution=None):
+def verify_ipk(raw, app, service=None, resolution=None, *, split=False):
     files = package.data_files(raw)
     prefix = 'usr/palm/applications/' + app + '/'
     info = json.loads(files[prefix + 'appinfo.json'])
@@ -123,7 +123,11 @@ def verify_ipk(raw, app, service=None, resolution=None):
     if any(not key.startswith(tuple(allowed)) for key in files):
         raise ValueError('Foreign package owner')
     if app == ids.ROOT_HOME:
-        for directory, expected in [('screensaver', ids.SCREENSAVER), ('ribbon', ids.ROOT_RIBBON)]:
+        strip = ('overlay', ids.ROOT_OVERLAY) if split else ('ribbon', ids.ROOT_RIBBON)
+        if split and (info.get('defaultWindowType') != 'card' or
+                      package.companion_protocol(files, app) != 4):
+            raise ValueError('Wrong split Home window')
+        for directory, expected in [('screensaver', ids.SCREENSAVER), strip]:
             companion = json.loads(files[prefix + directory + '-companion/manifest.json'])
             info = json.loads(files[companion['files']['appinfo.json']])
             if info['id'] != expected or info['version'] != companion['version']:
@@ -138,9 +142,9 @@ def build_components(tree):
     versions = json.loads((tree / 'release-versions.json').read_bytes())
     for resolution, name in [('1920x1080', 'root'), ('1280x720', 'root-720p')]:
         run_tree(tree, 'root-edition/build.py', '--version', versions['root'], '--resolution',
-                 resolution, '--single-tile', '--output', str(output / name))
+                 resolution, '--single-tile', '--home-chooser', '--split-overlay', '--output', str(output / name))
         ipk, = (output / name).glob('*.ipk')
-        verify_ipk(ipk.read_bytes(), ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution)
+        verify_ipk(ipk.read_bytes(), ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution, split=True)
     for name, script, app, args in (
             ('root-updater', 'root-edition/build_updater.py', ids.ROOT_UPDATER, []),
             ('system-updater', 'system-updater/build.py', ids.SYSTEM_UPDATER, ['--single-tile'])):
@@ -183,7 +187,7 @@ require('./system-updater/engine-policy.js').validate(catalog, 2);
 
 def stage_ota(tree, source):
     """Prepare unsigned release inputs from the exact two shared IPKs and gen2 Root."""
-    for name in (*ids.GRAPHICS.values(), 'helper.ipk'):
+    for name in (*ids.GRAPHICS.values(), *ids.OVERLAY_GRAPHICS.values(), 'helper.ipk'):
         shutil.copyfile(tree / 'build/unified-no-root' / name, source / name)
     prepare_ota(tree, source)
 
@@ -245,7 +249,7 @@ def build(output, *, with_installer=False, with_ota=False):
         if with_ota:
             import runpy
             from homebrew.transition.root import ROOT
-            runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))['stage_unified_no_root_packages'](tree / 'build')
+            runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))['stage_unified_no_root_packages'](tree / 'build', split=True)
         source = build_components(tree)
         if with_ota:
             stage_ota(tree, source)

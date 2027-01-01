@@ -207,8 +207,13 @@
             recovery(error);
           }
         }
-        if (window.HomeUIReady) window.HomeUIReady.then(rendered, recovery);
-        else rendered();
+        function ready() {
+          if (systemRestore && window.SplitCard)
+            window.SplitCard.afterRestore(rendered);
+          else rendered();
+        }
+        if (window.HomeUIReady) window.HomeUIReady.then(ready, recovery);
+        else ready();
       };
       document.body.appendChild(script);
       if (relaunchPending) checkSystemRelaunch();

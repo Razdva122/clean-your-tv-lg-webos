@@ -177,6 +177,7 @@ class HostProduct:
     _verify_release = Device._verify_release
     _baseline = Device._baseline
     require_graphics = staticmethod(Device.require_graphics)
+    split_root = staticmethod(Device.split_root)
 
     def integrity(self):
         if self.slots.active() != self.adapter.code:

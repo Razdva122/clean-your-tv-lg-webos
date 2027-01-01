@@ -1,6 +1,8 @@
 /* Shared theme settings translations. */
 HomeI18n.add({
   'ru': {
+    'Ribbon needs a compatible Overlay. Install or update {app}, then try again.':
+      'Для Ленты нужен совместимый Overlay. Установите или обновите {app} и повторите попытку.',
     'Original': 'Оригинал',
     'Fork': 'Форк',
     'Add theme': 'Добавить тему',
@@ -92,6 +94,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Некорректный фрагмент полученной темы'
   },
   'de': {
+    'Ribbon needs a compatible Overlay. Install or update {app}, then try again.':
+      'Ribbon benötigt ein kompatibles Overlay. Installiere oder aktualisiere {app} und versuche es erneut.',
     'Original': 'Original',
     'Fork': 'Fork',
     'Add theme': 'Design hinzufügen',
@@ -185,6 +189,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Ungültiger empfangener Designabschnitt'
   },
   'es': {
+    'Ribbon needs a compatible Overlay. Install or update {app}, then try again.':
+      'Ribbon requiere un Overlay compatible. Instala o actualiza {app} y vuelve a intentarlo.',
     'Original': 'Original',
     'Fork': 'Fork',
     'Add theme': 'Añadir tema',
@@ -278,6 +284,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Fragmento del tema recibido no válido'
   },
   'pt-BR': {
+    'Ribbon needs a compatible Overlay. Install or update {app}, then try again.':
+      'Ribbon precisa de um Overlay compatível. Instale ou atualize {app} e tente novamente.',
     'Original': 'Original',
     'Fork': 'Fork',
     'Add theme': 'Adicionar tema',
@@ -369,6 +377,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Fragmento inválido do tema recebido'
   },
   'fr': {
+    'Ribbon needs a compatible Overlay. Install or update {app}, then try again.':
+      'Ribbon nécessite un Overlay compatible. Installez ou mettez à jour {app}, puis réessayez.',
     'Original': 'Original',
     'Fork': 'Fork',
     'Add theme': 'Ajouter un thème',
@@ -463,6 +473,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Fragment du thème reçu invalide'
   },
   'it': {
+    'Ribbon needs a compatible Overlay. Install or update {app}, then try again.':
+      'Ribbon richiede un Overlay compatibile. Installa o aggiorna {app} e riprova.',
     'Original': 'Originale',
     'Fork': 'Fork',
     'Add theme': 'Aggiungi tema',
@@ -554,6 +566,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Frammento del tema ricevuto non valido'
   },
   'ko': {
+    'Ribbon needs a compatible Overlay. Install or update {app}, then try again.':
+      'Ribbon에 호환되는 Overlay가 필요합니다. {app} 설치 또는 업데이트 후 다시 시도하세요.',
     'Original': '원본',
     'Fork': '포크',
     'Add theme': '테마 추가',
@@ -644,6 +658,8 @@ HomeI18n.add({
     'Invalid received theme chunk': '받은 테마 조각이 올바르지 않습니다'
   },
   'hi': {
+    'Ribbon needs a compatible Overlay. Install or update {app}, then try again.':
+      'Ribbon के लिए संगत Overlay चाहिए। {app} इंस्टॉल या अपडेट करके फिर कोशिश करें।',
     'Original': 'मूल',
     'Fork': 'फ़ोर्क',
     'Add theme': 'थीम जोड़ें',
@@ -735,6 +751,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'प्राप्त थीम का अंश अमान्य है'
   },
   'pl': {
+    'Ribbon needs a compatible Overlay. Install or update {app}, then try again.':
+      'Ribbon wymaga zgodnego Overlay. Zainstaluj lub zaktualizuj {app} i spróbuj ponownie.',
     'Original': 'Oryginał',
     'Fork': 'Fork',
     'Add theme': 'Dodaj motyw',
@@ -827,6 +845,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Nieprawidłowy fragment odebranego motywu'
   },
   'zh-Hans': {
+    'Ribbon needs a compatible Overlay. Install or update {app}, then try again.':
+      'Ribbon 需要兼容的 Overlay。请安装或更新 {app} 后重试。',
     'Original': '原版',
     'Fork': '分支版',
     'Add theme': '添加主题',
@@ -914,6 +934,8 @@ HomeI18n.add({
     'Invalid received theme chunk': '收到的主题分块无效'
   },
   'zh-Hant': {
+    'Ribbon needs a compatible Overlay. Install or update {app}, then try again.':
+      'Ribbon 需要相容的 Overlay。請安裝或更新 {app} 後重試。',
     'Original': '原版',
     'Fork': '分支版',
     'Add theme': '新增主題',
@@ -1002,6 +1024,8 @@ HomeI18n.add({
     'Invalid received theme chunk': '收到的主題區塊無效'
   },
   'en': {
+    'Ribbon needs a compatible Overlay. Install or update {app}, then try again.':
+      'Ribbon needs a compatible Overlay. Install or update {app}, then try again.',
     'Original': 'Original',
     'Fork': 'Fork',
     'Add theme': 'Add theme',
@@ -1096,6 +1120,8 @@ HomeI18n.add({
 /* Czech TV interface (#211). */
 HomeI18n.add({
   'cs': {
+    'Ribbon needs a compatible Overlay. Install or update {app}, then try again.':
+      'Ribbon vyžaduje kompatibilní Overlay. Nainstalujte nebo aktualizujte {app} a zkuste to znovu.',
     'Original': 'Originál',
     'Fork': 'Fork',
     'Add theme': 'Přidat motiv',
@@ -1192,6 +1218,8 @@ HomeI18n.add({
 /* Romanian TV interface. */
 HomeI18n.add({
   'ro': {
+    'Ribbon needs a compatible Overlay. Install or update {app}, then try again.':
+      'Ribbon necesită un Overlay compatibil. Instalați sau actualizați {app} și încercați din nou.',
     'Original': 'Original',
     'Fork': 'Fork',
     'Add theme': 'Adaugă o temă',
@@ -1288,6 +1316,8 @@ HomeI18n.add({
 
 HomeI18n.add({
   'hu': {
+    'Ribbon needs a compatible Overlay. Install or update {app}, then try again.':
+      'A Ribbon használatához kompatibilis Overlay szükséges. Telepítsd vagy frissítsd ezt az alkalmazást, majd próbáld újra: {app}.',
     'Original': 'Eredeti',
     'Fork': 'Fork',
     'Add theme': 'Téma hozzáadása',

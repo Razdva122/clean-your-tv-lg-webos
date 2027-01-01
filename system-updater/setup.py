@@ -24,7 +24,7 @@ INSTALLED=Path('/media/developer/apps')
 BASE=Path('/var/luna-service2-dev')
 HOOK=Path('/var/lib/webosbrew/init.d/52-clean-your-tv-system-updater')
 ROOT_UPDATER_TRANSACTION=Path('/var/lib/clean-your-tv-root-updater/transaction.json')
-APPS={'home':'com.gathin.tvhome','helper':'com.local.nativehome','updater':'com.cleanyourtv.updater','root':'com.cleanyourtv.root.preview','root-updater':'com.cleanyourtv.root.updater'}
+APPS={'overlay':'click.cytv.overlay','home':'com.gathin.tvhome','helper':'com.local.nativehome','updater':'com.cleanyourtv.updater','root':'com.cleanyourtv.root.preview','root-updater':'com.cleanyourtv.root.updater'}
 ENGINE_CODE = {
     'service-entry.py', 'permissions.json', 'engine-entry.py',
     'system_updater/activation.py', 'system_updater/bootstrap.py',
@@ -164,10 +164,14 @@ def verify_baseline(baseline,bundle=None):
     schema = manifest.get('schema')
     if schema == 2:
         expected.discard('root-updater' if edition=='root' else 'updater')
+    split = edition == 'no-root' and schema == 2 and manifest.get('supervisor') == 4
+    if split:
+        expected.add('overlay')
     if bundle is not None:
         bundle_schema = json.loads(safe(Path(bundle)/'bundle.json')).get('product_schema', 1)
         if schema != bundle_schema:raise ValueError('Baseline product generation mismatch')
-    if type(schema) is not int or schema not in (1,2) or manifest.get('supervisor')!=1 or edition not in ('root','no-root') or not re.fullmatch(r'v\d{1,4}\.\d{1,4}\.\d{1,4}',manifest.get('release','')) or {c['name'] for c in manifest['components']}!=expected or len(manifest['components'])!=len(expected):raise ValueError('Invalid baseline')
+    if type(schema) is not int or schema not in (1,2) or manifest.get('supervisor')!=(4 if split else 1) or edition not in ('root','no-root') or not re.fullmatch(r'v\d{1,4}\.\d{1,4}\.\d{1,4}',manifest.get('release','')) or {c['name'] for c in manifest['components']}!=expected or len(manifest['components'])!=len(expected):raise ValueError('Invalid baseline')
+    graphics = None
     for item in manifest['components']:
         sha=item.get('sha256','')
         if not re.fullmatch('[a-f0-9]{64}',sha) or item.get('local') is not True:raise ValueError('Invalid baseline descriptor')
@@ -179,7 +183,17 @@ def verify_baseline(baseline,bundle=None):
         else:
             app=APPS[item['name']];files=package_files(raw)
             info=json.loads(files['usr/palm/applications/'+app+'/appinfo.json'])
-            if item['name'] in ('root','home','helper'):require_generation(info,schema)
+            if item['name'] in ('root','home','helper','overlay'):
+                require_generation(info,schema)
+                if edition == 'no-root' and ('cytvTripleOTA' in info) != split:
+                    raise ValueError('Mixed baseline topology')
+                if split:
+                    check_split_package(files, info)
+                    if item['name'] in ('overlay','home'):
+                        signature = (info['version'], info.get('resolution'))
+                        if graphics is not None and graphics != signature:
+                            raise ValueError('Mismatched baseline Overlay')
+                        graphics = signature
             if item.get('kind')!='ipk' or item.get('application')!=app or info.get('id')!=app or info.get('version')!=item['version']:raise ValueError('Baseline package identity mismatch')
     return manifest
 
@@ -200,7 +214,30 @@ def tgz(files,executable=None):
             archive.addfile(item,io.BytesIO(raw))
     return gzip.compress(buffer.getvalue(),mtime=0)
 
+def check_split_package(files, info):
+    app = info['id']
+    expected = {APPS['home']: [APPS['home'] + '.renewal'], APPS['overlay']: [], APPS['helper']: [APPS['helper'] + '.service']}
+    pkg = json.loads(files['usr/palm/packages/' + app + '/packageinfo.json'])
+    if (pkg.get('services') != expected[app] or pkg.get('app') != app or pkg.get('id') != app
+            or pkg.get('version') != info['version'] or (app == APPS['overlay']
+                and any(k.startswith('usr/palm/services/') for k in files))):
+        raise ValueError('Unexpected split service owner')
+
+
 def require_generation(info, schema):
+    app = info.get('id')
+    if 'cytvSplitOverlay' in info or 'cytvTripleOTA' in info or app == APPS['overlay']:
+        overlay = app == APPS['overlay']
+        if (schema != 2 or APPS['home'] != 'click.cytv.home' or app not in (APPS['home'], APPS['helper'], APPS['overlay'])
+                or any(type(info.get(k)) is not int or info[k] != 1 for k in ('cytvSplitOverlay', 'cytvTripleOTA'))
+                or 'cytvPairOTA' in info or 'cytvProductGeneration' in info
+                or info.get('visible', True) is not (not overlay)
+                or (('cytvTwoPackage' in info) if overlay else info.get('cytvTwoPackage') is not True)
+                or (app != APPS['helper'] and (info.get('resolution') not in ('1920x1080','1280x720')
+                    or info.get('defaultWindowType') != ('overlay' if overlay else 'card')
+                    or info.get('transparent') is not overlay))):
+            raise ValueError('Use a complete public Home, Overlay and Helper installation')
+        return
     if APPS['home'] == 'click.cytv.home' and info.get('id') in (APPS['home'], APPS['helper']):
         if (schema != 2 or info.get('cytvTwoPackage') is not True
                 or type(info.get('cytvPairOTA')) is not int or info['cytvPairOTA'] != 1
@@ -241,6 +278,16 @@ def snapshot(bundle,edition,output,installed=INSTALLED,runtime=Path('/var/lib/cl
         names = ('root',) if edition == 'root' else ('home', 'helper')
     else:
         names = ('root','root-updater') if edition=='root' else ('home','helper','updater')
+    split = False
+    if edition == 'no-root' and schema == 2 and APPS['home'] == 'click.cytv.home':
+        installed_apps = Path(installed)/'usr/palm/applications'
+        home_info = json.loads(safe(installed_apps/APPS['home']/'appinfo.json'))
+        split = 'cytvTripleOTA' in home_info
+        if split:
+            names = ('overlay', 'home', 'helper')
+        elif any(os.path.lexists(Path(installed)/'usr/palm'/folder/APPS['overlay'])
+                 for folder in ('applications','packages')):
+            raise ValueError('Unexpected Overlay alongside pair')
     if edition not in ('root','no-root'):raise ValueError('Invalid edition')
     rooted={};desired={}
     if edition=='root':
@@ -285,7 +332,7 @@ def snapshot(bundle,edition,output,installed=INSTALLED,runtime=Path('/var/lib/cl
             require_generation(info, schema)
         if info.get('id')!=app or not re.fullmatch(r'\d{1,4}\.\d{1,4}\.\d{1,4}',info.get('version','')):raise ValueError('Installed package identity invalid')
         services=metadata.get('services',[])
-        allowed={'home':['com.gathin.tvhome.renewal'],'helper':['com.local.nativehome.service'],'updater':['com.cleanyourtv.updater.service'],'root':['com.cleanyourtv.root.preview.service'],'root-updater':['com.cleanyourtv.root.updater.service']}
+        allowed={'overlay':[],'home':['com.gathin.tvhome.renewal'],'helper':['com.local.nativehome.service'],'updater':['com.cleanyourtv.updater.service'],'root':['com.cleanyourtv.root.preview.service'],'root-updater':['com.cleanyourtv.root.updater.service']}
         if metadata.get('id')!=app or metadata.get('version')!=info['version'] or services!=allowed[name]:raise ValueError('Installed package services invalid')
         if edition!='root':
             prefixes=['usr/palm/applications/'+app,'usr/palm/packages/'+app]+['usr/palm/services/'+s for s in services]
@@ -317,7 +364,7 @@ def snapshot(bundle,edition,output,installed=INSTALLED,runtime=Path('/var/lib/cl
         files,absent=capture_infrastructure(infrastructure_paths(bundle),runtime,updater,service)
         raw=tgz(files);sha=digest(raw);(output/'cache'/sha).write_bytes(raw)
         components.append({'name':'root-infrastructure','kind':'infrastructure','version':components[0]['version'],'sha256':sha,'size':len(raw),'local':True,'files':{n:digest(b) for n,b in files.items()},'absent':absent})
-    manifest={'schema':schema,'supervisor':1,'edition':edition,'release':'v0.0.0','notes':'Exact installed baseline captured during explicit computer setup.','components':components}
+    manifest={'schema':schema,'supervisor':4 if split else 1,'edition':edition,'release':'v0.0.0','notes':'Exact installed baseline captured during explicit computer setup.','components':components}
     (output/'baseline.json').write_text(json.dumps(manifest)+'\n')
     verify_baseline(output,bundle)
     return output
