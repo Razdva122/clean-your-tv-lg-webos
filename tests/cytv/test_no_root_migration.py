@@ -230,14 +230,18 @@ class MigrationSafety(unittest.TestCase):
             for directory in dirs:
                 directory.mkdir()
                 (directory/'main').write_text('fixture')
-                paths.append(str(directory/'main'))
-            args = dict(roots=list(map(str,dirs)),paths=paths)
+                paths.append((directory/'main').as_posix())
+            args = dict(roots=[d.as_posix() for d in dirs],paths=paths)
             def run():
                 return subprocess.run(['node'],input='var args='+json.dumps(args)+';\n'+migration.TREE,
                                       capture_output=True,text=True,timeout=10)
-            self.assertEqual(run().stdout,'CYTV_EXACT_TREE')
+            valid = run()
+            self.assertEqual(valid.returncode, 0, valid.stderr)
+            self.assertEqual(valid.stdout,'CYTV_EXACT_TREE')
             (dirs[1]/'unexpected.js').write_text('extra')
-            self.assertNotEqual(run().returncode,0)
+            invalid = run()
+            self.assertNotEqual(invalid.returncode, 0)
+            self.assertIn('migration-tree', invalid.stderr)
 
 
 class GuidedMigration(unittest.TestCase):
