@@ -25,6 +25,11 @@ class NativeOperationsTests(unittest.TestCase):
             self.assertFalse(Installer.root_active(result))
             result['journal'] = dict(split_route=overlay)
             self.assertTrue(Installer.root_active(result))
+            result['effective']['sam_home'] = card
+            self.assertTrue(Installer.root_active(result))
+            result['effective']['sam_home'] = 'other.launcher'
+            self.assertFalse(Installer.root_active(result))
+            result['effective']['sam_home'] = overlay
             profiles['idleApp']['appId'] = overlay
             self.assertFalse(Installer.root_active(result))
             profiles['idleApp']['appId'] = card
