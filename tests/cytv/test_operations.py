@@ -724,18 +724,6 @@ class OperationTests(unittest.TestCase):
                 self.assertIn('Home Helper: Not installed → 0.6.13 (Install)', rows)
                 self.assertTrue(all(call[0] == 'luna' and call[1].endswith('/listApps') for call in remote.calls))
 
-    def test_developer_upgrade_keeps_only_an_explicit_card_opt_in(self):
-        from unittest.mock import Mock
-        for marker in ('fullscreen', None):
-            remote = Remote()
-            remote.installed = [{'id': operations.HOME, 'version': '1.2.1'}]
-            remote.run = Mock(return_value=json.dumps(dict(id=operations.HOME, version='1.2.1',
-                cytvHomeWindow=marker, defaultWindowType='card', transparent=False)))
-            installer = self.installer(remote)
-            installer.manifest['ribbon'] = package.RIBBON_FILES
-            installer.version_summary()
-            self.assertEqual(installer.home_window, marker or 'popup')
-
     def test_ribbon_reinstall_is_stopped_only_for_the_affected_version_pair(self):
         from cytv import diagnostics, i18n
 
@@ -1686,7 +1674,7 @@ class OperationTests(unittest.TestCase):
         files = package.data_files(installed)
         self.assertEqual(json.loads(files['usr/palm/applications/'+operations.HOME+'/appinfo.json'])['resolution'], '1280x720')
 
-    def test_popup_output_selects_once_before_personalization_without_model_metadata(self):
+    def test_compositor_output_selects_once_before_personalization_without_model_metadata(self):
         from unittest.mock import patch
         remote = Remote()
         original = remote.luna
@@ -1708,11 +1696,11 @@ class OperationTests(unittest.TestCase):
         app = json.loads(package.data_files(installed)['usr/palm/applications/'+operations.HOME+'/appinfo.json'])
         self.assertEqual(app['resolution'], '1920x1080')
         self.assertEqual(installer.tv_info['graphics_resolution'], app['resolution'])
-        self.assertEqual(installer.tv_info['popup_output'], app['resolution'])
+        self.assertEqual(installer.tv_info['compositor_output'], app['resolution'])
         self.assertEqual(installer.tv_info['graphics_probe'], 'verified')
         self.assertEqual(installer._graphics_paths['launcher'], 'launcher.ipk')
 
-    def test_popup_output_does_not_promote_by_identity_or_change_root_ssh(self):
+    def test_compositor_output_does_not_promote_by_identity_or_change_root_ssh(self):
         from unittest.mock import Mock
         info = {'modelName': '32LQ631C0ZA', 'sdkVersion': '7.6.0', 'firmwareVersion': '04.60.92'}
         manifest_path = 'usr/palm/applications/' + operations.HOME + '/appinfo.json'
@@ -1734,7 +1722,7 @@ class OperationTests(unittest.TestCase):
                 self.assertEqual(installer._graphics_paths['launcher'], 'launcher-720p.ipk')
                 self.assertEqual(remote.run.call_count, 0 if connection else 1)
 
-    def test_popup_output_never_bypasses_uhd_or_package_verification(self):
+    def test_compositor_output_never_bypasses_uhd_or_package_verification(self):
         from unittest.mock import Mock
         remote = Mock()
         remote.run.return_value = '1920x1080'

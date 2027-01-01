@@ -61,10 +61,10 @@ class NoRootQA(unittest.TestCase):
                 QA['artifact_scope'](flags, 'head', {})
 
     def test_no_retry_and_no_shortcut_from_simulation_to_network_success(self):
-        plan = list(QA['commands'](set(), 'pair', True))
+        plan = list(QA['commands'](set(), 'overlay', True))
         self.assertEqual([case for case, _ in plan], ['synthetic-arm', 'network-home'])
-        self.assertIn('click.cytv.home', plan[-1][1])
-        valid = dict(status='pass', surface='popup', path='network HOME', start='com.webos.app.mediadiscovery',
+        self.assertIn('click.cytv.overlay', plan[-1][1])
+        valid = dict(status='pass', surface='overlay', path='network HOME', start='com.webos.app.mediadiscovery',
                      start_confirmed=True, home_sent=True, actual='requested destination',
                      expected='requested destination', first_expected_foreground_ms=20, stable_foreground_ms=1020)
         for bad in (dict(surface='card'), dict(stable_foreground_ms=1019), dict(home_sent=False),

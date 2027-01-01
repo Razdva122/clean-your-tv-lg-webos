@@ -90,9 +90,9 @@ function setup(withPower, secure = true) {
   let watcher = sandbox.module.exports(
     '/state',
     (x) => logs.push(x),
-    (x, popup) => {
+    (x, ribbonWindow) => {
       events.push(x);
-      if (popup) cards.push(popup);
+      if (ribbonWindow) cards.push(ribbonWindow);
     },
     () => resets++,
     withPower ? (x) => power.push(x) : undefined
@@ -719,9 +719,9 @@ const lg = {
   appId: 'com.webos.app.home',
   windowType: '_WEBOS_WINDOW_TYPE_CARD'
 };
-const popup = {
-  appId: 'com.gathin.tvhome',
-  windowType: '_WEBOS_WINDOW_TYPE_POPUP'
+const ribbonWindow = {
+  appId: 'click.cytv.overlay',
+  windowType: '_WEBOS_WINDOW_TYPE_OVERLAY'
 };
 // An extended subscription replaces scalar foreground on some TVs. A
 // visible card under CYTV is evidence for handoff only, never for Back.
@@ -732,11 +732,11 @@ const popup = {
   sendWindows(socket, 'home-layout');
   sendWindows(socket, 'home-windows');
   const player = windows[0];
-  const owner = { ...popup, params: { cytvHome: { generation: 42 } } };
+  const owner = { ...ribbonWindow, params: { cytvHome: { generation: 42 } } };
   for (const list of [
     [player, { ...owner, hidden: true }],
     [player, { ...owner, displayId: 2 }],
-    [player, { ...owner, appId: 'another.popup' }],
+    [player, { ...owner, appId: 'another.ribbonWindow' }],
     [player, owner, lg],
     [player, owner, owner],
     [{ ...player, pip: true }, owner],
@@ -753,7 +753,7 @@ const popup = {
   a.equal(c.cards[0].generation, 42);
   c.watcher.close();
 }
-// G6 can initially report only the CYTV popup as the primary app. Do not
+// G6 can initially report only the CYTV ribbonWindow as the primary app. Do not
 // require a preceding fullhome HOME layout or change the routing stream.
 {
   const c = setup();
@@ -761,7 +761,7 @@ const popup = {
   socket.emit('message', JSON.stringify({ type: 'registered' }));
   const changes = [];
   const evidence = [];
-  c.watcher.setPopupObserver(
+  c.watcher.setOverlayObserver(
     (card) => changes.push(card.appId),
     (state) => evidence.push(state)
   );
@@ -769,7 +769,7 @@ const popup = {
   a.equal(first.type, 'subscribe');
   a.equal(first.payload.extraInfo, true);
   const hint = (card) => {
-    sendWindows(socket, first.id, [card, popup]);
+    sendWindows(socket, first.id, [card, ribbonWindow]);
     const read = socket.sent.at(-1);
     a.equal(read.type, 'request');
     a.equal(read.payload.extraInfo, true);
@@ -777,15 +777,15 @@ const popup = {
   };
   const stale = hint(windows[0]);
   const baseline = hint(lg);
-  sendWindows(socket, stale, [windows[0], popup]);
+  sendWindows(socket, stale, [windows[0], ribbonWindow]);
   a.deepEqual(changes, []);
-  sendWindows(socket, baseline, [lg, popup]);
-  sendWindows(socket, hint(windows[0]), [lg, popup]);
+  sendWindows(socket, baseline, [lg, ribbonWindow]);
+  sendWindows(socket, hint(windows[0]), [lg, ribbonWindow]);
   const expired = hint(windows[0]);
   const timeout = [...c.timers.values()].find((t) => t.ms === 400);
   a.ok(timeout);
   timeout.f();
-  sendWindows(socket, expired, [windows[0], popup]);
+  sendWindows(socket, expired, [windows[0], ribbonWindow]);
   const partial = hint(windows[0]);
   socket.emit(
     'message',
@@ -796,14 +796,18 @@ const popup = {
     })
   );
   const interrupted = hint(windows[0]);
-  sendWindows(socket, first.id, [lg, popup, { ...popup, appId: 'settings' }]);
-  sendWindows(socket, interrupted, [windows[0], popup]);
+  sendWindows(socket, first.id, [
+    lg,
+    ribbonWindow,
+    { ...ribbonWindow, appId: 'settings' }
+  ]);
+  sendWindows(socket, interrupted, [windows[0], ribbonWindow]);
   a.deepEqual(changes, [lg.appId]);
-  sendWindows(socket, hint(windows[0]), [windows[0], popup]);
+  sendWindows(socket, hint(windows[0]), [windows[0], ribbonWindow]);
   a.deepEqual(changes, [lg.appId, windows[0].appId]);
-  c.watcher.setPopupObserver(null);
+  c.watcher.setOverlayObserver(null);
   a.deepEqual(socket.sent.at(-1), { type: 'unsubscribe', id: first.id });
-  sendWindows(socket, first.id, [lg, popup]);
+  sendWindows(socket, first.id, [lg, ribbonWindow]);
   a.equal(changes.length, 2);
   a.deepEqual(evidence, [
     'subscribing',
@@ -814,7 +818,7 @@ const popup = {
     'read-replaced',
     'layout-unconfirmed'
   ]);
-  c.watcher.setPopupObserver(
+  c.watcher.setOverlayObserver(
     () => a.fail('denied observation'),
     (state) => evidence.push(state)
   );
@@ -826,11 +830,11 @@ const popup = {
   );
   a.equal(evidence.at(-1), 'rejected');
   a.equal(socket.ended, undefined);
-  c.watcher.setPopupObserver(() => {});
+  c.watcher.setOverlayObserver(() => {});
   const active = socket.sent.at(-1);
   sendWindows(socket, active.id, [lg]);
   a.equal(socket.sent.at(-1), active, 'WAM can still be opening');
-  sendWindows(socket, active.id, [lg, popup]);
+  sendWindows(socket, active.id, [lg, ribbonWindow]);
   sendWindows(socket, active.id, [lg]);
   a.deepEqual(socket.sent.at(-1), { type: 'unsubscribe', id: active.id });
   a.deepEqual(c.events, []);
@@ -839,7 +843,7 @@ const popup = {
 let answer;
 function probe() {
   answer = undefined;
-  t.watcher.homePopup((value) => {
+  t.watcher.homeSurface((value) => {
     answer = value;
   }, 5);
   const sent = s.sent.at(-1);
@@ -862,51 +866,51 @@ t.watcher.foreground((id) => {
   primary = id;
 });
 const pendingId = s.sent.at(-1).id;
-replyWindows(probe(), [lg, popup]);
+replyWindows(probe(), [lg, ribbonWindow]);
 a.equal(answer, true);
 replyWindows(pendingId, [lg]);
 a.equal(primary, lg.appId);
 replyWindows(probe(), [lg]);
 a.equal(answer, false);
 for (const entry of [
-  { ...popup, visible: false },
-  { ...popup, hidden: true },
-  { ...popup, displayId: 2 },
-  { ...popup, appId: popup.appId + '.ribbon' },
-  { ...popup, windowType: lg.windowType }
+  { ...ribbonWindow, visible: false },
+  { ...ribbonWindow, hidden: true },
+  { ...ribbonWindow, displayId: 2 },
+  { ...ribbonWindow, appId: ribbonWindow.appId + '.ribbon' },
+  { ...ribbonWindow, windowType: lg.windowType }
 ]) {
   replyWindows(probe(), [lg, entry]);
   a.notEqual(answer, true);
 }
-replyWindows(probe(), [lg, popup, null]);
+replyWindows(probe(), [lg, ribbonWindow, null]);
 a.equal(answer, null);
-replyWindows(probe(), [lg, popup], 'other.app');
+replyWindows(probe(), [lg, ribbonWindow], 'other.app');
 a.equal(answer, 'other');
 // Some firmware returns a list without a top-level appId.
-sendWindows(s, probe(), [lg, popup]);
+sendWindows(s, probe(), [lg, ribbonWindow]);
 a.equal(answer, true);
 sendWindows(s, probe(), [lg]);
 a.equal(answer, false);
 sendWindows(s, probe(), [{ ...lg, appId: 'other.app' }]);
 a.equal(answer, 'other');
-sendWindows(s, probe(), [popup]);
+sendWindows(s, probe(), [ribbonWindow]);
 a.equal(answer, true);
-replyWindows(probe(), [lg, { ...popup, obscured: true }]);
+replyWindows(probe(), [lg, { ...ribbonWindow, obscured: true }]);
 a.equal(answer, false);
 replyWindows(probe(), [
   lg,
-  { ...popup, params: { cytvHome: { generation: 4 } } }
+  { ...ribbonWindow, params: { cytvHome: { generation: 4 } } }
 ]);
 a.equal(
   answer,
   null,
-  'do not treat an explicit stale generation as the current popup'
+  'do not treat an explicit stale generation as the current ribbonWindow'
 );
 const stale = probe();
 [...t.timers.values()].find((x) => x.ms === 400).f();
 a.equal(answer, null);
 const live = probe();
-replyWindows(stale, [lg, popup]);
+replyWindows(stale, [lg, ribbonWindow]);
 a.equal(answer, undefined);
 s.emit(
   'message',
@@ -920,10 +924,12 @@ a.equal(answer, null);
 a.equal(s.ended, undefined);
 const last = probe();
 t.watcher.close();
-replyWindows(last, [lg, popup]);
+replyWindows(last, [lg, ribbonWindow]);
 a.notEqual(answer, true);
 a.equal(t.timers.size, 0);
-console.log('PASS: fresh IR popup requests stay independent and bounded');
+console.log(
+  'PASS: fresh IR ribbonWindow requests stay independent and bounded'
+);
 
 const test = require('node:test');
 const fullHomeWindow = windows[1];
@@ -1012,11 +1018,11 @@ test('a fresh second probe can recognize fullscreen LG Home after the startup de
   watch.watcher.close();
 });
 
-test('a visible CYTV popup over raw fullscreen LG Home is the current Home', () => {
+test('a visible CYTV ribbonWindow over raw fullscreen LG Home is the current Home', () => {
   const { watch, socket } = registeredWatcher();
   function check(list, appId, expected) {
     let result;
-    watch.watcher.homePopup((value) => {
+    watch.watcher.homeSurface((value) => {
       result = value;
     }, 5);
     foregroundReply(socket, socket.sent.at(-1).id, {
@@ -1025,19 +1031,19 @@ test('a visible CYTV popup over raw fullscreen LG Home is the current Home', () 
     });
     a.equal(result, expected);
   }
-  check([fullHomeWindow, popup], fullHomeWindow.appId, true);
-  check([fullHomeWindow, popup], undefined, true);
+  check([fullHomeWindow, ribbonWindow], fullHomeWindow.appId, true);
+  check([fullHomeWindow, ribbonWindow], undefined, true);
   check(
-    [fullHomeWindow, { ...popup, displayId: 2 }],
+    [fullHomeWindow, { ...ribbonWindow, displayId: 2 }],
     fullHomeWindow.appId,
     false
   );
   check(
-    [fullHomeWindow, { ...popup, hidden: true }],
+    [fullHomeWindow, { ...ribbonWindow, hidden: true }],
     fullHomeWindow.appId,
     false
   );
-  check([fullHomeWindow, popup], 'other.app', 'other');
+  check([fullHomeWindow, ribbonWindow], 'other.app', 'other');
   watch.watcher.close();
 });
 
@@ -1062,7 +1068,7 @@ test('only an uninterrupted app observation can make a Back probe emit Home', ()
     [undefined, undefined, [fullHomeWindow]],
     [fullHomeWindow.appId, undefined, [fullHomeWindow]],
     [lg.appId, undefined, [fullHomeWindow]],
-    [popup.appId, undefined, [fullHomeWindow]],
+    [ribbonWindow.appId, undefined, [fullHomeWindow]],
     ['com.webos.app.cpcover', undefined, [fullHomeWindow]],
     ['watched.app', 'different.app', [fullHomeWindow]],
     ['watched.app', 'watched.app', [fullHomeWindow]],
@@ -1084,12 +1090,12 @@ test('only an uninterrupted app observation can make a Back probe emit Home', ()
   }
 });
 
-test('#1182: only a confirmed LG Settings or Input overlay on the popup display is a handoff hint', () => {
+test('#1182: only a confirmed LG Settings or Input overlay on the ribbonWindow display is a handoff hint', () => {
   const c = setup(),
     socket = c.WS.last,
     seen = [];
   socket.emit('message', JSON.stringify({ type: 'registered' }));
-  c.watcher.setPopupObserver((x) => seen.push(x.panelOverlay));
+  c.watcher.setOverlayObserver((x) => seen.push(x.panelOverlay));
   const subscription = socket.sent.at(-1).id;
   for (const appId of [
     'com.palm.app.settings',
@@ -1109,18 +1115,18 @@ test('#1182: only a confirmed LG Settings or Input overlay on the popup display 
       const before = socket.sent.length;
       sendWindows(socket, subscription, [
         lg,
-        popup,
+        ribbonWindow,
         { ...overlay, ...invalid }
       ]);
       a.equal(socket.sent.length, before);
     }
-    sendWindows(socket, subscription, [lg, popup, overlay]);
+    sendWindows(socket, subscription, [lg, ribbonWindow, overlay]);
     const read = socket.sent.at(-1);
     a.equal(read.type, 'request');
-    sendWindows(socket, read.id, [lg, popup]);
+    sendWindows(socket, read.id, [lg, ribbonWindow]);
     a.ok(!seen.includes(appId));
-    sendWindows(socket, subscription, [lg, popup, overlay]);
-    sendWindows(socket, socket.sent.at(-1).id, [overlay, popup, lg]);
+    sendWindows(socket, subscription, [lg, ribbonWindow, overlay]);
+    sendWindows(socket, socket.sent.at(-1).id, [overlay, ribbonWindow, lg]);
     a.equal(seen.at(-1), appId);
   }
   a.equal(seen.length, 4);
@@ -1133,23 +1139,33 @@ test('#1182: settings over one card and resident LG Home still require a matchin
     socket = c.WS.last,
     seen = [];
   socket.emit('message', JSON.stringify({ type: 'registered' }));
-  c.watcher.setPopupObserver((x) => seen.push(x.panelOverlay));
+  c.watcher.setOverlayObserver((x) => seen.push(x.panelOverlay));
   const subscription = socket.sent.at(-1).id;
   const overlay = {
     appId: 'com.webos.app.quicksettings',
     windowType: '_WEBOS_WINDOW_TYPE_OVERLAY'
   };
-  for (const extra of [lg, popup, overlay, { ...windows[1], displayId: 2 }]) {
+  for (const extra of [
+    lg,
+    ribbonWindow,
+    overlay,
+    { ...windows[1], displayId: 2 }
+  ]) {
     const before = socket.sent.length;
-    sendWindows(socket, subscription, [windows[0], popup, overlay, extra]);
+    sendWindows(socket, subscription, [
+      windows[0],
+      ribbonWindow,
+      overlay,
+      extra
+    ]);
     a.equal(socket.sent.length, before);
   }
-  const stack = [...windows, popup, overlay];
+  const stack = [...windows, ribbonWindow, overlay];
   sendWindows(socket, subscription, stack);
   a.equal(socket.sent.at(-1).type, 'request');
   sendWindows(socket, socket.sent.at(-1).id, [
     ...windows,
-    popup,
+    ribbonWindow,
     { ...overlay, appId: 'com.palm.app.settings' }
   ]);
   a.deepEqual(seen, []);
@@ -1160,10 +1176,10 @@ test('#1182: settings over one card and resident LG Home still require a matchin
   c.watcher.close();
 });
 
-test('#1182: G6 LG and tuner cards can only establish absence of AirPlay under the popup', () => {
+test('#1182: G6 LG and tuner cards can only establish absence of AirPlay under the ribbonWindow', () => {
   const { watch, socket } = registeredWatcher();
   const seen = [];
-  watch.watcher.setPopupObserver((x) => seen.push(x));
+  watch.watcher.setOverlayObserver((x) => seen.push(x));
   const sub = socket.sent.at(-1).id;
   const tuner = { ...lg, appId: 'com.webos.app.livetv' };
   for (const bad of [
@@ -1175,20 +1191,20 @@ test('#1182: G6 LG and tuner cards can only establish absence of AirPlay under t
     { viewType: 'split' }
   ]) {
     const before = socket.sent.length;
-    sendWindows(socket, sub, [lg, { ...tuner, ...bad }, popup]);
+    sendWindows(socket, sub, [lg, { ...tuner, ...bad }, ribbonWindow]);
     a.equal(socket.sent.length, before);
   }
-  sendWindows(socket, sub, [lg, tuner, popup]);
+  sendWindows(socket, sub, [lg, tuner, ribbonWindow]);
   a.equal(socket.sent.at(-1).type, 'request');
-  sendWindows(socket, socket.sent.at(-1).id, [lg, popup]);
+  sendWindows(socket, socket.sent.at(-1).id, [lg, ribbonWindow]);
   a.equal(seen.length, 0);
-  sendWindows(socket, sub, [lg, tuner, popup]);
-  sendWindows(socket, socket.sent.at(-1).id, [popup, tuner, lg]);
+  sendWindows(socket, sub, [lg, tuner, ribbonWindow]);
+  sendWindows(socket, socket.sent.at(-1).id, [ribbonWindow, tuner, lg]);
   a.equal(seen[0].tunerPair, true);
   a.equal(seen[0].appId, undefined);
   const airplay = { ...lg, appId: 'airplay' };
-  sendWindows(socket, sub, [popup, airplay]);
-  sendWindows(socket, socket.sent.at(-1).id, [airplay, popup]);
+  sendWindows(socket, sub, [ribbonWindow, airplay]);
+  sendWindows(socket, socket.sent.at(-1).id, [airplay, ribbonWindow]);
   a.equal(seen[1].appId, 'airplay');
   a.deepEqual(watch.events, []);
   watch.watcher.close();
@@ -1204,7 +1220,7 @@ test('#687: distinguish the stock Home ribbon from navigation and ambiguous layo
   };
   function read(list, appId, origin) {
     let result;
-    watch.watcher.homePopup(
+    watch.watcher.homeSurface(
       (value) => {
         result = value;
       },
@@ -1222,7 +1238,7 @@ test('#687: distinguish the stock Home ribbon from navigation and ambiguous layo
   a.equal(read([card, bar], source, undefined), 'other');
   for (const list of [
     [card],
-    [card, bar, popup],
+    [card, bar, ribbonWindow],
     [card, fullHomeWindow],
     [{ ...card, appId: 'another.app' }, bar],
     [card, { ...bar, hidden: true }],

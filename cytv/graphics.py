@@ -1,4 +1,4 @@
-"""Select Home graphics by UHD capability and, for Developer Mode popups, compositor mode."""
+"""Select Home graphics by UHD capability and, for Developer Mode windows, compositor mode."""
 from .errors import TVRejected, UserError
 from .transport import LunaReplyUnconfirmed
 
@@ -18,13 +18,13 @@ def resolution(info):
     raise ValueError('TV graphics capability could not be verified')
 
 
-def popup_resolution(selected, profile, remote, tv_info):
-    """Use compositor pixels for Developer Mode popups. Keep Root and OTA baselines intact."""
+def compositor_resolution(selected, profile, remote, tv_info):
+    """Use compositor pixels for Developer Mode windows. Keep Root and OTA baselines intact."""
     if selected != '1280x720' or profile.get('edition') != 'no-root' or profile.get('connection'):
         return selected
-    from . import popup_output
-    output = popup_output.probe(remote)
-    tv_info['popup_output'] = output
+    from . import compositor_output
+    output = compositor_output.probe(remote)
+    tv_info['compositor_output'] = output
     return '1920x1080' if output == '1920x1080' else selected
 
 

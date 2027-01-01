@@ -346,7 +346,7 @@ firmware, starting state and input path. No report grants release acceptance.
 During authorized device QA, append either or both flags
 to a run. Explicit device cases run even on a metadata-only diff.
 
-- `--network-home pair` or `--network-home stock` runs the paired SSAP procedure
+- `--network-home card`, `--network-home overlay` or `--network-home stock` runs the paired SSAP procedure
   from Media Player once and checks stable foreground. Use the existing
   `tv-qa.py home` command for another starting app or an HDMI case.
 - `--device-replay` uses Zig 0.14.1 to build a standalone ARM simulation. On
@@ -708,10 +708,10 @@ on a refusal, timeout or unexpected screen.
    LG prompt can be answered with the existing paired remote only after initiating
    that request from the verified Helper surface. Never accept a stale or unrelated
    prompt. Verify the resulting controller independently. Delete each frame.
-2. With no existing popup, run the applicable command below. It launches Media
+2. With no visible Overlay, run the applicable command below. It launches Media
    Player, requires a sole starting CARD, sends HOME once and requires exactly one
-   matching visible POPUP for a second. The background app can remain the foreground
-   ID. Add `--start-app com.webos.app.livetv` for the tuner case. Record first
+   matching visible CARD or Overlay for a second. For Ribbon the starting app
+   must remain below the Overlay. Add `--start-app com.webos.app.livetv` for the tuner case. Record first
    failures even if later presses succeed. Verify focus and Back independently.
 3. For #1232 use `python -B scripts/c3-helper-qa.py` on a clean checkout before and
    after the ordinary Stop, restart and panel Start sequence. It samples installer
@@ -725,8 +725,10 @@ on a refusal, timeout or unexpected screen.
    prints field names only. It never follows the link or submits the report.
 
 ```sh
-python scripts/tv-qa.py home --expect-popup click.cytv.home
-python scripts/tv-qa.py home --expect-popup click.cytv.root.home
+python scripts/tv-qa.py home --expect-card click.cytv.home
+python scripts/tv-qa.py home --expect-overlay click.cytv.overlay
+python scripts/tv-qa.py home --expect-card click.cytv.root.home
+python scripts/tv-qa.py home --expect-overlay click.cytv.root.overlay
 python scripts/c3-report-qa.py root --firmware 43.21.71 --sdk 11.2.0 --language ru --theme 'Classic (built-in)'
 ```
 

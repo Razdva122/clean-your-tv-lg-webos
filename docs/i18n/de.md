@@ -82,8 +82,6 @@ Der Link mit dem Stern im Ergebnisfenster öffnet das Projekt auf GitHub. Du kan
 
 **Wartung → Nur Speicher prüfen**. Gekoppelten No-root-TV auswählen (Developer Mode). Nur Schätzwerte. Es werden keine Pakete gesendet.
 
-Wenn Home nach der No-root-Installation im Developer Mode nicht erscheint, wähle bei der Versionsprüfung am Computer **Home im Vollbildmodus**. Ribbon verdeckt dann das Video. Deaktiviere die Option beim nächsten unterstützten Update, um zurückzuwechseln.
-
 Für Home und Helper siehst du eine gemeinsame Speicherabschätzung. Die Option 1080p gibt es nur bei Installern mit einem separaten Bildschirmschonerpaket.
 
 Wenn bei der ersten No-root-Installation im Developer Mode der Platz für das vollständige Paket fehlt, kann CYTV zwei Speicherberechnungen anzeigen. Bestätigen Sie nur, wenn Sie 1080p-Videos und Standbilder ohne die mitgelieferten 4K-Videos wünschen. Enter bricht ab. Behalten Sie bei einer Unterbrechung die gespeicherte Verbindung und die Wiederherstellungsdaten. Der Abschluss erfordert die Prüfung aller Pakete. Nach einer Unterbrechung kann eine separate Deinstallation nötig sein. Nur bestätigte Pakete dieser Installation können entfernt werden.

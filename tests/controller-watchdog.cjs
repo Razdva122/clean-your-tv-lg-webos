@@ -1385,7 +1385,9 @@ for (const outcome of ['refusal', 'timeout']) {
       assert.ok(!c.ribbonContext()?.session);
       assert.equal(closes.length, outcome === 'refusal' ? 2 : 1);
       assert.ok(
-        c.logs.some((entry) => entry.event === 'ribbon-popup-close-unverified')
+        c.logs.some(
+          (entry) => entry.event === 'ribbon-overlay-close-unverified'
+        )
       );
       assert.equal(c.exit, 27);
     }
@@ -2448,12 +2450,15 @@ test('a visible app in front of resident fullhome vetoes a stale LG wake retry',
   assert.deepEqual(c.launches, ['com.gathin.tvhome']);
   assert.equal(tv.sent.at(-1), probe);
 });
-test('wake retry preserves the popup over an LG card and recovers a later takeover', () => {
+test('wake retry preserves the overlay over an LG card and recovers a later takeover', () => {
   const tv = modeledTV();
   const c = controller({ ssap: tv, automatic: false, explicitStart: true });
   const home = 'com.gathin.tvhome';
   const lgCard = { ...card, appId: stock };
-  const popup = { appId: home, windowType: '_WEBOS_WINDOW_TYPE_POPUP' };
+  const overlay = {
+    appId: 'click.cytv.overlay',
+    windowType: '_WEBOS_WINDOW_TYPE_OVERLAY'
+  };
   tv.register();
   tv.reply('power', { state: 'Active Standby' });
   tv.reply('foreground', { appId: 'com.webos.app.livetv' });
@@ -2465,10 +2470,10 @@ test('wake retry preserves the popup over an LG card and recovers a later takeov
   c.advance(5200);
   const probe = tv.sent.at(-1);
   assert.equal(probe.payload.extraInfo, true);
-  tv.reply(probe.id, { appId: stock, foregroundAppInfo: [lgCard, popup] });
+  tv.reply(probe.id, { appId: stock, foregroundAppInfo: [lgCard, overlay] });
   c.advance(6000);
   assert.deepEqual(c.launches, [home], 'the wake launch succeeded');
-  assert.equal(tv.sent.at(-1), probe, 'no polling after seeing the popup');
+  assert.equal(tv.sent.at(-1), probe, 'no polling after seeing the overlay');
   tv.reply('foreground', { appId: home });
   tv.reply('foreground', { appId: stock });
   c.advance(1800);
@@ -2965,16 +2970,16 @@ test('#1167: late progress from the first press cannot be attributed to a newer 
   );
 });
 
-test('#1121: sample popup over a cached player without changing routing', () => {
+test('#1121: sample overlay over a cached player without changing routing', () => {
   const { c, tv, hint, samples, records } = recordedHomePress();
   c.advance(900);
   assert.equal(samples().length, 1);
-  const popup = {
-    appId: 'com.gathin.tvhome',
-    windowType: '_WEBOS_WINDOW_TYPE_POPUP',
+  const overlay = {
+    appId: 'click.cytv.overlay',
+    windowType: '_WEBOS_WINDOW_TYPE_OVERLAY',
     params: 'PRIVATE'
   };
-  tv.reply(samples()[0].id, { appId: app, foregroundAppInfo: [card, popup] });
+  tv.reply(samples()[0].id, { appId: app, foregroundAppInfo: [card, overlay] });
   assert.match(hint.trace, /^[a-f0-9]{32}$/);
   c.files.set(
     outcomeFile,
@@ -2983,10 +2988,10 @@ test('#1121: sample popup over a cached player without changing routing', () => 
   c.advance(1400);
   tv.reply(samples()[1].id, { foregroundAppInfo: [card] });
   c.advance(2450);
-  tv.reply(samples()[2].id, { foregroundAppInfo: [popup] });
+  tv.reply(samples()[2].id, { foregroundAppInfo: [overlay] });
   assert.deepEqual(
     records().map((r) => r.windowState),
-    ['popup', 'not-listed', 'unavailable']
+    ['overlay', 'not-listed', 'unavailable']
   );
   const outcomes = c.logs.filter((m) => m.trigger === 'presentation-outcome');
   assert.equal(outcomes.length, 1);

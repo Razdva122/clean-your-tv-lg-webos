@@ -142,10 +142,10 @@ available. Reports saved before this field was introduced cannot recover the
 outcome of their original request.
 
 A verified non-UHD No-root Developer Mode install also records
-`tv.popup_output` as `1280x720`, `1920x1080` or `unavailable`. Compare it with
+`tv.compositor_output` as `1280x720`, `1920x1080` or `unavailable`. Compare it with
 `tv.graphics_resolution`, the selected package size. The optional output
 check runs only during package selection. No Wayland messages, output names
-or device descriptors are exported. See [popup coverage](HOME-GRAPHICS-RESOLUTION.md#no-root-popup-coverage).
+or device descriptors are exported. See [output coverage](HOME-GRAPHICS-RESOLUTION.md#no-root-output-coverage).
 
 <a id="no-root-icon-inventory-next-candidate-311"></a>
 
@@ -587,7 +587,7 @@ which screen was visible. App IDs and raw event records stay out of the draft.
 ### No-root Home launch evidence
 
 During a Home recording, match `presentation-outcome` to `launchSequence`.
-Helper still takes three window samples. A listed Home can be a `popup` or
+Helper still takes three window samples. A listed Home can be an `overlay` or
 `card`. For slow launches Helper follows the latest local renderer record
 every two seconds after the initial checks, up to about 40 seconds from the
 request. A new press, a different recording or stopping the recording ends
@@ -608,8 +608,7 @@ observation of that press. There are no extra SSAP queries or launch retries.
   can end before the deadline.
 
 The correlation token stays on the TV. The installer exports only validated
-fields from this record. The separate install report records the requested
-`home_window` as `popup` or `fullscreen`.
+fields from this record.
 
 The next recovery candidate adds a fixed semantic `frontend` field:
 `console`, `desktop` or `android`. It is separate from the existing Python

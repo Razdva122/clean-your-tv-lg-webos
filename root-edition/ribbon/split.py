@@ -89,6 +89,31 @@ def configure(files, *, no_root=False, native=False):
 """ + app[end:]
     app = once(app, b'            applyInstalledApps(request, apps, installedIds, token);',
                b'            applyInstalledApps(request, apps, installedIds, token);\n            window.SplitCard.catalogChanged();')
+    # The reference installer still uses a window controller. CARD delegates
+    # foreground changes to SAM and must not inherit that controller's callbacks.
+    for marker in (b'    var launchToken = homeWindow && homeWindow.beginLaunch();\n',
+                   b'        if (homeWindow && n.returnValue === true)\n'
+                   b'          homeWindow.dismiss(launchToken);\n'
+                   b'        else if (homeWindow) homeWindow.launchFailed(launchToken);\n',
+                   b'      (!homeWindow || homeWindow.acceptsInput()) &&\n',
+                   b'      (homeWindow && !homeWindow.acceptsInput()) ||\n'):
+        app = once(app, marker, b'')
+    app = app.replace(b'    var homeWindow = window.NoRootHomeWindow;\n', b'')
+    if no_root:
+        for name, markers in {
+            'helper-control.js': (
+                b'            if (pair && window.NoRootHomeWindow)\n              window.NoRootHomeWindow.dismiss();\n',
+                b'      var home = window.NoRootHomeWindow;\n'
+                b'      var history = home && home.focusHistory && home.focusHistory();\n'
+                b'      if (history && history.length) diagnostic.home_focus = history;\n'),
+            'renewal-panel.js': (
+                b'      var homeWindow = window.NoRootHomeWindow,\n        launch = homeWindow && homeWindow.token();\n',
+                b'          // LG Home may launch underneath a focused popup. Remove our window\n'
+                b'          // only after Helper acknowledges the visit.\n'
+                b'          if (homeWindow) homeWindow.dismissAfterLaunch(launch, true);\n')
+        }.items():
+            for marker in markers:
+                files[name] = once(files[name], marker, b'')
     files['app.js'] = app
     add_ready_event(files)
     wallpaper = once(files['wallpaper.js'], b"owner === 'decoder-context'",

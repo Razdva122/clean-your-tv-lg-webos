@@ -1823,7 +1823,7 @@ def continue_removal(installer, expected_pending):
             try:
                 closed = installer.remote.luna(uri, {'id': panel}, timeout=5)
                 if not isinstance(closed, dict) or closed.get('returnValue') is not True:
-                    raise TVRejected('The Ribbon popup could not be closed.', closed, uri)
+                    raise TVRejected('The Ribbon window could not be closed.', closed, uri)
             except TVRejected as error:
                 if error.close_method_missing and '/dev/' not in uri:
                     continue
@@ -1831,7 +1831,7 @@ def continue_removal(installer, expected_pending):
                     raise
                 idle = device('idle', after_stop=True)
                 if idle.get('proc_enumerated') is not True or idle.get('ribbon_app_running') is not False:
-                    raise UserError('The Ribbon popup is not confirmed stopped. Recovery data was kept.',
+                    raise UserError('The Ribbon window is not confirmed stopped. Recovery data was kept.',
                                     reason_code='cleanup-check-failed') from error
             break
     if not wait_for_stopped_processes(invalid_stop_record or
@@ -1859,7 +1859,7 @@ def continue_removal(installer, expected_pending):
 
     # opkg 0.1.8 deletes com.gathin.tvhome.* metadata when removing Home,
     # including the separate Ribbon package's file list. Keep APPS in service order.
-    for app, message in ((APPS[0], 'Removing Helper…'), *((panel, 'Removing the Ribbon popup…') for panel in PANELS),
+    for app, message in ((APPS[0], 'Removing Helper…'), *((panel, 'Removing the Ribbon window…') for panel in PANELS),
                          (APPS[1], 'Removing Home…'), (APPS[2], 'Removing the updater…'),
                          (SCREENSAVER_APP, 'Removing the screensaver…')):
         if app not in targets:

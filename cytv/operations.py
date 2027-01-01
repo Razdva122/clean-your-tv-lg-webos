@@ -198,7 +198,6 @@ class Installer:
     def __init__(self, remote, store, profile, payload, manifest, progress=print, tv_info=None, checks=None, *, homebrew_entry=False):
         self.remote, self.store, self.profile = remote, store, profile
         self.payload, self.manifest, self.progress = Path(payload), manifest, progress
-        self.home_window = 'popup'
         self.homebrew_entry = homebrew_entry
         self.helper_retry = lambda: False
         self.storage_preflight_review = None
@@ -1201,7 +1200,7 @@ printf '%s' "$cytv_state"
         selected = graphics.probe(self.remote, self.tv_info)
         if selected is None:
             raise UserError('TV graphics capability could not be verified. Installation has not started.', reason_code='graphics-unverified')
-        selected = graphics.popup_resolution(selected, self.profile, self.remote, self.tv_info)
+        selected = graphics.compositor_resolution(selected, self.profile, self.remote, self.tv_info)
         variants = {'1920x1080': {'launcher': 'launcher.ipk', 'root': 'root'},
                     '1280x720': {'launcher': 'launcher-720p.ipk', 'root': 'root-720p'}}
         try:
@@ -1278,7 +1277,6 @@ printf '%s' "$cytv_state"
         launcher, _ = package.personalize(
             (self.payload / self._graphics_paths['launcher']).read_bytes(), HOME, inventory,
             no_root_connection=self.profile.get('connection') or 'developer-mode',
-            home_window=self.home_window,
         )
         helper = (self.payload / self.manifest['helper']).read_bytes()
         bundles = {'helper.ipk': helper, 'launcher.ipk': launcher}
@@ -1978,21 +1976,6 @@ else:
         observed = self._read_version_catalog()
         self._check_ribbon_reinstall(observed)
         apps = {app['id']: app for app in observed}
-        if (self.profile['edition'] == 'no-root' and not self.profile.get('connection')
-                and HOME in apps and 'ribbon' in self.manifest):
-            # SAM can omit custom manifest fields. Do not infer opt-in from
-            # older versions that used a card by default.
-            from .single_tile_setup import read_app_file
-            try:
-                current = json.loads(read_app_file(self, HOME, 'appinfo.json'))
-                if (isinstance(current, dict) and current.get('id') == HOME
-                        and current.get('version') == apps[HOME].get('version')
-                        and current.get('cytvHomeWindow') == 'fullscreen'
-                        and current.get('defaultWindowType') == 'card' and current.get('transparent') is False):
-                    self.home_window = 'fullscreen'
-            except (OSError, ValueError, RuntimeError):
-                # Old and partially removed installs may have only a SAM entry.
-                pass
         if self.manifest.get('single_tile'):
             targets = [(package.TILE_APP, 'Clean Your TV', self.manifest['single_tile']['version'])]
         elif self.profile['edition'] == 'root':

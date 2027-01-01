@@ -143,9 +143,9 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
         configure(files, native=native_split)
         overlay = compile_web(overlay_files(files))
     elif companions_enabled:
-        from ribbon.package_home import configure_root_window, limit_root_screensaver, popup_files
+        from ribbon.package_home import configure_root_window, limit_root_screensaver, compatibility_files
         limit_root_screensaver(files)
-        popup = compile_web(popup_files(files, version, compatibility=True))
+        popup = compile_web(compatibility_files(files, version))
         # The close-only entry needs no polyfills and loads no other code.
         polyfills = b'<script src="compat-polyfills.js"></script>'
         if popup['index.html'].count(polyfills) != 1:

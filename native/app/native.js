@@ -62,7 +62,6 @@ function syncStartupInput() {
 }
 function block(close) {
   stopScreensaver();
-  retirePreparedHome();
   retireRibbon();
   try {
     if (generationCurrent()) storage.publishStopGeneration(data);
@@ -272,8 +271,6 @@ var presentation = require('./presentation-context')({
 });
 var startupQueryGeneration = null,
   startupRetryOnHome = null,
-  startupPrepare = null,
-  preparedHome = null,
   ribbonSession = null,
   ribbonClosing = false;
 function ribbonOwnerLive() {
@@ -298,11 +295,11 @@ function liveRibbonSession(issue) {
     ribbonSession = require('crypto').randomBytes(16).toString('hex');
   return ribbonSession;
 }
-// System panels and streaming shortcuts belong to webOS. Only the popup that requested
+// System panels and streaming shortcuts belong to webOS. Only the overlay that requested
 // this observation can consume it. Never relay app IDs or press a key.
 var pendingHandoff = null;
 // Keep only the existing grant across Stop's invalidation. It can dismiss
-// that exact popup after relay cleanup, never authorize another launch.
+// that exact overlay after relay cleanup, never authorize another launch.
 var terminalHandoff = null;
 function rememberTerminalHandoff() {
   if (pendingHandoff && pendingHandoff.generation === presentation.generation())
@@ -312,8 +309,8 @@ function rememberTerminalHandoff() {
     };
 }
 function forgetHandoff() {
-  if (pendingHandoff && screenWatch && screenWatch.setPopupObserver)
-    screenWatch.setPopupObserver(null);
+  if (pendingHandoff && screenWatch && screenWatch.setOverlayObserver)
+    screenWatch.setOverlayObserver(null);
   pendingHandoff = null;
 }
 function handoffPlayer(id) {
@@ -335,7 +332,7 @@ function watchHandoff(context, physical) {
   var sequence = launchSequence;
   var since = monotonic();
   // A fresh panel key was forwarded to LG by this relay. Unlike a window
-  // notification it has its own timestamp, even if SSAP omits popup params.
+  // notification it has its own timestamp, even if SSAP omits overlay params.
   pending.panel = function (stamp) {
     var age = Math.floor(monotonic()) - stamp;
     if (stamp <= since || age < 0 || age > 1500) return;
@@ -363,58 +360,59 @@ function watchHandoff(context, physical) {
     )
       return;
     seen[state] = true;
-    diagnostic('popup-handoff', {
+    diagnostic('overlay-handoff', {
       launchSequence: sequence,
       handoffState: state
     });
   }
   // The shared foreground stream can deliver an earlier launch after Home
   // reopens. Only this activation's private, checked CARD reads can hand off.
-  if (screenWatch && screenWatch.setPopupObserver)
-    screenWatch.setPopupObserver(
-      function (popup) {
+  if (screenWatch && screenWatch.setOverlayObserver)
+    screenWatch.setOverlayObserver(
+      function (overlay) {
         if (pending !== pendingHandoff) return;
         if (
           capture &&
           capture === diagnosticSession &&
           diagnosticUntil &&
           physical &&
-          !popup.panelOverlay &&
-          popup.generation === undefined &&
-          (popup.displayId === undefined || popup.displayId === 0) &&
-          popup.appId &&
-          popup.appId !== 'com.gathin.tvhome' &&
-          popup.appId !== 'com.webos.app.cpcover' &&
-          popup.appId !== 'com.webos.app.settings'
+          !overlay.panelOverlay &&
+          overlay.generation === undefined &&
+          (overlay.displayId === undefined || overlay.displayId === 0) &&
+          overlay.appId &&
+          overlay.appId !== 'com.gathin.tvhome' &&
+          overlay.appId !== 'com.webos.app.cpcover' &&
+          overlay.appId !== 'com.webos.app.settings'
         ) {
-          if (!handoffPlayer(popup.appId)) sawOtherCard = true;
+          if (!handoffPlayer(overlay.appId)) sawOtherCard = true;
           else if (sawOtherCard) report('missing-generation-card-changed');
         }
         if (
-          (physical || popup.generation !== undefined) &&
-          popup.generation !== pending.generation
+          (physical || overlay.generation !== undefined) &&
+          overlay.generation !== pending.generation
         )
           return report(
-            popup.generation === undefined
+            overlay.generation === undefined
               ? 'missing-generation'
               : 'wrong-generation'
           );
         // A confirmed LG + tuner pair proves only that AirPlay was
         // absent. Never use it as a player or panel origin.
-        if (popup.tunerPair) {
-          if (!pending.source && !pending.tunerPair) pending.tunerPair = popup;
+        if (overlay.tunerPair) {
+          if (!pending.source && !pending.tunerPair)
+            pending.tunerPair = overlay;
           return;
         }
-        var id = popup.appId;
+        var id = overlay.appId;
         if (
           !pending.source &&
           pending.tunerPair &&
           id === 'airplay' &&
-          !popup.panelOverlay &&
-          popup.displayId === pending.tunerPair.displayId &&
-          popup.generation === pending.tunerPair.generation
+          !overlay.panelOverlay &&
+          overlay.displayId === pending.tunerPair.displayId &&
+          overlay.generation === pending.tunerPair.generation
         )
-          return handoff(popup.observedAt);
+          return handoff(overlay.observedAt);
         if (
           !id ||
           id === 'com.gathin.tvhome' ||
@@ -425,16 +423,16 @@ function watchHandoff(context, physical) {
         // Establish a CARD baseline without a system overlay. An LG panel
         // changes the overlay, whereas a streaming shortcut changes the CARD.
         if (!pending.source) {
-          if (popup.panelOverlay) return;
-          pending.source = popup;
+          if (overlay.panelOverlay) return;
+          pending.source = overlay;
           return report('baseline');
         }
         if (
-          popup.displayId !== pending.source.displayId ||
-          popup.generation !== pending.source.generation
+          overlay.displayId !== pending.source.displayId ||
+          overlay.generation !== pending.source.generation
         )
           return report('pair-changed');
-        if (popup.panelOverlay) {
+        if (overlay.panelOverlay) {
           if (id !== pending.source.appId) return;
         } else {
           if (id === pending.source.appId) return report('unchanged');
@@ -447,7 +445,7 @@ function watchHandoff(context, physical) {
           )
             return report('unsupported-player');
         }
-        handoff(popup.observedAt);
+        handoff(overlay.observedAt);
       },
       capture ? report : null
     );
@@ -475,14 +473,14 @@ function writeHandoff(pending, observedAt, sequence) {
     // A missing service or unsafe channel must not interrupt Home monitoring.
     log({ event: 'presentation-handoff-unavailable' });
     if (sequence !== null)
-      diagnostic('popup-handoff', {
+      diagnostic('overlay-handoff', {
         launchSequence: sequence,
         handoffState: 'write-failed'
       });
     return false;
   }
   if (sequence !== null)
-    diagnostic('popup-handoff', {
+    diagnostic('overlay-handoff', {
       launchSequence: sequence,
       handoffState: 'published'
     });
@@ -494,119 +492,6 @@ function prepareOwnerCurrent() {
   } catch (ignore) {
     return false;
   }
-}
-function retirePreparedHome() {
-  startupPrepare = null;
-  if (!preparedHome || !preparedHome.session) return;
-  if (presentation.generation() === preparedHome.generation)
-    presentation.invalidate();
-  // Late passive queries cannot acquire the legacy companion session.
-  preparedHome.session = null;
-  log({ event: 'home-prepare-retired' });
-}
-// Only the canonical opt-in popup treats this marker as inert on an existing
-// document. On a cold document its private Home context must prove ownership.
-function preparePreservedHome(worker) {
-  var intent = startupPrepare;
-  startupPrepare = null;
-  if (!intent) return;
-  function current() {
-    try {
-      return (
-        startGeneration &&
-        prepareOwnerCurrent() &&
-        !readStop() &&
-        ribbonOwnerLive() &&
-        worker === child &&
-        !visitingLG &&
-        !launching &&
-        !irHomeGuard &&
-        homeCloseState === 'idle' &&
-        intent.generation === presentation.generation() &&
-        (intent.sequence === foregroundSequence ||
-          lastForeground === intent.source)
-      );
-    } catch (ignore) {
-      return false;
-    }
-  }
-  function skip(reason) {
-    log({ event: 'home-prepare-skipped', reason: reason });
-  }
-  if (!current()) return skip('lifecycle');
-  try {
-    var info = JSON.parse(
-      fs.readFileSync(
-        '/media/developer/apps/usr/palm/applications/com.gathin.tvhome/appinfo.json',
-        'utf8'
-      )
-    );
-    if (
-      info.id !== 'com.gathin.tvhome' ||
-      info.type !== 'web' ||
-      info.defaultWindowType !== 'popup' ||
-      info.transparent !== true ||
-      info.handlesRelaunch !== true ||
-      info.cytvPreparesHome !== true
-    )
-      return skip('capability');
-  } catch (ignore) {
-    return skip('capability');
-  }
-  // Input discovery may take seconds. The ordinary foreground query is bounded
-  // by screen-watch and never delays relay readiness or a real Home press.
-  var expires = monotonic() + 2000,
-    checked = false;
-  screenWatch.foreground(function (source) {
-    if (checked) return;
-    checked = true;
-    if (source !== intent.source || monotonic() > expires || !current())
-      return skip('lifecycle');
-    preparedHome = {
-      generation: intent.generation,
-      session: require('crypto').randomBytes(16).toString('hex')
-    };
-    var receipt = preparedHome;
-    log({ event: 'home-prepare-requested' });
-    var timer = setTimeout(function () {
-      timer = null;
-      if (preparedHome === receipt) retirePreparedHome();
-      log({ event: 'home-prepare-result', result: 'unknown' });
-    }, 3000);
-    function result(message) {
-      // Neither transport acceptance nor a late reply can grant or renew the lease.
-      if (timer === null) return;
-      clearTimeout(timer);
-      timer = null;
-      var accepted = message && message.payload && message.payload.returnValue;
-      if (accepted !== true && preparedHome === receipt) retirePreparedHome();
-      log({
-        event: 'home-prepare-result',
-        result:
-          accepted === true
-            ? 'accepted'
-            : accepted === false
-              ? 'rejected'
-              : 'unknown'
-      });
-    }
-    try {
-      service.call(
-        'luna://com.webos.applicationManager/launch',
-        {
-          id: 'com.gathin.tvhome',
-          preload: 'full',
-          params: {
-            cytvPrepareHome: true,
-            cytvPrepareGeneration: intent.generation
-          }
-        },
-        result
-      );
-    } catch (ignore) {
-      result(null);
-    }
-  }, true);
 }
 function retireRibbon() {
   if (!ribbonSession) return;
@@ -621,7 +506,7 @@ function retireRibbon() {
     clearTimeout(timer);
     timer = null;
     ribbonClosing = false;
-    if (!closed) log({ event: 'ribbon-popup-close-unverified' });
+    if (!closed) log({ event: 'ribbon-overlay-close-unverified' });
   }
   function close(method) {
     try {
@@ -700,7 +585,7 @@ function closeOwnedHome(terminal) {
             return finish('closed');
           replies[route] = 'refused';
           // Developer Mode may expose a separate close route. Both attempts
-          // share the deadline and only target the canonical Home popup.
+          // share the deadline and only target the canonical Home overlay.
           if (terminal && method === 'closeByAppId')
             return close('dev/closeByAppId');
           finish('idle');
@@ -718,7 +603,7 @@ function afterHomeClose(done) {
   if (homeCloseState === 'pending') homeCloseWaiters.push(done);
   else done(homeCloseState !== 'unknown');
 }
-// A cold popup may see the same empty foreground gap as screen-policy.
+// A cold overlay may see the same empty foreground gap as screen-policy.
 // Preserve only the in-flight physical launch, never a decoder observation.
 var browserLookup = null,
   openingHome = null,
@@ -848,7 +733,7 @@ function keepOpeningHome(id) {
 function invalidatePresentation(close, foregroundChange) {
   pendingHomePress = null;
   if (magicWatch) magicWatch.close();
-  // An empty transition can retire decoder facts while the same popup
+  // An empty transition can retire decoder facts while the same overlay
   // still covers the next card. Its own handoff ends on a real change.
   if (!foregroundChange) {
     liveGapUntil = 0;
@@ -894,8 +779,6 @@ function browserFullscreen() {
 function launchHome(reason, done) {
   forgetHandoff();
   if (reason !== 'startup') {
-    retirePreparedHome();
-    preparedHome = null;
   }
   // A deferred close reply cannot transfer an old activation to a new relay.
   var worker = child;
@@ -969,7 +852,7 @@ function launchHome(reason, done) {
           reason === 'home'
             ? { cytvHome: { reason: 'home', generation: generation } }
             : { reason: reason };
-        // A network Back can reach the popup without a relay key event.
+        // A network Back can reach the overlay without a relay key event.
         // Bind its dismissal to this retry window, never to a later launch.
         if (reason === 'return' || reason === 'wake')
           params.cytvDismissGeneration = generation;
@@ -1060,12 +943,12 @@ function launchHome(reason, done) {
               if (presentation.generation() === generation)
                 return complete(ok, known, true);
               // The tuner may already have retired the decoder context.
-              // Only a fresh popup read in that same LG dwell can confirm it.
+              // Only a fresh overlay read in that same LG dwell can confirm it.
               if (
                 grant.tunerExit === stockWindowSequence &&
-                screenWatch.homePopup
+                screenWatch.homeSurface
               )
-                return screenWatch.homePopup(function (visible) {
+                return screenWatch.homeSurface(function (visible) {
                   complete(
                     ok,
                     known,
@@ -1208,18 +1091,6 @@ function launchHome(reason, done) {
             return;
           } else {
             log({ event: 'startup-preserved-foreground', id: id });
-            if (
-              typeof id === 'string' &&
-              /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,255}$/.test(id) &&
-              !/^(?:com\.gathin\.tvhome(?:\.|$)|com\.local\.nativehome(?:\.|$)|com\.cleanyourtv\.|io\.github\.razdva122\.cytv)/.test(
-                id
-              )
-            )
-              startupPrepare = {
-                generation: generation,
-                sequence: foregroundSequence,
-                source: id
-              };
           }
           if (done) done(true);
         }
@@ -1230,7 +1101,7 @@ function launchHome(reason, done) {
       checkForeground();
     });
   }
-  // Ordinary Home activation never waits for a background preparation probe.
+  // Preserve an active external source until an explicit Home request.
   open(true);
 }
 var resumeGuardUntil = 0,
@@ -1285,7 +1156,7 @@ function diagnostic(trigger, details) {
         trigger: trigger,
         homeSequence: homeSequence,
         sinceHomeMs: lastHomeAt === null ? null : Math.round(now - lastHomeAt),
-        foreground: trigger === 'popup-handoff' ? null : lastForeground,
+        foreground: trigger === 'overlay-handoff' ? null : lastForeground,
         foregroundSource: 'subscription-cache',
         foregroundAgeMs:
           lastForegroundAt === null ? null : Math.round(now - lastForegroundAt),
@@ -1308,7 +1179,7 @@ function syncDiagnosticWindows() {
       diagnosticUntil ? recordDiagnosticWindows : null
     );
 }
-// A cached card can remain unchanged under a popup. Sample before and
+// A cached card can remain unchanged under a overlay. Sample before and
 // after the two context deadlines without touching the routing state.
 function observeHomeLaunch(sequence, capture, hint) {
   // A retry can replace the single renderer record between the last two
@@ -1434,14 +1305,18 @@ function observeHomeLaunch(sequence, capture, hint) {
             state = 'unavailable';
             break;
           }
-          if (item.appId !== 'com.gathin.tvhome') continue;
+          if (
+            item.appId !== 'com.gathin.tvhome' &&
+            item.appId !== 'click.cytv.overlay'
+          )
+            continue;
           state =
             item.hidden === true ||
             item.visible === false ||
             item.obscured === true
               ? 'hidden'
-              : item.windowType === '_WEBOS_WINDOW_TYPE_POPUP'
-                ? 'popup'
+              : item.windowType === '_WEBOS_WINDOW_TYPE_OVERLAY'
+                ? 'overlay'
                 : item.windowType === '_WEBOS_WINDOW_TYPE_CARD'
                   ? 'card'
                   : 'listed';
@@ -1630,7 +1505,6 @@ function visitLG(done) {
     return;
   }
   visitingLG = true;
-  retirePreparedHome();
   invalidatePresentation(true);
   cancelResume();
   suppressReturnUntil = monotonic() + 7000;
@@ -1675,7 +1549,6 @@ var homeControl = require('./home-control')(
     if (screenPolicy) screenPolicy.reset();
     if (child) child.stdin.write(enabled ? 'E' : 'D');
     if (!enabled) {
-      retirePreparedHome();
       stopScreensaver();
       retireRibbon();
       invalidatePresentation(true);
@@ -1989,7 +1862,7 @@ function readHomeRequest(channel, hints) {
       log({ event: 'home-response-error', error: String(e) });
       return recordContext('write-failed');
     }
-    // A written context may let the first popup appear while an older
+    // A written context may let the first overlay appear while an older
     // window query is still in flight (#1084). It does not prove visibility.
     if (
       irHomeGuard &&
@@ -2170,15 +2043,8 @@ function handleHomeRequest(channel, request, respond) {
               return respond({ returnValue: false, superseded: true });
           }
           openingHome = null;
-          // A passive canonical window never acquires the old companion's
-          // session. Retiring this lease needs no cross-app close or new launch.
-          if (preparedHome)
-            context.session =
-              prepareOwnerCurrent() && !readStop() && ribbonOwnerLive()
-                ? preparedHome.session
-                : null;
-          else context.session = liveRibbonSession(true);
-          if (!preparedHome && context.session && presentation.active())
+          context.session = liveRibbonSession(true);
+          if (context.session && presentation.active())
             watchHandoff(context, true);
           // Only the first live lookup for the physical launch can pause the
           // very same app. Never send a key to another app, source or LG Home.
@@ -2345,13 +2211,11 @@ function watchdogLatch() {
   // This controller owns the bounded recovery attempt. A terminal decision
   // advances the Stop generation through block(), not this temporary fence.
   fs.writeFileSync(data + '/watchdog', 'stopped', { mode: 420 });
-  retirePreparedHome();
   retireRibbon();
 }
 function readStop() {
   if (!generationCurrent()) {
     stopRequested = true;
-    retirePreparedHome();
     return true;
   }
   try {
@@ -2441,7 +2305,6 @@ function finish(decision) {
     signal = decision.signal;
   if (decision.terminalUI) rememberTerminalHandoff();
   stopping = true;
-  retirePreparedHome();
   retireRibbon();
   stopScreensaver();
   terminalUI = decision.terminalUI;
@@ -2491,7 +2354,7 @@ function finish(decision) {
       }
       log({
         event: ribbonClosing
-          ? 'ribbon-popup-close-pending-on-exit'
+          ? 'ribbon-overlay-close-pending-on-exit'
           : 'screensaver-popup-close-pending-on-exit'
       });
     }
@@ -2539,7 +2402,7 @@ function finish(decision) {
       !!terminalHandoff &&
       prepareOwnerCurrent() &&
       writeHandoff(terminalHandoff, Date.now(), null);
-    // A surviving popup can outrank LG Home for input focus. Wait for its
+    // A surviving overlay can outrank LG Home for input focus. Wait for its
     // bounded close attempt, but never require close permission to request LG.
     closeOwnedHome(true);
     afterHomeClose(function () {
@@ -2569,7 +2432,6 @@ function finish(decision) {
 }
 function workerClosed(worker, code, signal) {
   if (child !== worker || stopping) return;
-  startupPrepare = null;
   cancelIrHome();
   readStop();
   var now = monotonic();
@@ -2771,7 +2633,6 @@ function start(recovering) {
         worker.stdin.write(homeControl.enabled() ? 'E' : 'D');
         log({ event: 'worker-ready', homeEnabled: homeControl.enabled() });
         syncStartupInput();
-        preparePreservedHome(worker);
       }
       if (line === 'HOME') {
         // A coalesced Magic press still needs the original context watch.
@@ -2860,7 +2721,7 @@ function stopIrContext(guard) {
   clearTimeout(guard.contextTimer);
   guard.contextTimer = null;
 }
-// The warm popup stays transparent until this one channel replies. Leave
+// The warm overlay stays transparent until this one channel replies. Leave
 // the worker heartbeat, all other channels and cold-launch fallback alone.
 function accelerateIrContext(guard, generation) {
   stopIrContext(guard);
@@ -2910,7 +2771,7 @@ function checkIrRibbon(guard, now) {
   }
   if (
     !screenWatch ||
-    !screenWatch.homePopup ||
+    !screenWatch.homeSurface ||
     guard.ribbonDone ||
     !canWatchApp(guard.source) ||
     guard.source === 'com.webos.app.livetv' ||
@@ -2922,7 +2783,7 @@ function checkIrRibbon(guard, now) {
   guard.checking = true;
   guard.ribbonDone = true;
   var sequence = stockWindowSequence;
-  screenWatch.homePopup(
+  screenWatch.homeSurface(
     function (result) {
       guard.checking = false;
       if (result !== 'ribbon' || sequence !== stockWindowSequence || !current())
@@ -2942,8 +2803,8 @@ function checkIrRibbon(guard, now) {
 }
 function irProbeDue(guard, now) {
   var elapsed = now - guard.lastLaunch;
-  // A popup can appear and disappear before the cold fallback (#1084).
-  // Take one early sample, then follow only a positively observed popup.
+  // A overlay can appear and disappear before the cold fallback (#1084).
+  // Take one early sample, then follow only a positively observed overlay.
   var early =
     guard.retries === 0 &&
     guard.acceptedLaunches > 0 &&
@@ -2960,13 +2821,13 @@ function irProbeDue(guard, now) {
     now - lgHomeSince >= 600 &&
     (guard.homeSeen
       ? elapsed >= 600
-      : guard.popup
+      : guard.overlay
         ? now >= guard.nextProbe
         : early || elapsed >= 6000)
   );
 }
 function checkIrRetry(guard) {
-  // The stock card can be reported again while the popup read is in
+  // The stock card can be reported again while the overlay read is in
   // flight. Repeated snapshots alone do not invalidate the read (#1084).
   var sequence = stockWindowSequence,
     repliedGeneration = guard.repliedGeneration;
@@ -2980,24 +2841,24 @@ function checkIrRetry(guard) {
     // Keep positive observations and other-app vetoes authoritative.
     if (
       repliedGeneration !== guard.repliedGeneration &&
-      (visible === false || (!guard.popup && visible == null))
+      (visible === false || (!guard.overlay && visible == null))
     )
       return;
-    // A popup can be foreground over an unchanged LG card (#970).
+    // A overlay can be foreground over an unchanged LG card (#970).
     // Earlier probes only allow recovery after sustained, explicit loss.
     var early = !guard.homeSeen && now - guard.lastLaunch < 6000;
     guard.sampled = true;
     if (visible === true) {
       guard.nextProbe = now + 1000;
       if (!early) guard.homeObserved = true;
-      guard.popup = true;
+      guard.overlay = true;
       guard.lostAt = null;
       return;
     }
-    if (early && !guard.popup) return;
-    if (guard.popup) {
+    if (early && !guard.overlay) return;
+    if (guard.overlay) {
       guard.nextProbe = now + 600;
-      // An optional transport error does not prove that the popup went away.
+      // An optional transport error does not prove that the overlay went away.
       if (visible !== false) {
         guard.lostAt = null;
         return;
@@ -3005,13 +2866,13 @@ function checkIrRetry(guard) {
       if (guard.lostAt === null) guard.lostAt = now;
       if (now - guard.lostAt < 600) return;
     }
-    guard.popup = false;
+    guard.overlay = false;
     guard.retries++;
     log({ event: 'ir-home-retry', attempt: guard.retries });
     openHome(guard.worker);
   }
-  if (screenWatch && screenWatch.homePopup)
-    screenWatch.homePopup(decide, guard.generation);
+  if (screenWatch && screenWatch.homeSurface)
+    screenWatch.homeSurface(decide, guard.generation);
   else decide(null);
 }
 function queueHomePress(worker, until) {
@@ -3137,16 +2998,16 @@ function checkResumeForeground() {
       var now = monotonic();
       if (lgHomeSince === null) lgHomeSince = now;
       // Only delay the pair when an input can still be restored. Keep
-      // the power, reconnect, foreground and popup checks in either case.
+      // the power, reconnect, foreground and overlay checks in either case.
       if ((!twoPackage || homeControl.keepSource()) && now - lgHomeSince < 1500)
         return;
-      // LG can be the card underneath the restored popup. A fresh scalar
+      // LG can be the card underneath the restored overlay. A fresh scalar
       // read still works on older firmware without window information.
-      if (screenWatch.homePopup) {
+      if (screenWatch.homeSurface) {
         probe.sequence = stockWindowSequence;
         probe.generation = presentation.generation();
         resumeProbe = probe;
-        screenWatch.homePopup(function (visible) {
+        screenWatch.homeSurface(function (visible) {
           if (resumeProbe !== probe) return;
           resumeProbe = null;
           if (
@@ -3204,7 +3065,7 @@ function checkResumeRetry() {
     resumeProbe = null;
     if (!valid) return;
     if (visible === 'other') return cancelResume();
-    // A visible popup or an unknown screen ends this LG dwell. A later
+    // A visible overlay or an unknown screen ends this LG dwell. A later
     // subscription update can still establish a fresh takeover.
     if (visible !== false) {
       lgHomeSince = null;
@@ -3233,8 +3094,9 @@ function checkResumeRetry() {
     }, true);
   }
   // The subscription can lag an app switch or name the LG card beneath
-  // a visible CYTV popup. Confirm it just before a bounded retry.
-  if (screenWatch.homePopup) screenWatch.homePopup(windows, probe.generation);
+  // a visible CYTV overlay. Confirm it just before a bounded retry.
+  if (screenWatch.homeSurface)
+    screenWatch.homeSurface(windows, probe.generation);
   else windows(null);
 }
 var timer = setInterval(function () {
@@ -3592,7 +3454,7 @@ function returnAfterExit(tap) {
     !homeControl.enabled() ||
     visitingLG ||
     monotonic() <= suppressReturnUntil ||
-    // A tile handoff also dismisses the popup. Only a fresh short Back
+    // A tile handoff also dismisses the overlay. Only a fresh short Back
     // from a subsequently observed app may bypass that dismissal guard.
     (!tap && monotonic() <= dismissedUntil) ||
     !ready ||
@@ -3615,12 +3477,12 @@ function returnAfterExit(tap) {
 var screenWatch = require('./screen-watch')(
   data,
   screenLog,
-  function (id, popup) {
+  function (id, overlay) {
     // Repeated snapshots of one stock card are not a window transition.
     // Keep the raw sequence for scalar queries that need the newest reply.
     var changed = id !== lastForeground;
-    if (changed || popup) pendingHomePress = null;
-    if (changed || popup || !isStockHome(id)) stockWindowSequence++;
+    if (changed || overlay) pendingHomePress = null;
+    if (changed || overlay || !isStockHome(id)) stockWindowSequence++;
     foregroundSequence++;
     if (
       diagnosticUntil &&
@@ -3679,11 +3541,11 @@ var screenWatch = require('./screen-watch')(
     if (
       !openingKept &&
       !(
-        popup &&
-        (popup.generation === presentation.generation() ||
-          (popup.generation === undefined &&
+        overlay &&
+        (overlay.generation === presentation.generation() ||
+          (overlay.generation === undefined &&
             openingHome &&
-            openingHome.source === popup.appId))
+            openingHome.source === overlay.appId))
       ) &&
       lastForeground !== null &&
       id !== 'com.gathin.tvhome' &&
@@ -3722,7 +3584,7 @@ var screenWatch = require('./screen-watch')(
         irHomeGuard.homeSeen = true;
         irHomeGuard.homeObserved = true;
         // A subsequent primary CYTV -> LG transition has its own evidence.
-        irHomeGuard.popup = false;
+        irHomeGuard.overlay = false;
       }
       if (earlyReturn) earlyReturn.seen = true;
     }
@@ -3749,11 +3611,16 @@ var screenWatch = require('./screen-watch')(
         watchedExit: exited
       });
     if (exited && !liveOpening) {
-      if (tunerWindow && screenWatch.homePopup && !launching && !resumeProbe) {
-        // LG Home may simply be the card behind the active popup. Back,
+      if (
+        tunerWindow &&
+        screenWatch.homeSurface &&
+        !launching &&
+        !resumeProbe
+      ) {
+        // LG Home may simply be the card behind the active overlay. Back,
         // standby, a different window or a new press cancels this one read.
         var probe = (resumeProbe = { sequence: stockWindowSequence });
-        screenWatch.homePopup(function (visible) {
+        screenWatch.homeSurface(function (visible) {
           if (resumeProbe !== probe) return;
           resumeProbe = null;
           if (

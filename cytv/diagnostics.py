@@ -477,7 +477,7 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
     triggers = {'started', 'resumed', 'power', 'sample', 'home', 'launch-request', 'launch-result',
                 'launch-timeout', 'foreground', 'startup-foreground', 'foreground-windows',
                 'ir-home-unconfirmed', 'presentation-context', 'home-pause',
-                'home-window', 'presentation-dismissed', 'presentation-outcome', 'presentation-progress', 'popup-handoff', 'relay-exit',
+                'home-window', 'presentation-dismissed', 'presentation-outcome', 'presentation-progress', 'overlay-handoff', 'relay-exit',
                 'monitor', 'monitor-reset', 'expired', 'stopped'}
     monitors = {'starting', 'reset', 'screen-watch-connected', 'screen-watch-unavailable',
                 'screen-watch-error', 'screen-watch-disconnected'}
@@ -556,7 +556,7 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                             clean['release'] = item['release']
                     if type(item.get('retry')) is bool:
                         clean['retry'] = item['retry']
-                if clean['trigger'] == 'popup-handoff':
+                if clean['trigger'] == 'overlay-handoff':
                     clean.pop('foreground', None)
                     clean.pop('id', None)
                     if item.get('handoffState') in (
@@ -595,7 +595,7 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                         if type(item.get('readyMs')) is int and 0 <= item['readyMs'] <= elapsed:
                             clean['readyMs'] = item['readyMs']
                 if clean['trigger'] == 'home-window' and item.get('windowState') in (
-                        'unavailable', 'not-listed', 'hidden', 'popup', 'card', 'listed'):
+                        'unavailable', 'not-listed', 'hidden', 'overlay', 'card', 'listed'):
                     clean['windowState'] = item['windowState']
                 if clean['trigger'] == 'home-pause' and item.get('pauseState') in (
                         'sent', 'send-failed', 'no-opening', 'no-session', 'ineligible',

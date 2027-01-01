@@ -82,8 +82,6 @@ El enlace con la estrella en la pantalla de resultados abre el proyecto en GitHu
 
 **Mantenimiento → Solo comprobar espacio**. Elige un TV vinculado con No-root (Developer Mode). Solo estimaciones. No se enviarán paquetes.
 
-Si Home no aparece tras instalar No-root con Developer Mode, marca **Home a pantalla completa** al revisar las versiones en el ordenador. Ribbon cubrirá el vídeo. Para volver al modo anterior, desmarca la opción en la próxima actualización compatible.
-
 Home y Helper tienen una estimación de espacio conjunta. Solo los instaladores con un paquete de salvapantallas independiente ofrecen la opción de 1080p.
 
 Si falta espacio para el paquete completo en la primera instalación de No-root con Developer Mode, CYTV puede mostrar dos estimaciones. Confirma solo si quieres vídeos 1080p e imágenes fijas sin los vídeos 4K incluidos. Enter cancela. Si se interrumpe la instalación, conserva la conexión guardada y los datos de recuperación. Solo se puede finalizar tras verificar todos los paquetes. Una interrupción puede requerir una desinstalación aparte. Solo se pueden quitar los paquetes verificados de esta instalación.

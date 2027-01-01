@@ -1,4 +1,4 @@
-"""Read the current compositor mode for a Developer Mode Home popup."""
+"""Read the current compositor mode for a Developer Mode Home and Overlay."""
 
 # webOS supplies Node and libwayland, but no wayland-info utility. Use only
 # wl_display.get_registry/sync and wl_registry.bind(wl_output v2). No surface,

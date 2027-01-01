@@ -75,7 +75,7 @@ def artifact_scope(args, head, report):
 
 def commands(selected, network_home=None, device_replay=False):
     if 'ui-controls' in selected:
-        yield 'window', ['node', '--test', 'tests/no-root-single-window.cjs']
+        yield 'window', ['node', '--test', 'root-edition/ribbon/split-card.test.cjs', 'root-edition/ribbon/split-overlay.test.cjs']
         yield 'viewport', ['node', 'tests/home-viewport.cjs']
     if selected & {'controls', 'startup'}:
         yield 'input-and-startup', ['bash', 'scripts/test.sh', 'remote']
@@ -88,7 +88,8 @@ def commands(selected, network_home=None, device_replay=False):
     if device_replay:
         yield 'synthetic-arm', [sys.executable, 'scripts/no-root-replay.py', '--device-replay']
     if network_home:
-        target = ['--stock'] if network_home == 'stock' else ['--expect-popup', 'click.cytv.home']
+        target = {'stock': ['--stock'], 'card': ['--expect-card', 'click.cytv.home'],
+                  'overlay': ['--expect-overlay', 'click.cytv.overlay']}[network_home]
         yield 'network-home', [sys.executable, 'scripts/tv-qa.py', 'home', *target]
 
 
@@ -106,7 +107,8 @@ def execute(plan):
                     first, stable = observation['first_expected_foreground_ms'], observation['stable_foreground_ms']
                     if not (observation['status'] == 'pass' and observation['path'] == 'network HOME'
                             and observation['start'] == 'com.webos.app.mediadiscovery'
-                            and ('--expect-popup' not in command or observation.get('surface') == 'popup')
+                            and ('--expect-overlay' not in command or observation.get('surface') == 'overlay')
+                            and ('--expect-card' not in command or observation.get('surface') == 'card')
                             and observation['start_confirmed'] is True and observation['home_sent'] is True
                             and observation['actual'] == observation['expected'] == target
                             and type(first) is int and type(stable) is int and 0 <= first <= stable - 1000
@@ -127,7 +129,7 @@ def main(argv=None):
     parser.add_argument('--artifact', type=Path, help='Pinned signed QA directory (reads GitHub)')
     parser.add_argument('--prior-catalog', type=Path, help='Directory with the previous signed bootstrap catalog')
     parser.add_argument('--run', action='store_true', help='Run selected checks locally')
-    parser.add_argument('--network-home', choices=('stock', 'pair'), help='Also send one paired network HOME')
+    parser.add_argument('--network-home', choices=('stock', 'card', 'overlay'), help='Also send one paired network HOME')
     parser.add_argument('--device-replay', action='store_true', help='Also run simulated input via Developer Mode')
     args = parser.parse_args(argv)
     if args.prior_catalog and not (args.since and args.artifact):
