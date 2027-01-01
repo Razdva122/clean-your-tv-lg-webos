@@ -32,6 +32,14 @@
       'Сохраните Home и Helper. Не добавляйте Overlay вручную. Вернитесь в LG Home и удалите только Setup. На компьютере выберите «Установить» для сохранённого подключения Developer Mode. Установщик проверит возможность переноса.',
       'Keep Home and Helper. Do not add Overlay manually. Return to LG Home and remove only Setup. In the desktop installer, select Install on your saved Developer Mode connection to check whether migration is available.'
     ],
+    restricted: [
+      'Телевизор скрывает версии. Сверьте установленные версии в Homebrew со списком выше. Только при совпадении установите недостающие компоненты по порядку и откройте Helper из LG Home.',
+      'This TV hides versions. Compare installed versions in Homebrew with the list above. Only if they match, install missing components in order and open Helper from LG Home.'
+    ],
+    uncertainPair: [
+      'Телевизор скрывает версии Home и Helper. Если обе версии совпадают со списком, восстановите Overlay в Homebrew. Для старой пары используйте установщик на компьютере. Если версии неизвестны, остановитесь.',
+      'This TV hides Home and Helper versions. Restore Overlay in Homebrew only if both versions match the list. Use the desktop installer for an older pair. Stop if unsure.'
+    ],
     mismatch: [
       'Компоненты из разных комплектов. Сохраните установку и обновите её через исходный установщик.',
       'The components do not match. Keep the installation intact and use the original installer to update it.'
@@ -128,7 +136,12 @@
         }
         if (reply && reply.returnValue === true && !reply.errorCode)
           resolve(reply);
-        else reject(Error('unavailable'));
+        else
+          reject(
+            Object.assign(Error('unavailable'), {
+              code: reply && reply.errorCode
+            })
+          );
       }
       try {
         bus = new PalmServiceBridge();
@@ -338,13 +351,17 @@
       }
       if (split) {
         const metadata = [];
+        const restricted = new Set();
         for (const [i, component] of components.entries()) {
           if (!statuses[i]) continue;
           let info;
           try {
             info = (await request('getAppInfo', { id: component.id })).appInfo;
-          } catch (ignore) {}
+          } catch (error) {
+            if (error.code === -1) restricted.add(i);
+          }
           if (current !== generation) return;
+          if (restricted.has(i)) continue;
           if (!info) {
             message.textContent = t('unavailable');
             return;
@@ -355,6 +372,7 @@
           statuses[0] &&
           !statuses[1] &&
           statuses[2] &&
+          !restricted.size &&
           [0, 2].every((i) => {
             const info = metadata[i];
             return (
@@ -373,7 +391,7 @@
           return;
         }
         for (const [i, component] of components.entries()) {
-          if (!statuses[i]) continue;
+          if (!statuses[i] || restricted.has(i)) continue;
           const info = metadata[i];
           if (
             info.id !== component.id ||
@@ -388,6 +406,18 @@
             message.textContent = t('mismatch');
             return;
           }
+        }
+        if (restricted.size) {
+          // Presence is insufficient for pairing or an automatic repair.
+          message.textContent = t(
+            statuses[0] && !statuses[1] && statuses[2]
+              ? 'uncertainPair'
+              : 'restricted'
+          );
+          versions.textContent = t('versions');
+          versions.hidden = false;
+          versions.focus();
+          return;
         }
       }
       showStep(statuses);
