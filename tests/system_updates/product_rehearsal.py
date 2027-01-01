@@ -206,8 +206,8 @@ class HostProduct:
     def legacy_no_root_companion(self, *args, **kwargs):
         raise ValueError('Host rehearsal requires original signed companion bytes')
 
-    def inspect(self, raw, component):
-        return self.adapter.inspect(raw, component)
+    def inspect(self, raw, component, *, expected_split=None):
+        return self.adapter.inspect(raw, component, expected_split=expected_split)
 
     def installed(self, application):
         name = next(c['name'] for c in self.original['components'] if c.get('application') == application)
