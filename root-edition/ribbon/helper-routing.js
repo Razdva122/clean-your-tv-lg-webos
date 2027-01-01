@@ -1,7 +1,9 @@
 // No-root only. Helper retains ownership of physical Home and emergency release.
-window.installSplitRouting = function (call) {
+window.installSplitRouting = function (call, failed) {
   'use strict';
-  var saved,
+  var retry,
+    failures = 0,
+    saved,
     pending,
     hosting = false;
   function desired() {
@@ -17,6 +19,10 @@ window.installSplitRouting = function (call) {
     return ribbon;
   }
   function publish() {
+    if (retry) {
+      clearTimeout(retry);
+      retry = null;
+    }
     var ribbon = desired();
     if (ribbon === undefined || pending !== undefined || saved === ribbon)
       return;
@@ -26,8 +32,18 @@ window.installSplitRouting = function (call) {
       { ribbon: ribbon },
       function (reply) {
         pending = undefined;
-        if (reply && reply.returnValue === true) saved = ribbon;
-        if (desired() !== ribbon) publish();
+        var ok = reply && reply.returnValue === true;
+        // A timeout may mean the write succeeded. Invalidate the prior receipt.
+        saved = ok ? ribbon : undefined;
+        if (ok || desired() !== ribbon) failures = 0;
+        if (desired() !== ribbon) return publish();
+        if (ok) return;
+        if (++failures <= 3) {
+          retry = setTimeout(publish, 250 * Math.pow(3, failures - 1));
+        } else {
+          failures = 0;
+          if (failed) failed();
+        }
       },
       3000
     );
@@ -69,6 +85,7 @@ window.installSplitRouting = function (call) {
     relaunch: function () {
       if (hosting) window.CYTVScreenHost.retire(false);
       hosting = false;
+      failures = 0;
       publish();
     }
   };

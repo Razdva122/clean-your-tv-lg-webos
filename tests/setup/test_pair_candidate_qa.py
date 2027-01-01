@@ -74,6 +74,16 @@ class PairCandidateQA(unittest.TestCase):
         self.asset('system-bootstrap-manifest.json', self.catalog)
         self.asset('system-manifests.json', self.catalog['releases'])
         verify(self.folder, self.metadata, self.catalog)
+        target['supervisor'] = 1
+        with self.assertRaisesRegex(ValueError, 'graphics variants'):
+            verify(self.folder, self.metadata, self.catalog)
+        target['supervisor'] = 4
+        target['components'].reverse()
+        self.asset('system-bootstrap-manifest.json', self.catalog)
+        self.asset('system-manifests.json', self.catalog['releases'])
+        with self.assertRaisesRegex(ValueError, 'migration order'):
+            verify(self.folder, self.metadata, self.catalog)
+        target['components'].reverse()
         check = QA['check_device']
         with patch('cytv.single_tile_setup.app_metadata', side_effect=self.info):
             self.assertIs(check(self.installer, self.catalog, cancelling=False), target)

@@ -603,6 +603,14 @@ if(input.action==='stop'){
  };stopped();return;
 }
 if(input.guard_owner){reply.footprints=[];reply.protected_targets=[];reply.legacy_registered=[];reply.legacy_registration_absent=[];}
+// Only the next unclaimed slot is expected to be empty after an earlier
+// package has passed readback. The active reservation was inspected above.
+if(input.install_slot){
+ var slotIndex=apps.indexOf(input.install_slot);
+ if(input.action!=='inventory'||!input.guard_owner||!input.inspect_only||!input.plan||
+    slotIndex<0||slotIndex>1)fail();
+ apps=[apps[slotIndex]];services=[services[slotIndex]];
+}
 apps.forEach(function(app,index){
  function project(p,area){
   if(input.guard_owner)developerVisit(base+p,app+' '+area,app);
@@ -786,7 +794,7 @@ _BOOT_PROOF_KINDS = {1: 'volatile-marker', 2: 'kernel-only', 3: 'kernel-uptime'}
 
 def _device(installer, action, proof=None, *, after_stop=False, wait_for_idle=False, guard=False, inspect_only=False,
             allow_empty_dirs=False, pending=None, drain_services=(), allow_home_app=False,
-            allow_helper_app=False, allow_ribbon_app=False):
+            allow_helper_app=False, allow_ribbon_app=False, install_slot=None):
     if pending is None:
         pending = installer.store.pending(installer.profile) or {}
     request = {'action':action, 'staging_ids':pending.get('cleanup_staging_ids', []),
@@ -805,6 +813,8 @@ def _device(installer, action, proof=None, *, after_stop=False, wait_for_idle=Fa
         request['guard_owner'] = True
         if inspect_only:
             request['inspect_only'] = True
+            if install_slot:
+                request['install_slot'] = install_slot
         if 'hd_slots' in pending:
             request['hd_stage'] = pending['previous']['observer_operation']
         if (allow_empty_dirs and action in ('inventory', 'sweep', 'stop')
@@ -1007,15 +1017,20 @@ def _exact_developer_app(installer, app):
     return True
 
 
-def verify_retained_pair(installer, pair, removals, result):
+def verify_retained_pair(installer, pair, removals, result, *, pending=None, removal=None):
     # Never replay a previous cancellation, staging scope or other package receipts.
     terminals = {app: 'terminal' for app in pair if removals.get(app) == 'terminal'}
     if not terminals:
         return False
+    scope = {'removals': terminals}
+    if pending:
+        # Use the existing read-only reservation check. Never claim or cancel it.
+        scope.update(previous=pending, removal_operation=removal)
     current = _device(installer, 'inventory', guard=True, inspect_only=True,
-                      allow_empty_dirs=True, pending={'removals': terminals})
+                      allow_empty_dirs=True, pending=scope, install_slot=pair[0] if pending else None)
     _check_access(current, guard=True)
-    if (current.get('legacy_registered')
+    if (pending and not (current.get('cancellation') or {}).get('reservation')
+            or current.get('legacy_registered')
             or any(scope != 'installer-staging' and not scope.startswith('installer-staging ')
                    for scope in current['present'])
             or not isinstance(current.get('footprints'), list)

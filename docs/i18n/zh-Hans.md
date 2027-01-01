@@ -14,7 +14,9 @@ Clean Your TV 为 LG webOS 提供个人主屏幕：按自己的顺序排列应�
 
 CYTV No-root Setup 需要 webOS 4.0 或更高版本。若系统版本较低，请使用电脑版安装程序。
 
-如果 [Homebrew Channel](../../README.md#install-with-homebrew-channel) 中显示两个安装程序，只有已取得 root 权限的电视才应选择 **CYTV Root Setup**。使用 Developer Mode 且没有 root 权限时，请打开 **CYTV No-root Setup**。确认添加软件源，依次安装 CYTV Home 和 CYTV Helper，每次安装后都返回 Setup。看到 2/2 后，打开 Helper 并确认 LG 配对请求。
+如果 [Homebrew Channel](../../README.md#install-with-homebrew-channel) 中显示两个安装程序，只有已取得 root 权限的电视才应选择 **CYTV Root Setup**。使用 Developer Mode 且没有 root 权限时，请打开 **CYTV No-root Setup**。确认添加软件源。全新安装时，请按 Setup 中的列表先安装 CYTV Home，如果列表中有 CYTV Overlay，接着安装它，最后安装 CYTV Helper。每次安装后都返回 Setup。看到 3/3（不含 Overlay 时为 2/2）后，打开 Helper 并确认 LG 配对请求。
+
+如果三个组件中只缺少 Overlay，且 Setup 提示安装，请从同一软件源安装它。如果已安装的是双组件套装，请保留 Home 和 Helper，不要手动添加 Overlay。如果 Setup 提供迁移选项，请按提示在电脑上检查能否迁移。
 
 如果 Setup 无法检查旧版 Helper 的状态，请确认它已停止运行，然后选择 **Check again**。
 

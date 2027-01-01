@@ -267,6 +267,9 @@ def verify_system_assets(manifests,build,files,*,single_tile=False,clean_pair=Fa
         if edition=='root' and manifest.get('minimumSupervisorVersion')!=expected_supervisor:raise ValueError('Root minimum supervisor mismatch')
         if edition=='no-root' and manifest.get('minimumSupervisorVersion')!={2:'1.2.11',3:'1.2.12',4:'1.2.13'}.get(manifest.get('supervisor')):raise ValueError('No-root minimum supervisor mismatch')
         if manifest.get('edition')!=edition or manifest.get('release')!=build['tag'] or manifest.get('schema')!=schema or manifest.get('supervisor') not in (1, 2, 3, 4) or {c['name'] for c in manifest['components']}!=names or len(manifest['components'])!=len(names):raise ValueError('Invalid system release set')
+        if (split and edition == 'no-root'
+                and [c['name'] for c in manifest['components']] != ['overlay', 'home', 'helper']):
+            raise ValueError('No-root migration requires Overlay before Home and Helper')
         for item in manifest['components']:
             filename=item['url'].rsplit('/',1)[1]
             if item['url']!=URL+build['tag']+'/'+filename or not re.fullmatch(r'[A-Za-z0-9._-]+',filename):raise ValueError('Invalid system release asset')

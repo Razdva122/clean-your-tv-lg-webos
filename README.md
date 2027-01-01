@@ -71,6 +71,9 @@ Current stable release: **[v1.40.0](https://github.com/Razdva122/clean-your-tv-l
 On your TV, open **Homebrew Channel → Settings → Add repository** and enter <https://cytv.click/get/apps.json>.
 
 Choose **CYTV No-root Setup** for Developer Mode (webOS 4.0+) or **CYTV Root Setup** for a rooted TV.
+For a fresh No-root installation, follow Setup’s list. Install **Home**, **Overlay** if listed, then **Helper**.
+If you already use the two-component setup, keep Home and Helper together. Do not add Overlay manually.
+
 [Homebrew installation and troubleshooting](homebrew/README.md)
 
 <a id="remote-control-guide"></a><a id="resume-after-an-emergency-exit"></a>

@@ -6,6 +6,25 @@ match the embedded versions, capabilities and file hashes. It never converts
 an older pair implicitly. See [supervised OTA](../../homebrew/SPLIT-OTA.md)
 for installations managed by System Updater.
 
+## Guided Developer Mode conversion
+
+Choose **Install** with the saved No-root Developer Mode connection. If this
+is the first connection from this computer, complete the usual host key
+confirmation and use Install again. No existing pair is replaced during
+first contact. Leave Helper stopped and automatic renewal disabled. The
+default choice keeps the existing installation. No migration runs through
+unattended installation or `--yes`.
+
+For the standalone Homebrew pair distributed in v1.39.0 (Home 1.29.6 FHD,
+Helper 0.11.31) choose to download the originals from GitHub or select a
+folder containing both unmodified, originally named IPKs. The installer
+checks the release SHA-256 pins, then checks the exact installed file sets.
+No live catalog or TV-provided URL is trusted. The download sends no TV
+identity or profile. Confirm migration separately after verification.
+The standard Desktop folder picker also accepts an original unified-no-root
+directory for other compatible builds and HD. The pre-protocol Homebrew pair
+cannot use this route. Setup or another conflicting package blocks it.
+
 ## Explicit Developer Mode conversion
 
 Use the original saved SSH profile and pinned TV key. Keep the original

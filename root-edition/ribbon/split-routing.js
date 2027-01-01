@@ -1,10 +1,11 @@
 // Loaded only by the split CARD development build. Home Chooser owns the
 // decision. A successful launch does not confirm the owner's selection.
-window.installSplitRouting = function (call) {
+window.installSplitRouting = function (call, failed) {
   'use strict';
   var card = 'click.cytv.root.home';
   var overlay = 'click.cytv.root.overlay';
-  var previous,
+  var attempt = 0,
+    previous,
     preview,
     choosing = false;
   function theme() {
@@ -31,8 +32,8 @@ window.installSplitRouting = function (call) {
       !window.SplitAvailability.available()
     )
       return false;
-    // Opening the chooser is asynchronous. Keep the local grid until the next
-    // CARD launch, even if Settings closes immediately or the reply is lost.
+    // A late refusal cannot cancel a newer prompt or a completed relaunch.
+    var ticket = ++attempt;
     choosing = true;
     if (targets().home === overlay && window.SplitCard)
       window.SplitCard.prime();
@@ -40,7 +41,14 @@ window.installSplitRouting = function (call) {
       'luna://com.webos.applicationManager/launch',
       { id: 'org.webosbrew.homechooser', params: { request: targets().home } },
       function (reply) {
-        if (done) done(!!reply && reply.returnValue === true);
+        var ok = !!reply && reply.returnValue === true;
+        if (!ok && ticket === attempt) {
+          choosing = false;
+          if (failed) failed();
+          if (window.SplitCard && window.SplitCard.resume)
+            window.SplitCard.resume();
+        }
+        if (done) done(ok);
       },
       5000
     );
@@ -86,6 +94,7 @@ window.installSplitRouting = function (call) {
       return choosing;
     },
     relaunch: function () {
+      attempt++;
       choosing = false;
     }
   };

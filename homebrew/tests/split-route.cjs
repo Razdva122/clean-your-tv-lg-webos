@@ -101,6 +101,7 @@ test('startup, wake and recovery stay on CARD. Only a live Home key may launch t
 });
 
 test('coalesce accepted theme changes and preserve the route through previews', () => {
+  const timers = new Set();
   const events = {},
     calls = [];
   let theme = { id: 'builtin:classic', trial: false };
@@ -112,6 +113,13 @@ test('coalesce accepted theme changes and preserve the route through previews', 
     fs.readFileSync('root-edition/ribbon/helper-routing.js', 'utf8'),
     {
       window,
+      setTimeout(fn) {
+        timers.add(fn);
+        return fn;
+      },
+      clearTimeout(fn) {
+        timers.delete(fn);
+      },
       document: {
         addEventListener(key, fn) {
           events[key] = fn;
@@ -142,7 +150,9 @@ test('coalesce accepted theme changes and preserve the route through previews', 
     [false, true]
   );
   calls[1].done({ returnValue: false });
+  assert.equal(timers.size, 1);
   window.SplitRouting.relaunch();
+  assert.equal(timers.size, 0);
   assert.deepEqual(
     calls.map((c) => c.ribbon),
     [false, true, true]
@@ -150,4 +160,15 @@ test('coalesce accepted theme changes and preserve the route through previews', 
   calls[2].done({ returnValue: true });
   update();
   assert.equal(calls.length, 3);
+  theme.id = 'builtin:classic';
+  update();
+  calls[3].done({ bridgeTimeout: true });
+  for (let i = 0; i < 3; i++) {
+    assert.equal(timers.size, 1);
+    [...timers][0]();
+    assert.equal(calls[4 + i].ribbon, false);
+    calls[4 + i].done({ returnValue: false });
+  }
+  assert.equal(timers.size, 0);
+  assert.equal(calls.length, 7);
 });

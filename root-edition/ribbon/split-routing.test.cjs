@@ -73,6 +73,7 @@ assert.equal(
   true
 );
 assert.equal(opened, false);
+assert.equal(window.SplitRouting.choosing(), false);
 assert.deepEqual(calls, [overlay, card, card]);
 
 // Exercise the actual installed-theme path, including transient apply events

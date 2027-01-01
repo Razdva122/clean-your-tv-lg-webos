@@ -858,7 +858,13 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                                     reason_code='pending-operation') from None
             recovering = False
             migration_pin = None
-            if args.migrate_no_root_from:
+            guided = (args.command == 'install' and not args.migrate_no_root_from
+                      and not args.yes and not args.non_interactive and not args.reconnect_after_reset
+                      and not args.home_window and not args.tv_name and profile['edition'] == 'no-root'
+                      and not profile.get('connection') and manifest.get('canonical_root') is True
+                      and manifest.get('unified_no_root') is True and not store.pending(profile)
+                      and not manifest.get('single_tile') and not partial)
+            if args.migrate_no_root_from or (guided and (store.device_path(profile) / 'known_hosts').is_file()):
                 from .no_root_migration import saved_connection
                 profile, migration_pin = saved_connection(store, profile)
             if args.command in ('migrate-root-startup', 'update-root') and store.saved_profile(profile) != profile:
@@ -1066,9 +1072,11 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             if package.ROOT_APP == ids.ROOT_HOME:
                 from .unified_no_root import require_current_owner
                 require_current_owner(installer, args.command)
+            from .no_root_observer import MIGRATION_FILES
             if (write.frontend == 'console' and not args.non_interactive
                     and (args.command == 'install' or saved_review)
-                    and (store.pending(profile) or {}).get('action') == 'install'):
+                    and (store.pending(profile) or {}).get('action') == 'install'
+                    and (store.pending(profile) or {}).get('maintenance') != MIGRATION_FILES):
                 write('An unfinished installation is being reviewed in Recovery. To request removal instead, exit recovery and run:')
                 command = 'cytv uninstall --edition ' + profile['edition']
                 if profile.get('connection') == 'root-ssh':
@@ -1097,13 +1105,20 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 home_pending = False
                 resume = False
                 pending = store.pending(profile)
-                if args.migrate_no_root_from:
+                assisted = None
+                if guided and not pending:
+                    from . import no_root_migration
+                    phase = 'install-packages'
+                    assisted = no_root_migration.assisted(installer, migration_pin, ask, write)
+                    if assisted is False:
+                        return 130
+                if args.migrate_no_root_from or assisted:
                     if (pending or profile['edition'] != 'no-root' or profile.get('connection') == 'root-ssh'
                             or manifest.get('canonical_root') is not True or manifest.get('unified_no_root') is not True):
                         raise UserError('Use the current Desktop installer with the saved Developer Mode connection.')
                     from . import no_root_migration
                     phase = 'install-packages'
-                    if not no_root_migration.start(installer, args.migrate_no_root_from, ask, write):
+                    if not assisted and not no_root_migration.start(installer, args.migrate_no_root_from, ask, write):
                         return 130
                     write('Home, Overlay and Helper are installed. Your settings were restored. Helper remains stopped.')
                     diagnostics.save_result(write, store, args.command, profile, 'install-complete', tv_info, checks=checks)

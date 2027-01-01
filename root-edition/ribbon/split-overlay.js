@@ -122,6 +122,7 @@
       var value = parse(localStorage.getItem(key));
       if (valid(value)) return value;
     } catch (_) {}
+    if (!apps.length) return null;
     var library = window.AppLibrary.create(null, apps, window.CONFIG || {});
     return {
       cards: library.visible().map(function (app) {
@@ -130,7 +131,7 @@
       showAddApp: library.showAddApp()
     };
   }
-  function launch(body, close) {
+  function launch(body, close, refused) {
     if (close && pending) return;
     var call = new PalmServiceBridge(),
       epoch = generation;
@@ -145,8 +146,12 @@
       clearTimeout(timer);
       calls.splice(i, 1);
       if (pending === call) pending = null;
-      if (close && generation === epoch && parse(raw).returnValue === true)
-        dismiss();
+      if (!close || generation !== epoch) return;
+      var result = parse(raw);
+      if (result.returnValue === true) dismiss();
+      else if (refused && result.returnValue === false && !result.bridgeTimeout)
+        refused();
+      else if (!active) dismiss();
     }
     call.onservicecallback = finish;
     try {
@@ -178,7 +183,16 @@
     if (index === -2)
       return launch(
         { id: 'com.webos.app.firstuse-overlay', params: { target: 'network' } },
-        true
+        true,
+        function () {
+          launch(
+            { id: 'com.palm.app.settings', params: { target: 'network' } },
+            true,
+            function () {
+              launch({ id: 'com.palm.app.settings', params: {} }, true);
+            }
+          );
+        }
       );
     if (index === -3) return showInputs(!primary);
     var id = items[index][0];
@@ -266,7 +280,30 @@
     items.slice(start, start + 9).forEach(tile);
     select(index);
   }
-  var hold;
+  function step(direction) {
+    var next = Math.max(inputs.length ? -3 : -2, index + direction);
+    if (next >= items.length) next = 0;
+    if (next >= 0 && (next < start || next >= start + 8)) {
+      start = Math.max(0, next - 7);
+      index = next;
+      render();
+    } else select(next);
+  }
+  var hold,
+    lastWheel = -Infinity;
+  document.addEventListener(
+    'wheel',
+    function (e) {
+      if (!active || pending || hold) return;
+      var delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (!delta) return;
+      e.preventDefault();
+      if (e.timeStamp - lastWheel < 140) return;
+      lastWheel = e.timeStamp;
+      step(delta > 0 ? 1 : -1);
+    },
+    { passive: false }
+  );
   function cancelPress() {
     clearTimeout(hold);
     hold = null;
@@ -296,16 +333,7 @@
       }
     } else if (code === 38 && !e.repeat) edit();
     else if (code === 37 || code === 39) {
-      var next = Math.max(
-        inputs.length ? -3 : -2,
-        index + (code === 37 ? -1 : 1)
-      );
-      if (next >= items.length) next = 0;
-      if (next >= 0 && (next < start || next >= start + 8)) {
-        start = Math.max(0, next - 7);
-        index = next;
-        render();
-      } else select(next);
+      step(code === 37 ? -1 : 1);
     } else return;
     e.preventDefault();
   });
@@ -354,10 +382,19 @@
     var next = p.ribbonToken;
     if (next && (!/^[a-f0-9]{32}$/.test(next) || !valid(p.ribbonLayout)))
       return;
-    if (p.ribbonUpdate && (!active || !token || next !== token)) return;
+    if (p.ribbonUpdate && (!active || !token || next !== token)) {
+      if (!active && !relaunch && !token) dismiss();
+      return;
+    }
     if (next && token === next && active && !p.ribbonUpdate) return;
     if (!next && !relaunch && token) return;
     var layout = next ? p.ribbonLayout : cached();
+    if (!layout) {
+      // Only CARD has access to a generic installation's profile and catalog.
+      // A tokened snapshot (even an intentionally empty one) never redirects.
+      if (!pending) home({ ribbonRestore: true }, true);
+      return;
+    }
     var serialized = JSON.stringify({
       icons: layout.icons,
       inputs: layout.inputs,
@@ -378,6 +415,21 @@
       catalog[item[0]] = { icon: item[1] };
     });
     if (p.ribbonUpdate && (primary || pending || hold)) return;
+    if (p.ribbonUpdate && p.ribbonArtwork) {
+      // Preserve the current scrolled row, shortcuts and pointer selection.
+      for (var j = 0; j < row.children.length; j++) {
+        var entry = items[start + j];
+        if (
+          entry &&
+          catalog[entry[0]] &&
+          !row.children[j].querySelector('img')
+        ) {
+          render();
+          break;
+        }
+      }
+      return;
+    }
     var focused = p.ribbonUpdate && items[index] && items[index][0];
     cancelPress();
     generation++;

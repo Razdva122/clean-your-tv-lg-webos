@@ -65,6 +65,9 @@ def verify_files(folder, metadata, catalog):
     """Match all four signed variants and the engine to the exact pinned build."""
     if set(catalog['releases']) != {'root', 'root-720p', *VARIANTS.values()} or catalog['schema'] != 2:
         raise ValueError('Expected four generation 2 variants')
+    split = [catalog['releases'][key].get('supervisor') == 4 for key in VARIANTS.values()]
+    if any(split) and not all(split):
+        raise ValueError('Inconsistent No-root graphics variants')
     inventory = metadata['files']
     used = set()
 
@@ -86,6 +89,9 @@ def verify_files(folder, metadata, catalog):
         if variant in VARIANTS.values() and (len(manifest['components']) != len(expected)
                 or {c['name']: c['application'] for c in manifest['components']} != expected):
             raise ValueError('Unsupported No-root pair')
+        if (variant in VARIANTS.values() and expected is TRIPLE
+                and [item['name'] for item in manifest['components']] != ['overlay', 'home', 'helper']):
+            raise ValueError('No-root packages out of migration order')
         for component in manifest['components']:
             key = {'root-infrastructure': 'root', 'overlay': 'home'}.get(component['name'], component['name'])
             if component['version'] != metadata['versions'][key]:

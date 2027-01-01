@@ -1,6 +1,47 @@
+window.splitThumbnail = function (image, original, limit) {
+  if (
+    !image ||
+    !image.complete ||
+    !image.naturalWidth ||
+    image.getAttribute('src') !== original
+  )
+    return original;
+  if (image.ribbonSource === original && image.ribbonIcon.length <= limit)
+    return image.ribbonIcon;
+  try {
+    var canvas = document.createElement('canvas');
+    function scale(size) {
+      var ratio = Math.min(
+        1,
+        size / Math.max(image.naturalWidth, image.naturalHeight)
+      );
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio));
+      canvas
+        .getContext('2d')
+        .drawImage(image, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/webp', 0.78);
+    }
+    var small = scale(84);
+    // Even a lossless PNG fallback must leave space for the remaining apps.
+    if (small.length > limit) small = scale(44);
+    if (small.length > limit)
+      small = scale(Math.max(6, Math.floor(Math.sqrt((limit - 240) / 5.5))));
+    image.ribbonSource = original;
+    image.ribbonIcon =
+      small.length < original.length &&
+      /^data:image\/(png|webp);base64,/.test(small)
+        ? small
+        : original;
+    return image.ribbonIcon;
+  } catch (ignore) {
+    return original;
+  }
+};
+
 // No personal inventory is embedded in a public package. Limit the handoff
 // to display data and small raster icons, never URLs, service state or tokens.
-window.splitSnapshot = function (apps, showAddApp, sources) {
+window.splitSnapshot = function (apps, showAddApp, sources, tiles) {
   'use strict';
   function allowed(id) {
     return (
@@ -11,13 +52,26 @@ window.splitSnapshot = function (apps, showAddApp, sources) {
   }
   var icons = [],
     remaining = 96000;
+  // Reuse already decoded tiles. Never fetch icon URLs or wait for images.
+  var decoded = Object.create(null);
+  (tiles || []).forEach(function (tile) {
+    if (tile.app && tile.image) decoded[tile.app.id] = tile.image;
+  });
   var cards = apps
     .filter(function (app) {
       return allowed(app.id);
     })
     .slice(0, 400)
-    .map(function (item) {
+    .map(function (item, position) {
       var icon = item.icon;
+      if (
+        position < 8 &&
+        remaining > 0 &&
+        typeof icon === 'string' &&
+        icon.length > 4000 &&
+        /^data:image\/(png|jpeg|webp|gif);base64,/.test(icon)
+      )
+        icon = window.splitThumbnail(decoded[item.id], icon, 12000);
       if (
         typeof icon === 'string' &&
         icon.length <= remaining &&
@@ -50,11 +104,20 @@ window.splitSnapshot = function (apps, showAddApp, sources) {
 
 // The real Home grid doubles as the first frame. Keep the wallpaper, profile,
 // settings and editing in this CARD throughout the handoff.
-window.installSplitCard = function (call, snapshot, edit, busy, focus) {
+window.installSplitCard = function (
+  call,
+  snapshot,
+  edit,
+  busy,
+  focus,
+  applications
+) {
   'use strict';
   var native = window.webOSSystem || window.PalmSystem;
   var surface = document.getElementById('homeSurface');
-  var current,
+  var artJob = 0,
+    suspended,
+    current,
     deadline,
     pending,
     health,
@@ -89,6 +152,80 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
   } catch (_) {}
   function resumeVideo() {
     if (wallpaper) wallpaper.resume('split-card');
+  }
+  // The first paint only needs the front row. Afterwards decode missing
+  // embedded icons one at a time and send one bounded, versioned cache update.
+  // Never send URLs, and never wake CARD from Overlay when the user scrolls.
+  function update(layout, artwork) {
+    call(
+      'luna://com.webos.applicationManager/launch',
+      {
+        id: 'click.cytv.root.overlay',
+        params: {
+          ribbonToken: current,
+          ribbonLayout: layout,
+          ribbonUpdate: true,
+          ribbonArtwork: !!artwork
+        }
+      },
+      function () {},
+      3000
+    );
+  }
+  function completeArtwork() {
+    if (!applications || !painted) return;
+    var epoch = ++artJob,
+      token = painted,
+      layout = snapshot(),
+      byId = Object.create(null);
+    applications().forEach(function (app) {
+      byId[app.id] = app.icon;
+    });
+    var queue = layout.cards
+      .filter(function (card) {
+        var icon = byId[card[0]];
+        return (
+          typeof icon === 'string' &&
+          /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(
+            icon
+          )
+        );
+      })
+      .slice(0, 200);
+    if (queue.length <= layout.icons.length) return;
+    var budget = 96000,
+      icons = [],
+      index = 0;
+    function next() {
+      if (epoch !== artJob || current !== token || document.hidden || !ribbon())
+        return;
+      if (index === queue.length) {
+        if (icons.length <= layout.icons.length) return;
+        layout.icons = icons;
+        update(layout, true);
+        return;
+      }
+      var limit = Math.floor(budget / (queue.length - index)),
+        id = queue[index++][0],
+        original = byId[id];
+      function save(icon) {
+        if (icon && icon.length <= limit) {
+          budget -= icon.length;
+          icons.push([id, icon]);
+        }
+        setTimeout(next, 0);
+      }
+      if (original.length <= limit) return save(original);
+      var image = new Image();
+      image.onload = function () {
+        save(window.splitThumbnail(image, original, limit));
+      };
+      image.onerror = function () {
+        save(null);
+      };
+      image.src = original;
+    }
+    setTimeout(next, 0);
   }
   function release() {
     clearTimeout(deadline);
@@ -144,7 +281,7 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
   function refresh() {
     if (!window.RootLauncherRendered || document.hidden || !native) return;
     if (!ribbon()) {
-      health = null;
+      health = suspended = null;
       release();
       pending = null;
       local = false;
@@ -184,6 +321,7 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
     }
     if (focus && first) focus(first[0], 0);
     var token = newToken();
+    suspended = null;
     current = token;
     surface.setAttribute('data-root-ribbon-preview', '');
     if (!preloaded) {
@@ -225,6 +363,7 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
         if (health === done) health = null;
       }, 12000);
     },
+    resume: refresh,
     prime: function () {
       // Home can be pressed directly from the chooser before CARD ever
       // relaunches. Seed the standalone cache without activating the strip.
@@ -249,19 +388,8 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
         return;
       }
       catalogDirty = false;
-      call(
-        'luna://com.webos.applicationManager/launch',
-        {
-          id: 'click.cytv.root.overlay',
-          params: {
-            ribbonToken: current,
-            ribbonLayout: snapshot(),
-            ribbonUpdate: true
-          }
-        },
-        function () {},
-        3000
-      );
+      update(snapshot());
+      completeArtwork();
     },
     presenting: function () {
       return !!current;
@@ -279,7 +407,12 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
       var action = actionFor(detail);
       if ('ribbonToken' in detail || 'ribbonPainted' in detail || action) {
         event.stopImmediatePropagation();
-        if ('ribbonToken' in detail && detail.ribbonToken !== current) return;
+        if (
+          'ribbonToken' in detail &&
+          detail.ribbonToken !== current &&
+          !(action && !current && suspended && detail.ribbonToken === suspended)
+        )
+          return;
         if (
           detail.ribbonPainted === true &&
           current &&
@@ -290,6 +423,7 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
           surface.setAttribute('data-root-ribbon-delegated', '');
           painted = current;
           if (catalogDirty) window.SplitCard.catalogChanged();
+          else completeArtwork();
           if (health && ribbon()) {
             var done = health;
             health = null;
@@ -301,6 +435,7 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
         }
         if (!action) return;
       }
+      suspended = null;
       if (window.SplitRouting) window.SplitRouting.relaunch();
       release();
       pending = action;
@@ -310,9 +445,21 @@ window.installSplitCard = function (call, snapshot, edit, busy, focus) {
     true
   );
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) release();
-    else setTimeout(checkSaved, 0);
+    if (document.hidden) {
+      // WAM may hide CARD before delivering the editor's relaunch.
+      if (painted) suspended = painted;
+      release();
+    } else setTimeout(checkSaved, 0);
   });
+  // Back can close Overlay without a CARD visibility transition. Restore the
+  // grid when focus comes back, without relaunching Home over another app.
+  if (window.addEventListener)
+    window.addEventListener('focus', function () {
+      if (painted && !document.hidden) {
+        suspended = painted;
+        release();
+      }
+    });
   document.addEventListener('ribbon-rendered', checkSaved);
   document.addEventListener('home-theme-change', refresh);
 };

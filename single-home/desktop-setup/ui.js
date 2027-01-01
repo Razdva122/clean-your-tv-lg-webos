@@ -24,6 +24,14 @@
       'CYTV Home, Overlay и Helper установлены',
       'CYTV Home, Overlay and Helper are installed'
     ],
+    previousPair: [
+      'Уже установлены Home и Helper',
+      'Home and Helper are already installed'
+    ],
+    migration: [
+      'Сохраните Home и Helper. Не добавляйте Overlay вручную. Вернитесь в LG Home и удалите только Setup. На компьютере выберите «Установить» для сохранённого подключения Developer Mode. Установщик проверит возможность переноса.',
+      'Keep Home and Helper. Do not add Overlay manually. Return to LG Home and remove only Setup. In the desktop installer, select Install on your saved Developer Mode connection to check whether migration is available.'
+    ],
     mismatch: [
       'Компоненты из разных комплектов. Сохраните установку и обновите её через исходный установщик.',
       'The components do not match. Keep the installation intact and use the original installer to update it.'
@@ -329,6 +337,7 @@
         }
       }
       if (split) {
+        const metadata = [];
         for (const [i, component] of components.entries()) {
           if (!statuses[i]) continue;
           let info;
@@ -340,6 +349,32 @@
             message.textContent = t('unavailable');
             return;
           }
+          metadata[i] = info;
+        }
+        if (
+          statuses[0] &&
+          !statuses[1] &&
+          statuses[2] &&
+          [0, 2].every((i) => {
+            const info = metadata[i];
+            return (
+              info.id === components[i].id &&
+              info.cytvTwoPackage === true &&
+              info.cytvPairOTA === 1 &&
+              !('cytvSplitOverlay' in info) &&
+              !('cytvTripleOTA' in info) &&
+              !('cytvProductGeneration' in info)
+            );
+          })
+        ) {
+          heading.textContent = t('previousPair');
+          message.textContent = t('migration');
+          list.children[1].lastChild.textContent = '—';
+          return;
+        }
+        for (const [i, component] of components.entries()) {
+          if (!statuses[i]) continue;
+          const info = metadata[i];
           if (
             info.id !== component.id ||
             info.version !== component.version ||

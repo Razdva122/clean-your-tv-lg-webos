@@ -1,4 +1,4 @@
-"""Pin both short catalogs and four public assets to one reviewed build."""
+"""Pin both short catalogs and their public assets to one reviewed build."""
 import hashlib
 import json
 from pathlib import Path
@@ -37,6 +37,11 @@ def checked_inventory(record):
         expected.add(name)
     if set(hashes) != expected or not all(re.fullmatch('[a-f0-9]{64}', h) for h in hashes.values()):
         raise ValueError('Invalid reviewed catalog inventory')
+    if 'overlay' in apps:
+        home, = [name for name in hashes if name.startswith('packages/click.cytv.home_')]
+        overlay = home.replace('click.cytv.home_', 'click.cytv.overlay_')
+        if overlay not in hashes or hashes[overlay] == hashes[home]:
+            raise ValueError('Overlay must be distinct and match the Home version')
     return record
 
 
@@ -77,6 +82,9 @@ def verify_public(build, committed, names, read, checksums):
         manifests = json.loads(read('system-manifests.json'))
         if set(manifests) != {'root', 'no-root', 'root-720p', 'no-root-720p'}:
             raise ValueError('Missing clean release variant')
+        split = 'ipk/overlay.json' in (record or {}).get('sha256', {})
+        if any((m.get('supervisor') == 4) != split for m in manifests.values()):
+            raise ValueError('Homebrew and System packages disagree on Overlay support')
         for variant, manifest in manifests.items():
             edition = variant.removesuffix('-720p')
             expected = {'home': ids.HOME, 'helper': ids.HELPER} if edition == 'no-root' else {

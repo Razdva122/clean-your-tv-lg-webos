@@ -41,13 +41,15 @@ def configure(files, *, no_root=False):
     app = once(files['app.js'], entry, entry + b"""
   window.installSplitAvailability(callLuna, """ + encoded(info['version']).strip() + b", " +
         encoded('CYTV Overlay' if no_root else 'CYTV Setup').strip() + b""", showToast);
-  window.installSplitRouting(callLuna);
+  window.installSplitRouting(callLuna, function () {
+    showToast(tr("Couldn't save changes. Please try again."), 6000);
+  });
   window.installSplitCard(callLuna, function () {
-    return window.splitSnapshot(orderedApps(), library.showAddApp(), inputSources ? inputSources.list() : []);
+    return window.splitSnapshot(orderedApps(), library.showAddApp(), inputSources ? inputSources.list() : [], tiles);
   }, editRibbonTile, function () {
     return !!(moveState || pickerOpen || tileEditMode || undoState || previewDialogOpen() ||
       focusZone === 'inputs' || (window.RenewalPanel && window.RenewalPanel.isOpen()));
-  }, focusRibbonTile);""")
+  }, focusRibbonTile, orderedApps);""")
     # Keep Back inside editors and submenus. On the main grid and shortcuts
     # leave it to webOS, including while the preview is visible.
     start = app.index(b'    if (\n      window.NoRootHomeWindow &&')

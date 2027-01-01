@@ -65,12 +65,17 @@ when returning to the standard single-window Home.
   requests CARD. The owner confirms the route. A cancelled preview does
   nothing. A declined prompt can leave the previous Home target selected.
   While leaving the chooser, CARD keeps its local grid until the next launch
-  so it cannot cover the chooser with a second overlay.
+  so it cannot cover the chooser with a second overlay. A failed launch
+  releases this hold. No-root retries failed route writes with a bounded delay.
 * The first Ribbon row in CARD is temporarily inert. A matching paint receipt
   hides the row and releases video playback. Keys are never replayed. A launch
   refusal or missing receipt restores local interaction within 6.5 seconds.
 * Direct Home can use the last cached order, titles and Add tile visibility
-  without CARD. Artwork and inputs come from the packaged inventory. Hold OK
+  without CARD. A missing cache on an unpersonalized install opens CARD to
+  restore the layout. After the first paint, CARD can send one more snapshot
+  containing smaller embedded icons. The 96,000-character artwork budget is
+  independent of the catalog size. The strip renders eight interactive tiles
+  at a time and loads images as you move using arrows or the wheel. Hold OK
   to edit in CARD. The gear opens CARD settings. Back closes the input list
   first, then the strip. The overlay has no service or video decoder.
 
@@ -82,9 +87,9 @@ hardware. Browser results cover the UI and message exchange only.
 
 See the [migration sequence](../../homebrew/SPLIT-MIGRATION.md) and [Root OTA proposal](OTA.md) before planning an upgrade.
 
-## Standard build
+## Native Root and C1 compatibility builds
 
-Standard Root Home uses one transparent webOS window for the full Home and the
+Native Root Home uses one transparent webOS window for the full Home and the
 Ribbon strip. The window starts transparent. A Root Home key request uses the
 existing private presentation service to confirm an eligible foreground app.
 With Ribbon selected, the lower strip appears and the app stays visible above

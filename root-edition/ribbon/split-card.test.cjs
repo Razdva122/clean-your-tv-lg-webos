@@ -28,6 +28,9 @@ function card(id = 'builtin:ribbon', params = {}) {
   };
   let sequence = 0;
   const window = {
+    addEventListener(name, fn) {
+      events[name] = fn;
+    },
     localStorage: { getItem: () => JSON.stringify({ id }) },
     webOSSystem: {
       launchParams: JSON.stringify(params),
@@ -256,4 +259,29 @@ for (const early of [true, false]) {
     generic.flush();
   }
   assert.equal(generic.calls.length, 2);
+}
+
+for (const hide of [false, true]) {
+  const panel = card();
+  panel.start();
+  panel.flush();
+  const ribbonToken = panel.calls[1].payload.params.ribbonToken;
+  panel.send({ ribbonPainted: true, ribbonToken });
+  if (hide) {
+    panel.doc.hidden = true;
+    panel.events.visibilitychange();
+  } else panel.events.focus();
+  assert.equal(panel.controller.presenting(), false);
+  assert.equal(panel.attrs.has(mask), false);
+  panel.send({ ribbonPainted: true, ribbonToken });
+  assert.equal(panel.attrs.has(mask), false);
+  panel.send({ ribbonSettings: true, ribbonToken });
+  if (hide) {
+    panel.doc.hidden = false;
+    panel.events.visibilitychange();
+    panel.flush();
+  }
+  assert.equal(panel.busy, true);
+  panel.send({ ribbonEdit: 'one', ribbonSlot: 0, ribbonToken });
+  assert.equal(panel.edit, undefined);
 }

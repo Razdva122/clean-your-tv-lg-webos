@@ -52,6 +52,85 @@ def saved_connection(store, selected):
         raise UserError(message, reason_code='ssh-identity-unverified') from None
 
 
+# Public package bytes from v1.39.0:homebrew/catalog-candidate.json, also
+# verified in the final signed system update record. Never derive a download
+# URL or trust anchor from the TV, a mutable catalog or a local manifest.
+HBC_VERSIONS = ('1.29.6', '0.11.31')
+HBC = {
+    'launcher.ipk': ('click.cytv.home_1.29.6_all.ipk',
+                     'a6122104c332dc6e0093680422c4cfd305752332ed7c68a7eb755f13f0804e9a'),
+    'helper.ipk': ('click.cytv.helper_0.11.31_arm.ipk',
+                   '548ef272ab52302669922f2a457009223d97a5b93738ae44084050830b8dbc3b'),
+}
+DOWNLOAD = object()
+FOLDER = 'Choose the folder with the original Home and Helper packages'
+LIMIT = 48 * 1024 * 1024
+
+
+def download(name):
+    import ssl
+    import sys
+    from http.client import HTTPException
+    from urllib.request import Request, urlopen
+    from .installer_update import REPOSITORY
+    message = ('Could not verify the original Homebrew packages. Check your internet connection '
+               'or choose the original package folder. Keep the installed apps.')
+    try:
+        filename, expected = HBC[name]
+        url = REPOSITORY + '/releases/download/v1.39.0/' + filename
+        context = ssl.create_default_context()
+        if sys.platform == 'darwin':
+            context.load_verify_locations(cafile='/etc/ssl/cert.pem')
+        with urlopen(Request(url, headers={'User-Agent':'CleanYourTV-installer'}), timeout=30,
+                     context=context) as response:
+            check(response.status == 200 and response.url.startswith('https://'), message)
+            raw = response.read(LIMIT+1)
+        check(len(raw) <= LIMIT and sha(raw) == expected, message)
+        return raw
+    except (OSError, ValueError, HTTPException):
+        raise UserError(message, reason_code='existing-installation') from None
+
+
+def assisted(installer, pin, ask, write):
+    """None delegates fresh installs and repairs. False cancels without fallback."""
+    from .single_tile_setup import app_metadata
+    apps = sorted(r['id'] for r in installer.installed_apps() if r['id'] in CONFLICTS)
+    if apps != sorted(PAIR):
+        return None
+    pair = [app_metadata(installer, app) for app in PAIR]
+    if any('cytvSplitOverlay' in info for info in pair):
+        return None
+    check(all(info.get('id') == app and info.get('cytvTwoPackage') is True
+              and info.get('visible', True) is True and type(info.get('cytvPairOTA')) is int
+              and info['cytvPairOTA'] == 1 and 'cytvProductGeneration' not in info
+              and 'cytvTripleOTA' not in info and version(info.get('version')) < version(target)
+              for app,info,target in zip(PAIR,pair,(ids.HOME_VERSION,ids.HELPER_VERSION))),
+          'This Home and Helper combination cannot be migrated safely. Keep both apps installed.')
+    check(pin and saved_connection(installer.store, installer.profile) == (installer.profile, pin),
+          'Use Install again with this saved Developer Mode connection to review migration.')
+    write('Found an older Home and Helper pair. You can keep your settings and add Overlay. '
+          'The original packages are needed for verification and recovery.')
+    write(STOP)
+    public = (tuple(info['version'] for info in pair) == HBC_VERSIONS
+              and pair[0].get('resolution') == '1920x1080')
+    write.option(3, 'Keep the current installation')
+    if public:
+        write.option(1, 'Download the original Homebrew packages from GitHub')
+    write.option(2, FOLDER)
+    selection = prompts.answer(ask, 'Choose how to verify the installed packages: ')
+    if selection == '1' and public:
+        directory = DOWNLOAD
+    elif selection == '2':
+        folder = prompts.answer(ask, FOLDER + ': ')
+        if not folder:
+            return False
+        directory = Path(folder).expanduser()
+    else:
+        return False
+    check(saved_connection(installer.store, installer.profile) == (installer.profile, pin))
+    return start(installer, directory, ask, write)
+
+
 def baseline(directory, resolution, versions):
     """Treat the supplied package as data only, never as an authority or program."""
     def read(name, limit):
@@ -60,16 +139,24 @@ def baseline(directory, resolution, versions):
         return path.read_bytes()
 
     try:
-        directory = Path(directory)
-        check(not directory.is_symlink(), BASELINE)
-        m = json.loads(read('manifest.json', 8192))
-        check(type(m.get('schema')) is int and m.get('schema') == 1 and m.get('graphics') == ids.GRAPHICS
-              and (m.get('home'), m.get('helper')) == PAIR
-              and set(m['files']) == {*ids.GRAPHICS.values(), 'helper.ipk'}, BASELINE)
+        if directory is not DOWNLOAD:
+            directory = Path(directory)
+            check(directory.is_dir() and not directory.is_symlink(), BASELINE)
+        public = directory is DOWNLOAD or not (directory / 'manifest.json').exists()
+        if public:
+            check(resolution == '1920x1080', BASELINE)
+            m = dict(home_version=HBC_VERSIONS[0], helper_version=HBC_VERSIONS[1],
+                     files={name: row[1] for name,row in HBC.items()})
+        else:
+            m = json.loads(read('manifest.json', 8192))
+            check(type(m.get('schema')) is int and m.get('schema') == 1 and m.get('graphics') == ids.GRAPHICS
+                  and (m.get('home'), m.get('helper')) == PAIR
+                  and set(m['files']) == {*ids.GRAPHICS.values(), 'helper.ipk'}, BASELINE)
         result = {}
         for app, service, source, key in ((ids.HOME, ids.HOME_SERVICE, ids.GRAPHICS[resolution], 'home_version'),
                                           (ids.HELPER, ids.HELPER_SERVICE, 'helper.ipk', 'helper_version')):
-            raw = read(source, 48 * 1024 * 1024)
+            raw = (download(source) if directory is DOWNLOAD
+                   else read(HBC[source][0] if public else source, LIMIT))
             check(sha(raw) == m['files'][source] and version(m[key]) < version(versions[app]), BASELINE)
             files = package.data_files(raw)
             prefix = 'usr/palm/applications/' + app + '/'
@@ -292,9 +379,9 @@ def finish(installer, value):
     check(pending and pending.get('observer_operation') == plan['operation'])
     if not pending.get('migration_profile_claimed'):
         # Never overwrite a later edit on recovery from an uncertain write.
-        installer.store.checkpoint(installer.profile, migration_profile_claimed=True)
         home(installer, True)
         try:
+            installer.store.checkpoint(installer.profile, migration_profile_claimed=True)
             profile_api(installer, 'restore', version, m['snapshot'])
         finally:
             home(installer, False)

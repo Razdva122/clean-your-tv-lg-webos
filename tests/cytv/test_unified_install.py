@@ -259,3 +259,45 @@ class RetainedPair(unittest.TestCase):
         (self.base / 'applications' / unified.ids.ROOT_HOME).mkdir()
         with self.assertRaises(UserError):
             unified.require_clean(self.i)
+
+    def test_split_rechecks_each_retained_slot_using_this_installs_history(self):
+        from tests.cytv.test_no_root_observer import Harness, PROCESS_TMP
+
+        self.complete()
+        unified.require_clean(self.i)
+        store, profile = self.i.store, self.i.profile
+        store.begin(profile, 'install', recovery_protocol=observer.PROTOCOL,
+                    observer_operation='a'*32, maintenance=unified.TRIPLE_FILES)
+        pending = store.pending(profile)
+        self.assertIsNone(store.completed_removal(profile))
+        h = Harness(self.enterContext(tempfile.TemporaryDirectory(dir=PROCESS_TMP)))
+        self.i.remote.transform = lambda code: code.replace(str(self.i.remote.root/'volatile/.cytv-installer'), h.config['root'])
+        h.plan = observer.make_plan('a'*32, pending['diagnostic_id'], 'install',
+                                    {name:name.encode() for name in unified.TRIPLE_FILES},
+                                    dict.fromkeys(unified.TRIPLE, '1'), public_root=h.config['public_root'],
+                                    maintenance=unified.TRIPLE_FILES)
+        h.source = observer.source_for(False, maintenance=unified.TRIPLE_FILES)
+        h.call('prepare')
+        self.enterContext(patch.object(observer, 'capsule', return_value={'plan':h.plan}))
+        self.enterContext(patch.object(observer, 'PUBLIC_ROOT', h.config['public_root']))
+        home, overlay, helper = unified.TRIPLE
+        unified.verify_install_slot(self.i, pending, home)
+        (self.service/'late').touch()
+        with self.assertRaises(UserError):
+            unified.verify_install_slot(self.i, pending, home)
+        self.i.installed_apps.return_value = [dict(id=home), dict(id=overlay)]
+        unified.verify_install_slot(self.i, pending, helper)
+        self.assertEqual(h.call('status')['slots'][0]['submission'], 'prepared')
+        (self.helper/'link').symlink_to(self.service)
+        with self.assertRaises(UserError):
+            unified.verify_install_slot(self.i, pending, helper)
+        (self.helper/'link').unlink()
+        self.i.remote.sam[helper] = dict(returnValue=True, appInfo=dict(
+            id=helper, folderPath='/media/developer/apps/usr/palm/applications/' + helper))
+        with self.assertRaises(UserError):
+            unified.verify_install_slot(self.i, pending, helper)
+        self.i.remote.sam.clear()
+        archive = store.device_path(profile) / ('clean-removal-history-' + pending['diagnostic_id'] + '.json')
+        archive.rename(archive.with_name('clean-removal-history-' + 'e'*32 + '.json'))
+        with self.assertRaises(UserError):
+            unified.verify_install_slot(self.i, pending, helper)

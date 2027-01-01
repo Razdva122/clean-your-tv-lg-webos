@@ -1616,9 +1616,8 @@ def continue_operation(installer, expected_pending, *, initial=False):
                         # A paused operation cannot replace an unrelated package
                         # that appeared in an unclaimed slot after preflight.
                         app = plan['slots'][index]['app']
-                        if any(row['id'] == app for row in installer.installed_apps()):
-                            refuse()
-                        installer.verify_absent(app)
+                        from .unified_no_root import verify_install_slot
+                        verify_install_slot(installer, pending, app)
                         if plan['maintenance'] == ['overlay.ipk']:
                             from .unified_no_root import verify_repair_source
                             verify_repair_source(installer, value['expected'])

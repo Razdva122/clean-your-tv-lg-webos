@@ -11,7 +11,8 @@ const { chromium } = require('playwright');
     page.setDefaultTimeout(5000);
     const installed = new Set();
     const launches = [];
-    let mixed = false;
+    let mixed = false,
+      previous = false;
     let acknowledge;
     const waitForLaunch = () =>
       new Promise((resolve, reject) => {
@@ -31,6 +32,13 @@ const { chromium } = require('playwright');
         const appInfo = require(
           path.join(process.argv[2], 'applications', args.id, 'appinfo.json')
         );
+        if (previous) {
+          const info = { ...appInfo, cytvPairOTA: 1 };
+          delete info.cytvSplitOverlay;
+          delete info.cytvTripleOTA;
+          if (args.id.endsWith('.home')) info.defaultWindowType = 'popup';
+          return { returnValue: true, appInfo: info };
+        }
         return {
           returnValue: true,
           appInfo: mixed ? { ...appInfo, cytvTripleOTA: 0 } : appInfo
@@ -81,6 +89,16 @@ const { chromium } = require('playwright');
     await Promise.all([waitForLaunch(), page.locator('#catalog').click()]);
     installed.add('click.cytv.home');
     installed.add('click.cytv.helper');
+    previous = true;
+    await page.reload();
+    await page.getByText(/Do not add Overlay manually/).waitFor();
+    assert(await page.locator('#catalog').isHidden());
+    assert(await page.locator('#pair').isHidden());
+    assert(
+      !/Install/.test(await page.locator('#components li').nth(1).innerText())
+    );
+    assert.equal(launches.length, 1);
+    previous = false;
     await page.reload();
     await page
       .locator('#heading')

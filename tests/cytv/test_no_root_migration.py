@@ -237,3 +237,85 @@ class MigrationSafety(unittest.TestCase):
             self.assertEqual(run().stdout,'CYTV_EXACT_TREE')
             (dirs[1]/'unexpected.js').write_text('extra')
             self.assertNotEqual(run().returncode,0)
+
+
+class GuidedMigration(unittest.TestCase):
+    def setUp(self):
+        self.i = Mock(profile={'edition':'no-root'})
+        self.i.installed_apps.return_value = [dict(id=a) for a in migration.PAIR]
+        self.infos = {a:dict(id=a,cytvPairOTA=1,cytvTwoPackage=True,resolution='1920x1080',version=v)
+                      for a,v in zip(migration.PAIR,migration.HBC_VERSIONS)}
+        self.enterContext(patch('cytv.single_tile_setup.app_metadata',side_effect=lambda _,a:self.infos[a]))
+        self.pin = self.enterContext(patch.object(migration,'saved_connection',return_value=(self.i.profile,'pin')))
+        self.start = self.enterContext(patch.object(migration,'start',return_value=True))
+
+    def test_exact_published_pair_prompts_before_fetch_or_install(self):
+        from cytv.desktop import DesktopConsole
+        write = DesktopConsole(Mock())
+        self.assertFalse(migration.assisted(self.i,'pin',Mock(return_value='3'),write))
+        self.start.assert_not_called()
+        self.assertEqual(write.options[0][0],'3')
+        ask = Mock(return_value='1')
+        self.assertTrue(migration.assisted(self.i,'pin',ask,write))
+        self.start.assert_called_once_with(self.i,migration.DOWNLOAD,ask,write)
+
+    def test_no_download_for_hd_or_changed_saved_key(self):
+        self.infos[ids.HOME]['resolution'] = '1280x720'
+        self.assertFalse(migration.assisted(self.i,'pin',Mock(return_value='1'),Mock()))
+        self.start.assert_not_called()
+        self.pin.side_effect=[(self.i.profile,'pin'),(self.i.profile,'changed')]
+        with self.assertRaises(UserError):
+            migration.assisted(self.i,'pin',Mock(side_effect=['2','/original']),Mock())
+        self.start.assert_not_called()
+
+    def test_pre_protocol_and_split_pair_cannot_take_migration_path(self):
+        self.infos[ids.HOME]['cytvPairOTA'] = True
+        with self.assertRaises(UserError):
+            migration.assisted(self.i,'pin',Mock(),Mock())
+        self.infos[ids.HOME]['cytvSplitOverlay'] = 1
+        self.assertIsNone(migration.assisted(self.i,'pin',Mock(),Mock()))
+        self.start.assert_not_called()
+
+    def test_public_download_and_local_originals_share_pins_and_archive_validation(self):
+        pins = {}
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name, app, version in zip(('launcher.ipk','helper.ipk'),migration.PAIR,migration.HBC_VERSIONS):
+            raw = archive(app,version)
+            filename = migration.HBC[name][0]
+            pins[name] = (filename, migration.sha(raw))
+            (root/filename).write_bytes(raw)
+        versions = {ids.HOME:ids.HOME_VERSION, ids.HELPER:ids.HELPER_VERSION}
+        with patch.object(migration,'HBC',pins), patch('urllib.request.urlopen') as get:
+            local = migration.baseline(root,'1920x1080',versions)
+            get.assert_not_called()
+            response = get.return_value.__enter__.return_value
+            response.url = 'https://release-assets.githubusercontent.com/asset'
+            response.status = 200
+            response.read.side_effect = [(root/filename).read_bytes() for filename,digest in pins.values()] + [b'tampered']
+            self.assertEqual(migration.baseline(migration.DOWNLOAD,'1920x1080',versions),local)
+            self.assertEqual(get.call_count,2)
+            with self.assertRaises(UserError):
+                migration.baseline(migration.DOWNLOAD,'1920x1080',versions)
+            (root/pins['launcher.ipk'][0]).write_bytes(b'tampered')
+            with self.assertRaises(UserError):
+                migration.baseline(root,'1920x1080',versions)
+
+    def test_ordinary_install_uses_guided_path_without_fresh_fallback(self):
+        from cytv import state
+        from tests.cytv.test_cli import CLITests
+        self.pin.side_effect=None
+        with tempfile.TemporaryDirectory() as tmp, patch(
+             'cytv.cli.package.verify_payload', return_value=dict(canonical_root=True,unified_no_root=True)), \
+                patch('cytv.cli.payload_dir',return_value=Path(tmp)), patch.object(state.Store,'check_capsule_storage'), \
+                patch('cytv.unified_no_root.install') as fresh, patch.object(migration,'assisted',return_value=False) as guide:
+            profile = state.target('tv.local','no-root')
+            store = state.Store(tmp)
+            store.save(profile)
+            (store.device_path(profile)/'known_hosts').write_text('fixture')
+            pin = migration.sha(b'fixture')
+            self.pin.return_value=(profile,pin)
+            args=['install','--host','tv.local','--edition','no-root','--data-dir',tmp]
+            code,output,calls = CLITests().run_cli(args,['y']*4,remote=Mock())
+            self.assertEqual(code,130,output)
+            self.assertEqual(guide.call_args.args[1],pin)
+            fresh.assert_not_called()

@@ -63,10 +63,10 @@ async function check(browser) {
               uri.endsWith('/listApps') ||
               uri.endsWith('/getIcons')
             ) {
-              const apps = [
-                { id: 'test.alpha', title: 'Alpha' },
-                { id: 'test.beta', title: 'Beta' }
-              ];
+              const apps = Array.from({ length: 40 }, (_, i) => ({
+                id: 'test.app' + i,
+                title: 'Test ' + String(i).padStart(2, '0')
+              }));
               const reply = {
                 returnValue: true,
                 root: true,
@@ -122,6 +122,41 @@ async function check(browser) {
   );
   assert.equal(preload.preload, 'full');
   assert.ok(show.params.ribbonLayout.cards.length > 0);
+  if (await home.evaluate(() => window.TV_APPS.apps.length === 0))
+    assert.equal(show.params.ribbonLayout.cards.length, 40);
+  // Large embedded artwork must not exhaust the budget on the first tile.
+  const compressed = await home.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    const pixels = ctx.createImageData(256, 256);
+    for (let i = 0; i < pixels.data.length; i += 65536)
+      crypto.getRandomValues(pixels.data.subarray(i, i + 65536));
+    ctx.putImageData(pixels, 0, 0);
+    const icon = canvas.toDataURL();
+    const image = new Image();
+    image.src = icon;
+    await image.decode();
+    const apps = Array.from({ length: 8 }, (_, n) => ({
+      id: 'app.' + n,
+      icon
+    }));
+    const snapshot = window.splitSnapshot(
+      apps,
+      false,
+      [],
+      apps.map((app) => ({ app, image }))
+    );
+    return [
+      icon.length,
+      snapshot.icons.length,
+      snapshot.icons.reduce((total, x) => total + x[1].length, 0)
+    ];
+  });
+  assert.ok(
+    compressed[0] > 96000 && compressed[1] === 8 && compressed[2] <= 96000,
+    JSON.stringify(compressed)
+  );
   const overlay = await load(overlayDir, null, preload.params);
   assert.equal(await overlay.locator('.item').first().isVisible(), false);
   await send(overlay, show.params);
@@ -151,6 +186,17 @@ async function check(browser) {
       .evaluate((el) => getComputedStyle(el.closest('#viewport')).opacity),
     '0'
   );
+  // A personalized development build may already have its own saved grid.
+  if (show.params.ribbonLayout.cards.length === 40) {
+    for (let i = 1; i < 40; i++) await overlay.keyboard.press('ArrowRight');
+    assert.equal(
+      await overlay.locator('.item.focused .name').textContent(),
+      show.params.ribbonLayout.cards[39][1]
+    );
+    await overlay.keyboard.press('ArrowRight');
+    if (show.params.ribbonLayout.showAddApp)
+      await overlay.keyboard.press('ArrowRight');
+  }
   await overlay.locator('#btnSettings').click();
   const edit = await overlay.evaluate(() =>
     calls.find((c) => c.params?.ribbonSettings)

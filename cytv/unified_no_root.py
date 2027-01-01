@@ -206,19 +206,32 @@ def require_managed_updates(installer):
         raise UserError('Use the installer for the installed Clean Your TV version.')
 
 
-def _verified_empty_pair(installer):
+def _verified_empty_pair(installer, *, pending=None, app=None):
     """Only the current developer profile's completed removal can admit empty slots."""
     from . import no_root_cleanup as cleanup
     if installer.profile.get('connection') is not None or cleanup.APPS[:2] != (ids.HELPER, ids.HOME):
         return False
-    receipt = installer.store.completed_removal(installer.profile)
+    if pending is not None:
+        if (app not in PAIR or pending.get('maintenance') != TRIPLE_FILES
+                or pending.get('action') != 'install' or not pending.get('diagnostic_id')
+                or installer.store.pending(installer.profile) != pending):
+            return False
+    receipt = installer.store.completed_removal(installer.profile, install_id=pending['diagnostic_id'] if pending else None)
     if not receipt or 'hd_slots' in receipt or not isinstance(receipt.get('removals'), dict):
         return False
     result = receipt['result']
     flags = cleanup.RETAINED_DIR_FLAGS
     if not any(result.get(key) is True for key in flags):
         return False
-    return cleanup.verify_retained_pair(installer, PAIR, receipt['removals'], result)
+    return cleanup.verify_retained_pair(installer, (app,) if pending else PAIR, receipt['removals'], result,
+                                        pending=pending, removal=receipt['removal_operation'])
+
+
+def verify_install_slot(installer, pending, app):
+    if any(row['id'] == app for row in installer.installed_apps()):
+        raise UserError(CONFLICT, reason_code='existing-installation')
+    if not _verified_empty_pair(installer, pending=pending, app=app):
+        installer.verify_absent(app)
 
 
 def require_clean(installer):
