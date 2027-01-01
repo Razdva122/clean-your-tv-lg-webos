@@ -376,3 +376,21 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
   }
 }
 ```
+
+### N02 focused investigation, 2027-01-01 UTC
+
+The maintainer requested an immediate Ribbon fix while RC3 remains installed.
+The signed CARD verifier replay accepts the privileged SAM response but rejects
+the public denial (-1) and timeout. The exact CARD bridge reply was not captured.
+Exercise a restricted caller with the packaged pair, including missing, stale
+and incompatible peers. These host checks cannot replace N02 on a new candidate.
+The original pass and outstanding device cases remain open.
+
+At 83762018 the unpacked No-root HD and FHD pairs and both FHD Root
+variants (native and Home Chooser) passed the Chrome split-pair check.
+The restricted bridge simulation used the packaged Overlay for the reply.
+Selection, confirmation with partial metadata, and saved Ribbon succeeded.
+A wrong version, stale reply, missing package or unanswered launch did not
+enable Ribbon. The same test on signed RC3 stopped at the first missing
+probe. Four focused routing and rendering tests passed. No device change.
+Actual LG preload and relaunch delivery still require candidate verification.
