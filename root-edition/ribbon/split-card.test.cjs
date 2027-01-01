@@ -285,3 +285,30 @@ for (const hide of [false, true]) {
   panel.send({ ribbonEdit: 'one', ribbonSlot: 0, ribbonToken });
   assert.equal(panel.edit, undefined);
 }
+
+// WAM can return focus or visibility after standby. A late catalog reply
+// must not put a second Overlay over the restored, interactive CARD.
+for (const hide of [false, true]) {
+  const wake = card();
+  wake.window.TV_APPS = { apps: [] };
+  wake.cards = [];
+  wake.start();
+  wake.cards = [['one', 'One']];
+  wake.controller.catalogChanged();
+  wake.flush();
+  const ribbonToken = wake.calls[1].payload.params.ribbonToken;
+  wake.send({ ribbonPainted: true, ribbonToken });
+  if (hide) {
+    wake.doc.hidden = true;
+    wake.events.visibilitychange();
+    wake.doc.hidden = false;
+    wake.events.visibilitychange();
+  } else wake.events.focus();
+  wake.controller.catalogChanged();
+  wake.flush();
+  assert.equal(wake.controller.presenting(), false);
+  assert.equal(wake.attrs.size, 0);
+  assert.equal(wake.calls.length, 2);
+  wake.send({});
+  assert.equal(wake.controller.presenting(), true);
+}

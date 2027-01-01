@@ -900,11 +900,16 @@
     document.getElementById('homeColumns').onclick = function () {
       if (window.HomeLayoutPanel) HomeLayoutPanel.open();
     };
+    // The supervisor reads status before displaying the update dialog.
+    // Keep Settings in control throughout that asynchronous handoff.
+    var inUpdates = false;
     document.getElementById('renewalUpdates').onclick = function () {
+      inUpdates = true;
       panel.classList.add('hidden');
       window.HomeUpdates.open({
         onClose: function () {
           panel.classList.remove('hidden');
+          inUpdates = false;
           focus(buttons.indexOf(document.getElementById('renewalUpdates')));
           checkUpdates();
         }
@@ -1048,7 +1053,9 @@
       categories = SettingsCategories.attach(panel, main, groups, allowOk);
     }
     window.RenewalPanel = {
-      isOpen: openNow,
+      isOpen: function () {
+        return inUpdates || openNow();
+      },
       open: function (okHeld) {
         if (openNow()) return;
         okDown = okHeld === true;

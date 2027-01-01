@@ -296,7 +296,10 @@ window.installSplitCard = function (
       if (action.ribbonSettings) window.RenewalPanel.open(false);
       else edit(action.ribbonEdit, action.ribbonSlot);
     }
-    if (current) return;
+    // A paint receipt can outlive Overlay. Once CARD has regained focus,
+    // a visibility or catalog callback is not a new Home request. Keep the
+    // local row interactive until an explicit relaunch or theme change.
+    if (current || suspended) return;
     if (window.SplitAvailability && !window.SplitAvailability.available())
       return resumeVideo();
     if (choosing()) {
@@ -321,8 +324,8 @@ window.installSplitCard = function (
       return;
     }
     if (focus && first) focus(first[0], 0);
+    waitingCatalog = false;
     var token = window.splitToken();
-    suspended = null;
     current = token;
     surface.setAttribute('data-root-ribbon-preview', '');
     if (!preloaded) {
@@ -467,5 +470,8 @@ window.installSplitCard = function (
       }
     });
   document.addEventListener('ribbon-rendered', checkSaved);
-  document.addEventListener('home-theme-change', refresh);
+  document.addEventListener('home-theme-change', function () {
+    suspended = null;
+    refresh();
+  });
 };
