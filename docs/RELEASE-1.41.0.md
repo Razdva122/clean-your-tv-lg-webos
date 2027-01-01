@@ -7,11 +7,14 @@
 - No-root Helper recognizes a restored Overlay when the TV wakes. Physical Home, wake and recovery still require checks on the target firmware.
 - When webOS restricts app information, Home checks compatibility directly with Overlay before enabling Ribbon.
 - No-root Helper avoids repeated file checks on older webOS versions before the first Home request. High CPU usage reported in [#1403](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1403) remains under investigation.
+- Ribbon stays closed while you use the update dialog. After Back, a late catalog refresh no longer reopens the panel over Home.
 
 ## Installation and recovery
 
 - When the TV hides installed versions, No-root Setup opens Homebrew for manual comparison. Stop if versions are uncertain. Use the desktop installer for an earlier pair.
 - A fresh No-root installation includes Home, Overlay and Helper. Keep an existing two-package installation together. Use the guided migration only when the installer offers it with verified original packages. Do not add a single component by hand.
+- Desktop Root with a separate Overlay offers Recovery in Software updates. Use the installer for version changes.
+- After a verified switch from Root to No-root, the installer removes the matching No-root Overlay before completing cleanup.
 - For native Desktop Root and C1, use verified removal before replacement. Removing an installation can reset preferences. Keep the matching installer and recovery records.
 - The installer explains package conflicts, checks empty directories before reinstalling, and preserves uncertain installation outcomes for recovery. It can resume eligible interrupted Root Beta uploads.
 - A supported Home Chooser installation needs LG Home selected before a supervised update or rollback. Desktop generation 1 has no signed transition to this layout.
