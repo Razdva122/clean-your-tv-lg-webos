@@ -240,7 +240,7 @@ Se la procedura guidata richiede un riavvio completo durante la pulizia, scolleg
 
 Nell’installer desktop apri **Manutenzione → Avanzate → Modifica le impostazioni LG (Debloat)** con la connessione TV salvata. Seleziona le impostazioni da modificare, scegli **Applica le impostazioni selezionate** e controlla i risultati. Se è in sospeso un’operazione precedente, scegli prima **Esamina le opzioni di ripristino** con la connessione originale salvata.
 
-- [Riprendere la configurazione di Root interrotta su LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
+- [Riprendere la configurazione di Root interrotta su LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3) Usa il programma di installazione sul computer con cui hai avviato la configurazione.
 - [Aggiornamento Root interrotto](../RECOVERY.md#interrupted-standalone-root-update)
 - [Ripristino della versione precedente interrotto dopo il recupero dal computer](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)

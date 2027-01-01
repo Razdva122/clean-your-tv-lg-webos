@@ -612,7 +612,7 @@ def product_summary(value):
     if 'passive' in value:
         passive=mapping(value['passive'])
         result['passive']={'schema':1,**{key:choice(passive[key],allowed) for key,allowed in (
-            ('status',('read','missing','unsafe','inconsistent','unavailable')),
+            ('status',('read','missing','unsafe','inconsistent','unavailable','native-previous')),
             ('operation',('consistent-not-admission',)),('worker',('unclassified','exception-recorded','not-applicable')),
             ('python',('system-default-unverified','private-bytes-match-unexecuted'))) if key in passive}}
         from .root_passive import package_evidence

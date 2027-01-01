@@ -17,6 +17,11 @@ BLOCKED = 'Recovery could not be verified. Save the diagnostic report and keep r
 UPDATE_SETUP_SUMMARY = 'Updates and rollback still need setup.'
 UPDATE_SETUP_STEP = 'On a computer, use the saved root SSH connection and run cytv enable-system-updates. Do not reinstall Home.'
 SEPARATE = 'Recovery finished. Start a new setup separately when you are ready.'
+PREVIOUS_ROOT = 'Open Review recovery options in the original desktop installer with the same saved Root connection.'
+
+
+class _PreviousRootPackage(UserError):
+    pass
 
 
 class _RemovalRestartRequired(UserError):
@@ -474,6 +479,12 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
             write.recovery_evidence(evidence_summary(installer.profile, pending, result, installer.tv_info,
                                                       assessment, removal=result.get('removal')))
         from . import root_gate
+        product = result.get('device', {}).get('product')
+        if (isinstance(product, dict) and product.get('passive') == {'schema': 1, 'status': 'native-previous'}
+                and root_gate.native_setup_receipt(installer.profile, pending)
+                and result.get('pending') == pending and product.get('operation') == pending['product_operation']
+                and (expected_native is None or expected_native == pending)):
+            raise _PreviousRootPackage(PREVIOUS_ROOT, reason_code='pending-operation')
         completed_native = root_gate.completed_native_setup(installer.profile, pending, result)
         if expected_native is not None and (pending != expected_native or not completed_native):
             raise UserError(BLOCKED, reason_code='pending-operation')
@@ -725,6 +736,9 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
         if installer.store.pending(installer.profile):
             raise UserError(BLOCKED, reason_code='pending-operation')
         plan(write, 'complete', 'Finished', SEPARATE)
+    except _PreviousRootPackage:
+        plan(write, 'blocked', KEPT, PREVIOUS_ROOT)
+        raise
     except Exception as error:
         if removal_plan(write,installer.store,installer.profile,error=error,
                         evidence=getattr(installer, 'tv_info', {}).get('removal_evidence')):raise
