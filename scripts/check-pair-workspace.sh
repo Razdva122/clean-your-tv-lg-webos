@@ -19,6 +19,7 @@ git worktree add --quiet --detach "$workspace/qa-tools" "$revision"
   export GITHUB_WORKSPACE="$workspace" GITHUB_SHA="$revision"
   "${PYTHON:-python}" -m homebrew.transition.qa "$GITHUB_WORKSPACE/pair-tools" "$GITHUB_SHA"
   test -f ../pair-tools/scripts/sign-system-candidate.cjs
+  node ../pair-tools/tests/system_updates/candidate-signing.cjs --single-tile
 )
 (
   cd "$workspace/qa-tools"
