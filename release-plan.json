@@ -1,7 +1,126 @@
 {
   "schema": 1,
-  "version": null,
-  "changes": [],
+  "version": "1.41.0",
+  "changes": [
+    {
+      "pr": 1374,
+      "issues": [],
+      "summary": "Automate C3 popup, Helper status and issue draft checks"
+    },
+    {
+      "pr": 1381,
+      "issues": [],
+      "summary": "Serve only browser redirects on legacy GitHub Pages"
+    },
+    {
+      "pr": 1383,
+      "issues": [
+        440
+      ],
+      "summary": "Recognize the W21U 03.34.90 Home handler for verified Root resume"
+    },
+    {
+      "pr": 1385,
+      "issues": [
+        1384
+      ],
+      "summary": "Explain No-root install conflicts and preserve the reason in diagnostics"
+    },
+    {
+      "pr": 1386,
+      "issues": [
+        1376
+      ],
+      "summary": "Recheck verified empty No-root directories before reinstall"
+    },
+    {
+      "pr": 1387,
+      "issues": [
+        1382
+      ],
+      "summary": "Offer pairing during legacy No-root Home recovery before removal"
+    },
+    {
+      "pr": 1388,
+      "issues": [
+        1121
+      ],
+      "summary": "Retain launch regression evidence for webOS 6. The original window path is superseded by CARD and Overlay."
+    },
+    {
+      "pr": 1389,
+      "issues": [
+        133
+      ],
+      "summary": "Point interrupted C3 Root setup to the original desktop installer"
+    },
+    {
+      "pr": 1390,
+      "issues": [
+        1379
+      ],
+      "summary": "Retain cold-launch regression evidence for webOS 4. The original window path is superseded by CARD and Overlay."
+    },
+    {
+      "pr": 1391,
+      "issues": [
+        1227
+      ],
+      "summary": "Collect C3 Root input waits and Guardian health before first interaction"
+    },
+    {
+      "pr": 1392,
+      "issues": [
+        1189
+      ],
+      "summary": "Measure C3 Root Preview registration after Back and OK"
+    },
+    {
+      "pr": 1393,
+      "issues": [
+        143
+      ],
+      "summary": "Verify webOS 5 Root removal recovery with original package IDs"
+    },
+    {
+      "pr": 1394,
+      "issues": [
+        1280
+      ],
+      "summary": "Capture matching Root controller and input evidence after a failed Home press"
+    },
+    {
+      "pr": 1395,
+      "issues": [
+        949
+      ],
+      "summary": "Diagnose MVPD sources and verify missing Home references after No-root Restore"
+    },
+    {
+      "pr": 1396,
+      "issues": [
+        1185
+      ],
+      "summary": "Recover interrupted Root Beta uploads in the standard installer"
+    },
+    {
+      "pr": 1397,
+      "issues": [
+        1376
+      ],
+      "summary": "Move Home to CARD and Ribbon to a separate Overlay for Root and No-root"
+    },
+    {
+      "pr": 1398,
+      "issues": [],
+      "summary": "Restore rejected Developer Mode migrations and move native Root and C1 to CARD and Overlay"
+    },
+    {
+      "pr": 1399,
+      "issues": [],
+      "summary": "Retire old Home and Ribbon UI from CARD and Overlay delivery"
+    }
+  ],
   "excluded": [],
   "acceptance": ""
 }

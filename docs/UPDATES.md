@@ -12,6 +12,14 @@ candidate artifacts still need their own affected update/rollback acceptance.
 
 ## Choose your update method
 
+For the CARD and Overlay layout, keep existing Home and Helper packages
+together. Use the installer’s guided migration only when it verifies the
+original packages. Never add Overlay manually to an existing pair.
+Native Desktop Root and C1 require verified removal before replacement.
+For supported Home Chooser updates, select LG Home before updating and
+leave it selected through health checks and recovery.
+
+
 Opening a newer installer on your computer leaves the TV unchanged. For Root,
 check what the installer showed during setup. **Software updates** can appear
 in Home settings even when the TV cannot update Root.

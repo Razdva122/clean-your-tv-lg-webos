@@ -13,6 +13,11 @@
 
 > **Release 1.9.0:** see [versions, tested scope and recovery limits](RELEASE-1.9.0.md). C1 Beta is fresh-install only, selected automatically in the common installer; normal OTA is unavailable and physical C1 acceptance is pending. Historical results below retain their original artifact scope.
 
+If a No-root migration stops before completion, keep the original packages
+and the saved TV connection. Check TV status and follow Recovery. A lost
+reply can leave installation in progress. Do not submit a second installation
+or remove Overlay manually while the outcome is unknown.
+
 ## Return to LG Home
 
 If the installer reports that another Home integration covers LG Home, use

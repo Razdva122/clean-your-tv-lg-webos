@@ -16,8 +16,8 @@ android {
         applicationId 'com.cleanyourtv.android'
         minSdk 24
         targetSdk 35
-        versionCode 70
-        versionName '0.31.0'
+        versionCode 71
+        versionName '0.32.0'
         testInstrumentationRunner 'com.cleanyourtv.android.OperationChecks'
         ndk { abiFilters 'arm64-v8a' }
     }

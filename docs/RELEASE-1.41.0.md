@@ -1,0 +1,25 @@
+# Clean Your TV v1.41.0
+
+## Home and Ribbon
+
+- Home uses a full-screen CARD. Ribbon opens a separate Overlay over the current app. Back closes the panel. Edit the layout and open settings in Home.
+- Desktop Root keeps native Home handling unless you choose Home Chooser. C1 uses its compositor filter. If you use Home Chooser, choose the Overlay for Ribbon and the CARD for ordinary themes.
+- No-root Helper recognizes a restored Overlay when the TV wakes. Physical Home, wake and recovery still require checks on the target firmware.
+
+## Installation and recovery
+
+- A fresh No-root installation includes Home, Overlay and Helper. Keep an existing two-package installation together. Use the guided migration only when the installer offers it with verified original packages. Do not add a single component by hand.
+- For native Desktop Root and C1, use verified removal before replacement. Removing an installation can reset preferences. Keep the matching installer and recovery records.
+- The installer explains package conflicts, checks empty directories before reinstalling, and preserves uncertain installation outcomes for recovery. It can resume eligible interrupted Root Beta uploads.
+- A supported Home Chooser installation needs LG Home selected before a supervised update or rollback. Desktop generation 1 has no signed transition to this layout.
+
+See [installation](INSTALL.md), [updates](UPDATES.md), [recovery](RECOVERY.md) and [verification scope](history/qa-1.41.0.md).
+
+| Component | Previous | Candidate |
+| --- | --- | --- |
+| Desktop and console | 0.34.0 | 0.35.0 |
+| Home and Overlay | Home 1.30.0 | 1.31.0 |
+| Helper | 0.11.32 | 0.12.0 |
+| Root | 0.34.3 | 0.35.0 |
+| Edition Updaters | 0.6.22 | 0.6.23 |
+| Android | 0.31.0 (70) | 0.32.0 (71) |
