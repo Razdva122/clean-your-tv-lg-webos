@@ -278,80 +278,80 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
       "RC4 preflight below. Verified restored files, Start, network Home and clean compatibility record"
     ],
     "A01": [
-      "blocked",
-      "RC4 signed artifacts are unavailable. A new full build is required after the guarded inputs changed."
+      "passed",
+      "All nine packaged applications and both catalogs checked. See RC4 artifact and receipt evidence below."
     ],
     "A02": [
       "blocked",
-      "RC4 signed artifacts are unavailable. Fresh API 35 smoke passed. No local Android emulator or SDK system image to exercise in-place upgrade with synthetic profiles."
+      "Clean Android smoke only. No local emulator or SDK system image to verify signed upgrade with saved profiles."
     ],
     "A03": [
-      "blocked",
-      "RC4 signed artifacts are unavailable. Reconcile artifact-specific evidence against the new build."
+      "passed",
+      "RC4 Windows and Linux host suites passed. Frozen package checks below."
     ],
     "N01": [
-      "blocked",
-      "RC4 signed artifacts are unavailable. Requires matching private signatures and final Helper bytes."
+      "passed",
+      "Published pair to signed RC4 via private offer. Verified Supervisor, Engine, files, preferences and retained pairing."
     ],
     "N02": [
-      "blocked",
-      "RC4 signed artifacts are unavailable. Verify production Ribbon, Stop and Start. Simulated input is recorded separately."
+      "failed",
+      "Ribbon selection, simulated Home and Stop/Start passed. Ribbon covered update controls on CARD. Network fallback and unverified physical path detailed below."
     ],
     "N03": [
-      "blocked",
-      "RC4 signed artifacts are unavailable. Requires Ribbon activation and a restored Overlay over LG on that build."
+      "failed",
+      "One visible Overlay after wake but black CARD retained Ribbon after Back. LG background not preserved."
     ],
     "N04": [
-      "blocked",
-      "RC4 signed artifacts are unavailable. Requires matching private signatures and final Helper bytes."
+      "passed",
+      "Signed rollback verified, both original packages and routing restored. Overlay removed."
     ],
     "N05": [
       "blocked",
-      "RC4 signed artifacts are unavailable. No verified Developer Mode target. Project C3 uses Root SSH."
+      "No verified Developer Mode target for this transition."
     ],
     "N06": [
-      "blocked",
-      "RC4 signed artifacts are unavailable. Reconcile artifact-specific evidence against the new build."
+      "passed",
+      "CLI Restore, removal, confirmed restart, clean profiles and stock routing."
     ],
     "R02": [
-      "blocked",
-      "RC4 signed artifacts are unavailable. Repeat the affected RC3 failure on the packaged fix."
+      "passed",
+      "Desktop native install, CARD and Ribbon, Back, simulated emergency, confirmed removal and LG routing."
     ],
     "C3-ROOT-1189": [
-      "blocked",
-      "RC4 signed artifacts are unavailable. Requires R02"
+      "passed",
+      "Seven registrations and dismissals, timing table below. Original setting restored."
     ],
     "R03": [
-      "blocked",
-      "RC4 signed artifacts are unavailable. Requires R02 @physical"
+      "failed",
+      "Same visible Ribbon after Overlay dismissal on wake. Simulated Home and LG fallback covered. Physical remote not observed."
     ],
     "R05": [
       "blocked",
-      "RC4 signed artifacts are unavailable. Requires R02 @ac"
+      "Initial Guardian observer failed before armed and no remote mains control is available."
     ],
     "R06": [
       "blocked",
-      "RC4 signed artifacts are unavailable. No C1 test device available"
+      "C1-specific compositor requires a C1 test TV."
     ],
     "H01": [
       "blocked",
-      "RC4 signed artifacts are unavailable. Setup and Chooser routing passed. Signed update and rollback require generation 2 Root staging unavailable in the No-root-only QA tool"
+      "Generation 2 private staging only supports No-root. Root Setup and Chooser observations below."
     ],
     "H02": [
-      "blocked",
-      "RC4 signed artifacts are unavailable. Repeat the affected RC3 failure on the packaged fix."
+      "passed",
+      "All counts, restricted version guidance, SAM and file checks, missing Overlay repair and removal on C3."
     ],
     "@c3": [
       "available",
-      "Maintainer authorized the project C3 QA window"
+      "Project C3 verified for RC4 with paired remote and pinned SSH"
     ],
     "@build": [
-      "unavailable",
-      "RC3 superseded by changed product inputs. No RC4 artifacts yet."
+      "available",
+      "53164312191:2 signed for private QA by 53168355343"
     ],
     "@feed": [
-      "unavailable",
-      "RC4 private signatures require successful build and artifact audit."
+      "available",
+      "Verified private No-root offer. No supported Root generation 2 staging."
     ],
     "@physical": [
       "unavailable",
@@ -359,7 +359,7 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
     ],
     "@ac": [
       "unavailable",
-      "Mains cycle requires a prepared Root session and owner action"
+      "No remote mains control during unattended QA"
     ],
     "@devmode": [
       "unavailable",
@@ -452,3 +452,59 @@ This was a packaging check only. No replacement full build or TV install.
   AGENTS.md, homebrew/catalog-candidate.json, homebrew/tests/transition-ui.cjs, native/app/native.js, native/app/state-permissions.js, native/clean-pair-compatibility.json, native/prototype/test-state-permissions-linux.cjs, root-edition/deploy.py, root-edition/ribbon/check-split.cjs, root-edition/ribbon/split-availability.js, root-edition/ribbon/split-card.js, root-edition/ribbon/split-overlay.js, root-edition/tests/test_split_overlay_package.py, scripts/c3-helper-qa.py, scripts/c3-triple-home.py, single-home/desktop-setup/ui.js, tests/controller-watchdog.cjs, tests/cytv/test_c3_triple_home.py, tests/home-control-bridge.cjs
 - Pre-dispatch inventory, 26 selected, 8 passed, 2 reused, 16 blocked on final artifacts or hardware, no deferrals or independent untested cases. RC3 findings remain open for verification on RC4. No publication or final acceptance.
 - 16:12 UTC. PR #1406 passed 13 checks with 4 conditional skips. Merge aec9efb2 matches the tested tree. Inventory collected against origin/main.
+
+### RC4 device verification, 2027-01-01 UTC
+
+- Handoff 16:46 UTC. RC4 53164312191:2, source 3f6ac889, pin e324fc41. Build finished at 16:44:57. Receipt verifies macos-15 child 53166970738, 3s queue. The original route could not verify its first identity read. Retried failed jobs only. Private signing 53168355343 completed 16:49:02 UTC. Publish and maintenance skipped. Download SHA-256 2f8c439a997fd15fed0b04779ead7057eb068ba078d615aa9113366067c3f1c2. Verified signature, live pin and four variants. All seven IPKs, Root infrastructure and Engine match the local preflight.
+- Project OLED55C3RLA, 43.21.71, SDK 11.2.0, macOS ARM64, saved Root SSH and paired network remote. Both profiles idle, no conflicting apps or startup hooks, Home Chooser released. LG Home from Media Player at 296 ms, stable at 1539 ms. N01–N04 require the verified published baseline again because RC3 was removed and RC4 changes Home, Overlay and Helper. Preserve the old removal records. Only the normal installer may admit a fresh session.
+- 16:56–16:58 UTC. The published Desktop installer stopped before installation at previous Root recovery. Both profiles idle and no apps. Current matching removal, final fence verified, private cleanup true, expanded inventory of ten. The prior cleaner supports up to nine. RC4 preflight with the verified clean payload passed. Keep the records intact. Use the documented standalone pair → enable-system-updates transition from tests/system_updates/release_transitions.py for N01. This does not establish a successful previous Desktop reinstall.
+- 16:58–17:00 UTC. Verified published archive SHA-256 and exact pair against verify_baseline. Separate dev/install completed status 30 twice. Verified 191 Home and 96 Helper files. RC4 pair eligibility passed. Initial Helper stopped. Confirmed pairing and LG Yes with matched GRAPHIC frames, both running samples, PID, no Stop or watchdog. Initial harness timed out before sending Home because the old surface was already visible. Back restored Media Player. The published version's surface check then reached Home 1.30.0 at 789 ms, stable at 1796 ms.
+- 17:01–17:06 UTC. Published pair accepted by frozen macOS ARM64 CLI 0.35.0. Enabled Supervisor 1.2.13. Verified all 678 CLI files, all 17 Homebrew checksums and 212 catalog reference entries. Matched offer SHA, build and archive on C3. Engine complete then preparing, downloading, backed-up, installing, verifying, complete 17:05:44. Verified exact 12 Overlay, 193 Home and 97 Helper files. Helper running, no Stop or watchdog. CARD retained layout and preferences without new pairing. Closed private offer. Network Home from Media Player reached CARD at 1049 ms, stable at 2359 ms.
+- 17:06–17:10 UTC. Ribbon selection now succeeds with restricted app metadata. N02 network Home failed twice from Media Player, including after leaving settings. CARD replaced the starting app. In the second case Overlay appeared over a black CARD. Confirmed protected route record true. A single simulated Magic Home retained Media Player with Overlay at 930 ms. Focus moved between tiles and settings. Settings opened CARD. Back returned Overlay above CARD. A second single simulated press over the player reached Overlay at 850 ms and Back dismissed it to Media Player. Agent-run c3-triple-home.py passed at 656 ms. Helper stopped and network Home reached LG. Synthetic only.
+- Start confirmed by two samples. N03 required LG as the underlying app, so directly launched Overlay above LG for the wake fixture. A first host readiness check stopped before Off due to an unpopulated client power cache. After refreshing it from live state, wake showed Home CARD with cpcover, then Overlay above a black Home CARD. Uptime advanced from 5277 to 5348 s. Right changed focus and Back removed the Overlay window, but a second visible Ribbon remained in CARD. The initial wake interval was not captured in the host result. Collect a complete layer trace to distinguish a restored Overlay from a fresh wake launch before rollback.
+- 17:14–17:18 UTC. First single simulated Magic Home after wake reached Overlay over Media Player at 1190 ms. For an exact two-layer wake trace used Open LG once and launched Overlay. No OLED warning. Confirmed Active Standby and directed Wake-on-LAN, uptime 5492.62 → 5541.06 s. First observed cpcover alone, then Home CARD under cpcover, then Overlay on CARD. No second Overlay launch observed. This did not preserve the prior LG surface. Opening Software Updates from Ribbon settings brought Ribbon back over the modal and covered controls. Back cleared that layer and Recovery remained accessible. Forward-state review before rollback: migration, CARD, focus, settings, Back, simulated Stop/Start and wake observed. No verified Developer Mode target. Physical Magic evidence unavailable for the new build.
+- 17:18–17:20 UTC N04. Confirmed previous system in Recovery. Saw rolling-back, verifying-rollback and rolled-back. Verified Home 1.30.0 (191 files), Helper 0.11.32 (96), Supervisor 1.2.13 and no Overlay. Helper running, original network Home from Media Player reached the published surface at 1027 ms and remained there at 2068 ms. N06 macOS CLI Restore returned LG at 262 ms and stable at 1327 ms. Root profile required for removal with Supervisor. Startup hook absent before the required restart.
+- A02 Android APK passed its 678 embedded hashes. The local host still lacks an Android emulator and SDK system image to establish in-place upgrade of a saved profile. N05 requires a separate verified Developer Mode target. R06 requires C1. Neither target is available on the project C3.
+- 17:23 UTC N06. Marker gone and uptime 5828.73 → 33.88 s. CLI continuation finished with no pending operations, no product apps or startup hooks, LG from Media Player 300 ms, stable at 1531 ms. R02 now needs a fresh Desktop native installation with the repaired isolated worker. RC3 never reached activation.
+- 17:23–17:26 UTC. Desktop Root 0.35.0 standard native install passed including isolated worker registration, activated CARD. Overlay 0.35.0 transparent. Root Updater 0.6.23 and screensaver 0.0.8. No unfinished operations. Network Home from Media Player reached CARD at 831 ms and stable at 2037 ms.
+- #1189. Clock only Preview focused. Used c3-preview-qa.py with a temporary host-only adaptation of the expected background to the actual sole Root CARD. Screensaver popup condition and all seven timing sequences unchanged. All registrations and dismissals observed and focus returned. Restored original setting. SSAP timings measure registration, not first paint.
+
+| Attempt | Previous dismissal | Requested gap ms | Actual gap ms | OK to popup ms | Dismissal | To absent ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | — | — | — | 2544 | BACK | 301 |
+| 2 | BACK | 250 | 284 | 1226 | OK | 127 |
+| 3 | OK | 250 | 275 | 1450 | BACK | 164 |
+| 4 | BACK | 1000 | 1009 | 1669 | OK | 135 |
+| 5 | OK | 1000 | 1013 | 1582 | BACK | 133 |
+| 6 | BACK | 6000 | 6014 | 1719 | OK | 157 |
+| 7 | OK | 6000 | 6011 | 862 | BACK | 129 |
+
+- Native Root Ribbon selected. Network Home from Media Player reached Overlay in 1082 ms, stable at 2279 ms over the unchanged player. Right moved focus, Back returned to the player. SAM default Home was the selected Root Overlay. Simulated Magic Home at 117 ms also showed the correct pair at 1.43 s. Physical input remains unobserved.
+- 17:29–17:31 UTC R03. Active Standby and directed wake, uptime 477.62 → 526.27 s. First empty sample, then cpcover, then Root CARD underneath, then a single Root Overlay over a black CARD. Back closed the Overlay window but left a visually identical Ribbon on the black CARD instead of exposing normal Home. This matches the No-root symptom. First simulated Magic Home from Media Player after wake held the player with Overlay at 1.27 s (114 ms tap). No physical Magic observation. The network fallback to CARD is documented in [split routing](../../homebrew/SPLIT.md) and alone does not establish a hardware key regression.
+- 17:32–17:34 UTC. R05 read-only initial cursor probe in c3-boot-qa.py returned TVCommandError before armed while native Home was active. No remotely controlled mains cycle available. No cold boot or first idle input evidence. R02 emergency from confirmed Media Player using the same timed Magic down/up events as the No-root check, with native target checks. 661 ms, stock LG at 2.56 s, default restored and override absent. Independent network Home from player reached LG at 260 ms, stable at 1266 ms. No physical input inferred. Normal Root removal reached restart-required.
+- 17:35–17:37 UTC R02. Marker gone, uptime 830.54 → 32.37 s. Installer continuation completed, both profiles idle, no product apps or hooks. LG from Media Player at 278 ms, stable at 1289 ms.
+- A01. Verified [build](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53164312191/attempts/2) and [private signatures](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53168355343). All nine downloads matched their GitHub digests. Checked each CLI and Desktop on both macOS architectures, Linux x64 and Windows x64, plus Android ARM64. Embedded payload hashes passed, 678 per package or 680 on Windows. Both ARM64 Mac binaries match the delivery receipt. Compared the actual reference against the bundled CLI and Root installer. A03 passed via the [Windows](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53164312191/job/164640084274) and [Linux](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53164312191/job/164640078838) host suites. [Android](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53164312191/job/164640087329) ran on a clean emulator only.
+- 17:37–17:39 UTC H02. Local catalog installation because RC4 has no public feed. Setup 1.0.10 counted 0/3 through 3/3 with Home and Overlay 1.31.0, Helper 0.12.0. C3 hides versions from Setup. The manual version comparison prompt remained available. Verified versions separately via SAM, visible Home and Helper, hidden Overlay and icon files within the 193/12/97 hashes. With Helper stopped, removed Overlay. Setup displayed 2/3 and distinguished matching versions from an old or unknown pair. Restored only the matching Overlay, same hashes, back to 3/3. Removed all four apps, terminal 31 each. No remaining apps or hooks, profiles idle. LG at 316 ms, stable at 1516 ms. No public catalog install claimed.
+- 17:39–17:45 UTC H01. Verified Root Setup 1.0.8 from the local RC4 catalog passed admission with Home Chooser. Native interception off. Home and Overlay 0.35.0, screensaver 0.0.8, system updater 1.2.13. Selected Clean Your TV Home in Chooser. Network Home from Media Player reached Root CARD at 4842 ms, stable at 5860 ms. Recovery showed no previous update and disabled rollback. Read-only require_lg_home refused while CYTV was selected and while Chooser was still displayed after selecting LG. Network Home reached LG at 302 ms, stable at 1530 ms. Readback then confirmed inactive launcher and the interlock passed. No removal attempted before release.
+- H01 update and rollback remain blocked. The signed generation 2 Root candidate has no supported local offer. [Bootstrap](../../system-updater/bootstrap.py) restricts qa-stage and qa_window to No-root. [Direct Root acceptance](../../scripts/tv-dev.py) requires system-update-root.json, absent from this signed delivery. No substitution of public or modified metadata.
+- 17:45–17:48 UTC H01 recovery. Supported removal and restart. Marker gone, uptime 701.24 → 33.80 s. Installer continuation completed. Removed remaining test Setup tile, terminal 31. Both profiles idle, no product apps or startup hooks, LG from Media Player at 283 ms, stable at 1515 ms. C3 released at 17:48 UTC.
+
+#### RC4 package SHA-256
+
+| Download | SHA-256 |
+| --- | --- |
+| cytv-android-arm64 | `8459b6c95be4b9c017cd3bf1ca47efbf0b35ae6ab13db8749f4f677254ee6ec6` |
+| cytv-linux-x64 | `0b8f154a86eab5cf1c92d5cca28ce71e1563fb8014dfefa7f1e9cb4b1671cdae` |
+| cytv-linux-x64-desktop | `761c611f7b8a5a2d7771977817a067f335edf6fa24326e53f7f3862c9b4baa3e` |
+| cytv-macos-arm64 | `b8d5639f5eb3c957f8681954a4844bf886a35c2dc74b0abd8792727821cba12d` |
+| cytv-macos-arm64-desktop | `9343046486e3c8fc6cac7604a1d546bbdc71fa0f7b4d328cd56b65ac10b6a55b` |
+| cytv-macos-x64 | `e4fd66eb6ee0689a95a7de71f0a0731277b0a10c565f68bc431b7f00d66cd5ea` |
+| cytv-macos-x64-desktop | `28fcc13278f447412d817985d01ef6836d93a14106fa0e7774c235f93585ccf8` |
+| cytv-windows-x64 | `b603267d55be4a2330e9150e9eebab24bd05c5bfc92fbba874568aad6accabed` |
+| cytv-windows-x64-desktop | `5ba7f136152c652d11b638fc0e74fa1233cdc8d80f3998ab8062a121f8806272` |
+
+### RC4 exit reconciliation
+
+[Original 26 cases](#original-case-plan-and-current-status) and [RC4 observations](#rc4-device-verification-2027-01-01-utc) for 53164312191:2. 16 observed passes, 2 reused (P07 and P10), 3 failures (N02, N03, R03), 5 blocked (A02 Android upgrade, N05 Developer Mode, R05 mains and observer, R06 C1, H01 private Root update and rollback), 0 approved deferrals, 0 independent untested. The device was controlled by the paired network remote and timed synthetic Magic key events. The physical remote model is unknown. Physical Home and Back remain unverified on RC4. The RC3 owner observation was not transferred.
+
+The graph reopens A02 and H01 because the original dependencies do not separately model the emulator and the Root-only offer. Both remain required, as do the failures and the blocked device checks when their dependencies become available. The inventory is complete for unattended testing. Final acceptance and publication remain blocked.
