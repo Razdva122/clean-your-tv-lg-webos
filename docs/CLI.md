@@ -683,6 +683,39 @@ self-signed HTTPS endpoint, as the existing installer does; use a trusted LAN.
 Icon retrieval is limited to the selected TV host, has size/time limits, refuses
 redirects and falls back to an embedded icon on failure.
 
+## Interrupted Root removal with original package IDs
+
+For maintainer review of a pending compositor removal such as
+[#143](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/143),
+match the package generation before staging support. A fresh installer can
+check certain **completed** receipts from before the rename. Its removal
+targets use the new IDs. An unfinished removal of `com.cleanyourtv.root.preview`
+still needs the original IDs and the current recovery code.
+
+Use the [build prerequisites](#build-from-source) in a reviewed checkout.
+Build the host and payload together with the default builder, omitting
+`--clean-install`. For the Node 8 compositor path use the ordinary `root-c1`
+bundle. The Node 0.12.2 variant below is a separate case.
+
+```sh
+python scripts/build-cytv.py --payload-only
+python -m cytv --check-payload
+python -m cytv --check-runtime
+python -m cytv.gui --smoke-test
+```
+
+Check that `build/cytv/payload/root-c1/release.json` identifies
+`com.cleanyourtv.root.preview` and that the packaged
+`root-updater/clean_removal.py` matches `root-edition/clean_removal.py`.
+The corresponding `root-c1/runtime/c1_keyfilter.py` must match
+`root-edition/runtime/compositor_home.py`. A valid inventory alone does
+not distinguish package generations.
+
+These checks do not authorize a TV operation. Preserve the saved account,
+Root connection, removal intent and original lease. If the installer cannot
+verify the stock Home route and visible surface, retain the pending removal.
+Do not edit receipts, substitute packages or begin a new installation.
+
 ## Legacy Root Beta recovery build
 
 For an [unverified Root Beta submission](RECOVERY.md#check-an-unverified-root-package-request-on-nodejs-0122),
