@@ -1342,6 +1342,17 @@ function channelSession(directory, settings, create, action) {
       }
     }
     outer.check();
+    // Renewal creates the private child on its first write. Only a hint
+    // probe may treat its absence as an empty channel for this tick.
+    if (settings.requestHints) {
+      try {
+        fs.lstatSync(name);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        outer.check();
+        return null;
+      }
+    }
     return session(channel, settings, action);
   });
 }
@@ -1349,9 +1360,9 @@ function channelSession(directory, settings, create, action) {
 // for legacy filesystems with coarse timestamps or recycled inode numbers.
 // Only a successful checked read can populate the caller's snapshot.
 prepare.channelRequestHints = function (directory, seen) {
-  return channelSession(
+  var result = channelSession(
     directory,
-    { role: 'channel', operation: 'record' },
+    { role: 'channel', operation: 'record', requestHints: true },
     false,
     function (s) {
       var hints = {};
@@ -1374,6 +1385,12 @@ prepare.channelRequestHints = function (directory, seen) {
       return hints;
     }
   );
+  if (result !== null) return result;
+  if (seen)
+    channelPrefixes.forEach(function (prefix) {
+      delete seen[prefix + '-request'];
+    });
+  return {};
 };
 // A change is only a hint to repeat the checked read. Keep the watcher
 // on the selected channel directory across atomic file replacements.

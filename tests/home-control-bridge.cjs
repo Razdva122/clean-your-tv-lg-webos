@@ -616,6 +616,16 @@ if ((fs.statSync(dir).mode & 0o7777) !== 0o2770) {
     let retainSetgid = false;
     try {
       fs.chmodSync(drifted, 0o775);
+      // Renewal has not published its first request yet. No checked reads
+      // should be scheduled for a private channel that does not exist.
+      const stale = { 'home-request': { skips: 1 } };
+      assert.deepEqual(storage.channelRequestHints(drifted, stale), {});
+      assert.deepEqual(stale, {});
+      assert.deepEqual(fs.readdirSync(drifted), []);
+      assert.throws(() => storage.readChannelRecord(drifted, 'home-request'));
+      fs.symlinkSync(dir, privateDir);
+      assert.throws(() => storage.channelRequestHints(drifted));
+      fs.unlinkSync(privateDir);
       for (const [method, original] of stats) {
         fs[method] = function (...args) {
           const stat = original.apply(fs, args);

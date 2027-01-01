@@ -3320,6 +3320,7 @@ var powerPolicy = require('./power-policy')();
 var watchedApps = [],
   needsWatchCatalog = false,
   retryWatchCatalog = false,
+  watchCatalogUnavailable = false,
   watchCatalogPending = null,
   nextWatchCatalog = 0;
 try {
@@ -3385,11 +3386,14 @@ function refreshWatchCatalog() {
         if (canWatchApp(id) && watchedApps.indexOf(id) === -1)
           watchedApps.push(id);
       });
+      watchCatalogUnavailable = false;
       needsWatchCatalog = false;
     },
     function () {
       watchCatalogPending = null;
-      log({ event: 'app-watch-catalog-unavailable' });
+      if (!watchCatalogUnavailable)
+        log({ event: 'app-watch-catalog-unavailable' });
+      watchCatalogUnavailable = true;
     }
   );
 }
