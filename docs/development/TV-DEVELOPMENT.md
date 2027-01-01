@@ -476,6 +476,43 @@ then to the first visible focus move after a directional key. Keep those
 observations separate from the SSAP timings and retain individual samples
 alongside any summary.
 
+### Time Root screensaver Preview on the project C3
+
+For [#1189](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1189),
+use the paired Mac setup above during authorized QA. Start Media Player full
+screen, open Root Home → Settings → Screensaver, select Clock only and verify
+the enabled Preview button has focus. Confirm the saved test profile belongs
+to the C3. Keep other remotes idle. The flag confirms this starting state
+and enables network input. SSAP cannot identify the focused DOM element.
+
+```sh
+.venv-cytv/bin/python scripts/c3-preview-qa.py --preview-focused
+```
+
+The first OK establishes a baseline. Each of 250, 1000 and 6000 ms is then
+tested after Back and after OK. The final Back closes the seventh popup.
+Before each launch the only visible layers must be the Media Player card
+and Root Home popup. Before dismissal the script checks that the saver
+popup is still present one second after detection. Unexpected layers or a
+12-second transition timeout stop the run without speculative input.
+Inspect the screen before resuming any interrupted case.
+
+Keep the JSON rows with the artifact, firmware, SDK and installer details
+in the QA ledger. Record the failed phase and partial rows on exit 2.
+Exit 0 means the sequence completed. It sets no latency threshold.
+
+- `after` identifies the previous dismissal. Compare `actual_gap_ms` from
+  first observed absence to the next OK with `requested_gap_ms`. The final
+  layer check adds a network round trip to the requested pause.
+- `ok_to_popup_ms` runs from sending SSAP ENTER to receiving the first
+  matching visible saver popup sample. `last_absent_request_ms`, when
+  present, marks the start of the preceding negative probe. Sampling waits
+  100 ms between replies and the next request. Transport time is included.
+- `dismiss_to_absent_ms` starts at the current row's `dismiss` key.
+  A null duration means the transition was unconfirmed. Verify restored
+  focus separately. These measurements cannot establish first paint,
+  physical key delivery or the internal cause of a missed launch.
+
 ### Inspect Home or Ribbon on a rooted test TV
 
 If the selected case needs a visual check and screen capture is authorized,
