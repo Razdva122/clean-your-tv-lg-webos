@@ -203,6 +203,8 @@ Pokud instalátor na počítači čeká na TV, vyberte **Pokračovat v odinstala
 
 Pokud se na obrazovce odinstalace zobrazí **Návrat k LG Home**, zvolte tuto možnost a po ověření obnovení vyberte **Pokračovat v odinstalaci**. Při samostatném návratu k LG Home z nabídky Údržba zůstanou aplikace nainstalované.
 
+Pokud při tomto kroku instalátor No-root v počítači nabídne nové párování, zvolte pokračování a na televizoru potvrďte žádost CYTV dálkovým ovladačem.
+
 Pokud instalátor nemůže ověřit odebrání, závěrečný úklid, ovládání TV či výsledek operace s balíčky nebo hlásí změnu cest projektu, zvolte **Prověřit možnosti obnovy** s původním uloženým připojením. Nabídne-li instalátor pokračování, potvrďte je samostatně. Pokud instalátor při obnově instalace No-root nabídne **Zkontrolovat stav televizoru**, zvolte tuto možnost a zachovejte data obnovy.
 
 Pokud instalátor nemůže ověřit požadovaný úplný restart, uložte a přiložte diagnostickou zprávu. Zachovejte uložené připojení a data obnovy. Neopakujte stále odpojování napájení a nemažte ručně nedokončenou operaci.

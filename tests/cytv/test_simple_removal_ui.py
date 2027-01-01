@@ -1,6 +1,7 @@
 """Real Qt workers/widgets for the simple same-goal removal presentation."""
 import json
 import unittest
+from unittest.mock import patch
 
 from tests.cytv import test_desktop_recovery as desktop_fixture
 
@@ -85,6 +86,53 @@ class SimpleRemovalUITests(unittest.TestCase):
         receipt = json.loads((store.device_dir(profile) / 'clean-removal.json').read_bytes())
         self.assertEqual(receipt['removal_operation'], operation)
         self.assertIsNone(store.pending(profile))
+
+    def test_legacy_restore_can_pair_only_with_owner_approval_during_removal(self):
+        from cytv.errors import TVRejected, UserError
+
+        fixture = self.fixture
+        store, profile = fixture.store, fixture.profile
+        store.finish(profile)
+        operation = store.request_clean_removal(profile)['removal_operation']
+        original = fixture.remote.luna
+
+        def luna(uri, payload, **kwargs):
+            if uri.endswith('/launch') or uri.endswith('/getForegroundAppInfo'):
+                code = -101 if uri.endswith('/launch') else -1
+                raise TVRejected('Rejected', {'returnValue': False, 'errorCode': code}, uri)
+            return original(uri, payload, **kwargs)
+
+        fixture.remote.luna = luna
+        with patch('cytv.tv.SSAP', side_effect=UserError('Unavailable', reason_code='pairing-required')) as reuse:
+            fixture.check(fixture.window(), 'restore')
+            reuse.assert_called_once()
+            self.assertTrue(reuse.call_args.kwargs['reuse_only'])
+
+        for consent, verified in (('n', False), ('y', False), ('y', True)):
+            with self.subTest(consent=consent, verified=verified), patch('cytv.tv.SSAP') as ssap:
+                paired = ssap.return_value
+                paired.__enter__.return_value.call.return_value = {'appId': 'com.webos.app.livetv'} if verified else {}
+                ssap.side_effect = [UserError('Unavailable', reason_code='pairing-required'), paired]
+                w = fixture.window()
+                w.start('restore', profile, removal_operation=operation)
+                fixture.pump(lambda: w.pending is not None)
+                w.submit('y')
+                fixture.pump(lambda: w.pending is not None or not w.running)
+                self.assertIsNotNone(w.pending, w.details.toPlainText())
+                self.assertEqual(w.pending.title, 'Try pairing again?')
+                self.assertEqual(w.pending.default, 'n')
+                self.assertEqual(ssap.call_count, 1)
+                self.assertTrue(ssap.call_args.kwargs['reuse_only'])
+                w.submit(consent)
+                fixture.pump(lambda: not w.running)
+                self.assertEqual(ssap.call_count, 2 if consent == 'y' else 1)
+                if consent == 'y':
+                    self.assertFalse(ssap.call_args.kwargs.get('reuse_only'))
+                    paired.__enter__.return_value.call.assert_called_once_with(
+                        'ssap://com.webos.applicationManager/getForegroundAppInfo', timeout=5)
+                self.assertEqual(fixture.button(w, 'Continue removal') is not None, verified)
+                self.assertEqual(self.package_removals(), [])
+                self.assertEqual(store.pending(profile)['removal_operation'], operation)
 
     def test_standalone_restore_keeps_apps_even_with_an_existing_removal_request(self):
         self.fixture.remote.installed = [{'id': 'com.gathin.tvhome'}, {'id': 'com.local.nativehome'}]
