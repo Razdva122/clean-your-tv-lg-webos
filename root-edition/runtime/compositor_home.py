@@ -30,10 +30,11 @@ STOCK = 'com.webos.app.home'
 LIVE_TV = 'com.webos.app.livetv'
 # Identical stock short-Home handler in LG W20P and W20H firmware 04.64.00.
 WEBOS5_RIBBON_SYSTEM_UI_SHA256 = 'c61f1a202c8237eeb9ad51fa49b26f23d21d39af9aa5639a69e5a1c504585e67'
-# Direct Home-key dispatch replayed on LG W21 firmware (#687, #954).
+# Direct Home-key dispatch replayed on LG W21 firmware (#687, #954, #440).
 W21_SYSTEM_UI_SHA256 = frozenset({
     'abbe33ff0b1bc44126f7115cdb51cb7bd5c5d51066504f61a15a19913010e3db',
     '3e6a31ecb65cac7a55adb38ae5c6ceed96675a13d2ae18212a825ccebc0d5743',
+    'c2f58455b1f5255171ede3fe0d27b372f41aa3fef45829376ecc16910f1067df',  # LM21U 03.34.90
 })
 # W23O build 2604 sends homeKey directly to LG Home (issue 133).
 C3_SYSTEM_UI_SHA256 = 'dcd028507bfe9c81061aa70141c34a6ade08bac68fe9cc0dbb6771db7cf5e4b3'

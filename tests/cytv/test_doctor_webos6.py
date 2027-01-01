@@ -118,6 +118,14 @@ class DoctorTests(unittest.TestCase):
         self.assertNotIn('PRIVATE', json.dumps(report))
         self.assertNotIn(HANDLER, json.dumps(report))
 
+    def test_w21u_033490_handler_is_recognized_without_exporting_its_digest(self):
+        remote = WebOS6(installed=True)
+        remote.identity['firmwareVersion'] = '03.34.90'
+        remote.digest = 'c2f58455b1f5255171ede3fe0d27b372f41aa3fef45829376ecc16910f1067df'
+        report = self.report(remote, 0)
+        self.assertEqual(report['tv']['root_webos6_home']['handler'], 'known-w21')
+        self.assertNotIn(remote.digest, json.dumps(report))
+
     def test_up750_doctor_without_python_keeps_original_failure(self):
         remote = WebOS6(python=False)
         report = self.report(remote, 2)

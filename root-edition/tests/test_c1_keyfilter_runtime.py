@@ -298,8 +298,8 @@ class RuntimeTests(unittest.TestCase):
             dict(model='OLED55C15LA', firmware='03.51.15', webos='6.5.0') if c1 else
             dict(model='65NANO926PB', firmware='03.34.55', webos='6.3.2')))
         self.enterContext(patch.object(self.k, 'W21_SYSTEM_UI_SHA256', {hashlib.sha256(b'factory').hexdigest()}))
-        # The complete missing-key reply from #830. #440 exposes only the
-        # category settings-rejected, so also exercise other negative replies.
+        # The full missing-key reply comes from #830. Doctor in #440 confirmed
+        # the category for both selectors without recording the raw replies.
         tv.bulk = tv.single = dict(returnValue=False, category='general', subscribed=False,
                                    method='getSystemSettings', errorText='There is no matched result from DB')
         return tv
@@ -377,6 +377,20 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(self.c3_boot(tv, digit), 'restored')
                 self.assertFalse(tv.retired)
                 self.assertFalse(tv.writes)
+
+    def test_webos6_w21u_033490_resume_requires_the_same_handler(self):
+        tv = self.c3_runtime(webos6=dict(model='65NANO926PB', firmware='03.34.90', webos='6.3.2'))
+        tv.bulk = tv.single = dict(returnValue=False, errorText='There is no matched result from DB')
+        # Substitute the measured digest at the file boundary, keeping the production allowlist.
+        digest = 'c2f58455b1f5255171ede3fe0d27b372f41aa3fef45829376ecc16910f1067df'
+        with patch.object(self.k, 'factory_home_handler', return_value=digest) as handler:
+            self.assertEqual(self.c3_command('enable')['intent'].get('session'), tv.session)
+            self.assertTrue(self.c3_boot(tv)['effective']['routing_active'])
+            handler.return_value = digest[:-1] + '0'
+            with self.assertRaisesRegex(ValueError, 'LG Home destination not verified'):
+                self.c3_boot(tv, 'c')
+            self.assertFalse(tv.writes)
+            self.assertNotIn('session', self.k.read_intent(self.root, self.uid))
 
     def test_webos6_missing_setting_with_factory_home_rotates_across_boot_and_respects_off(self):
         tv = self.webos6_runtime()
