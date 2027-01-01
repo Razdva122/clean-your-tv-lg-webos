@@ -52,6 +52,10 @@ Exit reconciliation before full dispatch. All 25 original cases retained plus P1
 
 The release input comparison against RC1 requires a new build for `tests/cytv/test_no_root_migration.py`, `scripts/arm64_queue.py` and `tests/setup/test_arm64_queue.py`. No application, assembly, catalog, package or compatibility inputs changed. No additional device operation required before dispatch. 26 selected, 10 preliminary passes, 16 blocked on the complete signed build or later dependencies. Zero current planned failures, reused, deferred or independent untested. No final acceptance.
 
+### RC2 selection
+
+[53137547924:1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53137547924), source f163976281709ae50bd50e28df9a7aa4d6896562. 12:20:03–12:38:38 UTC, 18m35s. Full matrix successful. Windows host checks passed. [Child 53137627647](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53137627647) first showed a generic workflow name before its expected title appeared. The parent admitted it after normal verification. macos-15 queue 12:20:43–12:25:59 (5m16s). Reviewed delivery receipt for job 164547966790, parent and route 53137547924-1, 214 file entries. Verified the RC2 Homebrew artifact SHA-256 89ffce4635f34550651c1f2840ffd3036c5ddeee6a957fe4fcfd3169c2997995 and all 17 catalog hashes. API 35 fresh installation passed. Android upgrade remains separate. Pin verified at 12:39 UTC. A01 still needs signed inventory verification. No acceptance or publication.
+
 ```cytv-qa
 {
   "source": "5f21bea5fa2782e2b4cc462dfdac0ee0c7bf8d17",
