@@ -125,6 +125,9 @@ def _build_home(api, resolution, clean):
     info = json.loads(app['appinfo.json'])
     info['requiredACG'].append('application.query')
     app['appinfo.json'] = json.dumps(dict(info, cytvTwoPackage=True)).encode()
+    cold = (ROOT / 'homebrew/cold-launch.js').read_bytes()
+    app['index.html'] = api['replace_home_source'](app['index.html'], b'<head>',
+        b'<head><script>' + cold + b'</script>')
     app['screensaver-host.js'] = (ROOT / 'homebrew/screensaver-host.js').read_bytes()
     app['index.html'] = api['replace_home_source'](app['index.html'], b'<script src="no-root-window.js"></script>',
         b'<script src="host-assets.js"></script><script src="screensaver-host.js"></script>'
