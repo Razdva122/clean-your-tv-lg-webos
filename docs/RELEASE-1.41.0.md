@@ -5,6 +5,8 @@
 - Home uses a full-screen CARD. Ribbon opens a separate Overlay over the current app. Back closes the panel. Edit the layout and open settings in Home.
 - Desktop Root keeps native Home handling unless you choose Home Chooser. C1 uses its compositor filter. If you use Home Chooser, choose the Overlay for Ribbon and the CARD for ordinary themes.
 - No-root Helper recognizes a restored Overlay when the TV wakes. Physical Home, wake and recovery still require checks on the target firmware.
+- When webOS restricts app information, Home checks compatibility directly with Overlay before enabling Ribbon.
+- No-root Helper avoids repeated file checks on older webOS versions before the first Home request. High CPU usage reported in [#1403](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1403) remains under investigation.
 
 ## Installation and recovery
 

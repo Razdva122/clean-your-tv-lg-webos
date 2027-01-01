@@ -134,13 +134,20 @@
       "pr": 1402,
       "issues": [],
       "summary": "Verify the Overlay against the Home version in private System QA signing"
+    },
+    {
+      "pr": 1404,
+      "issues": [
+        1403
+      ],
+      "summary": "Reduce redundant idle Helper reads on legacy webOS while the private request channel is absent. Partial fix for high CPU."
+    },
+    {
+      "pr": 1405,
+      "issues": [],
+      "summary": "Verify Ribbon through Overlay when webOS restricts installed app metadata"
     }
   ],
   "excluded": [],
-  "acceptance": "",
-  "build": {
-    "run_id": 53140339597,
-    "attempt": 1,
-    "source": "b9df8175ee703dfc5ae01c4db15cf18fca1db565"
-  }
+  "acceptance": ""
 }

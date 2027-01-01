@@ -376,3 +376,48 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
   }
 }
 ```
+
+### N02 focused investigation, 2027-01-01 UTC
+
+The maintainer requested an immediate Ribbon fix while RC3 remains installed.
+The signed CARD verifier replay accepts the privileged SAM response but rejects
+the public denial (-1) and timeout. The exact CARD bridge reply was not captured.
+Exercise a restricted caller with the packaged pair, including missing, stale
+and incompatible peers. These host checks cannot replace N02 on a new candidate.
+The original pass and outstanding device cases remain open.
+
+At 83762018 the unpacked No-root HD and FHD pairs and both FHD Root
+variants (native and Home Chooser) passed the Chrome split-pair check.
+The restricted bridge simulation used the packaged Overlay for the reply.
+Selection, confirmation with partial metadata, and saved Ribbon succeeded.
+A wrong version, stale reply, missing package or unanswered launch did not
+enable Ribbon. The same test on signed RC3 stopped at the first missing
+probe. Four focused routing and rendering tests passed. No device change.
+Actual LG preload and relaunch delivery still require candidate verification.
+
+### N02 C3 focused follow-up, 2027-01-01 UTC
+
+15:03 UTC. Maintainer opened the C3 window for the fix. Recheck installed
+identity, Helper and idle state after the break. Host results cannot establish
+LG preload delivery or the actual CARD response. Preserve RC3 rollback state.
+
+- Project OLED55C3RLA, 43.21.71 / SDK 11.2.0, macOS ARM64, saved SSH and network remote. Rechecked signed FHD Home and Overlay 1.31.0, Helper 0.12.0 and idle profiles. The actual running RC3 Home returned false and errorCode -1 for Overlay getAppInfo via PalmServiceBridge. Direct inspection resolves the earlier caller uncertainty.
+- The initial fix failed the warm case. A second full preload returned success without delivering any relaunch event. A normal launch delivered the request and a positive acknowledgment in a temporary in-memory test, leaving an invisible layer. Closed that test layer. Changed the probe to use normal delivery and dismiss its inactive window after acknowledgment.
+- Tested the changed FHD pair under separate temporary application IDs without services. Selection and confirmation passed through ThemeManager and via Settings → Themes → Classic → Ribbon with the network remote. Saved Ribbon survived relaunch. Without a catalog service the CARD waited for discovery. Signaled catalog completion through the inspector to exercise delegation with an empty inventory. Confirmed visible Overlay, focus on Settings and return to CARD settings. A direct Overlay launch over Media Player showed both layers, and network Back left only Media Player. After removing only the QA Overlay, Ribbon was correctly refused and Classic remained selected.
+- Four Chrome pair checks passed (No-root HD/FHD, native Root and Home Chooser FHD). These tests do not establish production catalog delivery, Helper Home interception, physical emergency exit, standby or acceptance of a replacement signed build. Preserve the original RC3 results and repeat affected N02/N03 cases on that build.
+- Removed both QA apps and verified their absence. Media Player in foreground. Matched all 12 Overlay, 193 Home and 97 Helper static files again, Helper running, no Stop or watchdog marker. Four focused routing and rendering tests passed.
+
+### Next candidate scope, 2027-01-01 UTC
+
+The maintainer selected #1404 (0cc4a1bb, partial #1403) and #1405
+(7e326319) for the next candidate. Neither change is in signed RC3.
+Check the combined source for conflicts and verify the split Helper package
+includes the idle-path fix. Reuse the factory Node replay and PR coverage.
+Keep #1403 open pending the requested field evidence. Recheck updated Helper
+bytes, Home, Stop, rollback and both catalog pins before release acceptance.
+
+15:12 UTC. Local merge-tree of 7e326319 and 0cc4a1bb had no conflicts.
+The combined public split Helper 0.12.0 IPK (SHA-256
+`777bf27c65c49eb8b3ab07b0d7dfbd34df4b616075af02fb100a0b70aa8a4f04`)
+contains the request hint change, catalog outage guard and split routing.
+This was a packaging check only. No replacement full build or TV install.
