@@ -588,6 +588,26 @@ class Store:
         self.finish(profile)
         self.diagnostic_removal=value
 
+    def _verified_removal(self, completed):
+        raw, receipt = self._read_operation(completed, require_access=True)
+        result = receipt.get('result') if receipt else None
+        if (not receipt or receipt.get('recovery_protocol') != 'clean-removal-v1'
+                or receipt.get('action') != 'uninstall' or receipt.get('full_project') is not True
+                or receipt.get('stage') != 'verified-clean' or not isinstance(result, dict)
+                or result.get('removed') is not True or result.get('verified_clean') is not True
+                or result.get('restart_required') is True
+                or not re.fullmatch('[a-f0-9]{32}', str(receipt.get('removal_operation', '')))):
+            return None, None
+        return raw, receipt
+
+    def completed_removal(self, profile):
+        directory = self.device_path(profile)
+        completed = directory / 'clean-removal.json'
+        review = directory / SSH_IDENTITY_REVIEW
+        if directory.is_symlink() or completed.is_symlink() or review.exists() or review.is_symlink():
+            return None
+        return self._verified_removal(completed)[1]
+
     def reconcile_removed_profiles(self, profile):
         """Archive superseded install/removal goals under the caller's TV lock.
 
@@ -603,14 +623,8 @@ class Store:
                     or (directory / SSH_IDENTITY_REVIEW).exists()
                     or (directory / SSH_IDENTITY_REVIEW).is_symlink()):
                 continue
-            raw, receipt = self._read_operation(completed, require_access=True)
-            result = receipt.get('result') if receipt else None
-            if (not receipt or receipt.get('recovery_protocol') != 'clean-removal-v1'
-                    or receipt.get('action') != 'uninstall' or receipt.get('full_project') is not True
-                    or receipt.get('stage') != 'verified-clean' or not isinstance(result, dict)
-                    or result.get('removed') is not True or result.get('verified_clean') is not True
-                    or result.get('restart_required') is True
-                    or not re.fullmatch('[a-f0-9]{32}', str(receipt.get('removal_operation', '')))):
+            raw, receipt = self._verified_removal(completed)
+            if not receipt:
                 continue
             cutoff = completed.stat().st_mtime_ns
             operation = receipt['removal_operation']

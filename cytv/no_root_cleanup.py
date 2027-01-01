@@ -1000,6 +1000,26 @@ def _exact_developer_app(installer, app):
     return True
 
 
+def verify_retained_pair(installer, pair, removals, result):
+    # Never replay a previous cancellation, staging scope or other package receipts.
+    terminals = {app: 'terminal' for app in pair if removals.get(app) == 'terminal'}
+    if not terminals:
+        return False
+    current = _device(installer, 'inventory', guard=True, inspect_only=True,
+                      allow_empty_dirs=True, pending={'removals': terminals})
+    _check_access(current, guard=True)
+    if (current.get('legacy_registered')
+            or any(scope != 'installer-staging' and not scope.startswith('installer-staging ')
+                   for scope in current['present'])
+            or not isinstance(current.get('footprints'), list)
+            or any(app not in terminals for app in current['footprints'])
+            or any(current.get(key) is True and result.get(key) is not True for key in RETAINED_DIR_FLAGS)
+            or any(_exact_developer_app(installer, app) for app in pair)):
+        raise UserError('Check the existing Clean Your TV installation before continuing.',
+                        reason_code='existing-installation')
+    return True
+
+
 def _has_developer_target(observation, app):
     return (app in observation.get('protected_targets', ()) or
             app in observation.get('footprints', ()) and app in observation.get('legacy_registered', ()))

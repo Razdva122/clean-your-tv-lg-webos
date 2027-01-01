@@ -70,6 +70,15 @@ completion and on interrupted completion. The result records
 `empty_package_dirs_retained`. The package service receives no repeat request
 for a terminal package. No permission change or privileged cleanup is added.
 
+For [#1376](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1376),
+a fresh Developer Mode installation checks the same profile's completed
+full removal before accepting retained directories. Both before preflight
+and after confirmation the installer runs read-only inventory for the current
+Home and Helper pair. Each retained slot needs its own terminal removal and
+a matching directory category in the result. Files, links, an existing Home
+application directory and observed registrations still block installation.
+Root SSH and historical package IDs retain strict absence checks.
+
 For `process-idle-unverified`, an observed kernel change can settle opaque
 individual processes once every remaining project target has its own terminal
 removal. This applies to retained Helper and service trees; unrelated installed
