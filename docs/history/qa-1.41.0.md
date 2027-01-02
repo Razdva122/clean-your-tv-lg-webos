@@ -282,8 +282,8 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
       "RC5 offline audit below. All nine packages, receipt, reference, catalogs, provenance and four signed variants checked."
     ],
     "A02": [
-      "blocked",
-      "Only the clean API 35 bridge ran in CI. No local Android emulator or SDK system image to exercise a signed upgrade over saved profiles."
+      "passed",
+      "2027-01-02 RC5 Android upgrade below. Published code 70 to signed code 71, synthetic profile, preference, key and pending receipt retained. No replay."
     ],
     "A03": [
       "passed",
@@ -556,8 +556,8 @@ The graph reopens A02 and H01 because the original dependencies do not separatel
 
 - 22:59:59–23:01:24 UTC. [Private signing](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53213040070) succeeded with publication and maintenance skipped. 23:05:44 UTC. The standard pair-candidate-qa.py dry run verified the signed catalog, provenance and all four generation 2 variants against pin ecbe05f6. Signed artifact SHA-256 `29a77050cbe296a4e6a017e4cffea4b793cd39e87f65023786b65d4e2c6dc78b`. All seven IPKs, Root infrastructure and Engine match the reference and ARM64 receipt.
 - 22:52–23:31 UTC, in parallel. A01 passed. Download digests matched GitHub. All nine applications passed package checks with 678 embedded files each, 680 on Windows. The receipt belongs to the original platform build on attempt 1, retained through the validation-only retry. Both ARM64 Mac hashes and 212 catalog reference entries matched it. Verified 17 pinned Homebrew entries and compared the reference against the ARM64 CLI and Root Setup. At 23:11 UTC PyInstaller could not allocate a semaphore inside the sandbox. The same packaged CLI printed localized help in an isolated home directory outside it.
-- A03 passed via the [Windows](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53183480919/job/164692456895) and [Linux](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53183480919/job/164692456985) installer host suites. The [Android bridge](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53183480919/job/164693924106) passed on a clean API 35 emulator. A02 remains open because this does not exercise upgrade with private profiles.
-- [Original 26 cases](#original-case-plan-and-current-status). Eight passes, four reused, fourteen blocked by environment or device access, zero deferrals. The graph flags P07–P09 as unresolved while C3 access is unavailable, even though the recorded mixed-pair evidence matches the unchanged Helper. It reopens A02 because emulator availability is outside its dependencies. Reconcile these flags when access resumes. The release freeze remains in place. No TV access, signed delivery, physical input, live rollback or final acceptance in this session. Earlier focused observations do not close N02, N03 or R03 on RC5.
+- A03 passed via the [Windows](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53183480919/job/164692456895) and [Linux](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53183480919/job/164692456985) installer host suites. The [Android bridge](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53183480919/job/164693924106) passed on a clean API 35 emulator. This clean run left A02 open until the separate upgrade check below.
+- [Original 26 cases](#original-case-plan-and-current-status). Eight passes, four reused, fourteen blocked by environment or device access, zero deferrals. The graph flags P07–P09 as unresolved while C3 access is unavailable, even though the recorded mixed-pair evidence matches the unchanged Helper. At this point A02 also reopened because emulator availability was outside its dependencies. The release freeze remains in place. No TV access, signed delivery, physical input, live rollback or final acceptance in this session. Earlier focused observations do not close N02, N03 or R03 on RC5.
 
 | RC5 package | SHA-256 |
 | --- | --- |
@@ -570,3 +570,11 @@ The graph reopens A02 and H01 because the original dependencies do not separatel
 | cytv-macos-x64-desktop | `22c2abdc925503dab01854f9d57856afb3d5e074584a72ac7dc298deee6b67f6` |
 | cytv-windows-x64 | `a4983813cc87190b20ab018ff441b7c83a08fad9d917e61b157f0f1862060045` |
 | cytv-windows-x64-desktop | `58df5d2a26d0b1c58adf998f91221e8fdbdef3e93ab9abd6ee87799e8ce4297d` |
+
+### RC5 Android upgrade, 2027-01-02 UTC
+
+- 02:21:54–02:24:20 UTC. A02 follow-up. Located a previously provisioned project SDK outside the default locations. Used Android Emulator 37.2.13 and two empty Google APIs API 35 ARM64 userdebug AVDs, image revision 9, Android 15 AE3A.240806.043/12960925. Used isolated ADB, synthetic data and the existing [original-signer procedure](../../android/STABLE-READINESS.md#original-signer-upgrade-and-process-death-fixture). No new build.
+- Verified package com.cleanyourtv.android with aapt and apksigner. Both APKs matched the pinned certificate SHA-256 `5434c3eb169a59a1a5ae1f60c443b927601d0c508fd4f41919b0dd2947d14f94`. [Published v1.40.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.40.0), 0.31.0 code 70, matched SHA256SUMS and the build record, `f177754ae0c138708250bcac97271ca0d6503f870af5c3c844b1168be39c56da`. [RC5 53183480919:2](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53183480919/attempts/2), 0.32.0 code 71, `ed610812d9e1169a2e3ca73b42bb821985caf7cd1954b92062b8af86859bc9d2`. Same run's retained instrumentation APK `6748afc7c2bf0403753b9eb363f4996c32c4ebe3c6a9a6a2610d528978925e8b` from digest-verified artifact 18418918116.
+- 02:24:20–02:24:31 UTC. Fresh RC5 passed android/tests/native.py for both editions, replay and prompt handling, loopback Python bridge and private extraction recovery.
+- 02:24:45–02:25:17 UTC. On the second empty emulator installed code 70, ran --upgrade seed, force-stopped the app, then updated in place with adb install -r. Read back code 71. The --upgrade verify marker confirmed a non-debuggable target, retained synthetic profile identity, dummy key, private preference and pending operation. No automatic replay. A second install was refused without overwriting the receipt. The full native suite passed again. Both emulators stopped.
+- A02 passed for this exact transition. Nine passes, four reused, thirteen blocked, no deferrals. P07–P09 still require reconciliation when C3 access resumes. No physical device, real user profile, TV operation, delivery or final acceptance.
