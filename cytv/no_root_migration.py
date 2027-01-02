@@ -97,7 +97,7 @@ def assisted(installer, pin, ask, write):
     apps = sorted(r['id'] for r in installer.installed_apps() if r['id'] in CONFLICTS)
     if apps != sorted(PAIR):
         return None
-    pair = [app_metadata(installer, app) for app in PAIR]
+    pair = [app_metadata(installer, app, migration=True) for app in PAIR]
     if any('cytvSplitOverlay' in info for info in pair):
         return None
     check(all(info.get('id') == app and info.get('cytvTwoPackage') is True
