@@ -153,16 +153,23 @@
       "summary": "Use bundled Root registration checks, provide manual Homebrew version guidance and automate C3 emergency Home QA"
     },
     {
+      "pr": 1407,
+      "issues": [
+        1403
+      ],
+      "summary": "Helper: skip redundant request reads on 0775/0775 channels"
+    },
+    {
       "pr": 1408,
       "issues": [],
       "summary": "Keep Ribbon clear of update dialogs, restore CARD focus, limit split Desktop Root to recovery and remove the verified No-root Overlay after Root"
+    },
+    {
+      "pr": 1410,
+      "issues": [],
+      "summary": "Record RC5 offline audit and remaining device acceptance gaps"
     }
   ],
   "excluded": [],
-  "acceptance": "",
-  "build": {
-    "run_id": 53183480919,
-    "attempt": 2,
-    "source": "9ba3a12b293c02d38d5f3045c7bff6aa2a48702b"
-  }
+  "acceptance": ""
 }

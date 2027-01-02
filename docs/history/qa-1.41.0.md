@@ -290,20 +290,20 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
       "RC5 Windows and Linux installer host checks passed. Verified frozen payloads below."
     ],
     "N01": [
-      "blocked",
-      "No authorized device session or live private offer for RC5 migration and pairing."
+      "passed",
+      "RC5 C3 below. Verified signed upgrade from v1.40.0, complete files, retained pairing and Classic."
     ],
     "N02": [
-      "blocked",
-      "Requires N01 and physical input. RC4 update focus failure remains open on final bytes."
+      "failed",
+      "Network Home replaced player. Synthetic Home preserved it. Settings and synthetic Stop and Start worked. False missing Overlay warning after boot. Physical input unavailable."
     ],
     "N03": [
       "blocked",
-      "Requires N01 before testing standby and restored Overlay after wake on RC5."
+      "Two Active Standby attempts produced new boots. Same-boot LG preservation unverified. See uptime and layer evidence below."
     ],
     "N04": [
-      "blocked",
-      "Requires the signed forward migration in N01 before rollback."
+      "failed",
+      "Unresolved Helper startup input receipt before component replacement. Stop regenerated receipt, transaction still in recovery."
     ],
     "N05": [
       "blocked",
@@ -311,11 +311,11 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
     ],
     "N06": [
       "blocked",
-      "No device access for RC5 Restore, removal or restart verification."
+      "N04 recovery must retain components, profile and Supervisor until resolved. LG routing alone verified."
     ],
     "R02": [
       "blocked",
-      "No device access for native RC5 installation, routing and recovery."
+      "N04 recovery prevents required No-root removal and native Root installation."
     ],
     "C3-ROOT-1189": [
       "blocked",
@@ -335,23 +335,23 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
     ],
     "H01": [
       "blocked",
-      "Requires device access and private generation 2 Root staging unavailable via the No-root tool."
+      "N04 recovery prevents clean Root Setup. No private generation 2 Root staging."
     ],
     "H02": [
       "blocked",
-      "No device access for RC5 Setup, version checks and missing Overlay repair."
+      "N04 recovery owns the same package IDs. Clean Setup and missing Overlay repair would disrupt it."
     ],
     "@c3": [
-      "unavailable",
-      "Offline session only. Device access excluded. No observation of current power or routing."
+      "available",
+      "Project C3 matched on saved connection. RC5 recovery currently prevents clean installs."
     ],
     "@build": [
       "available",
       "RC5 53183480919:2 at 9ba3a12b, pin ecbe05f6. Private signing 53213040070 verified offline."
     ],
     "@feed": [
-      "unavailable",
-      "Signed files verified locally. No live QA offer staged during offline verification. Root generation 2 has no supported private staging path."
+      "available",
+      "Signed RC5 No-root staged and applied. No supported private generation 2 Root staging."
     ],
     "@physical": [
       "unavailable",
@@ -578,3 +578,15 @@ The graph reopens A02 and H01 because the original dependencies do not separatel
 - 02:24:20–02:24:31 UTC. Fresh RC5 passed android/tests/native.py for both editions, replay and prompt handling, loopback Python bridge and private extraction recovery.
 - 02:24:45–02:25:17 UTC. On the second empty emulator installed code 70, ran --upgrade seed, force-stopped the app, then updated in place with adb install -r. Read back code 71. The --upgrade verify marker confirmed a non-debuggable target, retained synthetic profile identity, dummy key, private preference and pending operation. No automatic replay. A second install was refused without overwriting the receipt. The full native suite passed again. Both emulators stopped.
 - A02 passed for this exact transition. Nine passes, four reused, thirteen blocked, no deferrals. P07–P09 still require reconciliation when C3 access resumes. No physical device, real user profile, TV operation, delivery or final acceptance.
+
+### RC5 C3 session on 2027-01-02 UTC
+
+- Handoff 05:03:45. [Build 53183480919:2](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53183480919/attempts/2) at 9ba3a12b, [private signing](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53213040070). Project OLED55C3RLA, 43.21.71, SDK 11.2.0. macOS arm64 CLI 0.35.0 over Root SSH. Paired network remote and synthetic Magic events only. Physical remote unknown. RC4 cannot verify the changed window handling or final signed transactions. Existing Android, host and mixed Helper evidence retained.
+- 05:04–05:12 N01. Matched saved identity after initial discovery miss. Both profiles idle, no apps or hooks. LG Home from Media Player at 267 ms, stable at 1270 ms. Installed verified v1.40.0 Home 1.30.0 and Helper 0.11.32, 191 and 96 hashes. Confirmed pairing. Legacy popup above LG explained a CARD expectation mismatch. Enabled Supervisor 1.2.13. Staged signed No-root offer, used Settings. Engine handoff complete at 05:10:22. Backup, migration and verification complete at 05:11:15. Home and Overlay 1.31.0, Helper 0.12.0, 193/12/97 hashes. Classic retained. Helper running without re-pairing. Closed staging window. Network Home from player reached CARD in 1289 ms and stayed at 2531 ms.
+- 05:13–05:16 N02. Selected Ribbon in the installed theme manager. Network Home timed out against the player-preservation expectation. Overlay appeared above CYTV CARD instead. Synthetic Magic Home (112 ms) kept the player under Overlay at 1.20 s. Left focused settings. Settings and update center stayed on CARD alone. Back restored update center button focus. Leaving settings restored Overlay. Synthetic triple Home in 660 ms stopped Helper, independent network Home returned LG. Start confirmed twice. No physical input inferred.
+- 05:16–05:22 N03. Started with LG plus visible Overlay. Active Standby, directed Wake-on-LAN, session disconnected. Reconnected and saw cpcover before CARD and one Overlay. Uptime 773.78 → 40.50 s. Back removed Overlay, CARD had focus, delegation off and one selection. 3840-wide video time advanced 13.23 → 15.33 s, Right moved selection. GRAPHIC alone cannot confirm video output. Synthetic Home (112 ms) kept player under Overlay at 1.17 s. Back restored player. Direct LG launch then returned to CARD with a false missing-compatible-Overlay warning. Read-only CARD inspection confirmed SplitAvailability.available() false even though all 12 Overlay files and version matched, Helper was running and the Overlay had just worked.
+- Repeated only to obtain a same-boot observation. Used Open LG Home once and launched Overlay. Active Standby and directed wake again caused a new boot (183.59 → 39.82 s), cpcover then CARD then one Overlay, availability true this time. Back returned focus to CARD. Neither run established same-boot preservation of LG. No AC cycle. No eligible Developer Mode fixture, no physical remote path. All independent No-root forward checks attempted before rollback.
+- 05:22–05:27 N04 failed. After the private window closed the center could not check update information. Recovery remained accessible. Confirmed previous system in UI. At 05:23:18 transaction entered recovery-required with Unresolved Helper startup input receipt. All three original installations reported success. rollbackAttempted false, no component rollback intents or terminals. Supervisor 1.2.13 and RC5 triple still installed. Helper running. The owned startup-input.state had mode 0777 and one link. [Snapshot](../../system-updater/device.py) requires 0600 and one link before suspension. No unknown installer result observed.
+- Recovery action only. From player, synthetic triple Home (655 ms) stopped Helper, returned LG and regenerated the receipt as none, 0600 with one link. No direct file edits. Refreshed status. Platform review refused another confirmation while in recovery-required. Cancelled the dialog without sending a second rollback. Network Home from player reached LG at 271 ms, stable at 1525 ms. Retain the transaction, backups and profile. No removal or edition switch until resolved.
+- 05:28 UTC exit reconciliation against the [original plan](#original-case-plan-and-current-status). 26 selected, 10 passed, 4 reused, 2 failed, 10 blocked, 0 deferred, 0 independent untested. N03 lacks same-boot evidence, N05 lacks Developer Mode. N04 blocks N06, native Root R02 and its Preview, R03 and R05, plus both Setup installs. No compatible C1, physical input or mains control. H01 also lacks supported private staging. The static dependency graph reopens N03, N06, R02, H01 and H02 because device availability alone cannot express the reboot and pending recovery. Revisit these when dependencies clear. No acceptance. RC5 evidence applies to 9ba3a12b only.
+- 05:28:14 UTC. [#1407](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1407) merged at b0aab4ac after the inventory. Its 0775 request hint optimization does not correct the observed 0777 receipt. Helper changed after RC5, invalidating the build pin for the current branch. Recheck mixed-pair compatibility and affected package hashes before a new candidate. Retain the freeze and historical RC5 evidence.
