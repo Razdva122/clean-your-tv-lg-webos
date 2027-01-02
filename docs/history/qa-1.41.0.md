@@ -278,80 +278,80 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
       "RC4 preflight below. Verified restored files, Start, network Home and clean compatibility record"
     ],
     "A01": [
-      "blocked",
-      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. All nine packaged applications and both catalogs checked. See RC4 artifact and receipt evidence below."
+      "passed",
+      "RC5 offline audit below. All nine packages, receipt, reference, catalogs, provenance and four signed variants checked."
     ],
     "A02": [
-      "blocked",
-      "RC5 signed artifacts unavailable. Additional dependency. Clean Android smoke only. No local emulator or SDK system image to verify signed upgrade with saved profiles."
+      "passed",
+      "2027-01-02 RC5 Android upgrade below. Published code 70 to signed code 71, synthetic profile, preference, key and pending receipt retained. No replay."
     ],
     "A03": [
-      "blocked",
-      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. RC4 Windows and Linux host suites passed. Frozen package checks below."
+      "passed",
+      "RC5 Windows and Linux installer host checks passed. Verified frozen payloads below."
     ],
     "N01": [
       "blocked",
-      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. Published pair to signed RC4 via private offer. Verified Supervisor, Engine, files, preferences and retained pairing."
+      "No authorized device session or live private offer for RC5 migration and pairing."
     ],
     "N02": [
       "blocked",
-      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. Ribbon selection, simulated Home and Stop/Start passed. Ribbon covered update controls on CARD. Network fallback and unverified physical path detailed below."
+      "Requires N01 and physical input. RC4 update focus failure remains open on final bytes."
     ],
     "N03": [
       "blocked",
-      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. One visible Overlay after wake but black CARD retained Ribbon after Back. LG background not preserved."
+      "Requires N01 before testing standby and restored Overlay after wake on RC5."
     ],
     "N04": [
       "blocked",
-      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. Signed rollback verified, both original packages and routing restored. Overlay removed."
+      "Requires the signed forward migration in N01 before rollback."
     ],
     "N05": [
       "blocked",
-      "RC5 signed artifacts unavailable. Additional dependency. No verified Developer Mode target for this transition."
+      "No verified Developer Mode target for this transition."
     ],
     "N06": [
       "blocked",
-      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. CLI Restore, removal, confirmed restart, clean profiles and stock routing."
+      "No device access for RC5 Restore, removal or restart verification."
     ],
     "R02": [
       "blocked",
-      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. Desktop native install, CARD and Ribbon, Back, simulated emergency, confirmed removal and LG routing."
+      "No device access for native RC5 installation, routing and recovery."
     ],
     "C3-ROOT-1189": [
       "blocked",
-      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. Seven registrations and dismissals, timing table below. Original setting restored."
+      "Requires the R02 installation. No RC5 timings observed."
     ],
     "R03": [
       "blocked",
-      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. Same visible Ribbon after Overlay dismissal on wake. Simulated Home and LG fallback covered. Physical remote not observed."
+      "Requires R02 and physical input. RC4 wake and Back finding remains open on final bytes."
     ],
     "R05": [
       "blocked",
-      "RC5 signed artifacts unavailable. Additional dependency. Initial Guardian observer failed before armed and no remote mains control is available."
+      "Requires R02, an armed observer and mains control."
     ],
     "R06": [
       "blocked",
-      "RC5 signed artifacts unavailable. Additional dependency. C1-specific compositor requires a C1 test TV."
+      "No C1 test device available."
     ],
     "H01": [
       "blocked",
-      "RC5 signed artifacts unavailable. Additional dependency. Generation 2 private staging only supports No-root. Root Setup and Chooser observations below."
+      "Requires device access and private generation 2 Root staging unavailable via the No-root tool."
     ],
     "H02": [
       "blocked",
-      "RC5 signed artifacts unavailable. Verify affected paths or establish matching evidence after the artifact audit. RC4 observation. All counts, restricted version guidance, SAM and file checks, missing Overlay repair and removal on C3."
+      "No device access for RC5 Setup, version checks and missing Overlay repair."
     ],
     "@c3": [
-      "available",
-      "Project C3 checked during focused follow-up, stock Home restored and both profiles idle."
+      "unavailable",
+      "Offline session only. Device access excluded. No observation of current power or routing."
     ],
     "@build": [
-      "unavailable",
-      "RC4 superseded by changed product inputs. No verified RC5 artifacts yet."
+      "available",
+      "RC5 53183480919:2 at 9ba3a12b, pin ecbe05f6. Private signing 53213040070 verified offline."
     ],
     "@feed": [
       "unavailable",
-      "RC5 private signatures depend on successful build and artifact audit. Root staging remains unavailable."
+      "Signed files verified locally. No live QA offer staged during offline verification. Root generation 2 has no supported private staging path."
     ],
     "@physical": [
       "unavailable",
@@ -551,3 +551,30 @@ The graph reopens A02 and H01 because the original dependencies do not separatel
 - 18:51:40–19:11:23 UTC, [attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53183480919/attempts/1), 19m43s. No hosted runner acquired [macOS HEIC](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53183480919/job/164692562212). GitHub reported macOS ARM64 capacity constraints. Zero test steps ran in this job. Both OS summaries rejected the abandoned HEIC dependency and full-release failed.
 - 22:51:23 UTC handoff. Retried only the unassigned job and its dependents. [Attempt 2](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53183480919/attempts/2), 22:52:04–22:58:24 UTC, 6m20s, successful. Local WebKit and Chromium phone HEIC decoding, crop, JPEG upload and worker lifecycle passed at 22:53 UTC. The [hosted job](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53183480919/job/164783352460) passed in 44 seconds. Both summaries and full-release passed with the original requirements. No product, test or workflow change. Retained the original platform artifacts.
 - Selected 53183480919 attempt 2, source 9ba3a12b. No device access in this session. Final artifact acceptance and all unresolved hardware and environment observations remain outstanding.
+
+### RC5 offline audit, 2027-01-01 UTC
+
+- 22:59:59–23:01:24 UTC. [Private signing](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53213040070) succeeded with publication and maintenance skipped. 23:05:44 UTC. The standard pair-candidate-qa.py dry run verified the signed catalog, provenance and all four generation 2 variants against pin ecbe05f6. Signed artifact SHA-256 `29a77050cbe296a4e6a017e4cffea4b793cd39e87f65023786b65d4e2c6dc78b`. All seven IPKs, Root infrastructure and Engine match the reference and ARM64 receipt.
+- 22:52–23:31 UTC, in parallel. A01 passed. Download digests matched GitHub. All nine applications passed package checks with 678 embedded files each, 680 on Windows. The receipt belongs to the original platform build on attempt 1, retained through the validation-only retry. Both ARM64 Mac hashes and 212 catalog reference entries matched it. Verified 17 pinned Homebrew entries and compared the reference against the ARM64 CLI and Root Setup. At 23:11 UTC PyInstaller could not allocate a semaphore inside the sandbox. The same packaged CLI printed localized help in an isolated home directory outside it.
+- A03 passed via the [Windows](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53183480919/job/164692456895) and [Linux](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53183480919/job/164692456985) installer host suites. The [Android bridge](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53183480919/job/164693924106) passed on a clean API 35 emulator. This clean run left A02 open until the separate upgrade check below.
+- [Original 26 cases](#original-case-plan-and-current-status). Eight passes, four reused, fourteen blocked by environment or device access, zero deferrals. The graph flags P07–P09 as unresolved while C3 access is unavailable, even though the recorded mixed-pair evidence matches the unchanged Helper. At this point A02 also reopened because emulator availability was outside its dependencies. The release freeze remains in place. No TV access, signed delivery, physical input, live rollback or final acceptance in this session. Earlier focused observations do not close N02, N03 or R03 on RC5.
+
+| RC5 package | SHA-256 |
+| --- | --- |
+| cytv-android-arm64 | `ed610812d9e1169a2e3ca73b42bb821985caf7cd1954b92062b8af86859bc9d2` |
+| cytv-linux-x64 | `2a5970fc31b25da510ed714372bbb649247341feb0813e7a37423e0e736ab37d` |
+| cytv-linux-x64-desktop | `6c67aebfc0cbb3df3c6d0a12c43a7436a8b7ea6a32442ba1f1ffde7ccff5497e` |
+| cytv-macos-arm64 | `7dbf5f3424d7c55afc787765ca66f1b5bbd8a651767ca18b227599a2d84ba126` |
+| cytv-macos-arm64-desktop | `cf4c5e0ed4efcbf8935204943ffd1c18be02e188391adef80cb9bfb8e84d14fe` |
+| cytv-macos-x64 | `bf557449db2360484f1e0c892b0b7f2b3beadbd7353157ee62b1ebc60f6e6bef` |
+| cytv-macos-x64-desktop | `22c2abdc925503dab01854f9d57856afb3d5e074584a72ac7dc298deee6b67f6` |
+| cytv-windows-x64 | `a4983813cc87190b20ab018ff441b7c83a08fad9d917e61b157f0f1862060045` |
+| cytv-windows-x64-desktop | `58df5d2a26d0b1c58adf998f91221e8fdbdef3e93ab9abd6ee87799e8ce4297d` |
+
+### RC5 Android upgrade, 2027-01-02 UTC
+
+- 02:21:54–02:24:20 UTC. A02 follow-up. Located a previously provisioned project SDK outside the default locations. Used Android Emulator 37.2.13 and two empty Google APIs API 35 ARM64 userdebug AVDs, image revision 9, Android 15 AE3A.240806.043/12960925. Used isolated ADB, synthetic data and the existing [original-signer procedure](../../android/STABLE-READINESS.md#original-signer-upgrade-and-process-death-fixture). No new build.
+- Verified package com.cleanyourtv.android with aapt and apksigner. Both APKs matched the pinned certificate SHA-256 `5434c3eb169a59a1a5ae1f60c443b927601d0c508fd4f41919b0dd2947d14f94`. [Published v1.40.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.40.0), 0.31.0 code 70, matched SHA256SUMS and the build record, `f177754ae0c138708250bcac97271ca0d6503f870af5c3c844b1168be39c56da`. [RC5 53183480919:2](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53183480919/attempts/2), 0.32.0 code 71, `ed610812d9e1169a2e3ca73b42bb821985caf7cd1954b92062b8af86859bc9d2`. Same run's retained instrumentation APK `6748afc7c2bf0403753b9eb363f4996c32c4ebe3c6a9a6a2610d528978925e8b` from digest-verified artifact 18418918116.
+- 02:24:20–02:24:31 UTC. Fresh RC5 passed android/tests/native.py for both editions, replay and prompt handling, loopback Python bridge and private extraction recovery.
+- 02:24:45–02:25:17 UTC. On the second empty emulator installed code 70, ran --upgrade seed, force-stopped the app, then updated in place with adb install -r. Read back code 71. The --upgrade verify marker confirmed a non-debuggable target, retained synthetic profile identity, dummy key, private preference and pending operation. No automatic replay. A second install was refused without overwriting the receipt. The full native suite passed again. Both emulators stopped.
+- A02 passed for this exact transition. Nine passes, four reused, thirteen blocked, no deferrals. P07–P09 still require reconciliation when C3 access resumes. No physical device, real user profile, TV operation, delivery or final acceptance.
