@@ -202,8 +202,18 @@
       "pr": 1416,
       "issues": [],
       "summary": "Freeze reviewed RC6 catalog hashes, Helper compatibility and QA inventory"
+    },
+    {
+      "pr": 1417,
+      "issues": [],
+      "summary": "Select verified v1.41.0 RC6 build 53263802230 attempt 1"
     }
   ],
   "excluded": [],
-  "acceptance": ""
+  "acceptance": "",
+  "build": {
+    "run_id": 53263802230,
+    "attempt": 1,
+    "source": "c7167eab4eb97125790b8207b475614bb0e0eb1c"
+  }
 }
