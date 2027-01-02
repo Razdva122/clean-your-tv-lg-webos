@@ -44,6 +44,15 @@ on your computer with the saved connection. Keep your recovery data and follow
 any [recovery instructions](RECOVERY.md). Do not reinstall or install an
 individual IPK just because an update is missing.
 
+### Homebrew Root with Home Chooser
+
+If you installed Root 0.34.3 with Homebrew Setup 1.0.7 and have never
+updated it, the original reader cannot process the new signed offer.
+Updating Setup in Homebrew Channel leaves that reader unchanged. Keep your
+installed packages and recovery data. The [one-time reader upgrade](development/SYSTEM-SELF-UPDATE.md#homebrew-root-reader-transition)
+is for maintainer testing until upgrade and rollback are verified. It does
+not apply to Desktop Root, C1 or No-root.
+
 ### Experimental Root
 
 The installer sets up Home and its recovery tools without either updater.

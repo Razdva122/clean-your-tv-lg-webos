@@ -6,6 +6,12 @@
 - Root Setup 1.0.9 explains what to check when Homebrew Channel denies access. When you save a diagnostic report, Setup includes the installed Homebrew Channel version if webOS confirms it. If the TV withholds the version, you can still save the report.
 - This release includes Android installer 0.32.1 (version code 72). Home, Helper, Root and the TV updater keep their previous component versions.
 
+## Homebrew Root updates from v1.40.0
+
+On original Root 0.34.3 installations made with Homebrew Setup 1.0.7 and Home Chooser, the installed update reader rejects the new signed update before it can download its replacement. Retrying **Update all** or updating Setup alone leaves the old reader in place.
+
+The console now includes `cytv upgrade-root-reader` for [maintainer testing](https://github.com/Razdva122/clean-your-tv-lg-webos/blob/v1.41.1/docs/development/SYSTEM-SELF-UPDATE.md#homebrew-root-reader-transition). It checks eligibility and can replace the reader separately from the TV update. The full upgrade, settings retention and rollback still need verification on an eligible TV. Keep your installation and recovery data intact.
+
 ## Updating an older managed installation
 
 - Eligible desktop Root installations can use a signed System update for their original package IDs. If removal was requested but never started, the installer may offer to cancel it. A removal already in progress needs recovery first.
