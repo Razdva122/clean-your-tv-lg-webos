@@ -294,8 +294,8 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
       "RC6 signed pair migration, retained layout and running Helper. See C3 log below."
     ],
     "N02": [
-      "blocked",
-      "RC6 fixed the observed warning. Simulated Magic Home retained player. Network Home used CARD fallback. Physical path unavailable."
+      "passed",
+      "Physical Home over Media Player and Back confirmed below. Retain the RC6 settings and P08 emergency simulation evidence, distinct from hardware input."
     ],
     "N03": [
       "passed",
@@ -322,12 +322,12 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
       "RC5 seven Preview observations. Identical 14 screensaver files and unchanged Preview code. No new timing claim."
     ],
     "R03": [
-      "blocked",
-      "Native Root stayed active after reboot. Physical input unavailable. No reliable unattended recovery after Quick Start+ disconnected both control channels during N03."
+      "passed",
+      "Same-boot Root wake, physical Home over Media Player and Back confirmed below. Reuse R02 emergency fallback to stock LG."
     ],
     "R05": [
-      "blocked",
-      "Valid RC6 baseline cursor. No controlled mains cycle."
+      "passed",
+      "Armed before confirmed mains cycle. Observed active Guardian and lease throughout the sampled window, then physical Home and Back. Prolonged input wait not observed, see limitations below."
     ],
     "R06": [
       "blocked",
@@ -354,12 +354,12 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
       "Signed No-root upgrade applied. Private Root generation 2 staging unavailable."
     ],
     "@physical": [
-      "unavailable",
-      "RC3 physical Stop observed. No new physical input scheduled during unattended QA."
+      "available",
+      "Maintainer used the physical remote on the C3 for the RC6 follow-up."
     ],
     "@ac": [
-      "unavailable",
-      "No remote mains control during unattended QA"
+      "available",
+      "Maintainer confirmed mains disconnection and power-on with the remote."
     ],
     "@devmode": [
       "unavailable",
@@ -695,3 +695,19 @@ GitHub archive digests matched before extraction. Each installer inventory was v
 - H01 lacks a private generation 2 Root offer. The QA bootstrap accepts only No-root staging. The graph reopens H01 because the available feed flag is shared. Keep this release gate open.
 
 The signed No-root transition record is bound to the exact build and both resolutions. The FHD installation retained Classic, the five-column grid, Russian UI and pairing. Hardware evidence for both Setup applications is separate from approval of the pinned catalog. No general acceptance or public delivery.
+
+### RC6 physical follow-up on 2027-01-02 UTC
+
+Same C3, firmware, SDK, pinned RC6 and Mac as above. Physical remote model unknown. The maintainer confirmed there is no Developer Mode target or C1. N05 and R06 remain blocked until a suitable test device becomes available.
+
+- 09:07–09:10 UTC N02. Physical input became available after cleanup. Installed the matching No-root packages again for that missing observation only. Paired Helper and selected Ribbon. The maintainer confirmed a single physical Home showed Ribbon above Media Player and physical Back returned to it. Readback showed the player alone. Stopped Helper, confirmed input release and removed all four temporary packages. No repeated upgrade or rollback.
+- 09:10–09:15 UTC. Installed native Root via the pinned CLI for physical input and cold start. Startup readback passed. Selected Ribbon and saw one Root Overlay over Root CARD. The #1227 collector reported armed before power-off. The maintainer confirmed mains disconnection, power-on by remote and a visible picture.
+- R05. One attempt, 62 samples from uptime 54.994 through 174.028 seconds, window ended normally. All showed enabled, active phase, strict Guardian true, fresh pulse and active input lease. No reported log gap. No held-channel event, CHECK, PING or WAIT captured. Earlier live health and the prolonged wait path are unknown. No repeated mains cycle for missing evidence. Before first input the foreground readback showed Root CARD alone with Ribbon visible, no startup cover. Opened Media Player.
+- R05 controls. The maintainer confirmed that a single physical Home showed Ribbon over Media Player after the mains restart and physical Back returned to the player. Independently read back the player alone. This covers the planned cold start and controls, without establishing how a prolonged held channel would be handled.
+- R03. The previous Root standby reset uptime. With local recovery now available, temporarily enabled Quick Start+ for the missing same-boot observation only. Before standby, one Overlay above the player. Active Standby, directed wake, initial SSAP connection dropped. Reconnected and found an active CARD with an HDR indicator and no Root Overlay. Uptime advanced from 261.48 to 291.02 seconds. Restored Quick Start+ off with readback. Active Root sequence advanced from 2997 to 3007. Opened Media Player before the first physical Home.
+- R03 controls. The maintainer confirmed one physical Home opened Ribbon over the player and Back returned to it. Read back Media Player alone. Reuse the RC6 native emergency fallback and independent stock routing observation from R02.
+
+[Original 26 cases](#original-case-plan-and-current-status). 20 observed passes, 3 reused, 3 blocked (N05, R06 and H01), no observed failures, approved deferrals or independent untested cases. The Root generation 2 offer remains unavailable. The shared feed flag still reopens H01. No final acceptance or publication.
+
+Cleanup. At 09:20 UTC Root removal stopped during Python compatibility verification. SSH and SSAP were both unreachable after the Quick Start+ test, as in the earlier No-root session. No causal link established. After the maintainer reconnected Wi-Fi, all four Root packages were still installed. Read-only CLI status offered continue-removal. Resuming the saved removal verified package absence and LG routing and requested a restart. Confirmed the restart by marker disappearance and uptime 32.73 seconds.
+At 09:27 UTC the CLI confirmed final cleanup. Both profiles idle, no CYTV apps or startup hooks, Quick Start+ off. Network Home from Media Player reached stock LG after 293 ms and remained there at 1515 ms.
