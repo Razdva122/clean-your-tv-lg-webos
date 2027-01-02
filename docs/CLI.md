@@ -375,8 +375,8 @@ volume/pointer, standby/wake and cold boot. Both editions use three short Home p
 ## Shared Root operations
 
 Root installation and complete removal in the published installer use the shared
-on-TV coordinator. The separate CYTV Installer client for Homebrew remains
-[unreleased](../homebrew/README.md); its source uses the same coordinator. The normal cytv platform/edition choices,
+on-TV coordinator. [CYTV Root Setup for Homebrew](../homebrew/README.md)
+uses the same coordinator. The normal cytv platform/edition choices,
 SSH trust and No-root flow remain. A current verified product can be inspected,
 restored and removed across either client without reinstalling or resetting its
 profile. Older or uncertain infrastructure is not silently migrated.

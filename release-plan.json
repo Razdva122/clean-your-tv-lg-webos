@@ -1,7 +1,64 @@
 {
   "schema": 1,
-  "version": null,
-  "changes": [],
+  "version": "1.41.1",
+  "changes": [
+    {
+      "pr": 1425,
+      "issues": [
+        1167
+      ],
+      "summary": "Identify No-root Home and Helper verification failures before migration"
+    },
+    {
+      "pr": 1426,
+      "issues": [
+        1424
+      ],
+      "summary": "Preserve settings on compatible original desktop updates and diagnose ownership after SSH"
+    },
+    {
+      "pr": 1427,
+      "issues": [
+        1189
+      ],
+      "summary": "Support native Root CARD and pin the C3 Preview background across repeats"
+    },
+    {
+      "pr": 1428,
+      "issues": [
+        1423
+      ],
+      "summary": "Report current CYTV roles on No-root install conflicts"
+    },
+    {
+      "pr": 1429,
+      "issues": [
+        1403
+      ],
+      "summary": "QA: measure idle No-root Helper controller ticks and context switches"
+    },
+    {
+      "pr": 1430,
+      "issues": [
+        1409
+      ],
+      "summary": "Explain Homebrew access denial before Root Setup installs packages in all 13 guides"
+    },
+    {
+      "pr": 1431,
+      "issues": [
+        1229
+      ],
+      "summary": "Correlate one Live TV network HOME with CARD, Overlay and Helper events"
+    },
+    {
+      "pr": 1432,
+      "issues": [
+        1409
+      ],
+      "summary": "Report the installed Homebrew Channel version when Root Setup saves diagnostics"
+    }
+  ],
   "excluded": [],
-  "acceptance": ""
+  "acceptance": "Preliminary offline evidence and outstanding prerequisites in docs/history/qa-1.41.1.md. Final artifacts and device acceptance pending."
 }
