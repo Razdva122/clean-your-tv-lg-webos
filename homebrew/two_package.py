@@ -46,7 +46,7 @@ def _build_helper(api, clean, *, split=False, public_split=False):
         b'  child.unref();', b'  child.unref();\n  });')
     app['helper-entry.js'] = api['replace_home_source'](app['helper-entry.js'],
         b"  require('./open-pair-screen')(root, params.nativeHomeLanguage);",
-        b"  require('./legacy-guard').run(function () { require('./open-pair-screen')(root, params.nativeHomeLanguage); });")
+        b"  require('./legacy-guard').run(function () { require('./open-pair-screen')(root, params.nativeHomeLanguage); }, params.nativeHomeLanguage === 'ru' ? 'ru' : 'en');")
     app['legacy-guard.js'] = (ROOT / 'homebrew/legacy-guard.js').read_bytes()
     if clean:
         # Only the standalone click.cytv Helper may select the local store.

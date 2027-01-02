@@ -24,12 +24,16 @@ module.exports = function check(call, done) {
     }
   );
 };
-module.exports.run = function (start) {
+module.exports.run = function (start, manualLanguage) {
   function call(uri, args, done) {
     require('child_process').execFile(
       '/usr/bin/luna-send-pub',
       ['-n', '1', 'luna://' + uri, JSON.stringify(args)],
-      { timeout: 2500, maxBuffer: 131072 },
+      {
+        timeout: 2500,
+        maxBuffer:
+          uri === 'com.webos.applicationManager/listApps' ? 1048576 : 131072
+      },
       function (err, raw) {
         var result = null;
         if (!err)
@@ -41,7 +45,21 @@ module.exports.run = function (start) {
     );
   }
   module.exports(call, function (ok) {
-    if (ok) start();
-    else process.exit(1);
+    if (ok) return start();
+    if (!manualLanguage) return process.exit(1);
+    // Home has already dismissed its panel. Only an explicit pairing action
+    // should display a failure, never an unattended boot or controller start.
+    call(
+      'com.webos.notification/createToast',
+      {
+        message:
+          manualLanguage === 'ru'
+            ? 'Сопряжение остановлено. Не удалось подтвердить, что прежний Home Helper отключён.'
+            : 'Pairing stopped. Could not confirm that the previous Home Helper is disabled.'
+      },
+      function () {
+        process.exit(1);
+      }
+    );
   });
 };

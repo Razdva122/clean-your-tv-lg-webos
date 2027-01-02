@@ -732,7 +732,7 @@
           }
           return (
             isBuiltin
-              ? root.WallpaperLibrary.prepare(next)
+              ? root.WallpaperLibrary.prepare(next, null, true)
               : Promise.resolve(null)
           ).then(function (item) {
             return transaction('readwrite', function (store) {

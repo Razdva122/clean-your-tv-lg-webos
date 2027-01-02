@@ -27,6 +27,73 @@ for (const reply of [
   assert.equal(allowed, reply?.returnValue === true && reply.exist === false);
 }
 const helper = path.join(process.argv[2], 'applications/click.cytv.helper');
+// The package builder injects the guard into the manual entry. Exercise
+// both compiled files together, substituting only LS2 and window creation.
+for (const allowed of [true, false]) {
+  const events = [];
+  const mod = {};
+  const context = {
+    module: mod,
+    process: {
+      argv: [
+        'node',
+        'entry',
+        JSON.stringify({
+          nativeHomePairingScreen: true,
+          nativeHomeLanguage: 'en'
+        })
+      ],
+      exit(code) {
+        events.push(code);
+      }
+    },
+    require(name) {
+      if (name === './compat-runtime') return {};
+      if (name === './legacy-guard') return mod.exports;
+      if (name === './open-pair-screen') return () => events.push('open');
+      assert.equal(name, 'child_process');
+      return {
+        execFile(file, args, options, cb) {
+          const method = args[2].split('/').pop();
+          events.push(method);
+          if (method === 'getAppLoadStatus')
+            return cb(
+              null,
+              JSON.stringify({
+                returnValue: false,
+                errorText: 'Unknown method'
+              })
+            );
+          if (method === 'listApps')
+            return cb(
+              null,
+              JSON.stringify({
+                returnValue: allowed,
+                apps: [
+                  'click.cytv.home',
+                  'click.cytv.helper',
+                  'com.webos.app.home'
+                ].map((id) => ({ id }))
+              })
+            );
+          assert.equal(method, 'createToast');
+          assert.match(JSON.parse(args[3]).message, /Pairing stopped/);
+          cb(null, '{}');
+        }
+      };
+    }
+  };
+  for (const file of ['legacy-guard.js', 'helper-entry.js'])
+    require('node:vm').runInNewContext(
+      require('node:fs').readFileSync(path.join(helper, file), 'utf8'),
+      context
+    );
+  assert.deepEqual(events, [
+    'getAppLoadStatus',
+    'listApps',
+    ...(allowed ? ['open'] : ['createToast', 1])
+  ]);
+}
 const stop = require(path.join(helper, 'external-stop.js'));
 const initial = 'S' + '1'.repeat(32);
 const next = 'S' + '2'.repeat(32);
