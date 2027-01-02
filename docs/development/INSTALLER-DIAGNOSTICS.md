@@ -63,6 +63,18 @@ after matching a registered device. A missing shortcut skips that branch.
 The public group does not include `setLastInput`. Restore never writes the
 last source directly or selects an input on the owner's behalf.
 
+## No-root install conflicts
+
+When the No-root installer refuses a listed component set with
+`existing-installation`, look for `tv.conflicting_components`. It records
+current CYTV roles from the same application list read. A version must have
+three decimal parts. Missing, malformed or duplicate entries give `unknown`
+for that role. The exact Home and Helper pair still goes through repair checks.
+
+Older reports and other refusal paths can lack this field. Its absence does
+not establish an empty TV. These observations cannot establish ownership,
+authorize removal or explain why Home failed to display apps.
+
 ## No-root storage preview
 
 For the shared Home and Helper pair, **Maintenance → Check storage only**
