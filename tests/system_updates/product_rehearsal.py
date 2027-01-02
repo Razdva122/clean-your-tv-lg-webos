@@ -1,4 +1,4 @@
-"""Exercise signed gen2 products and product rollback in private host directories.
+"""Exercise signed products and product rollback in private host directories.
 
 Uses real slot, journal, profile, product-policy and companion code. TV installer
 events, routing, graphics and launcher health are simulated. No device or network IO.
@@ -70,21 +70,21 @@ def replace_tree(directory, files):
         path.write_bytes(data)
 
 
-def direct_offer(latest, edition, resolution, key, proof=None):
+def direct_offer(latest, edition, resolution, key, proof=None, *, schema=2):
     js = """
 const policy = require('./system-updater/policy');
 const fs = require('fs'), path = require('path');
 const args = JSON.parse(fs.readFileSync(0));
-const name = policy.feedName(args.edition, args.resolution, 2);
+const name = policy.feedName(args.edition, args.resolution, args.schema);
 const proof = args.proof === null ? JSON.parse(fs.readFileSync(path.join(args.latest, name))) : args.proof;
-const manifest = policy.verify(proof, args.key, 2);
+const manifest = policy.verify(proof, args.key, args.schema);
 if (manifest.edition !== args.edition) throw Error('Wrong product edition');
 policy.graphics(manifest, args.resolution);
 process.stdout.write(JSON.stringify({...manifest, proof}));
 """
     result = subprocess.run(['node', '-e', js], cwd=ROOT, capture_output=True, timeout=20,
                             input=json.dumps(dict(latest=str(latest), edition=edition,
-                                                  resolution=resolution, key=key, proof=proof)).encode())
+                                                  resolution=resolution, key=key, proof=proof, schema=schema)).encode())
     if result.returncode:
         raise ValueError('Stage A could not verify the selected direct product feed')
     return json.loads(result.stdout)
@@ -101,7 +101,8 @@ class HostProduct:
         self.original, self.target, self.store, self.slots = prior, target, store, slots
         self.adapter = Device(store, code=slots.active(), root_state=directory/'root-state',
                               root_updater=directory/'standalone', installed=directory/'helper', uid=os.geteuid())
-        self.prior = dict(schema=2, edition=self.edition, release='v0.0.0', components=[])
+        self.prior = dict(schema=prior['schema'], edition=self.edition,
+                          release=prior['release'] if prior['schema'] == 1 else 'v0.0.0', components=[])
         self.sources = {}
         self.hashes = {}
         self.suspended = False
@@ -176,6 +177,7 @@ class HostProduct:
     _verify_release = Device._verify_release
     _baseline = Device._baseline
     require_graphics = staticmethod(Device.require_graphics)
+    split_root = staticmethod(Device.split_root)
 
     def integrity(self):
         if self.slots.active() != self.adapter.code:
@@ -204,8 +206,8 @@ class HostProduct:
     def legacy_no_root_companion(self, *args, **kwargs):
         raise ValueError('Host rehearsal requires original signed companion bytes')
 
-    def inspect(self, raw, component):
-        return self.adapter.inspect(raw, component)
+    def inspect(self, raw, component, *, expected_split=None):
+        return self.adapter.inspect(raw, component, expected_split=expected_split)
 
     def installed(self, application):
         name = next(c['name'] for c in self.original['components'] if c.get('application') == application)
@@ -218,7 +220,7 @@ class HostProduct:
         if method != 'offer' and not isinstance(payload.get('proof'), dict):
             raise ValueError('The original signed product proof is missing')
         candidate = direct_offer(self.latest, self.edition, self.resolution, self.key,
-                                 payload.get('proof') if method != 'offer' else None)
+                                 payload.get('proof') if method != 'offer' else None, schema=self.product_schema())
         manifest = {k:v for k,v in candidate.items() if k != 'proof'}
         if manifest != self.target:
             raise ValueError('Direct product differs from selected target')
@@ -294,6 +296,8 @@ def exercise(directory, latest, key, variant, first, last, old, new, slots, *, c
                    browserState=dict(schema=1, local={'tvhome.language':'ru', 'tvhome.clockFormat':'24h',
                        'tvhome.theme.choice.v1':'{"id":"builtin:ribbon","title":"Ribbon"}'}, themes=[],
                        wallpapers=[dict(key='slot', value=dict(source='builtin:black-hole', envelope=None))]))
+    if first['schema'] == 1:
+        profile.pop('browserState')
     manager = core.Manager(store, host)
     first_companions = inventory(directory / 'companions')
     offer = host.check(host.edition)

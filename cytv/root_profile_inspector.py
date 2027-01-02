@@ -24,8 +24,9 @@ class _PageChanging(ValueError):
     pass
 
 
-def _page(entries, app):
-    _require(app == package.ROOT_APP and isinstance(entries, list))
+def _page(entries, app, *, no_root=False):
+    from .package_identity import HOME
+    _require(app == (HOME if no_root else package.ROOT_APP) and isinstance(entries, list))
     path = '/media/developer/apps/usr/palm/applications/' + app + '/index.html'
     origins = {'file://' + path, 'file://' + app + '-webos' + path, 'file://' + app + '-webos/index.html'}
     pages = [e for e in entries if isinstance(e, dict) and e.get('type') == 'page' and e.get('url') in origins]
@@ -40,18 +41,15 @@ def _page(entries, app):
     return page['url'], url.path
 
 
-def _call_home_function(installer, app, function, arguments):
-    from websockets.client import ClientProtocol
-    from websockets.sync.client import ClientConnection
-    from websockets.uri import parse_uri
-
+def _channel(installer):
     transport = installer.remote.client.get_transport()
     _require(transport and transport.is_active() and transport.is_authenticated())
 
-    def channel():
-        return transport.open_channel('direct-tcpip', ('127.0.0.1', 9998), ('127.0.0.1', 0), timeout=5)
+    return transport.open_channel('direct-tcpip', ('127.0.0.1', 9998), ('127.0.0.1', 0), timeout=5)
 
-    with channel() as catalog:
+
+def _target(installer, app, *, no_root=False):
+    with _channel(installer) as catalog:
         catalog.settimeout(5)
         catalog.sendall(b'GET /json/list HTTP/1.1\r\nHost: localhost:9998\r\nConnection: close\r\n\r\n')
         with http.client.HTTPResponse(catalog) as reply:
@@ -59,8 +57,16 @@ def _call_home_function(installer, app, function, arguments):
             _require(reply.status == 200)
             raw = reply.read(_MIB + 1)
         _require(len(raw) <= _MIB)
-        origin, path = _page(json.loads(raw), app)
-    with channel() as connection:
+        return _page(json.loads(raw), app, no_root=no_root)
+
+
+def _call_home_function(installer, app, function, arguments, *, no_root=False):
+    from websockets.client import ClientProtocol
+    from websockets.sync.client import ClientConnection
+    from websockets.uri import parse_uri
+
+    origin, path = _target(installer, app, no_root=no_root)
+    with _channel(installer) as connection:
         # Debug-level WebSocket frame logging would include private profile bytes.
         private_logger = logging.Logger('cytv.private-profile', level=logging.CRITICAL + 1)
         protocol = ClientProtocol(parse_uri('ws://127.0.0.1:9998' + path), max_size=16 * _MIB,

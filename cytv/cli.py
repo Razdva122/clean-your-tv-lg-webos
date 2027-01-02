@@ -77,8 +77,6 @@ def parser(desktop=False):
     result.add_argument('--edition', choices=('no-root', 'root'))
     result.add_argument('--home-scenario', choices=tuple(home_scenarios.SCENARIOS),
                         help=i18n.translate('Select a Home diagnostic scenario'))
-    result.add_argument('--home-window', choices=('popup', 'fullscreen'),
-                        help=i18n.translate('Home window (No-root, Developer Mode)'))
     result.add_argument('--tv-name', type=home_screen_name_arg, help=i18n.translate('Home screen name (Root Edition only)'))
     result.add_argument('--connection', choices=('root-ssh',), help=i18n.translate('No-root: use existing root SSH without Developer Mode'))
     result.add_argument('--root-variant', choices=('node012-beta',), help=argparse.SUPPRESS)
@@ -92,6 +90,8 @@ def parser(desktop=False):
     result.add_argument('--non-interactive', action='store_true', help=i18n.translate('Never prompt; needs a saved, trusted connection'))
     result.add_argument('--use-bundled-version', action='store_true', help=i18n.translate('Non-interactive install: explicitly use this installer even if a newer version is available'))
     result.add_argument('--yes', action='store_true', help=i18n.translate('Accept install/remove summary; does not accept SSH trust'))
+    result.add_argument('--migrate-no-root-from', type=Path, metavar='ORIGINAL_UNIFIED_NO_ROOT',
+                        help='Developer Mode: migrate a stopped standalone pair using its original package folder')
     result.add_argument('--migrate-home', action='store_true', help=i18n.translate('Root install: explicitly import existing Home packaged/profile data'))
     result.add_argument('--home-manager', choices=('home-chooser',), help=i18n.translate('Root install: let Home Chooser manage the Home button; Change Home stays off'))
     result.add_argument('--check-payload', action='store_true', help=i18n.translate('Verify embedded release assets without contacting a TV'))
@@ -413,8 +413,10 @@ def _validate_before_standalone_modes(args, write):
             args.command != 'install' or args.edition != 'no-root' or not args.host
             or args.connection or args.identity or args.non_interactive or args.yes):
         raise UserError('Start a new No-root connection interactively with the saved TV address.')
-    if args.home_window and (args.command != 'install' or args.edition == 'root' or args.connection):
-        raise UserError('--home-window requires No-root installation with Developer Mode.')
+    if getattr(args, 'migrate_no_root_from', None) and (args.command != 'install' or args.edition != 'no-root'
+            or args.connection or args.migrate_home or args.reconnect_after_reset
+            or args.non_interactive or args.yes or not args.host):
+        raise UserError('Select the saved No-root Developer Mode TV and confirm the migration interactively.')
     if args.tv_name is not None and args.command != 'install':
         raise UserError('--tv-name applies only to installation.')
     if args.home_scenario and args.command != 'home-diagnostics':
@@ -431,27 +433,7 @@ def _validate_before_standalone_modes(args, write):
 
 
 def _approve_versions(installer, args, ask, write):
-    profile = installer.profile
-    developer = profile['edition'] == 'no-root' and not profile.get('connection')
-    review = ask
-    if developer:
-        installer.home_window = args.home_window or installer.home_window
-        if write.frontend == 'desktop' and not args.yes:
-            write.option(installer.home_window, 'Full-screen Home')
-
-            def review(question):
-                value = ask(question)
-                if value in ('fullscreen', 'popup'):
-                    installer.home_window = value
-                    return 'y'
-                return value
-        elif installer.home_window == 'fullscreen':
-            write('Full-screen Home')
-    if not args.yes and not prompts.confirm('Install these versions?', review, write, default=True):
-        return False
-    if developer:
-        installer.tv_info['home_window'] = installer.home_window
-    return True
+    return args.yes or prompts.confirm('Install these versions?', ask, write, default=True)
 
 
 def _run(args, ask, write, connect, secret, search, inspect, payload_root, check_updates):
@@ -483,7 +465,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
     remote = failure = None
     store, profile, phase, tv_info = state.Store(args.data_dir), None, 'select-tv', {'frontend':getattr(write,'frontend','console')}
     partial = False
-    saved_review = None
+    saved_review = beta_switch = None
     if args.command == 'trust-root-ssh':
         if args.non_interactive:
             write.command_outcome('owner-input-required', 'review-ssh-identity')
@@ -503,7 +485,11 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             manifest = package.verify_payload(payload)
             if args.root_variant == 'node012-beta':
                 from .root_runtime import select_payload
-                _, manifest = select_payload(payload, manifest)
+                from . import beta_removal
+                if beta_removal.available(manifest):
+                    manifest = dict(files=beta_removal.check(payload, manifest))
+                else:
+                    _, manifest = select_payload(payload, manifest)
             write(f"Embedded payload verified: {len(manifest['files'])} public files; no TV contacted.")
             return 0
         if args.migrate_home and (args.command != 'install' or args.edition == 'no-root'):
@@ -570,8 +556,6 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             tv_info['partial_profile_observation'] = True
             # Root status can stage support code and ordinary status may
             # reconcile receipts. Partial selection only admits SSH metadata.
-        if args.home_window and (profile['edition'] != 'no-root' or profile.get('connection')):
-            raise UserError('--home-window requires No-root installation with Developer Mode.')
         if args.tv_name is not None and profile['edition'] != 'root':
             raise UserError('--tv-name requires Root Edition.')
         desktop_install = desktop and args.command == 'install' and not args.non_interactive
@@ -586,6 +570,9 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             from .root_runtime import saved_operation_for_review
             phase = 'review-saved-operation'
             saved_review = saved_operation_for_review(store, profile)
+            from .beta_removal import continuation
+            if continuation(saved_review, profile):
+                beta_switch, saved_review = saved_review, None
             if saved_review:
                 guidance = 'An earlier operation is unresolved. Choose Review recovery options or run cytv recover with the original TV connection.'
                 if args.non_interactive:
@@ -832,6 +819,9 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 if not prompts.confirm('Reinstall Root using this installer', ask, write):
                     return 130
                 replacement_receipt = pending
+            if beta_switch and (saved_operation_for_review(store, profile) != beta_switch
+                                or store.saved_profile(profile) != profile):
+                raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
             if args.command == 'debloat':
                 from .root_runtime import require_idle
                 phase = 'debloat'
@@ -841,6 +831,16 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     raise UserError('An earlier operation is unresolved. Choose Review recovery options or run cytv recover with the original TV connection.',
                                     reason_code='pending-operation') from None
             recovering = False
+            migration_pin = None
+            guided = (args.command == 'install' and not args.migrate_no_root_from
+                      and not args.yes and not args.non_interactive and not args.reconnect_after_reset
+                      and not args.tv_name and profile['edition'] == 'no-root'
+                      and not profile.get('connection') and manifest.get('canonical_root') is True
+                      and manifest.get('unified_no_root') is True and not store.pending(profile)
+                      and not manifest.get('single_tile') and not partial)
+            if args.migrate_no_root_from or (guided and (store.device_path(profile) / 'known_hosts').is_file()):
+                from .no_root_migration import saved_connection
+                profile, migration_pin = saved_connection(store, profile)
             if args.command in ('migrate-root-startup', 'update-root') and store.saved_profile(profile) != profile:
                 raise UserError('Use the saved connection for this Clean Your TV installation.')
             if args.command == 'install' and profile['edition'] == 'no-root' and not store.pending(profile):
@@ -863,8 +863,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                                     reason_code='ssh-identity-unverified')
             else:
                 profile, recovering = store.connection_profile(
-                    profile, expected_pin=reinstall_step.pin if reinstall_step else removal_pin,
-                    **({'create': False} if read_only or args.command == 'update-root' else {}))
+                    profile, expected_pin=reinstall_step.pin if reinstall_step else migration_pin or removal_pin,
+                    **({'create': False} if read_only or migration_pin or args.command == 'update-root' else {}))
                 if reinstall_step:
                     profile = state.target(**dict(profile, root_variant=reinstall_step.variant))
             if args.check_root_activity:
@@ -880,7 +880,13 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     and (profile['edition'] == 'root' or profile.get('connection') == 'root-ssh')
                     and (store.pending(profile) or {}).get('recovery_protocol') == 'clean-removal-v1')):
                 profile = dict(profile, identity=str(args.identity.expanduser().resolve()))
-            if args.command=='uninstall':
+            from . import beta_removal
+            defer_beta = (profile.get('root_variant') == 'node012-beta' and beta_removal.available(manifest))
+            if defer_beta and args.command in ('uninstall', 'recover'):
+                saved = store.saved_profile(profile)
+                if not saved or saved.get('root_variant') != 'node012-beta':
+                    raise UserError('Use the installer for the installed Clean Your TV version.')
+            if args.command == 'uninstall' and not defer_beta:
                 # Resolve the original profile first. A fresh-ID build cannot
                 # service a legacy Beta goal, even if SSH would succeed.
                 if profile.get('root_variant') == 'node012-beta':
@@ -919,6 +925,9 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             checks.update('ssh', 'running')
             write('Connecting to the TV…')
             def connect_tv(pinned, directory=None, confirm=trust, *, finish_login=False):
+                if migration_pin and store.connection_profile(
+                        profile, expected_pin=migration_pin, create=False) != (profile, True):
+                    raise UserError('Use the original saved Developer Mode connection.')
                 if removal_pin is not None:
                     store.connection_profile(profile, expected_pin=removal_pin)
                 pairing = {'previous_host_key_type': old_key_type} if directory is not None else {}
@@ -946,7 +955,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         remote = reconnect(store, profile, lambda directory, confirm: connect_tv(False, directory, confirm),
                                            trust, old_pins)
                     else:
-                        remote = connect_tv(recovering or partial or read_only or args.command == 'update-root',
+                        remote = connect_tv(recovering or partial or read_only or defer_beta or bool(beta_switch) or args.command == 'update-root',
                                             finish_login=resume_login)
                     break
                 except Exception as error:
@@ -1011,14 +1020,37 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         diagnostics.save_result(write, store, args.command, profile, phase, tv_info,
                                                 checks=checks)
                 return 0
+            legacy = None
+            if not saved_review and not args.reconnect_after_reset:
+                legacy = beta_removal.prepare(remote, store, profile, payload, manifest, write, ask,
+                                              args.command, not args.non_interactive)
+            if beta_switch and legacy is None:
+                raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
+            if legacy is not None:
+                from .recovery import removal_plan, verified_removal_plan
+                phase = 'uninstall'
+                removed = legacy.uninstall_project()
+                evidence = legacy.tv_info.get('removal_evidence')
+                if removed.get('restart_required') is True:
+                    removal_plan(write, store, legacy.profile, state='waiting',
+                                 restart_observed=removed.get('restart_required') is True, evidence=evidence)
+                    return 0
+                if args.command != 'install':
+                    verified_removal_plan(write, legacy.profile, removed, evidence=evidence)
+                    diagnostics.save_result(write, store, args.command, legacy.profile, phase, legacy.tv_info,
+                                            checks=legacy.checks, status=removed)
+                    return 0
+                # A switch must still pass fresh package, routing and handoff checks.
             installer = Installer(remote, store, profile, payload, manifest, write, tv_info=tv_info, checks=checks)
             from . import package_identity as ids
             if package.ROOT_APP == ids.ROOT_HOME:
                 from .unified_no_root import require_current_owner
                 require_current_owner(installer, args.command)
+            from .no_root_observer import MIGRATION_FILES
             if (write.frontend == 'console' and not args.non_interactive
                     and (args.command == 'install' or saved_review)
-                    and (store.pending(profile) or {}).get('action') == 'install'):
+                    and (store.pending(profile) or {}).get('action') == 'install'
+                    and (store.pending(profile) or {}).get('maintenance') != MIGRATION_FILES):
                 write('An unfinished installation is being reviewed in Recovery. To request removal instead, exit recovery and run:')
                 command = 'cytv uninstall --edition ' + profile['edition']
                 if profile.get('connection') == 'root-ssh':
@@ -1047,6 +1079,24 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 home_pending = False
                 resume = False
                 pending = store.pending(profile)
+                assisted = None
+                if guided and not pending:
+                    from . import no_root_migration
+                    phase = 'install-packages'
+                    assisted = no_root_migration.assisted(installer, migration_pin, ask, write)
+                    if assisted is False:
+                        return 130
+                if args.migrate_no_root_from or assisted:
+                    if (pending or profile['edition'] != 'no-root' or profile.get('connection') == 'root-ssh'
+                            or manifest.get('canonical_root') is not True or manifest.get('unified_no_root') is not True):
+                        raise UserError('Use the current Desktop installer with the saved Developer Mode connection.')
+                    from . import no_root_migration
+                    phase = 'install-packages'
+                    if not assisted and not no_root_migration.start(installer, args.migrate_no_root_from, ask, write):
+                        return 130
+                    write('Home, Overlay and Helper are installed. Your settings were restored. Helper remains stopped.')
+                    diagnostics.save_result(write, store, args.command, profile, 'install-complete', tv_info, checks=checks)
+                    return 0
                 if profile['edition'] == 'root' and manifest.get('canonical_root') and not pending:
                     from . import unified_no_root
                     if args.migrate_home or profile.get('root_variant') or reinstall_step:
@@ -1055,15 +1105,16 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 if profile['edition'] == 'no-root' and manifest.get('unified_no_root') and not pending:
                     from . import unified_no_root
                     from .outcomes import START_HELPER, summary
-                    if args.home_window or args.migrate_home or args.tv_name or manifest.get('single_tile'):
+                    if args.migrate_home or args.tv_name or manifest.get('single_tile'):
                         raise UserError('Use the installer for the installed Clean Your TV version.')
                     phase = 'install-packages'
                     if not unified_no_root.install(installer, ask, write, args.yes):
                         return 130
-                    write(START_HELPER)
-                    if isinstance(write, ResultConsole):
-                        write.status_result({'setup_outcome': summary(tv_info.get('setup_outcome'))})
-                        write.command_outcome('owner-input-required', 'start-helper')
+                    if not tv_info.get('overlay_repaired'):
+                        write(START_HELPER)
+                        if isinstance(write, ResultConsole):
+                            write.status_result({'setup_outcome': summary(tv_info.get('setup_outcome'))})
+                            write.command_outcome('owner-input-required', 'start-helper')
                     diagnostics.save_result(write, store, args.command, profile, 'install-complete', tv_info, checks=checks)
                     return 0
                 if manifest.get('single_tile') and (reinstall_step or profile.get('root_variant')):
@@ -1627,6 +1678,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         debloat.offer_restore(remote, store, profile, ask, write)
                     result = installer.uninstall(full_project=True)
                 else:
+                    if (args.command == 'restore' and removal_operation is not None
+                            and profile['edition'] == 'no-root' and write.frontend == 'desktop'
+                            and not args.yes and not args.non_interactive):
+                        installer.confirm_restore_pairing = lambda: prompts.confirm('Try pairing again?', ask, write)
                     result = getattr(installer, args.command)()
                 if args.command == 'restore' and removal_operation is not None:
                     from .recovery import restored_for_uninstall

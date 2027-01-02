@@ -1,265 +1,275 @@
 {
   "schema": 1,
-  "version": "1.40.0",
+  "version": "1.41.0",
   "changes": [
     {
-      "pr": 1331,
-      "issues": [
-        1328
-      ],
-      "summary": "Offer separately confirmed WAM cache cleanup when webOS rejects codecache"
-    },
-    {
-      "pr": 1335,
-      "issues": [
-        1277
-      ],
-      "summary": "Keep full-screen Magic Home pending during a slow empty foreground transition"
-    },
-    {
-      "pr": 1339,
+      "pr": 1374,
       "issues": [],
-      "summary": "Speed up release checks and fail over queued ARM64 builds after seven minutes"
+      "summary": "Automate C3 popup, Helper status and issue draft checks"
     },
     {
-      "pr": 1341,
+      "pr": 1381,
       "issues": [],
-      "summary": "Keep Root Back from exposing the LG startup cover after wake"
+      "summary": "Serve only browser redirects on legacy GitHub Pages"
     },
     {
-      "pr": 1343,
-      "issues": [],
-      "summary": "Verify click.cytv feeds when opening the next cycle and notifying issues"
-    },
-    {
-      "pr": 1344,
-      "issues": [],
-      "summary": "Sync legacy Pages with verified v1.39.0 Homebrew catalogs"
-    },
-    {
-      "pr": 1348,
-      "issues": [],
-      "summary": "Trim Homebrew installation notes in README"
-    },
-    {
-      "pr": 1349,
+      "pr": 1383,
       "issues": [
-        1279
+        440
       ],
-      "summary": "Give slow Root configd replies more time by bounding retry cleanup"
+      "summary": "Recognize the W21U 03.34.90 Home handler for verified Root resume"
     },
     {
-      "pr": 1350,
+      "pr": 1385,
       "issues": [
-        1281
+        1384
       ],
-      "summary": "Distinguish Root boot recovery of an active filter from manual Off"
+      "summary": "Explain No-root install conflicts and preserve the reason in diagnostics"
     },
     {
-      "pr": 1351,
+      "pr": 1386,
       "issues": [
-        1280
+        1376
       ],
-      "summary": "Handle guardian pipe closure separately from Root emergency input loss"
+      "summary": "Recheck verified empty No-root directories before reinstall"
     },
     {
-      "pr": 1352,
+      "pr": 1387,
+      "issues": [
+        1382
+      ],
+      "summary": "Offer pairing during legacy No-root Home recovery before removal"
+    },
+    {
+      "pr": 1388,
+      "issues": [
+        1121
+      ],
+      "summary": "Retain launch regression evidence for webOS 6. The original window path is superseded by CARD and Overlay."
+    },
+    {
+      "pr": 1389,
+      "issues": [
+        133
+      ],
+      "summary": "Point interrupted C3 Root setup to the original desktop installer"
+    },
+    {
+      "pr": 1390,
+      "issues": [
+        1379
+      ],
+      "summary": "Retain cold-launch regression evidence for webOS 4. The original window path is superseded by CARD and Overlay."
+    },
+    {
+      "pr": 1391,
+      "issues": [
+        1227
+      ],
+      "summary": "Collect C3 Root input waits and Guardian health before first interaction"
+    },
+    {
+      "pr": 1392,
       "issues": [
         1189
       ],
-      "summary": "Recheck Root screensaver Preview after a shared status timeout"
+      "summary": "Measure C3 Root Preview registration after Back and OK"
     },
     {
-      "pr": 1353,
+      "pr": 1393,
       "issues": [
-        1179
+        143
       ],
-      "summary": "Keep a new No-root IR Home press when an earlier launch is refused during the IR delay"
+      "summary": "Verify webOS 5 Root removal recovery with original package IDs"
     },
     {
-      "pr": 1354,
+      "pr": 1394,
       "issues": [
-        1346
+        1280
       ],
-      "summary": "Recover source-backed CPython bytecode before the first Root launcher write"
+      "summary": "Capture matching Root controller and input evidence after a failed Home press"
     },
     {
-      "pr": 1355,
-      "issues": [
-        1347
-      ],
-      "summary": "Offer verified removal after a failed inline Root deployment"
-    },
-    {
-      "pr": 1356,
-      "issues": [
-        1229
-      ],
-      "summary": "Preserve a watched Live TV exit through a brief LG cover"
-    },
-    {
-      "pr": 1357,
-      "issues": [
-        1278
-      ],
-      "summary": "Report a missing Root rollback receipt before Updater reconciliation"
-    },
-    {
-      "pr": 1358,
-      "issues": [
-        1345
-      ],
-      "summary": "Verify completed pre-rename Root removal receipts before a fresh install"
-    },
-    {
-      "pr": 1359,
+      "pr": 1395,
       "issues": [
         949
       ],
-      "summary": "Keep unconfirmed No-root Home input evidence when switching from Restore to removal"
+      "summary": "Diagnose MVPD sources and verify missing Home references after No-root Restore"
     },
     {
-      "pr": 1360,
-      "issues": [
-        923
-      ],
-      "summary": "Preserve C1 Home reconnection when a lease poll times out during dispatch"
-    },
-    {
-      "pr": 1361,
-      "issues": [
-        1072
-      ],
-      "summary": "Honor the Root upload startup deadline when opening SSH sessions"
-    },
-    {
-      "pr": 1362,
-      "issues": [
-        1273
-      ],
-      "summary": "Restore Desktop storage estimates for the shared No-root Home and Helper pair"
-    },
-    {
-      "pr": 1363,
-      "issues": [
-        1264
-      ],
-      "summary": "Retry No-root startup immediately when LG Home appears during foreground backoff"
-    },
-    {
-      "pr": 1364,
+      "pr": 1396,
       "issues": [
         1185
       ],
-      "summary": "Check legacy Root Beta support before recording removal"
+      "summary": "Recover interrupted Root Beta uploads in the standard installer"
     },
     {
-      "pr": 1365,
+      "pr": 1397,
       "issues": [
-        875
+        1376
       ],
-      "summary": "Recheck late LG Home surfaces during webOS 6 Root removal"
+      "summary": "Move Home to CARD and Ribbon to a separate Overlay for Root and No-root"
     },
     {
-      "pr": 1366,
-      "issues": [
-        1084
-      ],
-      "summary": "Recheck No-root IR Home popup loss after a concurrent context reply"
-    },
-    {
-      "pr": 1367,
+      "pr": 1398,
       "issues": [],
-      "summary": "Shorten README and move setup details and TV reports to guides"
+      "summary": "Restore rejected Developer Mode migrations and move native Root and C1 to CARD and Overlay"
     },
     {
-      "pr": 1368,
-      "issues": [
-        687
-      ],
-      "summary": "Retry No-root IR Home when the LG ribbon persists over the original app"
-    },
-    {
-      "pr": 1369,
-      "issues": [
-        1079
-      ],
-      "summary": "Preserve a pending No-root Home relaunch after a stale webOS 5 fullscreen reply"
-    },
-    {
-      "pr": 1370,
-      "issues": [
-        892
-      ],
-      "summary": "Recover an interrupted standalone Root rollback after desktop recovery"
-    },
-    {
-      "pr": 1371,
+      "pr": 1399,
       "issues": [],
-      "summary": "Add Report a bug to Home settings with a prefilled GitHub draft and phone QR code"
+      "summary": "Retire old Home and Ribbon UI from CARD and Overlay delivery"
     },
     {
-      "pr": 1372,
+      "pr": 1400,
       "issues": [],
-      "summary": "Show six launcher previews and explain Root and No-root Setup in webOS catalogs"
+      "summary": "Verify the Root Overlay and signed No-root topology in RC preflight tests"
     },
     {
-      "pr": 1373,
+      "pr": 1401,
       "issues": [],
-      "summary": "Check the Report tab before Close in renewal navigation"
+      "summary": "Correct Windows migration fixture paths and first ARM64 worker read for RC2"
     },
     {
-      "pr": 1375,
+      "pr": 1402,
+      "issues": [],
+      "summary": "Verify the Overlay against the Home version in private System QA signing"
+    },
+    {
+      "pr": 1404,
       "issues": [
-        1232
+        1403
       ],
-      "summary": "Restore rapid No-root Home after direct Back and distinguish hidden Helper markers"
+      "summary": "Reduce redundant idle Helper reads on legacy webOS while the private request channel is absent. Partial fix for high CPU."
+    },
+    {
+      "pr": 1405,
+      "issues": [],
+      "summary": "Verify Ribbon through Overlay when webOS restricts installed app metadata"
+    },
+    {
+      "pr": 1406,
+      "issues": [],
+      "summary": "Use bundled Root registration checks, provide manual Homebrew version guidance and automate C3 emergency Home QA"
+    },
+    {
+      "pr": 1407,
+      "issues": [
+        1403
+      ],
+      "summary": "Helper: skip redundant request reads on 0775/0775 channels"
+    },
+    {
+      "pr": 1408,
+      "issues": [],
+      "summary": "Keep Ribbon clear of update dialogs, restore CARD focus, limit split Desktop Root to recovery and remove the verified No-root Overlay after Root"
+    },
+    {
+      "pr": 1410,
+      "issues": [],
+      "summary": "Record RC5 offline audit and remaining device acceptance gaps"
+    },
+    {
+      "pr": 1411,
+      "issues": [],
+      "summary": "Record C3 RC5 rollback refusal and retire the superseded build pin"
+    },
+    {
+      "pr": 1412,
+      "issues": [
+        1384
+      ],
+      "summary": "Recover No-root app discovery when launch points are unavailable"
+    },
+    {
+      "pr": 1413,
+      "issues": [
+        1382
+      ],
+      "summary": "Handle missing Helper presence API and keep built-in wallpaper selection responsive"
+    },
+    {
+      "pr": 1414,
+      "issues": [],
+      "summary": "Initialize Ribbon when the first TV inventory replaces every packaged tile"
+    },
+    {
+      "pr": 1415,
+      "issues": [],
+      "summary": "Restore retained input receipts and stabilize Ribbon probes and Root heartbeat reads"
+    },
+    {
+      "pr": 1416,
+      "issues": [],
+      "summary": "Freeze reviewed RC6 catalog hashes, Helper compatibility and QA inventory"
+    },
+    {
+      "pr": 1417,
+      "issues": [],
+      "summary": "Select verified v1.41.0 RC6 build 53263802230 attempt 1"
+    },
+    {
+      "pr": 1419,
+      "issues": [],
+      "summary": "Record focused C3 RC6 verification, rollback and remaining acceptance gaps"
+    },
+    {
+      "pr": 1420,
+      "issues": [],
+      "summary": "Record RC6 installer audit, physical C3 results and release acceptance"
     }
   ],
   "excluded": [],
-  "acceptance": "Maintainer accepted RC3 52941863897:2 on 2026-12-31 with limits in docs/history/qa-1.40.0.md. OLED55C3RLA 43.21.71 SDK 11.2.0, macOS ARM64. Signed No-root upgrade and rollback restored the pair, settings and pairing. N06 first Home missed on the published pair, later Home passed. H03 first Home passed. Desktop Root fresh install and wake verified. Desktop signed transition simulated offline only. 18 partial or blocked cases explicitly deferred. No physical input, mains, sound, phone or other-model certification.",
+  "acceptance": "RC6 53263802230:1, signed QA 53266397894. See docs/history/qa-1.41.0.md for hashes, nine archives, Android upgrade and OLED55C3RLA 43.21.71 SDK 11.2.0. Signed No-root update and rollback, both Setup installs, native Root, physical Home and Back, standby and mains tested. Wi-Fi needed reconnection after wake. Prolonged input wait not observed. Developer Mode and C1 unavailable. Maintainer accepted release with these gaps and will check Homebrew Root OTA and rollback after publication.",
   "build": {
-    "run_id": 52941863897,
-    "attempt": 2,
-    "source": "78ba8eb7cbdb5b4c1a9b6534f997f07e10bf33c7"
+    "run_id": 53263802230,
+    "attempt": 1,
+    "source": "c7167eab4eb97125790b8207b475614bb0e0eb1c"
   },
-  "acceptance_build": "52941863897:2",
+  "acceptance_build": "53263802230:1",
   "clean_pair_acceptance": {
-    "build": "52941863897:2",
-    "helper_sha256": "218724f571a9b8c312f07883ebe97e232286700b6d55953c31bdb7d1d08c7f56",
-    "home_sha256": "d7e6ec9594e67803498a033bb08b48b4c4e8e6d04a8d7d4b6c95430fdc5db2bf",
-    "rollback_home_sha256": "a6122104c332dc6e0093680422c4cfd305752332ed7c68a7eb755f13f0804e9a",
-    "rollback_helper_sha256": "548ef272ab52302669922f2a457009223d97a5b93738ae44084050830b8dbc3b",
+    "build": "53263802230:1",
+    "home_sha256": "cb0f86f32039b6fad7bb0a649bdcad298be426b38f74a8f536ab255bf793a60c",
+    "helper_sha256": "eb7c2c55125f52e98b1f15f20cf3c1d3cb7039c7157c4093310e5500a956347e",
+    "home_720p_sha256": "d923886498d0bbf464dcd8b857e807c5f7cff5ae72781b6b72b525c458f166ac",
+    "overlay_sha256": "a4f950d385862c54d1dccd53aef5e71e79a8e14d3a8306b23d8a16643bb4d9fe",
+    "overlay_720p_sha256": "f21ecb079070aa6c4c00c54cbc5ddcfdd5dd75f5a8c3e6a260832b3c6d96e7ed",
+    "rollback_home_sha256": "d7e6ec9594e67803498a033bb08b48b4c4e8e6d04a8d7d4b6c95430fdc5db2bf",
+    "rollback_helper_sha256": "218724f571a9b8c312f07883ebe97e232286700b6d55953c31bdb7d1d08c7f56",
     "signed_update": true,
     "rollback": true,
     "layout_preserved": true,
     "preferences_preserved": true,
     "pairing_preserved": true,
     "home_after_update": true,
-    "home_after_rollback": true
+    "home_after_rollback": true,
+    "evidence": "docs/history/qa-1.41.0.md, RC6 focused C3 QA N01 and N04. OLED55C3RLA, FHD payload. Classic, Russian UI, five-column grid and Home control retained. Restored published layout and running Helper. HD verified offline only."
   },
   "homebrew_acceptance": {
-    "build": "52941863897:2",
-    "approved": true,
+    "build": "53263802230:1",
+    "sha256": {
+      "get/apps.json": "ab1a4eef93320b74e78e674cd31686d5ff6839564afed08a0e6a86fd515dc36e",
+      "get/no-root.json": "28f26fb3f6113a7b1ad2ffbdddb113e270b74f01f8aa65a01e96d1fc8e82f7ef",
+      "get/no-root.png": "3282142c65852aafedced190f4ff97e89e1f9b08bbffb3870972e0803eb81b3e",
+      "get/root.json": "f6df22b2c944c3b5a6c996f027222ecd20bc20b3f379856f069389e1b963a6bb",
+      "get/root.png": "57fe30cd439a2b905ae43a4241fe8859a2a64aebc399add53e8c38560507bcb4",
+      "ipk/apps.json": "8f4645ce0631f0733ef43a2ae9ab2a03aa3399ad4b9a5eeca95278bc2df6df5d",
+      "ipk/helper.json": "cce2b47a42b0ea9aac05d8981042f9c3b02bb13f0abf0a1aaf6b62a9d347723f",
+      "ipk/helper.png": "b72fdc63846a3579222a55c0dfbf1000620762c36d8e3ddf33eeb69692b47bdf",
+      "ipk/home.json": "af4478b3ad49f76df4dff3e31a6e6744a00f240bcc249462f2c27099b1f75bb4",
+      "ipk/home.png": "3a27a4e07cd7924612d8d95b6afd6e5d504215b2607094f96200571aea57e342",
+      "ipk/overlay.json": "f60fa061889070f5de82691ff53a6e71f88e08ddaffe4603d887e84da4c88e10",
+      "ipk/overlay.png": "779c93ba0a36c3b945db1466dfeade5dd19beaed63ffe61567d1d30818ff7e4b",
+      "packages/click.cytv.helper_0.12.0_arm.ipk": "eb7c2c55125f52e98b1f15f20cf3c1d3cb7039c7157c4093310e5500a956347e",
+      "packages/click.cytv.home_1.31.0_all.ipk": "cb0f86f32039b6fad7bb0a649bdcad298be426b38f74a8f536ab255bf793a60c",
+      "packages/click.cytv.installer_1.0.8_all.ipk": "cdaed3691ff28fbb9de55c9f2b7ef5e9788e4a3c7b32bd3eedd87a43bf081cc0",
+      "packages/click.cytv.overlay_1.31.0_all.ipk": "a4f950d385862c54d1dccd53aef5e71e79a8e14d3a8306b23d8a16643bb4d9fe",
+      "packages/click.cytv.setup_1.0.10_all.ipk": "7cd7f18ac98f268882798d0df082b7d885228a91f3e8f299fa7cb0c6acc98651"
+    },
     "root_setup": true,
     "no_root_setup": true,
-    "sha256": {
-      "get/apps.json": "7222c5f665704e16a46567c6e69fd9f2707f7dbfe53d8dbf5657fd1b125fa8c6",
-      "get/no-root.json": "0f47f15398fd15f9b2f795a75a16d7c8c2279d25cddf66fd4d0dcaf124092d15",
-      "get/no-root.png": "3282142c65852aafedced190f4ff97e89e1f9b08bbffb3870972e0803eb81b3e",
-      "get/root.json": "ff59e7d7fc7e33691d68a0f0a1b4129fc0963c71d7b7a3228dcb98b6aa33e7a8",
-      "get/root.png": "57fe30cd439a2b905ae43a4241fe8859a2a64aebc399add53e8c38560507bcb4",
-      "ipk/apps.json": "ff6642ddd7516a29af73d7087d687f4de9ab8f1bb3d1b3be4e8f107e11ce3262",
-      "ipk/helper.json": "faced5d55a9f500e0123c1a6c2dd5510cc045f1e77c143bd1745318974fa1ee2",
-      "ipk/helper.png": "b72fdc63846a3579222a55c0dfbf1000620762c36d8e3ddf33eeb69692b47bdf",
-      "ipk/home.json": "05b6ec3ea77cb483ff80f8cdfd1d1c1c60a30769b525c8079afc3fa74cbf4398",
-      "ipk/home.png": "3a27a4e07cd7924612d8d95b6afd6e5d504215b2607094f96200571aea57e342",
-      "packages/click.cytv.helper_0.11.32_arm.ipk": "218724f571a9b8c312f07883ebe97e232286700b6d55953c31bdb7d1d08c7f56",
-      "packages/click.cytv.home_1.30.0_all.ipk": "d7e6ec9594e67803498a033bb08b48b4c4e8e6d04a8d7d4b6c95430fdc5db2bf",
-      "packages/click.cytv.installer_1.0.7_all.ipk": "96f6ee0f5ee4d905cff34838314a68fc342fb33193777b819e5529691574ad2b",
-      "packages/click.cytv.setup_1.0.9_all.ipk": "96f5c5763cf69f27f6e3540f587b590aede44ad28aff20d3c4c153c547f9bb6f"
-    },
-    "human_review": "Maintainer explicitly approved the 14 pinned catalog files and both Setup packages for RC3 52941863897:2 on 2026-12-31.",
-    "hardware_acceptance": "Project OLED55C3RLA 43.21.71 SDK 11.2.0, macOS ARM64 and network remote. Root Setup 1.0.7 installed, Chooser, Home, Setup removal and restart verified. Empty foreground after first Back accepted. Supported cleanup passed. No-root Setup 1.0.9 checklist, permissions, pairing, first Home, Stop and Start passed. Active launcher loss simulated only. See docs/history/qa-1.40.0.md."
+    "approved": true,
+    "human_review": "Maintainer expressly approved publication of all 17 pinned Homebrew files for RC6 build 53263802230:1 on 2027-01-02. Root OTA verification follows publication.",
+    "hardware_acceptance": "docs/history/qa-1.41.0.md, RC6 focused C3 QA H01 and H02. Local pinned Setup checks and recovery on OLED55C3RLA. No signed Root update or public delivery inferred."
   }
 }

@@ -315,8 +315,6 @@
         params: params || {}
       },
       function (n) {
-        if (window.RibbonPopup && n.returnValue === true)
-          window.RibbonPopup.hide();
         if (fromTile && n.returnValue === true) recordTileLaunch(appId);
         if (homeWindow && n.returnValue === true)
           homeWindow.dismiss(launchToken);
@@ -568,57 +566,6 @@
     editHint.hidden = !tileEditMode;
     if (tileEditMode) editHint.textContent = tr('OK Pick up   ·   Back Exit');
   }
-  // The canonical Home owns the layout. The service-free popup gets only the
-  // visible tiles for this presentation, never the updater profile.
-  function ribbonSnapshot() {
-    return {
-      cards: orderedApps().map(function (app) {
-        return app.input
-          ? [app.id, app.title, app.input.source]
-          : [app.id, app.title];
-      }),
-      showAddApp: library.showAddApp()
-    };
-  }
-  function saveRibbonOrder(ids, hidden) {
-    if (moveState || pickerOpen || undoState) return false;
-    try {
-      library.save(ids, hidden || library.hidden());
-    } catch (_) {
-      return false;
-    }
-    rebuild(tiles[focusedTile] && tiles[focusedTile].app.id);
-    return true;
-  }
-  function hideRibbonTile(id) {
-    var order = library.visible().map(function (app) {
-      return app.id;
-    });
-    var index = order.indexOf(id);
-    if (index < 0) return null;
-    order.splice(index, 1);
-    if (!saveRibbonOrder(order, library.hidden().concat(id))) return null;
-    // Undo belongs only to the next popup session. Preserve all other hidden
-    // cards and reject a restore if another editor changed the manual order.
-    return function () {
-      var hidden = library.hidden();
-      var current = library.visible().map(function (app) {
-        return app.id;
-      });
-      if (
-        hidden.indexOf(id) < 0 ||
-        JSON.stringify(current) !== JSON.stringify(order)
-      )
-        return false;
-      current.splice(index, 0, id);
-      return saveRibbonOrder(
-        current,
-        hidden.filter(function (appId) {
-          return appId !== id;
-        })
-      );
-    };
-  }
   function focusRibbonTile(id, slot) {
     for (var i = 0; i < tiles.length; i++) {
       if (!tiles[i].add && tiles[i].app.id === id) {
@@ -654,8 +601,6 @@
     }
   }
   function orderedApps() {
-    if (window.RibbonPopup && window.RibbonPopup.layout)
-      return window.RibbonPopup.cards(library);
     return tileEditMode
       ? library.visible()
       : library.ordered(layoutGeometry.dock ? columnCount : 0);
@@ -691,11 +636,7 @@
       fragment.appendChild(tile.el);
     });
     if (tileEditMode && !tiles.length) setTileEditMode(false);
-    if (
-      window.RibbonPopup && window.RibbonPopup.layout
-        ? window.RibbonPopup.layout.showAddApp
-        : library.showAddApp()
-    ) {
+    if (library.showAddApp()) {
       var el = document.createElement('div');
       el.className = 'item add-app ctv-tile';
       el.setAttribute('role', 'button');
@@ -751,8 +692,7 @@
     if (item.add) {
       openPicker();
     } else if (item.app.input) {
-      var input =
-        library.input(item.app.id) || (window.RibbonPopup && item.app.input);
+      var input = library.input(item.app.id);
       if (input) launchApp(input.appId, input.label);
     } else if (item.app.id === 'airplay') {
       callLuna(
@@ -834,11 +774,7 @@
     if (!item || item.add || moveState || pickerOpen || undoState) {
       return;
     }
-    if (
-      !window.RibbonPopup &&
-      library.usageSorted() &&
-      orderTiles(library.visible())
-    ) {
+    if (library.usageSorted() && orderTiles(library.visible())) {
       layoutTiles();
     }
     moveState = {
@@ -941,29 +877,6 @@
     var item = moveState.item,
       snapshot = moveState.snapshot.slice(),
       resumeEdit = tileEditMode;
-    if (window.RibbonPopup) {
-      var state = moveState;
-      var neighbors = snapshot.filter(function (tile) {
-        return !tile.add;
-      });
-      var index = neighbors.indexOf(item);
-      var neighbor = neighbors[index + 1] || neighbors[index - 1];
-      state.saving = true;
-      window.RibbonPopup.saveLayout(
-        callLuna,
-        { hide: item.app.id },
-        function (accepted) {
-          if (moveState !== state) return;
-          endMoving(false);
-          window.RibbonPopup.refresh(
-            accepted && neighbor ? neighbor.app.id : item.app.id
-          );
-          if (accepted) offerUndo({ id: item.app.id });
-          else showToast(tr("Couldn't save changes. Please try again."));
-        }
-      );
-      return;
-    }
     var oldHidden = library.hidden();
     var previous = tiles.slice();
     tiles = tiles.filter(function (tile) {
@@ -1017,21 +930,6 @@
   function undoHide() {
     if (!undoState || undoState.saving) return;
     var undo = undoState;
-    if (window.RibbonPopup) {
-      undo.saving = true;
-      window.RibbonPopup.saveLayout(
-        callLuna,
-        { undo: true },
-        function (accepted) {
-          if (undoState !== undo) return;
-          dismissUndo();
-          window.RibbonPopup.refresh(undo.id);
-          if (!accepted)
-            showToast(tr("Couldn't restore app. Please try again."));
-        }
-      );
-      return;
-    }
     try {
       library.save(undo.ids, undo.hidden);
       dismissUndo();
@@ -1373,10 +1271,6 @@
     };
   }
   function openPicker() {
-    if (window.RibbonPopup) {
-      window.RibbonPopup.openHome(callLuna, { ribbonEdit: null });
-      return;
-    }
     if (moveState || pickerOpen) {
       return;
     }
@@ -3040,10 +2934,6 @@
     return inputRows.length;
   }
   function activateTopButton(index, okHeld) {
-    if (window.RibbonPopup && index === 2) {
-      window.RibbonPopup.openHome(callLuna, { ribbonSettings: true });
-      return;
-    }
     if (tileEditMode) setTileEditMode(false);
     0 === index
       ? (function () {
@@ -3154,32 +3044,6 @@
       focusTile(index));
   }
   function finishMoving(commit) {
-    if (commit && window.RibbonPopup) {
-      if (moveState.saving) return;
-      var state = moveState;
-      state.saving = true;
-      window.RibbonPopup.saveLayout(
-        callLuna,
-        { ids: screenIds() },
-        function (accepted) {
-          if (moveState !== state) return;
-          state.saving = false;
-          if (!accepted)
-            showToast(tr("Couldn't save changes. Please try again."));
-          endMoving(accepted);
-          if (
-            JSON.stringify(screenIds()) !==
-            JSON.stringify(
-              orderedApps().map(function (app) {
-                return app.id;
-              })
-            )
-          )
-            window.RibbonPopup.refresh(state.item.app.id);
-        }
-      );
-      return;
-    }
     if (commit && !saveScreen()) return;
     endMoving(commit);
   }
@@ -3688,13 +3552,6 @@
     if ('shelf' === focusZone && shelfTiles[focusedShelf] && inputPreview)
       inputPreview.focus(shelfTiles[focusedShelf].input);
   });
-  if (window.RibbonPopup) {
-    if (window.RibbonPopup.bindSession)
-      window.RibbonPopup.bindSession(callLuna);
-    window.RibbonPopup.refresh = function (id) {
-      rebuild(id || (tiles[focusedTile] && tiles[focusedTile].app.id));
-    };
-  }
   initializeApps();
   renderShelf();
   if (inputSources) {

@@ -44,7 +44,7 @@ Browser previews with simulated TV data. [Browse and install themes](docs/THEMES
 ## Download and install
 
 <!-- release:downloads -->
-Current stable release: **[v1.40.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.40.0)** — [release notes](docs/RELEASE-1.40.0.md).
+Current stable release: **[v1.41.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.41.0)** — [release notes](docs/RELEASE-1.41.0.md).
 <!-- /release:downloads -->
 
 [![Download Windows x64 graphical installer — GUI ZIP](assets/brand/downloads/windows.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-windows-x64-desktop.zip)
@@ -71,6 +71,9 @@ Current stable release: **[v1.40.0](https://github.com/Razdva122/clean-your-tv-l
 On your TV, open **Homebrew Channel → Settings → Add repository** and enter <https://cytv.click/get/apps.json>.
 
 Choose **CYTV No-root Setup** for Developer Mode (webOS 4.0+) or **CYTV Root Setup** for a rooted TV.
+For a fresh No-root installation, follow Setup’s list. Install **Home**, **Overlay** if listed, then **Helper**.
+If you already use the two-component setup, keep Home and Helper together. Do not add Overlay manually.
+
 [Homebrew installation and troubleshooting](homebrew/README.md)
 
 <a id="remote-control-guide"></a><a id="resume-after-an-emergency-exit"></a>
@@ -99,12 +102,12 @@ Also for LG webOS: [PlxNative](https://github.com/GLinnik21/plx-native), an unof
 <!-- release:components -->
 | Component | Stable version |
 | --- | --- |
-| cytv installer | 0.34.0 |
-| Home | 1.30.0 |
-| Home Helper | 0.11.32 |
-| Root edition | 0.34.3 |
-| Both edition Updaters | 0.6.22 |
-| Android installer / versionCode | 0.31.0 / 70 |
+| cytv installer | 0.35.0 |
+| Home | 1.31.0 |
+| Home Helper | 0.12.0 |
+| Root edition | 0.35.0 |
+| Both edition Updaters | 0.6.23 |
+| Android installer / versionCode | 0.32.0 / 71 |
 <!-- /release:components -->
 
 </details>

@@ -54,11 +54,11 @@ class GraphicsTests(unittest.TestCase):
     def test_compositor_output_protocol(self):
         import subprocess
         from pathlib import Path
-        from cytv import popup_output
+        from cytv import compositor_output
         subprocess.run(['node', str(Path(__file__).with_name('popup-output.cjs'))],
-                       input=popup_output.PROGRAM.encode(), check=True, timeout=15)
+                       input=compositor_output.PROGRAM.encode(), check=True, timeout=15)
 
-    def test_unknown_popup_output_keeps_hd_and_redacts_raw_data(self):
+    def test_unknown_compositor_output_keeps_hd_and_redacts_raw_data(self):
         from cytv import diagnostic_context, graphics
         for reply in ['1280x720', '1920x1080 extra', 'secret', '1920x1080\n', None, TimeoutError(), OSError(), RuntimeError()]:
             with self.subTest(reply=reply):
@@ -68,10 +68,10 @@ class GraphicsTests(unittest.TestCase):
                 else:
                     remote.run.return_value = reply
                 info = {}
-                self.assertEqual(graphics.popup_resolution('1280x720', {'edition': 'no-root'}, remote, info), '1280x720')
-                self.assertEqual(info['popup_output'], '1280x720' if reply == '1280x720' else 'unavailable')
-                self.assertEqual(diagnostic_context.tv_summary(info)['popup_output'], info['popup_output'])
-        self.assertEqual(diagnostic_context.tv_summary({'popup_output': 'secret'})['popup_output'], 'unknown')
+                self.assertEqual(graphics.compositor_resolution('1280x720', {'edition': 'no-root'}, remote, info), '1280x720')
+                self.assertEqual(info['compositor_output'], '1280x720' if reply == '1280x720' else 'unavailable')
+                self.assertEqual(diagnostic_context.tv_summary(info)['compositor_output'], info['compositor_output'])
+        self.assertEqual(diagnostic_context.tv_summary({'compositor_output': 'secret'})['compositor_output'], 'unknown')
 
 
 if __name__ == '__main__': unittest.main()

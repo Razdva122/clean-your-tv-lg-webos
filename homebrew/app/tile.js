@@ -10,7 +10,6 @@
   var opened = false;
   var rootLaunch = false;
   var accepted = false;
-  var popup = '';
   var handoff;
   var returned;
   var relaunch;
@@ -59,7 +58,6 @@
     relaunch = null;
     opened = true;
     rootLaunch = accepted = false;
-    popup = '';
     var request = ++generation;
     var bound = root.CYTVTileEdition;
     var edition = valid(bound) ? bound : saved(storageKey);
@@ -107,15 +105,10 @@
         root.localStorage.setItem(storageKey, edition);
       } catch (_) {}
       accepted = true;
-      if (popup) {
-        if (popup === 'returned') onReturn();
-        return;
-      }
       if (!doc.hidden) {
         busy = true;
         handoff = setTimeout(function () {
           busy = false;
-          // An accepted popup can leave the tile visible without a focus event.
           if (!doc.hidden) showControls();
         }, 5000);
       }
@@ -158,7 +151,7 @@
     );
   }
   function onReturn() {
-    // A deliberate tile launch can follow visibility/focus in the same turn.
+    // A deliberate tile launch can follow visibility in the same turn.
     clearTimeout(returned);
     returned = setTimeout(function () {
       if (busy || doc.hidden) return;
@@ -167,26 +160,9 @@
       else showControls();
     }, 300);
   }
-  // Root Home can take focus as a POPUP over the still-visible tile CARD.
-  // Never dismiss the card under the popup or infer success from blur alone.
-  root.addEventListener('blur', function () {
-    if (!rootLaunch || doc.hidden) return;
-    clearTimeout(returned);
-    popup = 'away';
-    if (accepted) {
-      clearTimeout(handoff);
-      busy = false;
-    }
-  });
-  root.addEventListener('focus', function () {
-    if (popup !== 'away' || doc.hidden) return;
-    popup = 'returned';
-    if (accepted) onReturn();
-  });
   doc.addEventListener('visibilitychange', function () {
     if (doc.hidden) {
       stopHandoff();
-      popup = '';
     } else if (!busy) onReturn();
   });
   doc.addEventListener('webOSRelaunch', open);

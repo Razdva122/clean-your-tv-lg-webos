@@ -114,7 +114,7 @@ included. Android physical-phone and live phone-to-TV acceptance remain unverifi
    Root: use existing root credentials and verify the SSH identity.
 5. Keep the TV on until installation and verification finish.
 
-No-root installs Home and Home Helper, configures pairing/startup and starts
+No-root installs Home, Overlay and Home Helper, configures pairing/startup and starts
 Helper. Root with System Profile installs Home and Root Updater and prepares
 the rollback baseline. Experimental compositor Home uses its own recovery
 support. Root verifies setup before activating Home. If you choose Home

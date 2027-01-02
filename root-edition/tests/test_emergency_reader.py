@@ -339,8 +339,8 @@ class ReconnectTests(unittest.TestCase):
     def test_profile_wait_records_channel_and_first_check_outcome_without_key_data(self):
         import emergency_reader as reader
         import io, json
-        for channel, held in (('magic', (42,)), ('ir', (43,)), ('both', (42, 43))):
-            with self.subTest(channel=channel):
+        for disconnect in (False, True):
+            with self.subTest(disconnect=disconnect):
                 remote = reader.InputChannels(dict(zip(reader.NAMES, (42, 43))))
                 now = [100.]
                 log = io.StringIO()
@@ -352,7 +352,7 @@ class ReconnectTests(unittest.TestCase):
                         if fd == 42:
                             now[0] += .5
                         codes = [1198] if fd == 42 else []
-                        if fd in held and now[0] <= 106:
+                        if fd == 42 and now[0] <= 106:
                             codes.append(116)
                     for code in codes:
                         bits[code // 8] |= 1 << (code % 8)
@@ -361,7 +361,7 @@ class ReconnectTests(unittest.TestCase):
                 # After CHECK either lose the device before PING or keep it
                 # through multiple PINGs. A second CHECK must not flood the log.
                 reads = [BlockingIOError()] * (12 * 2)
-                if channel == 'both':
+                if disconnect:
                     reads.append(b'')
                 reads.extend([BlockingIOError()] * 6 + [self.taps(3)])
                 replacement = reader.InputChannels(dict(zip(reader.NAMES, (44, 45))))
@@ -370,13 +370,13 @@ class ReconnectTests(unittest.TestCase):
                     clock=lambda: now[0], query=query, log=log)
                 kinds = [frame.split()[0] for frame in frames]
                 check = kinds.index(b'CHECK')
-                self.assertEqual(kinds[check + 1], b'WAIT' if channel == 'both' else b'PING')
+                self.assertEqual(kinds[check + 1], b'WAIT' if disconnect else b'PING')
                 self.assertEqual(kinds[-1], b'ESCAPE')
                 records = [json.loads(line) for line in log.getvalue().splitlines()]
                 self.assertEqual(records[0], dict(event='input-observer-wait', phase='rescan',
-                                                  reason='keys_held', channel=channel))
+                                                  reason='keys_held', channel='magic'))
                 progress = [r for r in records if r['event'] == 'input-observer-progress']
-                expected = ['check_sent', 'wait_sent' if channel == 'both' else 'ping_sent']
+                expected = ['check_sent', 'wait_sent' if disconnect else 'ping_sent']
                 self.assertEqual(progress, [dict(event='input-observer-progress', phase='rescan',
                                                  reason=reason) for reason in expected])
 

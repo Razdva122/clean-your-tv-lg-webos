@@ -30,10 +30,11 @@ STOCK = 'com.webos.app.home'
 LIVE_TV = 'com.webos.app.livetv'
 # Identical stock short-Home handler in LG W20P and W20H firmware 04.64.00.
 WEBOS5_RIBBON_SYSTEM_UI_SHA256 = 'c61f1a202c8237eeb9ad51fa49b26f23d21d39af9aa5639a69e5a1c504585e67'
-# Direct Home-key dispatch replayed on LG W21 firmware (#687, #954).
+# Direct Home-key dispatch replayed on LG W21 firmware (#687, #954, #440).
 W21_SYSTEM_UI_SHA256 = frozenset({
     'abbe33ff0b1bc44126f7115cdb51cb7bd5c5d51066504f61a15a19913010e3db',
     '3e6a31ecb65cac7a55adb38ae5c6ceed96675a13d2ae18212a825ccebc0d5743',
+    'c2f58455b1f5255171ede3fe0d27b372f41aa3fef45829376ecc16910f1067df',  # LM21U 03.34.90
 })
 # W23O build 2604 sends homeKey directly to LG Home (issue 133).
 C3_SYSTEM_UI_SHA256 = 'dcd028507bfe9c81061aa70141c34a6ade08bac68fe9cc0dbb6771db7cf5e4b3'
@@ -856,6 +857,9 @@ class HomeReconnecting(ValueError):
 def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False, boot_restore=False):
     helper = binary(root, uid, capabilities=True) if args == ['--capabilities'] else binary(root, uid)
     env={'PATH':'/usr/bin:/bin','LANG':'C'}
+    if len(args)==2 and args[0]=='--home':
+        # Only the physical Home broker may choose a standalone Overlay.
+        env['CYTV_LIFECYCLE_CARD']='1'
     if boot_restore:
         env['CYTV_BOOT_RESTORE']='1'
         try:
@@ -1668,7 +1672,8 @@ def enable_locked(root,uid,seconds, *, session=None, resume_token=None, prior_se
         elif adapter is None:
             observer_args.append('--reconnect-on-disconnect')
         observer=subprocess.Popen(observer_args,
-            pass_fds=(input_write,),stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True,close_fds=True)
+            pass_fds=(input_write,),stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True,close_fds=True,
+            env=dict(os.environ, CYTV_INPUT_TRANSACTION=token))
         children.append(observer)
         os.close(input_write); fds.remove(input_write)
         if recover_input and resume_token is None:
@@ -2023,22 +2028,33 @@ def watch(token,control,ready,root=STATE,uid=0):
          '{"subscribe":true}'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
     os.set_blocking(control,False)
     policy=ReturnPolicy(token); buffer=b''; initialized=False; armed=False; started=time.monotonic()
+    phase = 'subscription'
     def send(data):
         if os.write(control,data)!=len(data): raise ValueError('Partial controller health write')
 
     def controller_proof():
+        nonlocal phase
+        phase = 'intent'
         intent=read_intent(root,uid)
         if intent['token']!=token or intent['phase'] not in ('starting','active','trial'):
             raise ValueError('Lifecycle intent inactive')
-        proof=validate_native(native(['--status'],root,uid,timeout=.3))
+        phase = 'native-status'
+        try:
+            proof=validate_native(native(['--status'],root,uid,timeout=.3))
+        except subprocess.TimeoutExpired:
+            phase = 'native-status-timeout'
+            raise
         live=proof['token']==token and proof['healthy'] and not proof['stopped']
+        phase = 'filter-read'
         schema = selection(root,uid)['schema']
         if (schema == 3 and not controller_filter_present(root,uid,token)
                 or schema in (4, 5) and not filter_present(root,uid,timeout=.5)):
+            phase = 'filter-missing'
             raise ValueError('Volatile compositor filter lost; explicit Enable required')
         return intent, proof, live
 
     def supervised_return(intent, proof):
+        nonlocal phase
         # --home can wait for effect.lock and SAM beyond the two-second
         # CONTROL lease. Keep the controller responsible for every pulse.
         # Only the existing native barrier may dispatch the single launch.
@@ -2049,6 +2065,7 @@ def watch(token,control,ready,root=STATE,uid=0):
             launch = worker.submit(launch_return, root, uid, token)
             while not wait([launch], timeout=.25).done:
                 current, status, live = controller_proof()
+                phase = 'home-return'
                 if (time.monotonic() >= deadline or current != intent
                         or status['guardian_pid'] != proof['guardian_pid']
                         or not (live or status['token'] == token and status['state'] == 'reconnecting')
@@ -2069,6 +2086,7 @@ def watch(token,control,ready,root=STATE,uid=0):
                 raise ValueError('Controller readiness write failed')
             os.close(ready); ready=None; initialized=True
         while child is None or child.poll() is None:
+            phase = 'subscription'
             now=time.monotonic()
             if not initialized and now-started>5: raise ValueError('Lifecycle subscription timeout')
             if child is None:
@@ -2096,7 +2114,9 @@ def watch(token,control,ready,root=STATE,uid=0):
             if live: armed=True
             recovering = proof['token']==token and proof['state']=='reconnecting'
             if not live and not recovering and (armed or time.monotonic()-started>8):
+                phase = 'inactive'
                 raise ValueError('Controller token inactive')
+            phase = 'heartbeat'
             send(b'PING\n')
             if recovering:
                 policy.pending=None
@@ -2104,6 +2124,7 @@ def watch(token,control,ready,root=STATE,uid=0):
                 policy.pending=None
                 generation=policy.generation
                 changed=lambda: generation!=policy.generation or bool(buffer.strip()) or bool(select.select([child.stdout],[],[],0)[0])
+                phase = 'home-return'
                 if return_ready(root,uid,token,changed):
                     send(b'PING\n')
                     try:
@@ -2115,10 +2136,15 @@ def watch(token,control,ready,root=STATE,uid=0):
                         if (intent['phase'] != 'active' or not intent['enabled']
                                 or wait.guardian_pid != proof['guardian_pid']):
                             raise
+        phase = 'subscription'  # The lifecycle child exited.
     finally:
         try: send(b'LOST\n')
         except OSError: pass
         os.close(control)
+        try:
+            print(json.dumps({'event':'controller-exit', 'token':token, 'phase':phase}), flush=True)
+        except OSError:
+            pass
         if ready is not None: os.close(ready)
         if child is not None:
             if child.poll() is None: child.terminate()

@@ -8,6 +8,8 @@ const {
   signSystemCandidate
 } = require('../../scripts/sign-system-candidate.cjs');
 const { verify } = require('../../system-updater/engine-policy');
+const split = process.argv[2] === '--single-tile';
+const schema = split ? 2 : 1;
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048
 });
@@ -50,9 +52,12 @@ function saveProvenance() {
 }
 function component(name, application, version, suffix) {
   const kind = application ? 'ipk' : 'infrastructure';
-  const file = application
-    ? application + '_' + version + suffix + '_all.ipk'
-    : 'root-infrastructure_' + version + suffix + '.tar.gz';
+  const file =
+    application === 'click.cytv.helper'
+      ? application + '_' + version + '_arm.ipk'
+      : application
+        ? application + '_' + version + suffix + '_all.ipk'
+        : 'root-infrastructure_' + version + suffix + '.tar.gz';
   return {
     name,
     version,
@@ -74,70 +79,87 @@ try {
       const isRoot = edition === 'root';
       const appSuffix = suffix ? '_720p' : '';
       releases[edition + suffix] = {
-        schema: 1,
+        schema,
         edition,
         release,
         notes,
-        supervisor: 2,
-        minimumSupervisorVersion: isRoot ? '1.2.10' : '1.2.11',
-        components: isRoot
-          ? [
-              component(
-                'root',
-                'com.cleanyourtv.root.preview',
-                '0.21.1',
-                appSuffix
-              ),
-              component(
-                'root-updater',
-                'com.cleanyourtv.root.updater',
-                '0.6.1',
-                ''
-              ),
-              component('root-infrastructure', null, '0.21.1', appSuffix)
-            ]
-          : [
-              component('home', 'com.gathin.tvhome', '1.20.1', appSuffix),
-              component('helper', 'com.local.nativehome', '0.9.0', ''),
-              component('updater', 'com.cleanyourtv.updater', '0.6.1', '')
-            ]
+        supervisor: split ? 4 : 2,
+        minimumSupervisorVersion: split
+          ? '1.2.13'
+          : isRoot
+            ? '1.2.10'
+            : '1.2.11',
+        components: split
+          ? isRoot
+            ? [
+                component('root', 'click.cytv.root.home', '0.21.1', appSuffix),
+                component('root-infrastructure', null, '0.21.1', appSuffix)
+              ]
+            : [
+                component('overlay', 'click.cytv.overlay', '1.20.1', appSuffix),
+                component('home', 'click.cytv.home', '1.20.1', appSuffix),
+                component('helper', 'click.cytv.helper', '0.9.0', '')
+              ]
+          : isRoot
+            ? [
+                component(
+                  'root',
+                  'com.cleanyourtv.root.preview',
+                  '0.21.1',
+                  appSuffix
+                ),
+                component(
+                  'root-updater',
+                  'com.cleanyourtv.root.updater',
+                  '0.6.1',
+                  ''
+                ),
+                component('root-infrastructure', null, '0.21.1', appSuffix)
+              ]
+            : [
+                component('home', 'com.gathin.tvhome', '1.20.1', appSuffix),
+                component('helper', 'com.local.nativehome', '0.9.0', ''),
+                component('updater', 'com.cleanyourtv.updater', '0.6.1', '')
+              ]
       };
     }
   }
   const file = 'system-engine_1.2.11.tar.gz';
   const engine = {
     version: '1.2.11',
-    bootstrap: 1,
+    bootstrap: schema,
     minimumNode: 8,
     minimumPython: '3.9.0',
     ...write(file, Buffer.from('exact engine'))
   };
-  const catalog = { schema: 1, engine, releases };
+  const catalog = { schema, engine, releases };
+  const sign = () =>
+    signSystemCandidate(area, privateKey, publicKey, [], schema);
   write('system-manifests.json', releases);
   write('system-bootstrap-manifest.json', catalog);
   saveProvenance();
   fs.writeFileSync(path.join(area, file), 'changed');
-  assert.throws(
-    () => signSystemCandidate(area, privateKey, publicKey),
-    /asset/
-  );
+  assert.throws(sign, /asset/);
   assert.equal(
-    fs.existsSync(path.join(area, 'system-bootstrap-v1.json')),
+    fs.existsSync(path.join(area, 'system-bootstrap-v' + schema + '.json')),
     false
   );
   write(file, Buffer.from('exact engine'));
   saveProvenance();
   provenance.preliminary = true;
   saveProvenance();
-  assert.throws(
-    () => signSystemCandidate(area, privateKey, publicKey),
-    /provenance/
-  );
+  assert.throws(sign, /provenance/);
   delete provenance.preliminary;
+  if (split) {
+    provenance.versions.home = '1.20.2';
+    saveProvenance();
+    assert.throws(sign, /component version mismatch/);
+    provenance.versions.home = '1.20.1';
+  }
   saveProvenance();
-  const envelope = signSystemCandidate(area, privateKey, publicKey);
-  assert.deepEqual(verify(envelope, publicKey), catalog);
-  assert.throws(() => signSystemCandidate(area, privateKey, publicKey));
+  const envelope = sign();
+  assert.deepEqual(verify(envelope, publicKey, schema), catalog);
+  assert.throws(sign);
 } finally {
   fs.rmSync(area, { recursive: true, force: true });
 }

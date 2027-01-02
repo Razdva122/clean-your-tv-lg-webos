@@ -240,6 +240,17 @@ class SubmissionTests(unittest.TestCase):
             device = install_device.LocalDevice()
             self.assertEqual(device.deploy(payload, {'migrate':False}), 'installed')
 
+    def test_native_overlay_refuses_chooser_submission(self):
+        _, payload, inventories, owner = self.fixture()
+        entry = 'usr/palm/applications/com.cleanyourtv.root.preview/overlay-companion/manifest.json'
+        with patch('install_driver._verified_payload', return_value=inventories), \
+             patch('install_driver.root_review_binding', return_value={'code': {entry: 'a'*64}}), \
+             patch.object(install_device.LocalDevice, 'preflight') as preflight:
+            candidate = install_driver.reviewed_candidate(payload, inventories, None)
+            with self.assertRaisesRegex(ValueError, 'native_home_required'):
+                install_driver.submit('b'*32, payload, candidate=candidate, home_chooser=True, ownership=owner)
+            preflight.assert_not_called()
+
     def test_chooser_package_refuses_local_routing_before_submission(self):
         _, payload, inventories, owner = self.fixture()
         entry = 'usr/palm/applications/com.cleanyourtv.root.preview/chooser-catalog.js'

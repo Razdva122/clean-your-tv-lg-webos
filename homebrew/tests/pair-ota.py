@@ -80,7 +80,7 @@ def check_root(folder, resolution, app, infrastructure):
     raw = asset(app)
     assert raw == (source / meta['package']).read_bytes()
     assert app['application'] == ids.ROOT_HOME and app['version'] == infrastructure['version'] == versions['root']
-    assert verify_ipk(raw, ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution) == versions['root']
+    assert verify_ipk(raw, ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution, split=True) == versions['root']
     desktop_meta = json.loads((payload / folder / 'bundle.json').read_bytes())
     desktop = (payload / folder / desktop_meta['package']).read_bytes()
     prefix = 'usr/palm/applications/' + ids.ROOT_HOME + '/appinfo.json'
@@ -104,7 +104,7 @@ def check_root(folder, resolution, app, infrastructure):
 check_engine()
 for resolution, launcher in ids.GRAPHICS.items():
     suffix = '' if resolution == '1920x1080' else '-720p'
-    for edition, names in [('root', ['root', 'root-infrastructure']), ('no-root', ['home', 'helper'])]:
+    for edition, names in [('root', ['root', 'root-infrastructure']), ('no-root', ['overlay','home', 'helper'])]:
         key = edition + suffix
         entry = manifests[key]
         assert entry['schema'] == 2 and entry['edition'] == edition and entry['release'] == release
@@ -114,16 +114,18 @@ for resolution, launcher in ids.GRAPHICS.items():
         if edition == 'root':
             check_root(key, resolution, *entry['components'])
             continue
-        for item, filename, app in zip(entry['components'], (launcher, 'helper.ipk'), (ids.HOME, ids.HELPER)):
+        assert entry['supervisor'] == 4 and entry['minimumSupervisorVersion'] == '1.2.13'
+        for item, filename, app in zip(entry['components'], (ids.OVERLAY_GRAPHICS[resolution],launcher, 'helper.ipk'),
+                                        (ids.HOME_OVERLAY,ids.HOME, ids.HELPER), strict=True):
             raw = asset(item)
             assert raw == (catalog / filename).read_bytes() == (payload / 'unified-no-root' / filename).read_bytes()
             info = json.loads(package.data_files(raw)['usr/palm/applications/' + app + '/appinfo.json'])
-            assert info['cytvTwoPackage'] is True and info['id'] == item['application'] == app
-            assert info['version'] == item['version'] == versions[item['name']]
-            if app == ids.HOME:
+            assert info['cytvTripleOTA'] == 1 and info['id'] == item['application'] == app
+            assert info['version'] == item['version'] == versions['home' if app == ids.HOME_OVERLAY else item['name']]
+            if app != ids.HELPER:
                 assert info['resolution'] == resolution
 assert ota_files == {p.name for p in (catalog / 'ota').iterdir()}
-print('Unsigned schema 2 catalog, shared pair, Homebrew Root and engine parity OK')
+print('Unsigned schema 2 catalog, shared triple, Homebrew Root and engine parity OK')
 
 
 class Host:
@@ -153,6 +155,19 @@ class Host:
     def suspend(self, tx):
         device.snapshot_mutable()
 
+    def require_overlay_absent(self):
+        for component in ('applications','packages'):
+            assert not (installed/'usr/palm'/component/ids.HOME_OVERLAY).exists()
+
+    def remove_new_overlay(self, c, submitted, terminal, intent):
+        import shutil
+        assert c['application'] == ids.HOME_OVERLAY and self.verify_installed(c)
+        intent()
+        submitted({'application': c['application']})
+        for component in ('applications','packages'):
+            shutil.rmtree(installed/'usr/palm'/component/ids.HOME_OVERLAY)
+        terminal({'success':True})
+
     def install(self, c, submitted, terminal, intent):
         intent()
         submitted({'application': c['application']})
@@ -160,6 +175,7 @@ class Host:
             for name in fixtures:
                 (state / name).unlink()
         for name, data in package.data_files(archives[c['sha256']]).items():
+            (installed / name).parent.mkdir(exist_ok=True,parents=True)
             (installed / name).write_bytes(data)
         device.restore_mutable()
         terminal({'success': True})
@@ -174,24 +190,35 @@ def advance(phase):
 
 
 for resolution, launcher in ids.GRAPHICS.items():
-    with tempfile.TemporaryDirectory() as tmp:
+    for migrating in (False, True):
+      with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         installed = root / 'installed'
         baseline = root / 'baseline'
         parts = {}
-        for file in (launcher, 'helper.ipk'):
+        overlay = ids.OVERLAY_GRAPHICS[resolution]
+        for file in (overlay, launcher, 'helper.ipk'):
+            if migrating and file == overlay:
+                parts[ids.HOME_OVERLAY] = (payload / 'unified-no-root' / file).read_bytes()
+                continue
             raw = (payload / 'unified-no-root' / file).read_bytes()
             for name, data in package.data_files(raw).items():
                 path = installed / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 # Distinct synthetic prior version, never exported or offered to a TV.
                 if name.endswith(('/appinfo.json', '/packageinfo.json')) and name.count('/') == 4:
-                    data = json.dumps(dict(json.loads(data), version='0.0.1')).encode()
+                    meta = dict(json.loads(data), version='0.0.1')
+                    if migrating and name.endswith('/appinfo.json'):
+                        del meta['cytvTripleOTA'], meta['cytvSplitOverlay']
+                        meta['cytvPairOTA'] = 1
+                        if file == launcher:
+                            meta.update(defaultWindowType='popup', transparent=True)
+                    data = json.dumps(meta).encode()
                 path.write_bytes(data)
-            parts[ids.HELPER if file == 'helper.ipk' else ids.HOME] = raw
+            parts[{overlay:ids.HOME_OVERLAY,launcher:ids.HOME,'helper.ipk':ids.HELPER}[file]] = raw
         state = installed / 'usr/palm/applications' / ids.HELPER / 'state'
         fixtures = {'home-control.json': b'{"enabled":true}', 'standalone-pair.json': b'{"key":"fixture"}',
-                    'stop-generation': b'S' + b'a' * 32}
+                    'startup-input.state': b'owned', 'stop-generation': b'S' + b'a' * 32}
         for name, data in fixtures.items():
             (state / name).write_bytes(data)
             (state / name).chmod(0o600)
@@ -199,7 +226,7 @@ for resolution, launcher in ids.GRAPHICS.items():
         manifest = setup['verify_baseline'](baseline, bundle)
         store = Store(str(baseline), uid=os.getuid())
         device = Device(store, installed=installed, uid=os.getuid())
-        assert [c['application'] for c in manifest['components']] == [ids.HOME, ids.HELPER]
+        assert [c['application'] for c in manifest['components']] == ([] if migrating else [ids.HOME_OVERLAY]) + [ids.HOME, ids.HELPER]
         archives = {}
         candidate = manifests['no-root' if resolution == '1920x1080' else 'no-root-720p']
         for c in candidate['components']:
@@ -227,4 +254,4 @@ for resolution, launcher in ids.GRAPHICS.items():
                 assert (state / name).read_bytes() == data
                 assert (state / name).stat().st_mode & 0o777 == 0o600
         subprocess.run(['node', 'homebrew/tests/transition.cjs', str(installed / 'usr/palm')], check=True)
-        print(resolution, 'pair baseline and state restoration OK')
+        print(resolution, 'pair migration' if migrating else 'triple update', 'and state restoration OK')

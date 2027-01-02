@@ -1494,6 +1494,7 @@ class PartialDeviceRemoval(unittest.TestCase):
         rows = root.parent/'fixture-surfaces.json'
         sam_refusal = root.parent/'sam-refusal'
         surface_refusal = root.parent/'surface-refusal'
+        ribbon = root.parent/'ribbon'
         fixture_runtime = payload/'root/runtime'
         source = Path(deploy.__file__).parent
         support = payload/'root-updater'
@@ -1521,9 +1522,26 @@ def boot_identity(): return {BOOT!r}
 def read_chain(): return json.loads(Path({str(chain)!r}).read_text())
 def write_chain(value, **kwargs): Path({str(chain)!r}).write_text(json.dumps(value))
 surface_reads = 0
+ribbon = Path({str(ribbon)!r})
+if ribbon.exists():
+    WEBOS5_RIBBON_SYSTEM_UI_SHA256 = hashlib.sha256(b'fixture-handler').hexdigest()
+    def vendor_script(path): return b'fixture-handler'
+
 def luna(uri, payload, **kwargs):
     global surface_reads
+    if ribbon.exists():
+        if uri == 'luna://com.webos.settingsservice/getSystemSettings':
+            return dict(returnValue=True, settings=dict(defaultApps=dict(home=STOCK)))
+        if uri == 'luna://com.webos.service.applicationmanager/launch':
+            assert payload == dict(id=STOCK, params=dict(launchType='homeKey'))
+            ribbon.write_text('launched')
+            return dict(returnValue=True)
+        if uri == 'luna://com.webos.service.applicationmanager/getForegroundAppInfo':
+            assert ribbon.read_text() == 'launched'
+            return dict(returnValue=True, appId=STOCK)
     if uri == 'luna://com.webos.applicationManager/getForegroundAppInfo':
+        if ribbon.exists() and not Path({str(sam_refusal)!r}).exists():
+            return dict(returnValue=True, appId='')
         if Path({str(sam_refusal)!r}).exists():
             raise RuntimeError('PRIVATE SAM client error')
         return dict(returnValue=True, appId={'content.youtube' if content_home else backend.STOCK!r})
@@ -1632,13 +1650,34 @@ def luna(uri, payload, **kwargs):
                 blocked = driver.clean_remove(identifier)
             self.assertEqual(blocked['stage'], 'original-writers-fenced')
             self.assertTrue(present)
+            if not content_home:
+                # Resume the same fenced request with the original package IDs (#143).
+                self.assertEqual(present, {'com.cleanyourtv.root.preview'})
+                ribbon.touch()
+                sam_refusal.touch()
+                rows.write_text('[]')
+                blocked = driver.clean_remove(identifier)
+                self.assertEqual(ribbon.read_text(), 'launched')
+                self.assertEqual(blocked['stage'], 'original-writers-fenced')
+                self.assertEqual(blocked['last_failure']['cleanup_probe']['restore_check'],
+                                 'stock-surface-unverified')
+                self.assertFalse(any(call.startswith('remove-') for call in calls))
+                self.assertEqual(driver.ownership.store.read('request-'+identifier), original)
+                sam_refusal.unlink()
+                ribbon.write_text('pending')
+                rows.write_text(json.dumps([dict(stock, windowType=backend.HOME)]))
             self.assertEqual(driver.clean_remove(identifier)['stage'], 'restart-required')
+            if not content_home:
+                self.assertEqual(ribbon.read_text(), 'launched')
             driver.device.current_boot = '22222222-2222-2222-2222-222222222222'
             final = driver.clean_remove(identifier)
         self.assertEqual(final['stage'], 'verified-clean', final.get('last_failure'))
         self.assertEqual(final['original']['request'], original)
         self.assertEqual((guard.root/'state/outcome').read_text(), TOKEN+' broker_expired\n')
         self.assertFalse(present)
+        if not content_home:
+            self.assertEqual([call for call in calls if call.startswith('remove-')],
+                             ['remove-com.cleanyourtv.root.preview'])
 
     def test_legacy_permissions_failure_does_not_blame_runtime_restore_on_retry(self):
         import subprocess, deploy
@@ -1721,7 +1760,8 @@ def luna(uri, payload, **kwargs):
         driver,identifier,root,updater,payload,calls,present=self.fixture()
         driver.device.ownership=driver.ownership
         system=install_device.SUPERVISOR;system.mkdir(mode=0o700)
-        names=[root/'completed-profile-12345678-1234-4abc-8def-123456789abc.json',
+        names=[root/'split-route.json', root/'.split-route-interrupted', root/'overlay-install.json',
+               root/'completed-profile-12345678-1234-4abc-8def-123456789abc.json',
                root/('system-rollback-anchor-'+'a'*32+'.json'),
                system/'current-root.json',system/'installer-accepted.json']
         for path in names:path.write_text('{"fixture":"owned receipt"}')
@@ -2210,6 +2250,14 @@ def luna(uri, payload, **kwargs):
                 self.assertEqual(held['last_failure']['cleanup_step'],'provision-rollback',held)
                 self.assertFalse(held['packages'])
                 alias.side_effect=None
+            if direct:
+                import copy
+                retire = device.retire_beta_upload
+                before_compaction = []
+                def capture(record):
+                    before_compaction.append(copy.deepcopy(record))
+                    retire(record)
+                device.retire_beta_upload = capture
             if scenario=='lost-terminal':
                 with patch.object(observed_install,'remove',side_effect=observed_install.OutcomeUnknown('lost terminal')):
                     held=retry.clean_remove(identifier)
@@ -2247,6 +2295,13 @@ def luna(uri, payload, **kwargs):
             self.assertEqual(result['routes'],dict(proof,embedded_qml=True))
             if direct:
                 self.assertFalse(submitted[0].exists())
+                self.assertFalse(ipk.exists())
+                self.assertNotIn('beta_upload', result)
+                retire(before_compaction[-1])  # Lost response after unlink.
+                ipk.write_bytes(b'other upload')
+                with self.assertRaisesRegex(ValueError, 'preview_fence_unverified'):
+                    retire(before_compaction[-1])
+                self.assertEqual(ipk.read_bytes(), b'other upload')
                 self.assertEqual(result['original']['components']['deploy']['stage'], 'install-submitting')
             self.assertTrue(retry.inspect(for_install=True)['can_install'])
             self.assertFalse(descriptor.exists())

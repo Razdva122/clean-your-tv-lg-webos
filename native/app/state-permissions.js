@@ -1205,6 +1205,7 @@ function prepare(directory, log, initializeControl) {
 // Fixed file classes only. Existing protocol payload bounds are retained; outputs
 // with no historical bound are not given a new speculative cap.
 var records = {
+  'split-route-request': ['split-route-request.json', 432, 'channel', 128],
   'browser-presentation': ['browser-presentation.json', 432, 'channel', 128],
   'presentation-outcome': ['presentation-outcome.json', 432, 'channel', 256],
   'presentation-progress': ['presentation-progress.json', 432, 'channel', 256],
@@ -1341,6 +1342,27 @@ function channelSession(directory, settings, create, action) {
       }
     }
     outer.check();
+    // Only Renewal can create or repair the private child on a write.
+    // Skip this poll for a missing child or the widened 0775/0775 pair.
+    // Never open the widened child or trust its old records here.
+    if (settings.requestHints) {
+      var candidate;
+      try {
+        candidate = fs.lstatSync(name);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+      if (
+        !candidate ||
+        ((outer.stat.mode & 4095) === 509 &&
+          candidate.isDirectory() &&
+          candidate.gid === outer.stat.gid &&
+          (candidate.mode & 4095) === 509)
+      ) {
+        outer.check();
+        return null;
+      }
+    }
     return session(channel, settings, action);
   });
 }
@@ -1348,9 +1370,9 @@ function channelSession(directory, settings, create, action) {
 // for legacy filesystems with coarse timestamps or recycled inode numbers.
 // Only a successful checked read can populate the caller's snapshot.
 prepare.channelRequestHints = function (directory, seen) {
-  return channelSession(
+  var result = channelSession(
     directory,
-    { role: 'channel', operation: 'record' },
+    { role: 'channel', operation: 'record', requestHints: true },
     false,
     function (s) {
       var hints = {};
@@ -1373,6 +1395,12 @@ prepare.channelRequestHints = function (directory, seen) {
       return hints;
     }
   );
+  if (result !== null) return result;
+  if (seen)
+    channelPrefixes.forEach(function (prefix) {
+      delete seen[prefix + '-request'];
+    });
+  return {};
 };
 // A change is only a hint to repeat the checked read. Keep the watcher
 // on the selected channel directory across atomic file replacements.

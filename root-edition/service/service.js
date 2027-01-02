@@ -204,7 +204,7 @@ var handlers = require('./handlers')(
     return new Promise(function (resolve, reject) {
       if (
         process.getuid() !== 0 ||
-        ['status', 'configure'].indexOf(command) < 0
+        ['status', 'configure', 'card-on', 'card-off'].indexOf(command) < 0
       )
         return reject(Error('Root startup settings unavailable'));
       var child = execFile(
@@ -232,14 +232,63 @@ var handlers = require('./handlers')(
     runtime
   )
 );
+// Route changes share the private Home ACL, never the activation handler.
+var routing = false;
+function publishRoute(message, method, payload) {
+  function refuse() {
+    message.respond({ returnValue: false, errorCode: 'route-unavailable' });
+  }
+  if (
+    method !== 'enable' ||
+    Array.isArray(payload) ||
+    Object.keys(payload).length !== 1 ||
+    typeof payload.splitRoute !== 'boolean' ||
+    routing ||
+    process.getuid() !== 0 ||
+    require('./package.json').nativeSplitOverlay !== true
+  )
+    return refuse();
+  routing = true;
+  try {
+    execFile(
+      pythonCommand(),
+      [runtime, 'split-route', payload.splitRoute ? 'ribbon' : 'card'],
+      { timeout: 10000, maxBuffer: 4096 },
+      function (error, stdout) {
+        routing = false;
+        if (error) return refuse();
+        var reply;
+        try {
+          reply = JSON.parse(stdout);
+        } catch (_) {
+          return refuse();
+        }
+        if (
+          !reply ||
+          reply.returnValue !== true ||
+          !reply.result ||
+          reply.result.ribbon !== payload.splitRoute
+        )
+          return refuse();
+        message.respond({ returnValue: true });
+      }
+    );
+  } catch (_) {
+    routing = false;
+    refuse();
+  }
+}
 Object.keys(handlers).forEach(function (method) {
   var status = method === 'status';
   service.register(method, function (message) {
     var payload = message.payload;
+    var route =
+      payload && Object.prototype.hasOwnProperty.call(payload, 'splitRoute');
     if (
-      payload &&
-      payload.presentation &&
-      (payload.epoch !== undefined || method === 'enable')
+      route ||
+      (payload &&
+        payload.presentation &&
+        (payload.epoch !== undefined || method === 'enable'))
     ) {
       var caller;
       try {
@@ -254,6 +303,7 @@ Object.keys(handlers).forEach(function (method) {
           errorCode: 'caller-not-authorized'
         });
     }
+    if (route) return publishRoute(message, method, payload);
     if (status) recordStartup('status-requested');
     handlers[method](message.payload).then(function (result) {
       result.root = process.getuid() === 0;

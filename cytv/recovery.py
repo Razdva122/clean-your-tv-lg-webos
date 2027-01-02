@@ -17,6 +17,11 @@ BLOCKED = 'Recovery could not be verified. Save the diagnostic report and keep r
 UPDATE_SETUP_SUMMARY = 'Updates and rollback still need setup.'
 UPDATE_SETUP_STEP = 'On a computer, use the saved root SSH connection and run cytv enable-system-updates. Do not reinstall Home.'
 SEPARATE = 'Recovery finished. Start a new setup separately when you are ready.'
+PREVIOUS_ROOT = 'Open Review recovery options in the original desktop installer with the same saved Root connection.'
+
+
+class _PreviousRootPackage(UserError):
+    pass
 
 
 class _RemovalRestartRequired(UserError):
@@ -449,6 +454,10 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                     return _blocked_hd_plan(write)
                 if no_root_package_check_plan(write, installer.profile, pending, error=error):
                     return
+                from .no_root_migration import ORDER, HOLD
+                if pending.get('maintenance') == ORDER:
+                    plan(write, 'blocked', HOLD, KEPT, actions=['check', 'retain-evidence'])
+                    return
                 next_step = KEPT
                 if (pending.get('action') == 'install' and installer.profile.get('connection') != 'root-ssh'
                         and getattr(error, 'local_recovery', {}).get('reason') == 'capsule-missing'):
@@ -474,6 +483,12 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
             write.recovery_evidence(evidence_summary(installer.profile, pending, result, installer.tv_info,
                                                       assessment, removal=result.get('removal')))
         from . import root_gate
+        product = result.get('device', {}).get('product')
+        if (isinstance(product, dict) and product.get('passive') == {'schema': 1, 'status': 'native-previous'}
+                and root_gate.native_setup_receipt(installer.profile, pending)
+                and result.get('pending') == pending and product.get('operation') == pending['product_operation']
+                and (expected_native is None or expected_native == pending)):
+            raise _PreviousRootPackage(PREVIOUS_ROOT, reason_code='pending-operation')
         completed_native = root_gate.completed_native_setup(installer.profile, pending, result)
         if expected_native is not None and (pending != expected_native or not completed_native):
             raise UserError(BLOCKED, reason_code='pending-operation')
@@ -585,10 +600,22 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                 return _blocked_hd_plan(write)
             if no_root_package_check_plan(write, installer.profile, pending, assessment):
                 return
+            from .no_root_migration import ORDER, HOLD
             if 'continue-no-root' not in assessment['actions']:
+                if pending.get('maintenance') == ORDER:
+                    plan(write, 'blocked', HOLD, KEPT, actions=['check', 'retain-evidence'])
+                    return
                 remove_before_reinstall(installer, ask, write)
                 return
-            if result.get('no_root_configuration_remaining') is True:
+            if result.get('migration_rollback') is True:
+                from .no_root_rollback import RESTORING, QUESTION
+                plan(write,'ready',RESTORING,KEPT,actions=assessment['actions'])
+                question = QUESTION
+            elif pending.get('maintenance') == ORDER:
+                plan(write, 'ready', 'Continue the original migration and verify your Home settings.',
+                     'Keep Helper stopped. The installer will not repeat uncertain requests.', actions=assessment['actions'])
+                question = 'Continue migrating Home, Overlay and Helper?'
+            elif result.get('no_root_configuration_remaining') is True:
                 plan(write, 'ready', 'Installed No-root packages are verified.',
                      'Finish configuration using the installed packages.', actions=assessment['actions'])
                 question = 'Finish No-root configuration?'
@@ -598,7 +625,12 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
             if prompts.confirm(question, ask, write):
                 completed = installer.continue_no_root(pending)
                 stopped = completed.get('activation_cancelled') is True
-                if (completed.get('installed') == 'no-root' and installer.profile.get('connection') == 'root-ssh'
+                if completed.get('rolled_back') == 'no-root':
+                    from .no_root_rollback import RESTORED
+                    plan(write,'complete',RESTORED)
+                elif pending.get('maintenance') == ORDER:
+                    plan(write, 'complete', 'Home, Overlay and Helper are installed. Your settings were restored. Helper remains stopped.')
+                elif (completed.get('installed') == 'no-root' and installer.profile.get('connection') == 'root-ssh'
                         and installer.store.needs_update_setup(installer.profile) is True):
                     plan(write, 'complete', UPDATE_SETUP_SUMMARY,
                          (START_HELPER + ' ' if stopped else '') + UPDATE_SETUP_STEP)
@@ -725,6 +757,9 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
         if installer.store.pending(installer.profile):
             raise UserError(BLOCKED, reason_code='pending-operation')
         plan(write, 'complete', 'Finished', SEPARATE)
+    except _PreviousRootPackage:
+        plan(write, 'blocked', KEPT, PREVIOUS_ROOT)
+        raise
     except Exception as error:
         if removal_plan(write,installer.store,installer.profile,error=error,
                         evidence=getattr(installer, 'tv_info', {}).get('removal_evidence')):raise

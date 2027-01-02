@@ -14,7 +14,9 @@ Klikněte na obrázek svého zařízení. Tlačítka stahují nejnovější zve�
 
 CYTV No-root Setup vyžaduje webOS 4.0 nebo novější. Na starších televizorech použijte instalační program v počítači.
 
-Pokud [Homebrew Channel](../../README.md#install-with-homebrew-channel) nabízí oba instalátory, zvolte **CYTV Root Setup** pouze na televizoru s přístupem root. V režimu Developer Mode bez přístupu root otevřete **CYTV No-root Setup**. Potvrďte přidání katalogu a nainstalujte nejprve CYTV Home a poté CYTV Helper. Po každé instalaci se vraťte do Setup. Při zobrazení 2/2 otevřete Helper a potvrďte párování LG.
+Pokud [Homebrew Channel](../../README.md#install-with-homebrew-channel) nabízí oba instalátory, zvolte **CYTV Root Setup** pouze na televizoru s přístupem root. V režimu Developer Mode bez přístupu root otevřete **CYTV No-root Setup**. Potvrďte přidání katalogu. Při nové instalaci postupujte podle seznamu v Setup. Nainstalujte CYTV Home, poté CYTV Overlay, pokud je v seznamu, a nakonec CYTV Helper. Po každé instalaci se vraťte do Setup. Při zobrazení 3/3 (2/2 bez Overlay) otevřete Helper a potvrďte párování LG.
+
+Pokud ze tří součástí chybí pouze Overlay a Setup nabízí jeho instalaci, nainstalujte ho ze stejného katalogu. Pokud již máte sestavu se dvěma součástmi, ponechte Home a Helper a nepřidávejte Overlay ručně. Pokud Setup nabídne přechod, podle pokynů ověřte v počítači, zda je možný.
 
 Pokud Setup nemůže ověřit stav předchozího Helperu, ujistěte se, že je zastavený, a vyberte **Check again**.
 
@@ -69,8 +71,6 @@ Odkaz s hvězdičkou na obrazovce výsledků otevře projekt na GitHubu. Průvod
 
 **Údržba → Pouze ověřit místo**. Vyberte spárovaný televizor No-root (Developer Mode). Pouze odhad. Žádné balíčky se neodešlou.
 
-Pokud se po instalaci No-root přes Developer Mode nezobrazí Home, při kontrole verzí v počítači zaškrtněte **Home na celou obrazovku**. Ribbon zakryje video. K původnímu režimu se vrátíte zrušením zaškrtnutí při příští kompatibilní aktualizaci.
-
 Pro Home a Helper se zobrazí jeden společný odhad. Samostatnou variantu 1080p nabízejí jen instalátory se samostatným balíčkem spořiče obrazovky.
 
 Pokud při první instalaci No-root přes Developer Mode chybí místo na celý balíček, CYTV může zobrazit dva odhady. Potvrďte pouze tehdy, pokud chcete videa v rozlišení 1080p a statické obrázky bez přibalených videí 4K. Enter volbu zruší. Při přerušení ponechte uložené připojení a data pro obnovení. Dokončení vyžaduje ověření všech balíčků. Po přerušení může být nutné samostatné odinstalování. Odebrat lze pouze ověřené balíčky z této instalace.
@@ -108,6 +108,8 @@ Pokud je Home Chooser nainstalovaný, **CYTV Root Setup** mu ponechá ovládán�
 **Počítač nebo Android**
 
 Pokud je [Home Chooser](https://github.com/webosbrew/home-chooser) nainstalován z Homebrew Channel, nastavení Root zobrazí další krok: **Jak má tlačítko Home fungovat?** Bez Home Chooser se tento krok nezobrazí.
+
+Při běžné instalaci Root z počítače se v obou režimech nainstaluje Overlay pro Ribbon. Pokud tlačítko Home ovládá Clean Your TV, vyberte v nastavení Ribbon. Home Chooser nepotřebujete.
 
 - **CYTV nahradí Home** (výchozí): Clean Your TV ovládá tlačítko Home pomocí **Změnit Home**.
 - **Home Chooser nahradí Home**: tlačítko Home spravuje Home Chooser a **Změnit Home** zůstává vypnuté.
@@ -189,9 +191,15 @@ Při žádosti o pomoc uveďte operaci, fázi a poslední úspěšnou kontrolu z
 
 Pokud TV při [čištění WAM](../WAM-CLEANUP.md) ve verzi Root odmítne `codecache`, instalátor může nabídnout samostatné potvrzení vymazání pouze `cache`. Výchozí volba je **Ne**. Před dalším pokusem o instalaci zkontrolujte volné místo v `/var/lib`.
 
+**No-root · Obnovení zdroje nebylo potvrzeno**
+
+Televizor stále uvádí odebranou aplikaci Clean Your TV jako zdroj. Dálkovým ovladačem vyberte vstup HDMI s připojeným zařízením nebo živé vysílání a poté zopakujte návrat na LG Home.
+
 [Nahlásit problém — anglicky](../FEEDBACK.md) · [Obnovení — anglicky](../RECOVERY.md) · [Aktualizace a odstranění — anglicky](../MAINTENANCE.md) · [Další jazyky](../LANGUAGES.md)
 
 ### Jednoduché odebrání
+
+Pokud se instalace Root Beta přeruší, ponechte uložené připojení Root a pro stejný televizor vyberte No-root přes Root SSH. Po rozpoznání přerušené instalace vybere instalátor obnovu automaticky. Před potvrzením odebrání zálohujte nastavení. Po vyžádaném restartu vyberte stejné připojení. Ověřené soubory IPK odstraní instalátor automaticky.
 
 Vyberte v Údržbě **Odinstalovat Clean Your TV** se stejným uloženým připojením TV. Potvrďte jednou. Přítomné známé aplikace a soubory projektu se odeberou, chybějící se přeskočí, i po částečné instalaci.
 
@@ -202,6 +210,8 @@ Na výzvu odpojte TV od napájení, znovu připojte, počkejte na síť. Pohotov
 Pokud instalátor na počítači čeká na TV, vyberte **Pokračovat v odinstalaci**, až se tato možnost zobrazí. Tlačítkem **Zrušit** čekání ukončíte a tlačítkem **Zkusit znovu** spojení ověříte ručně.
 
 Pokud se na obrazovce odinstalace zobrazí **Návrat k LG Home**, zvolte tuto možnost a po ověření obnovení vyberte **Pokračovat v odinstalaci**. Při samostatném návratu k LG Home z nabídky Údržba zůstanou aplikace nainstalované.
+
+Pokud při tomto kroku instalátor No-root v počítači nabídne nové párování, zvolte pokračování a na televizoru potvrďte žádost CYTV dálkovým ovladačem.
 
 Pokud instalátor nemůže ověřit odebrání, závěrečný úklid, ovládání TV či výsledek operace s balíčky nebo hlásí změnu cest projektu, zvolte **Prověřit možnosti obnovy** s původním uloženým připojením. Nabídne-li instalátor pokračování, potvrďte je samostatně. Pokud instalátor při obnově instalace No-root nabídne **Zkontrolovat stav televizoru**, zvolte tuto možnost a zachovejte data obnovy.
 
@@ -225,7 +235,7 @@ Pokud průvodce během čištění požádá o úplný restart, odpojte televizo
 
 V desktopovém instalátoru otevřete **Údržba → Pokročilé → Upravit nastavení LG (Debloat)** a použijte uložené připojení k TV. Vyberte nastavení, která chcete změnit, klikněte na **Použít vybraná nastavení** a zkontrolujte výsledky. Pokud je předchozí operace nedokončená, zvolte nejprve **Prověřit možnosti obnovy** s původním uloženým připojením.
 
-- [Pokračovat v přerušeném nastavení Root na LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
+- [Pokračovat v přerušeném nastavení Root na LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3) Použijte stejný instalační program na počítači, ve kterém jste zahájili nastavení.
 - [Přerušená aktualizace Root](../RECOVERY.md#interrupted-standalone-root-update)
 - [Přerušený návrat k předchozí verzi po obnovení z počítače](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)

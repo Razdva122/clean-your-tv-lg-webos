@@ -18,12 +18,16 @@ def encode(value):
     return (json.dumps(value, indent=2, sort_keys=True) + '\n').encode()
 
 
-def setup_script(base, components, *, pair_setup, short=False):
+def setup_script(base, components, *, pair_setup, short=False, resolution=None):
     feed = base + ('/ipk/apps.json' if short else '/components/apps.json')
     script = (b'window.desktopComponents = ' + encode(components) + b';\n'
               + b'window.desktopFeed = ' + encode(feed) + b';\n')
     if pair_setup:
         script += b'window.pairSetup = true;\n'
+    if resolution is not None:
+        if resolution not in ('1920x1080', '1280x720') or len(components) != 3:
+            raise ValueError('Invalid split catalog graphics')
+        script += b'window.splitResolution = ' + encode(resolution) + b';\n'
     return script
 
 

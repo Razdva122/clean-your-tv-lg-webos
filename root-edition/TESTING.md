@@ -170,7 +170,21 @@ not validate the then-new nonce or optional foreground request. The #90
 checkpoint below retains its original scope; it does not describe the later
 Root 0.6.1 standby failure in #171. Preserve explicit off in every retest.
 
+### Combined release check for passive IR readiness
+
+Use one cold start on the selected Root artifact with Home control enabled.
+After AC removal and reconnection, power on with a short Magic Remote Power
+press. Confirm a new boot, active guardian and CYTV routing before the first
+physical Home. Check network Home from Media Player separately. Return to
+Media Player and press physical Home three times within two seconds. Verify
+the escape record, disabled intent, restored LG routes and stable LG Home.
+Restore the original setup through Settings after the check. A stale IR bit
+is useful diagnostic evidence if observed, never a readiness prerequisite.
+
 ## Candidate wake-key release settling (2026-11-06)
+
+This historical wait now applies to Magic only. The passive IR observer
+validates capabilities and reads events without polling held keys.
 
 The candidate reader waits up to 750 ms for an initially held key state to clear.
 It discards the initial historical queue once. Fresh Home down/repeat while

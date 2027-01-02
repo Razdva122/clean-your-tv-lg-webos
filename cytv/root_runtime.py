@@ -74,6 +74,11 @@ def require_beta_request_identity(remote, *, embedded=False):
 def require_beta_support(manifest):
     # Fresh Desktop packages deliberately omit the old package identities.
     if manifest.get('canonical_root') is True:
+        from .beta_removal import available
+        if available(manifest):
+            # The bundled removal coordinator cannot serve other Beta actions.
+            raise UserError('The TV package result could not be verified. Review recovery options before continuing.',
+                            reason_code='pending-operation')
         raise UserError('This installer lacks Root Beta recovery for Node.js 0.12.2. '
                         'Keep the saved connection and follow the recovery guide.')
 

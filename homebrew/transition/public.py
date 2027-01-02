@@ -56,10 +56,22 @@ def check_transition(build, prior, system, version):
         raise ValueError('Incomplete prior generation 2 inventory')
     for key, entry in system.items():
         previous = prior['system_ota'][key]
+        # A pair may acquire one service-free Overlay. Every pre-existing
+        # component must still advance under the original identity.
+        components = entry['components']
+        if (entry.get('supervisor') == 4 and key.startswith('no-root')
+                and [c['name'] for c in previous['components']] == ['home', 'helper']):
+            if ([c['name'] for c in components] != ['overlay', 'home', 'helper']
+                    or components[0].get('application') != 'click.cytv.overlay'
+                    or components[0]['kind'] != 'ipk' or components[0]['version'] != components[1]['version']
+                    or any(version(new['version']) <= version(old['version'])
+                           for old, new in zip(previous['components'], components[1:]))):
+                raise ValueError('Incompatible first Overlay release')
+            components = components[1:]
         if (previous['release'] != prior['tag'] or not re.fullmatch('[a-f0-9]{64}', previous['feed_sha256'])
-                or [c['name'] for c in previous['components']] != [c['name'] for c in entry['components']]):
+                or [c['name'] for c in previous['components']] != [c['name'] for c in components]):
             raise ValueError('Prior OTA identity mismatch')
-        for old, new in zip(previous['components'], entry['components']):
+        for old, new in zip(previous['components'], components):
             if old.get('application') != new.get('application') or old['kind'] != new['kind']:
                 raise ValueError('Prior package identity mismatch')
             before, after = version(old['version']), version(new['version'])
@@ -122,5 +134,5 @@ def record(build, manifests, output):
     build['root_ota'] = build['no_root_ota'] = build['no_root_ota_720p'] = None
     build.pop('legacy_update_notice', None)
     build['automatic_update_feeds'] = (
-        'Signed generation 2 System feeds cover the shared No-root pair and Homebrew Root '
+        'Signed generation 2 System feeds cover the shared No-root components and Homebrew Root '
         'in both resolutions. Desktop generation 1 Root is excluded.')

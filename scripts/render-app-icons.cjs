@@ -9,6 +9,10 @@ const jobs = {
     ['launcher/brand-v2-largeIcon.png', 130],
     ['launcher/icon.png', 80]
   ],
+  overlay: [
+    ['assets/icons/overlay.png', 80],
+    ['assets/icons/overlay-large.png', 130]
+  ],
   helper: [
     ['native/app/brand-v2-icon.png', 80],
     ['native/app/brand-v2-largeIcon.png', 130],

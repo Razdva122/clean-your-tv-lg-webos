@@ -22,13 +22,17 @@ VERSIONS = json.loads((ROOT / 'release-versions.json').read_bytes())
 class CleanArchives(unittest.TestCase):
     def test_pair_and_root_layouts_are_disjoint(self):
         names = archives.zip_paths(VERSIONS)
-        self.assertEqual(len(names), 4)
+        self.assertEqual(len(names), 6)
         self.assertEqual(set(names.values()), {'unified-no-root/' + name for name in (
-            'manifest.json', 'launcher.ipk', 'launcher-720p.ipk', 'helper.ipk')})
+            'manifest.json', 'launcher.ipk', 'launcher-720p.ipk', 'overlay.ipk', 'overlay-720p.ipk', 'helper.ipk')})
         self.assertFalse(any(name.startswith('com.') for name in names))
         directories = archives.ROOT_DIRS
         self.assertEqual(len(set(directories.values())), len(directories))
+        for component in ('root-c1', 'root-updater'):
+            recovery = 'beta-removal/' + component
+            self.assertEqual(directories[recovery], recovery)
         for suffix in ('', '-720p'):
+            self.assertEqual(directories['root-chooser' + suffix], 'root-chooser' + suffix)
             self.assertEqual(directories['root' + suffix], 'root-candidate' + suffix)
             self.assertEqual(directories['pair-catalog/root' + suffix], 'pair-catalog/root' + suffix)
         self.assertNotIn('pair-system-updater', directories)
@@ -67,6 +71,31 @@ class CleanArchives(unittest.TestCase):
             (path / archives.archive_names(VERSIONS)[1]).write_bytes(b'changed')
             with self.assertRaisesRegex(ValueError, 'archive identity'):
                 archives.verify_archives(path, build)
+
+    @unittest.skipUnless(os.environ.get('CYTV_CLEAN_PAYLOAD'), 'requires an already built canonical CLI')
+    def test_only_card_and_overlay_in_current_home_packages(self):
+        from cytv.package import data_files
+        payload = Path(os.environ['CYTV_CLEAN_PAYLOAD'])
+        for suffix in ('', '-720p'):
+            for folder in ('root', 'root-c1', 'root-chooser', 'pair-catalog/root', 'unified-no-root'):
+                with self.subTest(folder=folder, suffix=suffix):
+                    if folder == 'unified-no-root':
+                        packages = [payload / folder / (name + suffix + '.ipk') for name in ('launcher', 'overlay')]
+                    else:
+                        packages = list((payload / (folder + suffix)).glob('*.ipk'))
+                        self.assertEqual(len(packages), 1)
+                    windows = {}
+                    for package in packages:
+                        for name, data in data_files(package.read_bytes()).items():
+                            if name.endswith('/appinfo.json'):
+                                info = json.loads(data)
+                                if info['id'].endswith(('.home', '.overlay')):
+                                    windows[info['id']] = info['defaultWindowType']
+                            if name.endswith(('.js', '.html')) and 'screensaver' not in name:
+                                for marker in (b'RibbonPopup', b'NoRootHomeWindow', b'RootHomeWindow', b'ribbonPopup('):
+                                    self.assertNotIn(marker, data, name)
+                    base = 'click.cytv.' if folder == 'unified-no-root' else 'click.cytv.root.'
+                    self.assertEqual(windows, {base + 'home': 'card', base + 'overlay': 'overlay'})
 
     @unittest.skipUnless(os.environ.get('CYTV_CLEAN_PAYLOAD'), 'requires an already built canonical CLI')
     def test_full_archive_roundtrip(self):

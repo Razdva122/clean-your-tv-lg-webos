@@ -975,7 +975,7 @@
           parallel =
             local === true && appearanceOnly === true && !signal && !progress,
           chain = Promise.resolve();
-        // Only startup uses a partial package. Its optional media remains unverified
+        // Startup and built-in wallpaper selection defer optional media verification
         // until the lease fetches and verifies the complete package before use.
         if (appearanceOnly === true && m.wallpaperVideo)
           pack.loadVideos = function (mediaSignal) {

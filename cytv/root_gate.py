@@ -428,7 +428,8 @@ def install(installer, inventory, migrate=False, reinstall=None):
 
 PROJECT_APPS = {package.ROOT_APP, 'com.gathin.tvhome', 'com.local.nativehome',
                 'com.cleanyourtv.updater', 'com.cleanyourtv.root.updater',
-                'com.cleanyourtv.system.updater', package.RIBBON_APP}
+                'com.cleanyourtv.system.updater', package.RIBBON_APP, 'click.cytv.overlay',
+                'click.cytv.root.overlay', 'click.cytv.root.ribbon.popup'}
 ROOT_STATE = '/var/lib/clean-your-tv-root'
 
 

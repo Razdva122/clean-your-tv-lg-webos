@@ -14,6 +14,40 @@ through the installed updater after explicit owner authorization. Neither path
 satisfies final release admission; follow [Release flow](../RELEASE-FLOW.md) for
 full frozen-source checks, pinned builds, physical acceptance and publication.
 
+## Capture the first Root input wait on the C3
+
+For [#1227](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1227),
+use a supervised mains test with active Desktop Root on the project C3.
+The saved QA host must match its installer Root profile with pinned SSH
+and unattended authentication. Check the installed version and idle recovery
+first. Do not run installer operations while the collector holds the host lock.
+From the checkout on the Mac, before the power cycle, run
+
+```sh
+report=$(mktemp -t cytv-c3-boot) && echo "$report" &&
+  .venv-cytv/bin/python scripts/c3-boot-qa.py --arm | tee "$report"
+```
+
+Wait for `armed` before the planned AC interruption. Keep the Mac awake.
+After power returns, leave the remote idle and do not send network commands
+until `window-ended` or a failure. Record any required power-on input and the
+actual mains interruption separately. A new session alone cannot prove AC loss
+or the absence of input. The tool sends no keys, installs no hook and starts
+no background job. It waits up to ten minutes for the first readable new
+session and samples for two minutes from that point, subject to SSH timeouts.
+Ctrl-C stops collection. Keep the local report private.
+
+Each JSON line gives monotonic TV uptime, intent, strict `guardian` readback,
+independent fresh guardian `pulse` and input `lease`. Compare consecutive samples.
+The repeated event list is cumulative within an attempt. Each entry gives
+reader ordinal, uptime, reason and channel. Match `keys_held` to `check_sent`
+then `ping_sent` or `wait_sent` for the same attempt and reader. These are pipe
+writes only. The installed reader traces only the first prolonged wait.
+Earlier events can be recovered from the appended log, but live health starts
+at the first successful SSH sample. Missing events, `gap` (rotated, truncated
+or oversized log), `unverified` lease or interrupted sampling are inconclusive.
+A completed window is not a pass. Review the evidence before further input.
+
 ## Reproduce firmware-dependent bugs offline
 
 Start with the reporter's model (including its regional suffix), firmware,
@@ -312,7 +346,7 @@ firmware, starting state and input path. No report grants release acceptance.
 During authorized device QA, append either or both flags
 to a run. Explicit device cases run even on a metadata-only diff.
 
-- `--network-home pair` or `--network-home stock` runs the paired SSAP procedure
+- `--network-home card`, `--network-home overlay` or `--network-home stock` runs the paired SSAP procedure
   from Media Player once and checks stable foreground. Use the existing
   `tv-qa.py home` command for another starting app or an HDMI case.
 - `--device-replay` uses Zig 0.14.1 to build a standalone ARM simulation. On
@@ -401,6 +435,21 @@ briefly on this C3 without triggering native emergency Stop. The relay
 simulation covers valid timed down/up pairs and release behavior.
 [Recorded C3 comparison](../history/2026-11-11-release-1.17.1-candidate.md#c3-software-restart-versus-ac-power-cycle)
 
+### Next C3 Desktop Root mains restart (R05)
+
+1. Include [#1227 capture](#capture-the-first-root-input-wait-on-the-c3)
+   in the same planned cold start. Verify active Root and wait for `armed`
+   before requesting the AC cycle. Record a failed preflight as a blocker
+   for this observation. Keep independent R05 checks in scope.
+2. After power returns, collect the idle window before physical or network
+   input, except required power-on. Record any early input or missing interval.
+   In the verification ledger note the build, first sample uptime, held channel,
+   CHECK followed by PING or WAIT, strict Guardian, pulse and lease transitions
+   for the same attempt. Mark missing evidence unknown. Keep raw output private.
+3. Inspect the cover and active Home surface before the first Back, then complete the
+   planned controls and recovery checks. A successful Home route cannot
+   establish active protection. Do not repeat the cycle for missing samples.
+
 ## Network readiness and Home routing
 
 Run these checks only on a maintainer-owned or project-owned test TV within an
@@ -475,6 +524,43 @@ For visual performance, record from HOME input to the first visible frame and
 then to the first visible focus move after a directional key. Keep those
 observations separate from the SSAP timings and retain individual samples
 alongside any summary.
+
+### Time Root screensaver Preview on the project C3
+
+For [#1189](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1189),
+use the paired Mac setup above during authorized QA. Start Media Player full
+screen, open Root Home → Settings → Screensaver, select Clock only and verify
+the enabled Preview button has focus. Confirm the saved test profile belongs
+to the C3. Keep other remotes idle. The flag confirms this starting state
+and enables network input. SSAP cannot identify the focused DOM element.
+
+```sh
+.venv-cytv/bin/python scripts/c3-preview-qa.py --preview-focused
+```
+
+The first OK establishes a baseline. Each of 250, 1000 and 6000 ms is then
+tested after Back and after OK. The final Back closes the seventh popup.
+Before each launch the only visible layers must be the Media Player card
+and Root Home popup. Before dismissal the script checks that the saver
+popup is still present one second after detection. Unexpected layers or a
+12-second transition timeout stop the run without speculative input.
+Inspect the screen before resuming any interrupted case.
+
+Keep the JSON rows with the artifact, firmware, SDK and installer details
+in the QA ledger. Record the failed phase and partial rows on exit 2.
+Exit 0 means the sequence completed. It sets no latency threshold.
+
+- `after` identifies the previous dismissal. Compare `actual_gap_ms` from
+  first observed absence to the next OK with `requested_gap_ms`. The final
+  layer check adds a network round trip to the requested pause.
+- `ok_to_popup_ms` runs from sending SSAP ENTER to receiving the first
+  matching visible saver popup sample. `last_absent_request_ms`, when
+  present, marks the start of the preceding negative probe. Sampling waits
+  100 ms between replies and the next request. Transport time is included.
+- `dismiss_to_absent_ms` starts at the current row's `dismiss` key.
+  A null duration means the transition was unconfirmed. Verify restored
+  focus separately. These measurements cannot establish first paint,
+  physical key delivery or the internal cause of a missed launch.
 
 ### Inspect Home or Ribbon on a rooted test TV
 
@@ -607,3 +693,77 @@ retains the old client's grants and can refuse `restoreProfile`. The normal
 close/relaunch does not enable Root or clear emergency Off. If close or relaunch
 is refused, keep bootstrap evidence and use the supported continuation; do not
 edit permissions or readiness receipts.
+
+## Agent-operated project C3 QA
+
+Use the existing project C3 profile, trusted SSH device pins, the project virtual
+environment and the authorization in AGENTS.md. Keep the release checkout clean
+and use the selected run and attempt from the current verification ledger. Check
+the actual starting state before every transition. Preserve the active operation
+on a refusal, timeout or unexpected screen.
+
+1. Run `python scripts/tv-qa.py readiness`. Use the saved network remote and the
+   private GRAPHIC procedure for navigation. Before confirming any action verify
+   the foreground, prompt and selected control again. On the project C3 a new
+   LG prompt can be answered with the existing paired remote only after initiating
+   that request from the verified Helper surface. Never accept a stale or unrelated
+   prompt. Verify the resulting controller independently. Delete each frame.
+2. With no visible Overlay, run the applicable command below. It launches Media
+   Player, requires a sole starting CARD, sends HOME once and requires exactly one
+   matching visible CARD or Overlay for a second. For Ribbon the starting app
+   must remain below the Overlay. Add `--start-app com.webos.app.livetv` for the tuner case. Record first
+   failures even if later presses succeed. Verify focus and Back independently.
+3. For #1232 use `python -B scripts/c3-helper-qa.py` on a clean checkout before and
+   after the ordinary Stop, restart and panel Start sequence. It samples installer
+   state on both sides of the service request and records only marker presence.
+   Compare with the contemporaneous Home broker panel diagnostics and verify saved
+   process identity separately. An unknown service value does not establish Stop.
+4. On the visible Report tab, install the optional maintainer dependency
+   `zxing-cpp==3.2.3` in the same environment. Supply the actual firmware, SDK,
+   language and expected theme. The report checker decodes a temporary GRAPHIC
+   frame in memory and compares the complete draft to the checkout versions. It
+   prints field names only. It never follows the link or submits the report.
+
+```sh
+python scripts/tv-qa.py home --expect-card click.cytv.home
+python scripts/tv-qa.py home --expect-overlay click.cytv.overlay
+python scripts/tv-qa.py home --expect-card click.cytv.root.home
+python scripts/tv-qa.py home --expect-overlay click.cytv.root.overlay
+python scripts/c3-report-qa.py root --firmware 43.21.71 --sdk 11.2.0 --language ru --theme 'Classic (built-in)'
+```
+
+Record machine observations in the existing case rows. A network press, QR
+decode or silent graphics capture cannot establish physical key timing, a phone
+scan or audible playback. To run those cases unattended, provision an independent
+test fixture with a controlled remote actuator, a phone or camera aimed at the
+test screen and an authorized audio monitor. A cold boot needs independent mains
+control and confirmation that OLED cleaning and all installation operations have
+finished. No device here automatically cuts power, records audio or activates a
+camera. Keep cases blocked when the required equipment is missing.
+
+### Rehearse Desktop Root and packaged report links without a TV
+
+Use a trusted checkout matching the candidate product code. Install the normal
+build dependencies, including PyInstaller, Playwright Chromium, Pillow and
+zxing-cpp. Supply independently verified SHA-256 values for the unpacked CLI
+executables. Keep input artifacts outside the temporary test directory.
+
+```sh
+.venv-cytv/bin/python tests/system_updates/desktop_rehearsal.py \
+  --prior "$OLD_CLI" "$OLD_SHA256" "$OLD_TAG" \
+  --candidate "$NEW_CLI" "$NEW_SHA256" "$NEW_TAG"
+PYTHONPATH=. .venv-cytv/bin/python tests/c3-report-browser.py "$REVIEWED_PAYLOAD"
+```
+
+The first command reads both CLI archives as data. It assembles the Desktop
+Root components for both resolutions, signs a local offer using an ephemeral
+test key and checks the product journal, files, companions and profile after
+offline rollback. Engine slot selection is fixed. Device services, launch and
+health are simulated. No production key, release signing or device mutation.
+
+The second command requires the extracted payload directory from the reviewed
+candidate CLI. It executes the packaged settings and QR scripts in offline
+Chromium with simulated C3 replies. It checks the browser launch target against
+the decoded canvas and expected fields, including missing Helper metadata.
+No draft is submitted. Retain the separate device result for service visibility,
+phone optics and GitHub sign-in. Neither command authorizes publication.

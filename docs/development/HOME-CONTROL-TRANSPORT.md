@@ -129,7 +129,13 @@ only. After a successful checked read, the Helper skips up to five consecutive
 ordinary polls for an unchanged file. Atomic replacement invalidates the saved
 inode. The periodic full read bounds delays on filesystems with coarse timestamps
 and inode reuse. New and changed requests still use the bounded, no-follow
-record reader with owner and inode checks. A failed probe falls back to independent reads. The legacy app
+record reader with owner and inode checks. When the checked parent has no
+private child yet, the Helper clears its request snapshots and skips the four
+reads for this tick. The same applies when both the parent and its same-group
+`.private` directory have mode 0775. The Helper leaves stale records untouched.
+Only the child owner can repair that directory on write, discarding stale records
+before restoring 02770. The next tick checks again. Other probe failures retain
+the independent reads. See the [W19P comparison](../history/2027-01-01-issue1403-helper-idle.md). The legacy app
 channel, accelerated Ribbon checks, Stop checks and relay heartbeat retain their
 existing timing.
 

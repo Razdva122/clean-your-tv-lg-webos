@@ -24,7 +24,8 @@
       okDown = false,
       previous,
       rootStatus = null;
-    var checkingUpdates = false,
+    var inUpdates = false,
+      checkingUpdates = false,
       categories,
       statusGeneration = 0,
       statusTimer,
@@ -44,6 +45,14 @@
     var homeManagerChecked = false;
     function homeChooserManaged() {
       return externalHome === 'home-chooser';
+    }
+    function cardStartupAvailable() {
+      return !!(
+        homeChooserManaged() &&
+        rootStatus &&
+        rootStatus.intent === null &&
+        typeof rootStatus.card_startup === 'boolean'
+      );
     }
     function renderSources() {
       var managed = !homeManagerChecked || homeChooserManaged();
@@ -351,7 +360,11 @@
               ? 'Restore LG Home'
               : 'Open LG Home once'
       );
-      buttons[3].hidden = !homeManagerChecked || managed;
+      buttons[3].hidden =
+        !homeManagerChecked || (managed && !cardStartupAvailable());
+      buttons[3].textContent = t(
+        cardStartupAvailable() ? 'Open Clean Your TV first' : 'Change Home'
+      );
       visitHint.hidden = !restore;
       chooserHint.hidden = !managed;
       if (restore) buttons[1].setAttribute('aria-describedby', visitHint.id);
@@ -443,10 +456,13 @@
               phase !== 'active' &&
               phase !== 'disabled' &&
               !pendingResume;
-            buttons[3].disabled = homeChooserManaged() || changing;
+            buttons[3].disabled =
+              (homeChooserManaged() && !cardStartupAvailable()) || changing;
             showHomeChoice(
               changing ? 'checking' : 'known',
-              active || pendingResume
+              cardStartupAvailable()
+                ? status.card_startup
+                : active || pendingResume
             );
             message.textContent = t(
               homeChooserManaged() && (!phase || phase === 'disabled')
@@ -536,10 +552,12 @@
     });
     function changeMode() {
       if (!rootStatus || buttons[3].disabled || busy) return;
+      var startup = cardStartupAvailable();
       var turnOff =
+        (startup && rootStatus.card_startup) ||
         (rootStatus.intent && rootStatus.intent.phase === 'active') ||
         standbyResumePending(rootStatus);
-      if (homeChooserManaged() && !turnOff) {
+      if (homeChooserManaged() && !startup && !turnOff) {
         // Never request enable; the runtime refuses it as well.
         message.textContent = t('Home button is managed by Home Chooser.');
         return;
@@ -550,10 +568,26 @@
         b.disabled = true;
       });
       message.textContent = t(
-        turnOff ? 'Turning off Home control…' : 'Turning on Home control…'
+        startup
+          ? 'Checking startup sources…'
+          : turnOff
+            ? 'Turning off Home control…'
+            : 'Turning on Home control…'
       );
-      (turnOff ? refreshTail.then(exit, exit) : control('enable'))
-        .then(function () {
+      (startup
+        ? control('enable', { startup: turnOff ? 'card-off' : 'card-on' })
+        : turnOff
+          ? refreshTail.then(exit, exit)
+          : control('enable')
+      )
+        .then(function (value) {
+          if (
+            startup &&
+            (!value || value.native_input !== (turnOff ? 'disabled' : 'active'))
+          )
+            throw new Error(
+              'Startup choices are unavailable. Check status before retrying.'
+            );
           busy = false;
           buttons.forEach(function (b) {
             b.disabled = false;
@@ -693,10 +727,12 @@
           return;
         }
         invalidateMode();
+        inUpdates = true;
         panel.hidden = true;
         window.RootUpdates.open({
           onClose: function () {
             panel.hidden = false;
+            inUpdates = false;
             focus(4);
             refreshMode();
             checkUpdates();
@@ -1066,7 +1102,7 @@
     });
     window.RenewalPanel = {
       isOpen: function () {
-        return !!panel && !panel.hidden;
+        return inUpdates || (!!panel && !panel.hidden);
       },
       open: function (okHeld) {
         if (!panel) build();

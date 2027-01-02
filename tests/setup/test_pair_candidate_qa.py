@@ -64,6 +64,43 @@ class PairCandidateQA(unittest.TestCase):
             self.assertNotIn('private diagnostic', err.getvalue())
             device.assert_not_called()
 
+    def test_triple_and_pair_transition_require_matching_companions(self):
+        verify = QA['verify_files']
+        for suffix in ('', '-720p'):
+            target = self.catalog['releases']['no-root' + suffix]
+            target['supervisor'] = 4
+            target['components'].insert(0, dict(self.asset('overlay' + suffix), name='overlay',
+                application='click.cytv.overlay', version=self.pin['versions']['home']))
+        self.asset('system-bootstrap-manifest.json', self.catalog)
+        self.asset('system-manifests.json', self.catalog['releases'])
+        verify(self.folder, self.metadata, self.catalog)
+        target['supervisor'] = 1
+        with self.assertRaisesRegex(ValueError, 'graphics variants'):
+            verify(self.folder, self.metadata, self.catalog)
+        target['supervisor'] = 4
+        target['components'].reverse()
+        self.asset('system-bootstrap-manifest.json', self.catalog)
+        self.asset('system-manifests.json', self.catalog['releases'])
+        with self.assertRaisesRegex(ValueError, 'migration order'):
+            verify(self.folder, self.metadata, self.catalog)
+        target['components'].reverse()
+        check = QA['check_device']
+        with patch('cytv.single_tile_setup.app_metadata', side_effect=self.info):
+            self.assertIs(check(self.installer, self.catalog, cancelling=False), target)
+            self.installer.installed_apps.return_value.append({'id': 'click.cytv.overlay'})
+            with self.assertRaisesRegex(ValueError, 'Incomplete Overlay'):
+                check(self.installer, self.catalog, cancelling=False)
+        def split(_, app):
+            info = dict(id=app, cytvTripleOTA=1, cytvSplitOverlay=1, resolution='1280x720', version='1.0.1')
+            if app.endswith('.overlay'):
+                return dict(info, visible=False, defaultWindowType='overlay', transparent=True)
+            return dict(info, cytvTwoPackage=True, defaultWindowType='card', transparent=False)
+        with patch('cytv.single_tile_setup.app_metadata', side_effect=split):
+            self.assertIs(check(self.installer, self.catalog, cancelling=False), target)
+            target['supervisor'] = 1
+            with self.assertRaisesRegex(ValueError, 'pair offer'):
+                check(self.installer, self.catalog, cancelling=False)
+
     def test_artifact_inventory_and_all_variant_hashes(self):
         verify = QA['verify_files']
         verify(self.folder, self.metadata, self.catalog)
@@ -113,6 +150,29 @@ class PairCandidateQA(unittest.TestCase):
         self.assertTrue(self.remote.run.call_args.args[0].endswith(' qa-stage'))
         self.assertEqual(json.loads(self.remote.run.call_args.kwargs['data']),
                          dict(edition='no-root', release='v1.2.3', stage=STAGE, catalogSha256=QA['digest'](b'{}')))
+
+    @patch('cytv.root_staging.create', return_value=STAGE)
+    @patch('cytv.single_tile_setup.app_metadata')
+    def test_stage_triple_requires_four_distinct_assets_before_upload(self, metadata, create):
+        metadata.side_effect = self.info
+        target = self.catalog['releases']['no-root-720p']
+        target['supervisor'] = 4
+        overlay = dict(self.asset('overlay-720p'), name='overlay', application='click.cytv.overlay',
+                       version=self.pin['versions']['home'])
+        target['components'].insert(0, overlay)
+        self.remote.run.return_value = json.dumps(dict(returnValue=True, result=dict(
+            state='ready', edition='no-root', release='v1.2.3', expiresIn=300)))
+        with patch.dict(overlay, sha256=self.catalog['engine']['sha256']):
+            with self.assertRaisesRegex(ValueError, 'distinct signed assets'):
+                QA['transfer'](self.installer, self.folder, b'{}', self.catalog, None)
+        create.assert_not_called()
+        self.remote.upload_file.assert_not_called()
+        with redirect_stdout(io.StringIO()):
+            QA['transfer'](self.installer, self.folder, b'{}', self.catalog, None)
+        self.assertEqual([call.args[1].name for call in self.remote.upload_file.call_args_list],
+                         ['engine', 'overlay-720p', 'home-720p', 'helper-720p'])
+        self.remote.upload.assert_called_once_with(STAGE + '/catalog.json', b'{}')
+        self.assertTrue(self.remote.run.call_args.args[0].endswith(' qa-stage'))
 
     @patch('cytv.root_staging.retire')
     @patch('cytv.single_tile_setup.app_metadata')

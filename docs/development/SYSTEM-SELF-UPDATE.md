@@ -52,12 +52,9 @@ authenticated screensaver Companion recipe, using the existing fixed component
 set. Root retains its recipe in Root Home. Both HD/FHD packages carry the recipe.
 Explicit and emergency-stop intent remains authoritative.
 
-Ribbon-enabled Root and No-root Home carry the popup recipe in each signed
-graphics variant. Both product manifests require supervisor protocol 3 and
-System Updater 1.2.12 or later. The No-root engine checks the installed popup
-against the previous Home recipe before starting the product update. It keeps a separate package
-receipt for the popup and verifies its files after update and rollback. A
-missing original terminal receipt keeps recovery pending.
+Root Home embeds its Overlay recipe. No-root updates install the matching
+Overlay, Home and Helper in that order. See [No-root update validation and
+recovery](../../homebrew/SPLIT-OTA.md) and [Root update support](../../root-edition/ribbon/OTA.md).
 
 The v1.31.0 release published a generation-1 bootstrap catalog and engine
 1.2.19. That bootstrap can authenticate a newer engine before the engine reads

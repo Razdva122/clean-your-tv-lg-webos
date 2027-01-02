@@ -432,6 +432,28 @@ test('boot catalog failure retries without resetting a healthy foreground subscr
   c.foreground('com.webos.app.home');
   assert(c.logs.some((entry) => entry.event === 'return-after-exit'));
 });
+test('repeated catalog failures log once while retries and relay pulses continue', async () => {
+  let reads = 0;
+  const c = controller({
+    appsConfig: 'invalid',
+    homeInitiallyOff: true,
+    inputQuery: () => {
+      reads++;
+      return Promise.reject(Error('not ready'));
+    }
+  });
+  c.reset();
+  for (let i = 0; i < 3; i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(reads, i + 1);
+    if (i < 2) c.advance(10000);
+  }
+  assert.equal(
+    c.logs.filter((x) => x.event === 'app-watch-catalog-unavailable').length,
+    1
+  );
+  assert.equal(c.workers[0].writes.filter((x) => x === 'P').length, 50);
+});
 test('boot-started Helper keeps the installer pause generation when it shuts down', () => {
   const before = 'I' + '1'.repeat(32);
   const pause = 'S' + '2'.repeat(32);
@@ -551,7 +573,7 @@ test('setup retry exhaustion publishes a permanent Stop instead of reusing its g
   assert.notEqual(c.files.get(dir + 'stop-generation'), token);
   assert(blocked(c));
 });
-test('triple Home closes the canonical popup after relay cleanup before launching LG', () => {
+test('triple Home closes the Home surface after relay cleanup before launching LG', () => {
   let reply;
   const c = controller({
     luna(uri, p, cb) {
@@ -581,7 +603,7 @@ test('triple Home closes the canonical popup after relay cleanup before launchin
     )
   );
 });
-test('#1231: Stop can ask only its bound Home popup to dismiss after input cleanup', () => {
+test('#1231: Stop can ask only its bound Home surface to dismiss after input cleanup', () => {
   const record =
     '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control/presentation-handoff.json';
   for (const reason of [
@@ -646,7 +668,7 @@ test('#1231: Stop can ask only its bound Home popup to dismiss after input clean
       assert.equal(
         observed.homeClosed,
         false,
-        'publishing a handoff cannot prove popup closure'
+        'publishing a handoff cannot prove overlay closure'
       );
     }
     assert(!JSON.stringify(c.logs).includes('private denial'));
@@ -687,7 +709,7 @@ test('#1231: late normal close replies cannot settle the Developer Mode request'
     false
   );
 });
-test('Stop can release a Developer Mode popup after ordinary close is refused', () => {
+test('Stop can release a Developer Mode Home after ordinary close is refused', () => {
   const calls = [];
   const c = controller({
     luna(uri, p, cb) {
@@ -738,7 +760,7 @@ test('standby leaves Home resident until emergency Stop', () => {
   );
   c.close(27);
   c.cleanup();
-  assert.equal(closes, 1, 'Stop releases the canonical popup');
+  assert.equal(closes, 1, 'Stop releases the Home surface');
   c.advance(300);
   assert.equal(c.exit, 27);
 });
@@ -912,7 +934,7 @@ test('Stop drains an initial Home launch before any relay exists', () => {
 });
 for (const reply of [false, null, 'timeout'])
   test(
-    'emergency still launches LG after unconfirmed popup close ' + reply,
+    'emergency still launches LG after unconfirmed overlay close ' + reply,
     () => {
       let closes = 0;
       const c = controller({
@@ -1385,7 +1407,9 @@ for (const outcome of ['refusal', 'timeout']) {
       assert.ok(!c.ribbonContext()?.session);
       assert.equal(closes.length, outcome === 'refusal' ? 2 : 1);
       assert.ok(
-        c.logs.some((entry) => entry.event === 'ribbon-popup-close-unverified')
+        c.logs.some(
+          (entry) => entry.event === 'ribbon-overlay-close-unverified'
+        )
       );
       assert.equal(c.exit, 27);
     }
@@ -1393,7 +1417,7 @@ for (const outcome of ['refusal', 'timeout']) {
 }
 for (const reason of ['stop', 'watchdog']) {
   test(
-    reason + ' retires the issued Ribbon session and closes the owned popups',
+    reason + ' retires the issued Ribbon session and closes the owned surfaces',
     () => {
       const closes = [];
       const c = controller({
@@ -1869,7 +1893,9 @@ test('catalog broker denial stays generic, releases its slot and never starts He
   const c = controller({
     inputQuery: () => {
       reads++;
-      return Promise.reject(Error('PRIVATE key path'));
+      return Promise.reject(
+        Error(reads === 1 ? 'inventory-denied' : 'PRIVATE key path')
+      );
     }
   });
   const own =
@@ -1885,6 +1911,12 @@ test('catalog broker denial stays generic, releases its slot and never starts He
     assert.equal(r.returnValue, false);
     assert(!JSON.stringify(r).includes('PRIVATE'));
   }
+  assert.deepEqual(
+    c.logs
+      .filter((x) => x.event === 'app-catalog-unavailable')
+      .map((x) => x.reason),
+    ['inventory-denied', 'unknown']
+  );
   assert.equal(reads, 2);
   assert.equal(c.workers.length, 1);
   assert(!blocked(c));
@@ -2159,7 +2191,7 @@ const youtube = 'youtube.leanback.v4',
   stockCard = { ...card, appId: stock },
   videoCard = { ...card, appId: youtube };
 
-// Model the popup dismissal sent when a CYTV tile launch succeeds.
+// Model the overlay dismissal sent when a CYTV tile launch succeeds.
 function youtubeExit(dwell = 8000) {
   const tv = modeledTV();
   let generation;
@@ -2230,7 +2262,7 @@ for (const dwell of [323, 1000]) {
   });
 }
 
-test('#1034: a new watched app can exit by short Back during popup dismissal protection', () => {
+test('#1034: a new watched app can exit by short Back during overlay dismissal protection', () => {
   const { c, fg, back } = youtubeExit(1200);
   back();
   fg('');
@@ -2314,7 +2346,10 @@ test('#1034: no exit from an ambiguous, unrelated or non-primary window', () => 
     {
       foregroundAppInfo: [
         stockCard,
-        { appId: cytv, windowType: '_WEBOS_WINDOW_TYPE_POPUP' }
+        {
+          appId: 'click.cytv.overlay',
+          windowType: '_WEBOS_WINDOW_TYPE_OVERLAY'
+        }
       ]
     },
     ...[
@@ -2448,12 +2483,15 @@ test('a visible app in front of resident fullhome vetoes a stale LG wake retry',
   assert.deepEqual(c.launches, ['com.gathin.tvhome']);
   assert.equal(tv.sent.at(-1), probe);
 });
-test('wake retry preserves the popup over an LG card and recovers a later takeover', () => {
+test('wake retry preserves the overlay over an LG card and recovers a later takeover', () => {
   const tv = modeledTV();
   const c = controller({ ssap: tv, automatic: false, explicitStart: true });
   const home = 'com.gathin.tvhome';
   const lgCard = { ...card, appId: stock };
-  const popup = { appId: home, windowType: '_WEBOS_WINDOW_TYPE_POPUP' };
+  const overlay = {
+    appId: 'click.cytv.overlay',
+    windowType: '_WEBOS_WINDOW_TYPE_OVERLAY'
+  };
   tv.register();
   tv.reply('power', { state: 'Active Standby' });
   tv.reply('foreground', { appId: 'com.webos.app.livetv' });
@@ -2465,10 +2503,10 @@ test('wake retry preserves the popup over an LG card and recovers a later takeov
   c.advance(5200);
   const probe = tv.sent.at(-1);
   assert.equal(probe.payload.extraInfo, true);
-  tv.reply(probe.id, { appId: stock, foregroundAppInfo: [lgCard, popup] });
+  tv.reply(probe.id, { appId: stock, foregroundAppInfo: [lgCard, overlay] });
   c.advance(6000);
   assert.deepEqual(c.launches, [home], 'the wake launch succeeded');
-  assert.equal(tv.sent.at(-1), probe, 'no polling after seeing the popup');
+  assert.equal(tv.sent.at(-1), probe, 'no polling after seeing the overlay');
   tv.reply('foreground', { appId: home });
   tv.reply('foreground', { appId: stock });
   c.advance(1800);
@@ -2965,16 +3003,16 @@ test('#1167: late progress from the first press cannot be attributed to a newer 
   );
 });
 
-test('#1121: sample popup over a cached player without changing routing', () => {
+test('#1121: sample overlay over a cached player without changing routing', () => {
   const { c, tv, hint, samples, records } = recordedHomePress();
   c.advance(900);
   assert.equal(samples().length, 1);
-  const popup = {
-    appId: 'com.gathin.tvhome',
-    windowType: '_WEBOS_WINDOW_TYPE_POPUP',
+  const overlay = {
+    appId: 'click.cytv.overlay',
+    windowType: '_WEBOS_WINDOW_TYPE_OVERLAY',
     params: 'PRIVATE'
   };
-  tv.reply(samples()[0].id, { appId: app, foregroundAppInfo: [card, popup] });
+  tv.reply(samples()[0].id, { appId: app, foregroundAppInfo: [card, overlay] });
   assert.match(hint.trace, /^[a-f0-9]{32}$/);
   c.files.set(
     outcomeFile,
@@ -2983,10 +3021,10 @@ test('#1121: sample popup over a cached player without changing routing', () => 
   c.advance(1400);
   tv.reply(samples()[1].id, { foregroundAppInfo: [card] });
   c.advance(2450);
-  tv.reply(samples()[2].id, { foregroundAppInfo: [popup] });
+  tv.reply(samples()[2].id, { foregroundAppInfo: [overlay] });
   assert.deepEqual(
     records().map((r) => r.windowState),
-    ['popup', 'not-listed', 'unavailable']
+    ['overlay', 'not-listed', 'unavailable']
   );
   const outcomes = c.logs.filter((m) => m.trigger === 'presentation-outcome');
   assert.equal(outcomes.length, 1);

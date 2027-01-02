@@ -23,6 +23,9 @@ def reports_storage_full(data):
     return b'No space left on device' in data or b'Disk quota exceeded' in data
 
 
+STALE_HOME_SOURCE = 'The TV still lists the removed Clean Your TV app as a source.'
+
+
 class UserError(RuntimeError):
     """An installer-owned message which contains no remote data or credentials."""
     def __init__(self, message, *, reason_code='user-error'):
@@ -148,6 +151,8 @@ class TVRejected(UserError):
                           and reply.get('returnValue') is False and type(reply.get('errorCode')) is int)
         self.ribbon_not_running = (closing_ribbon and reply['errorCode'] == 40
                                    and reply.get('errorText') == 'com.gathin.tvhome.ribbon is not running')
+        self.overlay_not_running = (closing_ribbon and reply['errorCode'] == 40
+                                    and reply.get('errorText') == 'click.cytv.overlay is not running')
         self.close_method_missing = (closing_ribbon and reply['errorCode'] == -1
                                      and reply.get('errorText') in ('Unknown method closeByAppId',
                                                                    'Unknown method "closeByAppId" for category "/"'))

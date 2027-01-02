@@ -86,6 +86,24 @@ class PublicPair(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'version bump'):
             self.prepare()
 
+    def test_pair_can_add_only_the_matching_overlay_with_both_versions_advanced(self):
+        def app(name, version):
+            return dict(name=name, application='click.cytv.' + name, version=version, kind='ipk')
+        previous = [app('home', '1.0.0'), app('helper', '1.0.0')]
+        prior = dict(self.prior, product_schema=2, graphics=public.GRAPHICS,
+                     system_engine={'bootstrap':2}, system_ota={key:dict(
+                         release=self.prior['tag'], feed_sha256='a'*64, components=previous)
+                         for key in public.VARIANTS})
+        components = [app(n,'1.0.1') for n in ('overlay','home','helper')]
+        system = {'no-root':dict(supervisor=4, components=components)}
+        public.check_transition(self.build, prior, system, release['version'])
+        for index, field, value in [(0,'application','other'),(0,'version','1.0.2'),
+                                    (2,'version','1.0.0'),(1,'application','other')]:
+            invalid = copy.deepcopy(system)
+            invalid['no-root']['components'][index][field] = value
+            with self.assertRaises(ValueError):
+                public.check_transition(self.build, prior, invalid, release['version'])
+
     def test_git_and_build_environment_does_not_inherit_signing_or_github_credentials(self):
         names = {*public.SIGNING_ENV, 'GH_TOKEN', 'GITHUB_TOKEN', 'NODE_OPTIONS', 'PYTHONPATH'}
         with patch.dict(os.environ, {k: 'fixture' for k in names}):

@@ -142,3 +142,53 @@ volatile sessions, input and guardian retirement were modeled. The live
 database error and handler on 03.34.55 remain unknown. No installation,
 physical restart, standby, update or rollback of this patch was performed
 on the owner's TV. The earlier #1087 feedback archive lacks this change.
+
+## W21U 03.34.90 handler replay on 2027-01-01
+
+The [v1.39.0 macOS Apple Silicon Doctor observation](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/440#issuecomment-8274234182)
+on the unchanged 65NANO926PB (03.34.55, SDK 6.3.2) confirmed two database
+misses and a factory chain. Doctor classified the handler as `other` and
+exported no digest. Root remained stopped with `explicit_off`. There was no
+update, activation or reboot. The previous installation and physical Home
+observations are recorded above.
+
+The exact image remains unavailable. LG lists 03.34.55 in the model history
+and the [archive index](https://tv.slada.sk/processed_fw.json) had no match
+among 3,054 records. The [comparison USB image](https://tv.slada.sk/mirror2/archiveorg/KSkTQvpz7Ph749xXCVx9yQ---Software%20File%28Version%2003.34.90%29.zip)
+is LM21U 03.34.90.01-HE_DTV_W21U_AFADATAA, SDK 6.3.2-430. ZIP integrity
+passed and both SHA-256 values matched the index. The pinned extractor above
+logged 200 successful signature checks and no errors.
+
+| Input | SHA-256 |
+| --- | --- |
+| ZIP | `407b5144b549c819223d76c434473f037f9942ab0ec03706b156cc4b871ef1f2` |
+| EPK | `ac45006ed9a9f8bdd7e1b7b12985ed2bc2ad05973c271659b3c8c670494347b0` |
+| Base surface manager configuration | `6d578ac4e085e86427e6771fea82d3851ee68f29ba48cf2c20e5887ad7087122` |
+| Native LG Home | `9f6d768f9c643fb5cdc5b57163d3087483bbc4f51c8704e0820b4901c19dc1f9` |
+| systemUi.js | `c2f58455b1f5255171ede3fe0d27b372f41aa3fef45829376ecc16910f1067df` |
+
+The LM21U layer leaves all 15 base filters intact. The configured qt5 alias
+resolves to the factory script under /usr/lib/qml/KeyFilters. The stock
+manifest points to the native LG Home executable. In an unprivileged,
+network-disabled Node 22 container, 13 cases exercised the original
+`handleSystemKeys` with modeled Qt globals, timer and launch calls and the
+base screen type `none`. Short Home from content and Live TV requested
+`com.webos.app.home` on release with `activateType=home` alone. This revision
+omits `launchType=homeKey`. Repeated key-down or release produced one request.
+An unpaired release, expired timer, modal, disabled Home, blocked ribbon or
+overlay access, first-use screen and already open Home produced none.
+First use in power-only mode allowed the normal launch.
+
+With the extracted script, ordered chain and native digest, the unmodified
+runtime allowed manual Enable but saved no session. Recognizing this exact
+digest allowed two simulated boot transitions. Off survived another boot.
+Changing one byte prevented session authorization. Ambiguous Settings,
+changed factory evidence, stale or absent receipts, missing normal marker
+and emergency stop prevented rearming. A changed handler during boot also
+blocked destination verification without writing a filter. The tests modeled
+Luna replies, guardian retirement, input and boot sessions.
+
+Matching the SDK or the Doctor category cannot establish a script match on
+03.34.55. The physical Home destination after restart remains unverified.
+The compositor, actual app launch, standby, power cycle, audio, update and
+rollback were not exercised on hardware.

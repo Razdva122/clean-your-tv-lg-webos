@@ -12,7 +12,8 @@ function host(
   prefixedVisibility = false,
   userAgent = '',
   usePalm = false,
-  fullscreen = false
+  fullscreen = false,
+  beforeController
 ) {
   const doc = new EventTarget();
   const win = new EventTarget();
@@ -74,6 +75,7 @@ function host(
     fs.readFileSync(require.resolve('../launcher/page-visibility'), 'utf8'),
     { window: win, document: doc }
   );
+  if (beforeController) beforeController(doc, win);
   vm.runInNewContext(
     fs.readFileSync(require.resolve('../launcher/no-root-window'), 'utf8'),
     { window: win, document: doc, Date, setTimeout, clearTimeout, ...clock }
@@ -661,6 +663,103 @@ test('a stopped or replaced preparation owner closes only the still passive inst
 
 const webOS4UA =
   'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/53.0.2785.34 Safari/537.36 WebAppManager';
+function coldPopup(setup, initial = '{}', ua = webOS4UA, pair = true, early) {
+  return host(
+    initial,
+    'builtin:classic',
+    (doc, win, send) => {
+      doc.visibilityState = 'launching';
+      if (setup) setup(doc, win, send);
+      send('DOMContentLoaded');
+    },
+    {},
+    false,
+    ua,
+    false,
+    false,
+    (doc, win) => {
+      win.CYTVTwoPackage = pair;
+      if (early) {
+        win.CYTVScreenHost = {
+          retire() {},
+          show(item) {
+            win.offer = item.generation;
+          }
+        };
+        doc.documentElement.getAttribute = () => 'popup';
+        vm.runInNewContext(
+          fs.readFileSync(require.resolve('../homebrew/cold-launch'), 'utf8'),
+          { window: win, document: doc }
+        );
+        doc.dispatchEvent(
+          Object.assign(new Event('webOSLaunch'), { detail: early })
+        );
+      }
+    }
+  );
+}
+
+test('#1379: launching webOS 4 pair with no launch event opens exactly once', () => {
+  const h = coldPopup();
+  h.render();
+  assert.equal(h.mode(), 'full');
+  assert.equal(h.controller.acceptsInput(39), true);
+  h.send('webOSLaunch', {});
+  assert.deepEqual(h.events, ['show']);
+  assert.deepEqual(h.calls, []);
+});
+
+test('#1379: DOM readiness cannot activate passive or retired windows', () => {
+  for (const h of [
+    coldPopup((doc) => {
+      doc.visibilityState = 'hidden';
+      doc.hidden = true;
+    }),
+    coldPopup((doc) => {
+      doc.visibilityState = 'visible';
+      doc.hasFocus = () => true;
+    }),
+    coldPopup((doc, win, send) => {
+      doc.hidden = true;
+      send('visibilitychange');
+      doc.hidden = false;
+    }),
+    coldPopup(undefined, '{}', webOS4UA, false),
+    coldPopup((doc, win) => win.dispatchEvent(new Event('pagehide'))),
+    coldPopup((doc, win, send) => send('webOSLaunch', { preload: true })),
+    coldPopup(undefined, '{"ribbonPreload":true}'),
+    coldPopup(undefined, 'invalid'),
+    coldPopup(undefined, '{}', webOS4UA.replace('53.', '68.'))
+  ]) {
+    h.render();
+    assert.ok(!h.controller.acceptsInput(39));
+    assert.ok(!h.events.includes('show'));
+  }
+});
+
+test('#1379: capture an early screensaver offer without opening Home', () => {
+  const h = coldPopup(undefined, '{}', webOS4UA, true, {
+    cytvScreensaver: { generation: 2 }
+  });
+  h.render();
+  assert.equal(h.win.offer, 2);
+  assert.ok(!h.controller.acceptsInput(39));
+  assert.equal(h.win.takeColdHomeLaunch, undefined);
+});
+
+test('#1379: late native parameters still require physical Home validation', () => {
+  const h = coldPopup((doc, win) => {
+    win.webOSSystem.launchParams = JSON.stringify({
+      cytvHome: { reason: 'home', generation: 4 }
+    });
+  });
+  h.render();
+  assert.ok(!h.controller.acceptsInput(39));
+  assert.match(h.calls[0].uri, /status$/);
+  h.calls.shift().reply({ returnValue: true });
+  h.calls.shift().reply(h.context(4));
+  assert.equal(h.mode(), 'full');
+});
 
 test('webOS 4 popup closes on dismiss so focus returns to the app', () => {
   let now = 5000;
@@ -1564,7 +1663,7 @@ test('#1277: only fresh context after a timed-out, busy channel can reveal Home'
   }
 });
 
-test('#1079: a late BX fullscreen refusal must not close the next physical Home', () => {
+function lateFullscreenRefusal(chrome) {
   for (const action of [
     'relaunch',
     'expiry',
@@ -1575,7 +1674,11 @@ test('#1079: a late BX fullscreen refusal must not close the next physical Home'
     'invalid',
     'late'
   ]) {
-    const h = coldHome('Web0S Chrome/68.0 WebAppManager', 'builtin:classic');
+    const h = coldHome(
+      `Web0S Chrome/${chrome}.0 WebAppManager`,
+      'builtin:classic'
+    );
+    assert.equal(h.calls[0].args.browserOnly, chrome === 79 ? true : undefined);
     assert.match(h.calls[0].uri, /\/fullscreenHomeContext$/);
     h.advance(action === 'late' ? 1901 : 125);
     const reply = {
@@ -1614,7 +1717,11 @@ test('#1079: a late BX fullscreen refusal must not close the next physical Home'
       action
     );
   }
-});
+}
+test('#1079: a late BX fullscreen refusal must not close the next physical Home', () =>
+  lateFullscreenRefusal(68));
+test('#1121: a late C1 fullscreen refusal must not close the next physical Home', () =>
+  lateFullscreenRefusal(79));
 
 test('#1121: a late webOS 6 popup must not close ahead of the next Home launch', () => {
   for (const action of [

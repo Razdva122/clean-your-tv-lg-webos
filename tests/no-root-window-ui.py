@@ -12,7 +12,7 @@ sys.path.insert(0, str(PROJECT))
 from cytv import package
 
 
-def run(ipk, fullscreen=False):
+def run(ipk):
     app = 'com.gathin.tvhome'
     raw = ipk.read_bytes()
     prefix = 'usr/palm/applications/' + app + '/'
@@ -22,12 +22,11 @@ def run(ipk, fullscreen=False):
                           for name in ('Music', 'Cinema', 'Photos', 'Games', 'Books', 'News')],
                  'inputs': []}
     _, files = package.personalize(raw, app, inventory,
-                                   no_root_connection='developer-mode' if fullscreen else 'root-ssh',
-                                   home_window='fullscreen' if fullscreen else 'popup')
+                                   no_root_connection='root-ssh')
     info = json.loads(files[prefix + 'appinfo.json'])
     assert info['id'] == app and info['main'] == 'index.html' and info['type'] == 'web'
-    assert info['defaultWindowType'] == ('card' if fullscreen else 'popup')
-    assert info['transparent'] is not fullscreen and info['handlesRelaunch'] is True
+    assert info['defaultWindowType'] == 'popup'
+    assert info['transparent'] is True and info['handlesRelaunch'] is True
     assert prefix + 'no-root-window.js' in files
     with tempfile.TemporaryDirectory(prefix='cytv-window-browser-') as name:
         directory = Path(name)
@@ -49,4 +48,3 @@ if __name__ == '__main__':
     parser.add_argument('--ipk', required=True, action='append', type=Path)
     for ipk in parser.parse_args().ipk:
         run(ipk)
-        run(ipk, fullscreen=True)

@@ -303,7 +303,15 @@ For releases using this gate, keep the single verification ledger in
 `docs/history/qa-<version>.md` using the version in `release-plan.json`.
 Record the original plan before the first case pass. Keep the dated evidence
 in that file. Include one fenced `cytv-qa` block for the current preliminary
-inventory. The following abbreviated example illustrates a blocked case and
+inventory.
+
+For the next selected Desktop Root mains restart on the project C3 (R05),
+include [the #1227 pre-input capture](development/TV-DEVELOPMENT.md#capture-the-first-root-input-wait-on-the-c3)
+in the original plan. Arm before the same AC cycle. Record the observation
+or its specific blocker separately from the first Back and Home results.
+Keep the original RU-04 failure visible. No extra power cycle is required.
+
+The following abbreviated example illustrates a blocked case and
 cannot serve as release evidence.
 
 ```cytv-qa
@@ -312,7 +320,7 @@ cannot serve as release evidence.
   "plan": {
     "R02": ["Install Desktop Root on a vacant slot", ["@slot"]],
     "R03": ["Wake, first Home and Back", ["R02"]],
-    "R05": ["First Back after mains cycle", ["R02", "@ac"]],
+    "R05": ["Arm #1227, capture Guardian after mains restart before input, then first Back", ["R02", "@ac"]],
     "H03": ["Standalone Setup admission", []]
   },
   "results": {
@@ -405,9 +413,10 @@ check. The coordinator must verify all of the following against actual packages:
    bundle, verifies the latest stable release's signed bootstrap catalog and
    published archive, and checks the transition. The full candidate workflow
    runs this check in `scope` before starting validation and package jobs.
-4. Audit any other selected signing/promotion approval, including a selected
-   Homebrew Installer record. Mandatory evidence must already exist; explicitly
-   deferred product limitations must be documented rather than marked passed.
+4. Complete the [Homebrew catalog check](#homebrew-installer-candidate-and-promotion-gate)
+   before full dispatch. Audit any other selected signing or promotion approval.
+   Confirm that required evidence exists and document any explicitly deferred
+   product limitations.
 5. Confirm the intended frozen commit is clean and contains all required inputs.
    Check the candidate README against the `validate_readme` implementation on
    the current `main` as well as against the candidate’s own setup test. The
@@ -921,9 +930,29 @@ physical-device follow-up and the mandatory final signed-artifact upgrade checks
 
 ## Homebrew Installer candidate and promotion gate
 
-For the first shared-pair release, the maintainer chose to pin all fourteen
-[catalog hashes](../homebrew/catalog-candidate.json) before dispatch. The
-full Homebrew job checks the exact files. After signed update and rollback,
+Before full dispatch, use the build steps in the
+[Homebrew catalogs job](../.github/workflows/cytv.yml) to prepare both catalogs
+from the final package inputs. Review the release tag and update the
+[candidate hashes](../homebrew/catalog-candidate.json) from the generated
+`SHA256SUMS`. The split catalog requires 17 entries across both feeds.
+Count two `apps.json` files, five manifests, five PNGs and five IPKs.
+Include `ipk/overlay.json`, `ipk/overlay.png` and the matching
+`packages/click.cytv.overlay_<version>_all.ipk`. Exclude `build.json` because
+the verifier checks its source commit separately.
+
+Run `PYTHONPATH=. python homebrew/tests/catalogs.py dist/homebrew-catalogs`
+on the prepared bundle. Resolve any missing file or digest mismatch before
+dispatch. Commit the reviewed pins with the candidate inputs and record the
+check in the release PR. The full job verifies the files again.
+
+The maintainer personally monitors and reviews Homebrew for every release
+and reports problems separately. Do not send a routine review request or
+ask the maintainer to reconfirm this arrangement for each candidate. Check
+for new reports before recording the review. Keep the standing instruction
+and the actual observations for each pinned inventory distinct. Never
+infer a specific test result or approval of a digest from silence.
+
+After signed update and rollback,
 test both Setup packages on a clean C3. Record explicit human review and
 hardware results in `release-plan.json` under `homebrew_acceptance`, with
 `build` set to the pinned run and attempt, `sha256` equal to the full pinned
@@ -939,8 +968,10 @@ human review, TV evidence, the full homebrew-catalogs job and independent
 Mac desktop parity with the matching installer identity. Assembly checks
 the build source and exact bytes. Signing and publication read the approval
 from the release commit and verify the four assets and checksums again.
-Deploy the matching get and ipk directories together only after verifying
-the public release downloads. Later releases retain the original URLs until
+After verifying the public release downloads, publish the matching `get`, `ipk`
+and `homebrew` aliases together on [cytv.click](https://github.com/Razdva122/cytv-site).
+Legacy GitHub Pages serves browser redirects only. Catalog updates require no
+site snapshot or follow-up PR in this repository. Later releases retain the original URLs until
 a new approval selects replacement bytes. See the [acceptance matrix](development/HOMEBREW-INSTALL-ACCEPTANCE.md).
 
 The original Root Setup uses a separate record in `homebrew/release.json`.

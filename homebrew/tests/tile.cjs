@@ -76,20 +76,17 @@ function fixture(
     }
   };
 }
-// On C3 the installer remains the visible CARD under the Root popup.
+// A focus transition alone cannot establish that the launcher CARD opened.
 for (const earlyBlur of [false, true]) {
   const tile = fixture(null, { 'cytv.tile.home': 'root' }, null);
-  if (earlyBlur) tile.events.blur();
+  if (earlyBlur) tile.events.blur?.();
   tile.reply({ returnValue: true });
-  if (!earlyBlur) tile.events.blur();
+  if (!earlyBlur) tile.events.blur?.();
+  tile.events.focus?.();
   tile.runTimers();
-  assert.deepEqual(tile.pages, [], 'no failure behind a working popup');
-  assert.equal(tile.closed, 0, 'leave the popup alone until Back');
-  tile.events.focus();
-  tile.runTimers();
-  assert.equal(tile.closed, 1, 'Back dismisses the underlying tile');
-  assert.equal(tile.calls.length, 1, 'Back does not relaunch Home');
-  assert.deepEqual(tile.pages, []);
+  assert.deepEqual(tile.pages, ['recovery.html#controls']);
+  assert.equal(tile.closed, 0);
+  assert.equal(tile.calls.length, 1);
 }
 {
   const tile = fixture('root');
@@ -103,17 +100,23 @@ for (const earlyBlur of [false, true]) {
 }
 {
   const tile = fixture('root', {}, null);
-  tile.events.blur();
   tile.reply({ returnValue: false });
-  tile.events.focus();
   tile.runTimers();
   assert.deepEqual(tile.pages, ['recovery.html']);
   assert.equal(tile.closed, 0);
 }
 {
   const tile = fixture('root');
-  tile.events.blur();
-  tile.events.focus();
+  tile.events.webOSRelaunch({});
+  assert.equal(
+    tile.calls.length,
+    1,
+    'duplicate during a pending handoff is ignored'
+  );
+  tile.window.document.hidden = true;
+  tile.events.visibilitychange();
+  tile.window.document.hidden = false;
+  tile.events.visibilitychange();
   tile.events.webOSRelaunch({});
   tile.runTimers();
   assert.equal(tile.closed, 0, 'deliberate relaunch cancels Back');
@@ -121,29 +124,24 @@ for (const earlyBlur of [false, true]) {
 }
 {
   const tile = fixture('no-root');
-  tile.events.blur();
-  tile.events.focus();
   tile.runTimers();
   assert.deepEqual(tile.pages, ['recovery.html'], 'No-root still needs a CARD');
   assert.equal(tile.closed, 0);
 }
 {
   const tile = fixture('root', {}, null);
-  tile.events.blur();
-  tile.events.focus();
   tile.reply({ returnValue: true });
   tile.runTimers();
-  assert.equal(tile.closed, 1, 'Back just before the success callback');
-  assert.deepEqual(tile.pages, []);
+  assert.equal(tile.closed, 0);
+  assert.deepEqual(tile.pages, ['recovery.html#controls']);
 }
 {
   const tile = fixture('root', {}, null);
-  tile.events.blur();
   tile.runTimers();
   assert.deepEqual(
     tile.pages,
     ['recovery.html'],
-    'blur alone cannot confirm launch'
+    'a missing response cannot confirm launch'
   );
 }
 {
@@ -187,7 +185,7 @@ for (const [edition, target] of [
   assert.deepStrictEqual(
     f.pages,
     [edition === 'root' ? 'recovery.html#controls' : 'recovery.html'],
-    'a visible tile retains manual recovery, but Root may be a popup'
+    'a visible tile retains manual recovery'
   );
 }
 for (const [edition, target] of [

@@ -102,7 +102,7 @@ function fixtureReply(command,args,options){
   value.activities=JSON.parse(process.env.ACTIVITIES||'[]');
   if(process.env.ACTIVITY_MALFORMED && method.indexOf('/list')!==-1)value.activities={};
  }
- else if(method.indexOf('getAllInputStatus')!==-1)value.devices=[];
+ else if(method.indexOf('getAllInputStatus')!==-1)value.devices=JSON.parse(process.env.CYTV_FIXTURE_INPUTS||'[]');
  else if(method.indexOf('getConfigs')!==-1)value.configs={'com.webos.surfacemanager.keyFilters':JSON.parse(process.env.FILTER_CHAIN||'[{"file":"/usr/lib/qml/KeyFilters/systemUi.js","handler":"handleSystemKeys"}]')};
  else throw Error('Unexpected RPC '+method);
  return {status:0,stdout:Buffer.from?Buffer.from(JSON.stringify(value)):new Buffer(JSON.stringify(value))};
@@ -215,6 +215,14 @@ class CleanupTail(unittest.TestCase):
         result, reply = self.run_tail()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(reply['stage'], 'verified-clean')
+
+    def test_retained_card_input_blocks_final_confirmation(self):
+        for item in ({'appId': 'com.cleanyourtv.root.preview'}, {'id': 'MVPD_IP-com.cleanyourtv.root.preview'}):
+            with self.subTest(item=item):
+                result, reply = self.run_tail(CYTV_FIXTURE_INPUTS=json.dumps([item]))
+                self.assertEqual(result.returncode, 1)
+                self.assert_completion_pending_after_retirement()
+                self.assertNotEqual(reply.get('state'), 'complete')
 
     def test_activity_fallback_never_accepts_missing_or_malformed_inventory(self):
         for flags in ({'ACTIVITY_BOTH_UNAVAILABLE':'1'},{'ACTIVITY_MALFORMED':'1'},

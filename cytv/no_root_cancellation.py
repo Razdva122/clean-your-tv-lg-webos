@@ -101,7 +101,8 @@ function cancel(){
 function effects(closure){
  if(closure)return {};
  var failedApp=null;
- var unresolved=plan.slots.some(function(slot,i){
+ var inspected=plan.rollback?plan.slots.concat([plan.slots[1],plan.slots[0]]):plan.slots;
+ var unresolved=inspected.some(function(slot,i){
   var claim=evidence(i,'claim'), terminal=evidence(i,'terminal');
   if(claim&&claim.disposition==='request'&&terminal&&terminal.terminal==='failure'&&
      terminal.reply&&terminal.reply.details&&terminal.reply.details.reason==='FAILED_IPKG_INSTALL')

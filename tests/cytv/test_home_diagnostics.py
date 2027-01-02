@@ -82,12 +82,12 @@ class HomeDiagnosticsTests(unittest.TestCase):
                     {'event':'home-diagnostic','session':session,'trigger':'power','powerState':'Standby'},
                     {'event':'home-diagnostic','session':session,'trigger':'power','powerState':'Power Off'},
                     {'event':'home-diagnostic','session':session,'trigger':'power','powerState':'PAIRINGKEY'},
-                    {'event':'home-diagnostic','session':session,'trigger':'popup-handoff',
+                    {'event':'home-diagnostic','session':session,'trigger':'overlay-handoff',
                      'launchSequence':2,'handoffState':'missing-generation','params':'PAIRINGKEY',
                      'foreground':'PAIRINGKEY','id':'PAIRINGKEY'},
-                    {'event':'home-diagnostic','session':session,'trigger':'popup-handoff',
+                    {'event':'home-diagnostic','session':session,'trigger':'overlay-handoff',
                      'handoffState':'PAIRINGKEY','generation':'PAIRINGKEY'},
-                    {'event':'home-diagnostic','session':session,'trigger':'popup-handoff',
+                    {'event':'home-diagnostic','session':session,'trigger':'overlay-handoff',
                      'handoffState':'missing-generation-card-changed','id':'PAIRINGKEY',
                      'foreground':'PAIRINGKEY','displayId':123,'generation':456,'appId':'PAIRINGKEY'},
                     {'event':'home-diagnostic','session':session,'trigger':'expired','time':2},
@@ -155,7 +155,7 @@ class HomeDiagnosticsTests(unittest.TestCase):
                     {'appId': 'invalid app ID', 'windowType': '_WEBOS_WINDOW_TYPE_HOME'},
                 ]},
                 {'trigger': 'foreground-windows', 'time': 85030, 'windows': []},
-                {'trigger': 'home-window', 'windowState': 'popup', 'launchSequence': 2},
+                {'trigger': 'home-window', 'windowState': 'overlay', 'launchSequence': 2},
                 {'trigger': 'home-window', 'windowState': 'private-window'},
                 {'trigger': 'presentation-outcome', 'outcome': 'timeout', 'trace': 'private-token'},
                 {'trigger': 'presentation-outcome', 'outcome': 'private-outcome'},
@@ -186,7 +186,7 @@ class HomeDiagnosticsTests(unittest.TestCase):
                 [(record['time'], record['windows']) for record in records
                  if record['trigger'] == 'foreground-windows'],
                 [(85012, windows), (85030, [])])
-            self.assertEqual(records[3]['windowState'], 'popup')
+            self.assertEqual(records[3]['windowState'], 'overlay')
             self.assertEqual(records[3]['launchSequence'], 2)
             self.assertNotIn('windowState', records[4])
             self.assertEqual(records[5]['outcome'], 'timeout')

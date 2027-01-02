@@ -232,7 +232,8 @@ class Coordinator:
         require_guardian(tx)
         if not d.active_guardian(journal,allow_wait=confirmed_route): raise ValueError('Independent guardian is not ready')
         current = d.read(); candidate = journal['candidate']
-        if (current['sam_home'] != candidate
+        from profile_recovery import owned_sam
+        if (not owned_sam(journal, current['sam_home'])
                 or current['profiles']['defaultApps']['categories']['home'] != candidate
                 or current['profiles']['idleApp']['appId'] != candidate):
             raise ValueError('Candidate Home is not effective')

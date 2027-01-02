@@ -6,6 +6,63 @@ The shared desktop, console and Android installer now exports diagnostic context
 without treating it as recovery authority. Use current released installers; older releases such as v1.5.4 lack this context. No TV compatibility or completed recovery follows
 from a diagnostic report.
 
+## No-root startup after Developer Mode logout
+
+For LG Apps error A2.46.SA, use **Check TV status** and **Save diagnostic
+report** before **Return to LG Home**. With no pending operation and the
+No-root Home package missing, compare these fields in the saved `status` object.
+
+- `home_input` describes the CYTV shortcut in the input list (`orphaned`,
+  `absent` or `unknown`).
+- `eim_last_input_type` classifies `lastSourceId` as `mvpd` when the source
+  type contains MVPD, `other` for another valid type, or `unknown` when
+  unavailable. The raw source ID stays out of the report.
+- `eim_last_input` classifies EIM's `getLastInput` response (`lastSourceAppId`).
+- `eim_physical_last_input` classifies `physicalLastSourceAppId` from the same
+  reply. It describes the physical source and cannot fill in a missing
+  `lastSourceAppId`.
+
+A `cytv-home` last source with an absent shortcut indicates a retained
+reference to the missing package. `lg-home` identifies stock Home and `other`
+hides the source identity. A denied, missing or malformed value is `unknown`.
+Reconnecting or switching apps may already have changed the source. These
+snapshots cannot establish the launch at power-on or explain the logout.
+They never authorize cleanup.
+
+When the existing Helper stop inventory shows Home missing, Restore reads
+these three EIM fields again after requesting stock Home. If either app
+field still identifies CYTV, the recovery receipt remains pending and the
+report records `stale-home-source`. The user can choose an available physical
+input and retry. A missing or rejected read alone does not block the existing
+Restore procedure. An unknown source is no evidence of successful rerouting.
+
+### Developer Mode access evidence
+
+The [reported QNED build](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/951)
+was unavailable. Offline inspection used the [LG O22N image](https://www.lge.co.kr/support/product-OLED55C3SNA)
+43.21.71.01 (W23O, SDK 11.2.0, EPK SHA-256
+`1fbc7638893293480481d7bbb73994c9ce306046dc5f43feeebab8cf8ca0c602`,
+signature unverified). Under `/usr/share/luna-service2`, the Developer Mode
+role for `luna-send-pub` and `client-permissions.d/ares-webos-cli.perm.json`
+give `com.webos.lunasendpub-*` the `public` group. The loaded
+`api-permissions.d/compat.api.json` includes both EIM reads and
+`com.webos.settingsservice/getSystemSettings` in that group.
+
+SettingsService also checks public reads. Its `/etc/palm/settingsservice.allow`
+does not list `general.lastInputApp`. Avoid relying on that key. The stock
+`/usr/sbin/eim` handler for `getLastInput` constructs a success reply with
+both app fields. The offline test replays this shape through the ordinary
+public sender command with synthetic values. Actual replies on the affected
+TV remain unverified.
+
+On this image the ordinary Input App action in
+`/etc/palm/action-condition-weston.json` uses the physical source. The OTT
+GIP branch in bootd checks for MVPD and can pass the logical application to
+CoverUI. In EIM, `interface_eim_delDeviceById` can restore the physical source
+after matching a registered device. A missing shortcut skips that branch.
+The public group does not include `setLastInput`. Restore never writes the
+last source directly or selects an input on the owner's behalf.
+
 ## No-root storage preview
 
 For the shared Home and Helper pair, **Maintenance → Check storage only**
@@ -85,10 +142,10 @@ available. Reports saved before this field was introduced cannot recover the
 outcome of their original request.
 
 A verified non-UHD No-root Developer Mode install also records
-`tv.popup_output` as `1280x720`, `1920x1080` or `unavailable`. Compare it with
+`tv.compositor_output` as `1280x720`, `1920x1080` or `unavailable`. Compare it with
 `tv.graphics_resolution`, the selected package size. The optional output
 check runs only during package selection. No Wayland messages, output names
-or device descriptors are exported. See [popup coverage](HOME-GRAPHICS-RESOLUTION.md#no-root-popup-coverage).
+or device descriptors are exported. See [output coverage](HOME-GRAPHICS-RESOLUTION.md#no-root-output-coverage).
 
 <a id="no-root-icon-inventory-next-candidate-311"></a>
 
@@ -530,7 +587,7 @@ which screen was visible. App IDs and raw event records stay out of the draft.
 ### No-root Home launch evidence
 
 During a Home recording, match `presentation-outcome` to `launchSequence`.
-Helper still takes three window samples. A listed Home can be a `popup` or
+Helper still takes three window samples. A listed Home can be an `overlay` or
 `card`. For slow launches Helper follows the latest local renderer record
 every two seconds after the initial checks, up to about 40 seconds from the
 request. A new press, a different recording or stopping the recording ends
@@ -551,8 +608,7 @@ observation of that press. There are no extra SSAP queries or launch retries.
   can end before the deadline.
 
 The correlation token stays on the TV. The installer exports only validated
-fields from this record. The separate install report records the requested
-`home_window` as `popup` or `fullscreen`.
+fields from this record.
 
 The next recovery candidate adds a fixed semantic `frontend` field:
 `console`, `desktop` or `android`. It is separate from the existing Python

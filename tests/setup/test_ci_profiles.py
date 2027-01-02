@@ -253,5 +253,6 @@ class CIProfiles(unittest.TestCase):
         pages = (ROOT / '.github/workflows/legacy-pages.yml').read_text()
         self.assertIn('branches: [main]', pages)
         self.assertNotIn('  pull_request:', pages)
-        self.assertIn('python3 scripts/legacy-pages.py', pages)
+        self.assertIn('python3 scripts/legacy-pages.py build/legacy-pages', pages)
+        self.assertNotIn('cytv-site', pages)
         self.assertNotIn('npm ', pages)

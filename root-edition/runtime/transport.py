@@ -162,14 +162,27 @@ def call(uri,payload,timeout=5,allow_failure=False,*,named=False,cleanup_timeout
   try:p.communicate(timeout=min(1,timeout,cleanup_timeout))
   except subprocess.TimeoutExpired:p.kill();p.communicate()
 
-def read_defaults():
- r=call('luna://com.webos.settingsservice/getSystemSettings',{'category':'general','keys':['defaultApps']})
+def read_defaults(**options):
+ r=call('luna://com.webos.settingsservice/getSystemSettings',{'category':'general','keys':['defaultApps']},**options)
  d=r['settings']['defaultApps']
  if not isinstance(d,dict) or ('home' in d and (not isinstance(d['home'],str) or not d['home'])):raise ValueError('Invalid Home read')
  return d
 
-def read():
- return read_defaults().get('home')
+def read(**options):
+ return read_defaults(**options).get('home')
+
+def switch_split(expected, target, **options):
+ # Only the native CARD and its verified Overlay can exchange the Home key.
+ pair = {CANDIDATE, 'click.cytv.root.overlay'}
+ if CANDIDATE != 'click.cytv.root.home' or {expected, target} != pair:
+  raise ValueError('Invalid native route')
+ defaults=read_defaults(**options)
+ if defaults.get('home') != expected: raise ValueError('Home changed during theme switch')
+ defaults=dict(defaults, home=target)
+ call('luna://com.webos.settingsservice/setSystemSettings',
+      {'category':'general','settings':{'defaultApps':defaults}},**options)
+ if read_defaults(**options)!=defaults: raise RuntimeError('Default apps readback mismatch')
+
 
 def write(target):
  if target not in (CANDIDATE,STOCK):raise ValueError('Invalid target')

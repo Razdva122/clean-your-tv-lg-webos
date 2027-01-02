@@ -142,16 +142,22 @@ When the validated input device disappears, a confirmed profile and its
 supervisor stay in place. The reader sends timestamped `WAIT` frames as it
 rescans. The volatile lease changes to `waiting-input`, which expires within
 two seconds of the last scan. Input-dependent actions require an active lease.
-After validating the replacement remote and reading its key state, the reader
-sends `CHECK`. Its next input-loop `PING` restores active health. Neither
+After validating the replacement channels and checking held keys on Magic
+when present, the reader sends `CHECK`. Its next input-loop `PING` restores active health. Neither
 transition launches an app.
+
+The passive IR channel (`LGE RCU`) can retain stale key bits after a cold
+start. Startup, late discovery and reconnection skip its held-key bitmap.
+Each channel must still advertise Home and Back. The reader processes IR
+events independently, so an unmatched release cannot count as a Home tap.
+Only a complete sequence of three short presses on one channel triggers
+emergency recovery.
 
 After five seconds of continuous waiting, the profile reader can record
 one `input-observer-wait` sample per process in the private emergency log.
 `input_unavailable` means the scan found no usable replacement.
-`keys_held` means a validated input reported a pressed key on that scan.
-The optional `channel` field identifies `magic`, `ir` or `both` after the
-existing Magic cursor exclusion. No key identities or input history are logged.
+`keys_held` means the Magic input reported a pressed key after the cursor
+notification exclusion. The optional `channel` field identifies `magic`. No key identities or input history are logged.
 
 For the same reader and transaction, look for up to two subsequent
 `input-observer-progress` records. `check_sent` marks the first CHECK after

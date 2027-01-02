@@ -193,11 +193,11 @@ def _unbound_beta_submission(remote, tv_info):
 class Installer:
     home_manager = None  # Home Chooser mode (#997); see __init__
     home_chooser_wait = None
+    confirm_restore_pairing = None
 
     def __init__(self, remote, store, profile, payload, manifest, progress=print, tv_info=None, checks=None, *, homebrew_entry=False):
         self.remote, self.store, self.profile = remote, store, profile
         self.payload, self.manifest, self.progress = Path(payload), manifest, progress
-        self.home_window = 'popup'
         self.homebrew_entry = homebrew_entry
         self.helper_retry = lambda: False
         self.storage_preflight_review = None
@@ -566,6 +566,9 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                 args+=['--payload',payload]
                 candidate=getattr(self,'_product_candidates',{}).get(payload)
                 if candidate: args+=['--candidate',candidate]
+            if (action == 'install' and not resume and payload and self.home_manager == 'home-chooser'
+                    and self.manifest.get('root_chooser') is True):
+                args.append('--home-chooser')
             if migrate: args.append('--migrate-packaged-home')
             if verify_current:args.append('--verify-current')
             if for_install:args.append('--for-install')
@@ -729,6 +732,11 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         if (self.profile['edition'] != 'root' or self.tv_info.get('home_backend_schema') not in (3, 4, 5)
                 or self.outcome.values['home_button'] != 'not-working'):
             return
+        # The original snapshot predates the physical press. Even if status
+        # fails, retain a stop only from the activation verified above.
+        token = getattr(self, '_verified_home_token', None)
+        if token:
+            self.collect_root_diagnostics(launch_token=token)
         field = 'root_home_button_readback'
         self.tv_info[field] = {'status': 'unavailable'}
         try:
@@ -1192,7 +1200,7 @@ printf '%s' "$cytv_state"
         selected = graphics.probe(self.remote, self.tv_info)
         if selected is None:
             raise UserError('TV graphics capability could not be verified. Installation has not started.', reason_code='graphics-unverified')
-        selected = graphics.popup_resolution(selected, self.profile, self.remote, self.tv_info)
+        selected = graphics.compositor_resolution(selected, self.profile, self.remote, self.tv_info)
         variants = {'1920x1080': {'launcher': 'launcher.ipk', 'root': 'root'},
                     '1280x720': {'launcher': 'launcher-720p.ipk', 'root': 'root-720p'}}
         try:
@@ -1269,7 +1277,6 @@ printf '%s' "$cytv_state"
         launcher, _ = package.personalize(
             (self.payload / self._graphics_paths['launcher']).read_bytes(), HOME, inventory,
             no_root_connection=self.profile.get('connection') or 'developer-mode',
-            home_window=self.home_window,
         )
         helper = (self.payload / self.manifest['helper']).read_bytes()
         bundles = {'helper.ipk': helper, 'launcher.ipk': launcher}
@@ -1470,6 +1477,12 @@ printf '%s' "$cytv_state"
         self.store.finish(self.profile)
         return result
 
+    def _root_updates_available(self, backend, schema=None):
+        # Infrastructure readiness for recovery does not imply a compatible feed.
+        return (not self.manifest.get('root_native_overlay')
+                and not (self.home_manager and self.manifest.get('root_chooser'))
+                and may_check_updates(self.profile.get('root_variant'), backend, schema))
+
     def install_root(self, inventory, migrate, reinstall=None):
         if self.manifest.get('canonical_root'):
             from .unified_no_root import require_fresh_desktop_root
@@ -1493,7 +1506,10 @@ printf '%s' "$cytv_state"
             raise UserError('Root Updater bundle is missing or invalid. Use a complete installer build.') from error
         with tempfile.TemporaryDirectory(prefix='cytv-root-') as tmp:
             bundle = Path(tmp).resolve() / 'root'
-            shutil.copytree(self.payload / self._graphics_paths['root'], bundle)
+            folder = self._graphics_paths['root']
+            if self.home_manager == 'home-chooser' and self.manifest.get('root_chooser') is True:
+                folder = folder.replace('root', 'root-chooser')
+            shutil.copytree(self.payload / folder, bundle)
             if not migrate:
                 package.personalize_root(bundle, inventory)
             manifest = json.loads((bundle / 'bundle.json').read_text())
@@ -1535,9 +1551,9 @@ printf '%s' "$cytv_state"
             self.verify_root_updater(baseline_sha)
             root_staging.retire(self.remote, stage, digests=self._product_digests[stage])
             self.outcome.packages_verified()
-            updates_ready = may_check_updates(self.profile.get('root_variant'),
-                                              self.tv_info.get('home_backend', 'system-profile'),
-                                              self.tv_info.get('home_backend_schema'))
+            updates_ready = self._root_updates_available(
+                self.tv_info.get('home_backend', 'system-profile'),
+                self.tv_info.get('home_backend_schema'))
             if self.home_manager is not None:
                 return dict(result, **self.record_home_manager(), updates_ready=updates_ready)
             # This receipt proves recovery infrastructure readiness, not OTA eligibility.
@@ -1632,9 +1648,15 @@ else:
         profiles = use_mapping(effective.get('profiles'))
         idle = use_mapping(profiles.get('idleApp'))
         defaults = use_mapping(profiles.get('defaultApps'))
+        # The rollback journal keeps both owned destinations after switching
+        # back to CARD. It does not record which theme is currently selected.
+        home = effective.get('sam_home')
+        owned = (home == package.ROOT_APP or
+                 (package.ROOT_APP == 'click.cytv.root.home' and home == 'click.cytv.root.overlay'
+                  and use_mapping(result.get('journal')).get('split_route') == home))
         return (recovery.get('integrity_verified') is True
                 and intent.get('enabled') is True and intent.get('phase') == 'active'
-                and effective.get('sam_home') == package.ROOT_APP
+                and owned
                 and idle.get('appId') == package.ROOT_APP
                 and use_mapping(defaults.get('categories')).get('home') == package.ROOT_APP)
 
@@ -1819,6 +1841,7 @@ else:
         self.store.finish(self.profile)
 
     def stop_helper(self):
+        """Stop Helper and return whether the same inventory contained Home."""
         apps = {app['id'] for app in self.installed_apps()}
         if HELPER in apps:
             try:
@@ -1832,7 +1855,7 @@ else:
                     raise UserError('Home Helper stop could not be verified. Keep recovery state and run cytv status.')
                 for attempt in range(16):
                     if self.helper_state() in ('stopped', 'stale'):
-                        return
+                        return HOME in apps
                     if attempt < 15:
                         time.sleep(1)
                 raise UserError('Home Helper stop could not be verified. Keep recovery state and run cytv status.')
@@ -1845,6 +1868,7 @@ else:
             'n=$((n+1)); [ "$n" -le 15 ] || exit 124; sleep 1; done; '
             'else cat >/dev/null; fi',
             data=PROGRAM.encode(), timeout=25)
+        return HOME in apps
 
     def root_inventory(self, fallback):
         """Use the existing fixed Root catalog reader; Root needs no SSAP key."""
@@ -1958,21 +1982,6 @@ else:
         observed = self._read_version_catalog()
         self._check_ribbon_reinstall(observed)
         apps = {app['id']: app for app in observed}
-        if (self.profile['edition'] == 'no-root' and not self.profile.get('connection')
-                and HOME in apps and 'ribbon' in self.manifest):
-            # SAM can omit custom manifest fields. Do not infer opt-in from
-            # older versions that used a card by default.
-            from .single_tile_setup import read_app_file
-            try:
-                current = json.loads(read_app_file(self, HOME, 'appinfo.json'))
-                if (isinstance(current, dict) and current.get('id') == HOME
-                        and current.get('version') == apps[HOME].get('version')
-                        and current.get('cytvHomeWindow') == 'fullscreen'
-                        and current.get('defaultWindowType') == 'card' and current.get('transparent') is False):
-                    self.home_window = 'fullscreen'
-            except (OSError, ValueError, RuntimeError):
-                # Old and partially removed installs may have only a SAM entry.
-                pass
         if self.manifest.get('single_tile'):
             targets = [(package.TILE_APP, 'Clean Your TV', self.manifest['single_tile']['version'])]
         elif self.profile['edition'] == 'root':
@@ -2349,6 +2358,8 @@ else:
         if pending is None and not any(app['id'] == HOME for app in device['apps']):
             eim = self.read_eim(timeout=5)
             device['home_input'] = {True: 'orphaned', False: 'absent'}.get(eim, 'unknown')
+            # Registration and the remembered source can diverge after Dev Mode cleanup.
+            device.update(self._last_input_targets())
         # App inventory and files describe a snapshot, not the outcome of an
         # interrupted installer transaction. No supported terminal readback
         # is established for these legacy receipts; retain them unchanged.
@@ -2663,7 +2674,7 @@ else:
             record_native_installation(self)
         self.store.finish(self.profile)
         self.outcome.packages_verified()
-        ready = not (native or failed) and may_check_updates(self.profile.get('root_variant'), 'system-profile')
+        ready = not (native or failed) and self._root_updates_available('system-profile')
         return {'home_changed': False, 'updates_ready': ready, 'home_control': 'disabled'}
 
     def retained_activation_token(self, pending, observation, *, routing_restore=False):
@@ -2746,8 +2757,8 @@ else:
             if previous.get('action') != 'install':
                 raise UserError('Root setup could not be verified for continuation. Recovery data was kept.')
             backend = previous.get('home_backend')
-            ready = may_check_updates(self.profile.get('root_variant'), backend or 'system-profile',
-                                      previous.get('home_backend_schema'))
+            ready = self._root_updates_available(
+                backend or 'system-profile', previous.get('home_backend_schema'))
             return dict(self.record_home_manager(), updates_ready=ready,
                         **({'backend': backend} if backend else {}))
         if (previous or {}).get('home_backend') == 'c1-native-gate':
@@ -2761,7 +2772,7 @@ else:
             self.store.checkpoint(self.profile, action='activate-root', stage='stop-helper', updates_ready=True)
             self.activate_root()
         return {'installed': package.ROOT_APP, 'home_changed': True, 'launch_requested': True,
-                'updates_ready': may_check_updates(self.profile.get('root_variant'), 'system-profile')}
+                'updates_ready': self._root_updates_available('system-profile')}
 
     def recover_unstarted_root_updater(self, pending, device):
         """Resolve only a proven pre-bootstrap failure; never change TV state."""
@@ -2850,6 +2861,28 @@ print('CYTV_BOOTSTRAP_IDLE')
     def verify_absent(self, app):
         if not self.app_paths_absent(app):
             raise UserError('Application, service or package files remain on the TV. Keep recovery evidence; removal is not complete.')
+
+    def _last_input_targets(self):
+        """Classify both sources from one public EIM snapshot before CLI or report output."""
+        try:
+            reply = self.remote.luna('com.webos.service.eim/getLastInput', {}, timeout=3)
+        except (OSError, RuntimeError, ValueError):
+            reply = None
+        if not isinstance(reply, dict) or reply.get('returnValue') is not True:
+            reply = {}
+
+        def target(value):
+            if not isinstance(value, str) or not re.fullmatch(r'[a-zA-Z0-9_.-]{1,128}', value):
+                return 'unknown'
+            return {HOME: 'cytv-home', 'com.webos.app.home': 'lg-home'}.get(value, 'other')
+
+        source = reply.get('lastSourceId')
+        kind = 'unknown'
+        if isinstance(source, str) and re.fullmatch(r'[A-Z0-9_]{1,64}', source):
+            kind = 'mvpd' if 'MVPD' in source else 'other'
+        return {'eim_last_input_type': kind,
+                'eim_last_input': target(reply.get('lastSourceAppId')),
+                'eim_physical_last_input': target(reply.get('physicalLastSourceAppId'))}
 
     def read_eim(self, *, timeout=30):
         from .no_root_cleanup import home_input_state
@@ -2951,7 +2984,7 @@ print('CYTV_ROOT_FILES_OK')
             except (OSError,ValueError,RuntimeError):
                 pass
             return self.root_action('restore')
-        self.stop_helper()
+        home_installed = self.stop_helper()
         receipt = self.store.device_dir(self.profile) / 'installation.json'
         installation = json.loads(receipt.read_text()) if receipt.exists() else {}
         pending = self.store.pending(self.profile) or {}
@@ -2973,11 +3006,18 @@ print('CYTV_ROOT_FILES_OK')
                 self.save_eim(False)
                 if observed or live_eim is True:
                     observed_path.unlink(missing_ok=True)
-        stock_evidence = restore_stock_home(self)
+        stock_evidence = restore_stock_home(self, confirm_pairing=self.confirm_restore_pairing)
+        # A removed shortcut does not prove that webOS forgot the missing app.
+        sources = self._last_input_targets() if home_installed is False else {}
+        if sources:
+            self.tv_info['status'] = sources
+            if 'cytv-home' in sources.values():
+                from .errors import STALE_HOME_SOURCE
+                raise UserError(STALE_HOME_SOURCE, reason_code='stale-home-source')
         if not input_restored:
             raise UserError('LG Home launch was requested, but input restoration removal is unconfirmed. Keep recovery state and run cytv doctor before uninstalling.')
         getattr(self, 'tv_info', {})['removal_evidence'] = {**stock_evidence, 'cleanup':'pending'}
-        return {'restored': True, 'pending': self.store.pending(self.profile)}
+        return {'restored': True, 'pending': self.store.pending(self.profile), **sources}
 
     def system_updater_cleanup(self, action, archive=None):
         from .system_updater_remove import COMMAND, SCRIPT
@@ -3198,7 +3238,9 @@ print('CYTV_PROJECT_REMOVED')
                 previous=previous.get('previous')
             # A host hint selects current support only. The TV still fences and
             # proves cleanup; absent device journals never clear this pending.
-            if self.native_root_present() or native_pending:
+            # The original Beta descriptor is retired before final readback.
+            # A retry must keep using the same removal coordinator.
+            if self.manifest.get('beta_removal_only') is True or self.native_root_present() or native_pending:
                 root_bundle=self.payload/'root-c1'
                 if not root_bundle.is_dir():
                     raise UserError('Native C1 recovery could not be verified. Removal has not started.')
@@ -3234,6 +3276,9 @@ print('CYTV_PROJECT_REMOVED')
                     or lease is not None and (not isinstance(lease,str) or not re.fullmatch('[a-f0-9]{32}',lease))):
                 raise UserError('Removal evidence changed. Recovery data was kept.')
             self.store.checkpoint(self.profile,removal_target_operation=selected,removal_target_lease=lease,removal_target_intent=goal)
+            if self.profile['edition'] == 'no-root' and pending.get('root_cleanup_lease'):
+                from .no_root_cleanup import remove_handoff_overlay
+                remove_handoff_overlay(self, self.store.pending(self.profile))
             reply=self.product_action('clean-remove',selected,stage,retire_stages=tuple(dict.fromkeys(retire_stages)),
                                       removal_intent=goal,removal_lease=lease or '-',resume_removal=resume_removal)
         evidence = reply.get('removal_evidence')

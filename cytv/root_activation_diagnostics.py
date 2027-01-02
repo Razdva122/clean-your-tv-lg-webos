@@ -14,6 +14,12 @@ COMPOSITOR_STOPS = ('boot_recovery', 'broker_expired', 'controller_expired', 'co
                     'state_busy', 'trial_expired')
 HOME_FAILURE_REASONS = ('launch-command-failed', 'launch-timeout', 'launch-invalid-reply',
                         'launch-rejected', 'interrupted', 'post-launch-unhealthy')
+CONTROLLER_EXIT_PHASES = ('subscription', 'intent', 'native-status', 'native-status-timeout',
+                          'filter-read', 'filter-missing', 'inactive', 'heartbeat', 'home-return')
+INPUT_FAULTS = ('device-removed', 'read_error', 'eof', 'reconnect_failed', 'new_channel_unverified',
+                'partial_event', 'invalid_timestamp', 'events_dropped', 'invalid_key_value',
+                'home_activity', 'drain_limit', 'keys_held')
+OBSERVER_STOPS = ('controller_lost', 'controller_expired', 'input_lost', 'input_expired', 'broker_expired')
 INPUT_TIMEOUT_PHASES = ('waiting-for-ready', 'waiting-for-ping', 'waiting-for-input-rescan')
 ACTIVATION_TIMEOUT_PHASES = INPUT_TIMEOUT_PHASES + (
     'waiting-for-controller', 'waiting-for-broker', 'activation-deadline')
@@ -41,6 +47,9 @@ TOKEN = rb'[a-f0-9]{32}'
 BOOT_ID = rb'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}'
 COMPOSITOR_STOPS = COMPOSITOR_STOP_VALUES
 HOME_FAILURE_REASONS = HOME_FAILURE_VALUES
+CONTROLLER_EXIT_PHASES = CONTROLLER_EXIT_VALUES
+INPUT_FAULTS = INPUT_FAULT_VALUES
+OBSERVER_STOPS = OBSERVER_STOP_VALUES
 INPUT_TIMEOUT_PHASES = INPUT_TIMEOUT_PHASE_VALUES
 ACTIVATION_TIMEOUT_PHASES = ACTIVATION_TIMEOUT_PHASE_VALUES
 BOUND_EXIT_REASONS = BOUND_EXIT_REASON_VALUES
@@ -133,6 +142,7 @@ def guardian_diagnostics(directory, uid, token, stop):
     stop_diagnostics = {}
     origin = {}
     controller_timeout = {}
+    observer = {}
     controller_stopped = stop in ('controller_lost', 'controller_expired')
     for line in reversed(lines):
         if len(line) > 1024 or not line.startswith(b'{'):
@@ -143,6 +153,17 @@ def guardian_diagnostics(directory, uid, token, stop):
             continue
         if type(value) is not dict:
             continue
+        if stop in OBSERVER_STOPS and value.get('transaction') == token:
+            event, reason = value.get('event'), value.get('reason')
+            if event == 'input-observer-exit' and reason == 'guardian_closed':
+                observer['guardian_pipe_closed'] = True
+            if event == 'input-observer-fault' and reason in INPUT_FAULTS:
+                if reason == 'read_error' and value.get('errno') == 19:  # Linux ENODEV
+                    reason = 'device-removed'
+                observer.setdefault('last_input_fault', reason)
+        if (controller_stopped and value.get('event') == 'controller-exit'
+                and value.get('token') == token and value.get('phase') in CONTROLLER_EXIT_PHASES):
+            observer.setdefault('controller_exit_phase', value['phase'])
         if stop == 'explicit_off' and value == {'event':'boot-restore-off', 'token':token}:
             origin['restore_origin'] = 'boot'
             continue
@@ -151,8 +172,6 @@ def guardian_diagnostics(directory, uid, token, stop):
             continue
         if controller_stopped and value == {'event':'controller-configd-timeout', 'token':token}:
             controller_timeout = {'controller_timeout_phase':'configd-read'}
-            if stop_diagnostics:
-                break
             continue
         if stop is None or stop_diagnostics:
             continue
@@ -175,12 +194,8 @@ def guardian_diagnostics(directory, uid, token, stop):
                 elif phase in INPUT_TIMEOUT_PHASES and activation_phase is None:
                     result['input_timeout_phase'] = phase
             if result:
-                if not controller_stopped and stop != 'explicit_off':
-                    return result
                 stop_diagnostics = result
-                if controller_timeout:
-                    break
-    return {**stop_diagnostics, **controller_timeout, **origin}
+    return {**stop_diagnostics, **controller_timeout, **origin, **observer}
 
 
 def stop_records(directory, uid):
@@ -368,6 +383,9 @@ if __name__=='__main__':
     print(json.dumps(snapshot(cursor=json.loads(sys.argv[1]))))
 '''.replace('COMPOSITOR_STOP_VALUES', repr(COMPOSITOR_STOPS)).replace(
     'HOME_FAILURE_VALUES', repr(HOME_FAILURE_REASONS)).replace(
+    'CONTROLLER_EXIT_VALUES', repr(CONTROLLER_EXIT_PHASES)).replace(
+    'INPUT_FAULT_VALUES', repr(INPUT_FAULTS)).replace(
+    'OBSERVER_STOP_VALUES', repr(OBSERVER_STOPS)).replace(
     'INPUT_TIMEOUT_PHASE_VALUES', repr(INPUT_TIMEOUT_PHASES)).replace(
     'ACTIVATION_TIMEOUT_PHASE_VALUES', repr(ACTIVATION_TIMEOUT_PHASES)).replace(
     'BOUND_EXIT_REASON_VALUES', repr(BOUND_EXIT_REASONS)).replace(

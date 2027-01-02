@@ -1341,7 +1341,7 @@ class Wizard(QMainWindow):
                     self.badge.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse
                                                        | Qt.TextInteractionFlag.TextSelectableByKeyboard)
                 messages = [self.failure_help['next_step']]
-                if self.failure_help['code'] in ('root-home-unsupported', 'root-home-unconfirmed',
+                if self.failure_help['code'] in ('stale-home-source', 'root-home-unsupported', 'root-home-unconfirmed',
                                                  'pairing-connection-refused'):
                     messages.insert(0, self.failure_help['detail'])
                 self.subtitle.setText('\n'.join(tr(message) for message in messages))
@@ -1868,6 +1868,10 @@ class Wizard(QMainWindow):
             self.preparation_return_step = self.current_step
             self.show_preparation(0, prompt)
             return
+        from .no_root_migration import FOLDER
+        if prompt.label == FOLDER + ': ':
+            self.submit(QFileDialog.getExistingDirectory(self, tr(FOLDER)) or None)
+            return
         if prompt.label == SSH_COMMAND_PROMPT and self.command == 'ssh-command':
             self.show_ssh_command_prompt()
             return
@@ -1926,21 +1930,7 @@ class Wizard(QMainWindow):
             else:
                 yes_label = 'Connect and remember' if trust_prompt else 'Continue'
                 no_label = 'No, go back / cancel this operation'
-            mode = None
-            if prompt.title == 'Install these versions?':
-                mode = next((key for key, name, _ in prompt.options
-                             if name == 'Full-screen Home' and key in ('popup', 'fullscreen')), None)
-            if mode:
-                toggle = QCheckBox(tr('Full-screen Home'))
-                toggle.setObjectName('fullscreenHome')
-                toggle.setChecked(mode == 'fullscreen')
-                self.form_layout.addWidget(toggle)
-                hint = WrappedLabel(tr('Try this if Home stays invisible. Ribbon will cover the video.'))
-                toggle.setAccessibleDescription(hint.text())
-                self.form_layout.addWidget(hint)
-            def approve():
-                self.submit(('fullscreen' if toggle.isChecked() else 'popup') if mode else 'y')
-            yes = self.button(yes_label, approve, prompt.default == 'y')
+            yes = self.button(yes_label, lambda: self.submit('y'), prompt.default == 'y')
             no = self.button(no_label, lambda: self.submit('n'), prompt.default == 'n')
             (yes if prompt.default == 'y' else no).setFocus()
             if trust_prompt:

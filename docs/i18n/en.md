@@ -14,7 +14,9 @@ Click the picture for your device. The buttons download the latest published rel
 
 CYTV No-root Setup requires webOS 4.0 or later. On older versions, use the computer installer.
 
-If [Homebrew Channel](../../README.md#install-with-homebrew-channel) lists both installers, choose **CYTV Root Setup** only on a rooted TV. With Developer Mode and no root, open **CYTV No-root Setup**. Confirm adding the catalog, install CYTV Home and then CYTV Helper, and reopen Setup after each installation. At 2/2 open Helper and approve LG pairing.
+If [Homebrew Channel](../../README.md#install-with-homebrew-channel) lists both installers, choose **CYTV Root Setup** only on a rooted TV. With Developer Mode and no root, open **CYTV No-root Setup**. Confirm the catalog. For a fresh install, follow Setup’s list. Install CYTV Home, then CYTV Overlay if listed, then CYTV Helper. Reopen Setup after each installation. At 3/3 (2/2 without Overlay), open Helper and approve LG pairing.
+
+If only Overlay is missing from a three-component installation, install it from the same catalog when Setup offers it. For an existing two-component installation, keep Home and Helper. Do not add Overlay manually. If Setup offers migration, follow its instructions to check eligibility on your computer.
 
 If Setup cannot check the previous Helper, make sure it is stopped and select **Check again**.
 
@@ -80,8 +82,6 @@ The star link on the results screen opens the project on GitHub. You can close t
 
 **Maintenance → Check storage only**. Choose a paired No-root TV (Developer Mode). Estimates only. No packages will be sent.
 
-If Home stays invisible after a No-root installation with Developer Mode, select **Full-screen Home** when reviewing versions on your computer. Ribbon will cover the video. To switch back, clear the checkbox at the next supported update.
-
 Home and Helper share one storage estimate. Only installers with a separate screensaver package offer a 1080p option.
 
 For a first No-root installation in Developer Mode, CYTV may show two storage estimates if the full package does not fit. Confirm only if you want 1080p videos and still images without bundled 4K videos. Enter cancels. If interrupted, keep the saved connection and recovery data. Recovery can finish setup only if every package is verified. An interruption may require a separate uninstall. Only verified packages from this setup can be removed.
@@ -121,6 +121,8 @@ When Home Chooser is installed, **CYTV Root Setup** uses it to manage the Home b
 **Computer or Android**
 
 If [Home Chooser](https://github.com/webosbrew/home-chooser) is installed from Homebrew Channel, Root setup shows an extra step, **How should the Home button work?** Without Home Chooser this step is not shown.
+
+For a standard Root installation from your computer, both options install Overlay for Ribbon. If Clean Your TV controls Home, select Ribbon in settings. You do not need Home Chooser.
 
 - **CYTV Home Replace** (default): Clean Your TV controls the Home button with **Change Home**.
 - **Home Chooser Home Replace**: Home Chooser manages the Home button and **Change Home** stays off.
@@ -208,9 +210,15 @@ When asking for help, include the operation and phase shown on the result screen
 
 If the TV rejects `codecache` during [WAM cleanup](../WAM-CLEANUP.md) in Root, you may be offered a separate request to clear only `cache`. The default is **No**. Check free space in `/var/lib` before trying setup again.
 
+**No-root · Source restoration unconfirmed**
+
+The TV still lists the removed Clean Your TV app as a source. Use the TV remote to select a connected HDMI input or Live TV, then retry Return to LG Home.
+
 [Report a problem](../FEEDBACK.md) · [Detailed recovery](../RECOVERY.md) · [Update or remove](../MAINTENANCE.md) · [Other languages](../LANGUAGES.md)
 
 ### Straightforward removal
+
+If Root Beta stopped during installation, keep the saved Root connection and choose No-root over Root SSH on the same TV. The installer selects recovery automatically when it recognizes the interrupted setup. Back up preferences before confirming removal. After a requested restart, choose the same connection again. Leave IPK files in place for automatic cleanup.
 
 Choose **Uninstall Clean Your TV** in Maintenance with the same saved TV connection. Confirm once. Removal deletes known project apps and files that are present and skips absent items, including after a partial installation.
 
@@ -221,6 +229,8 @@ When asked, disconnect the TV from power, reconnect it, wait for the network. St
 If the desktop installer waits for the TV, choose **Continue removal** when it appears. Choose **Cancel** to stop waiting or **Try again** to check manually.
 
 If **Return to LG Home** appears on the removal screen, choose it. Once the installer verifies the restoration, select **Continue removal**. Choosing **Return to LG Home** directly from Maintenance keeps the apps installed.
+
+If the No-root desktop installer offers to pair again during this step, choose Continue and approve the CYTV request on the TV with your remote.
 
 If the installer cannot verify removal, final cleanup, TV controls or the package result, or reports changed project paths, choose **Review recovery options** with the original saved connection. Confirm continuation separately if the installer offers it. If No-root installation recovery offers **Check TV status**, choose it and keep the recovery data.
 
@@ -244,7 +254,7 @@ If the wizard requests a full restart during cleanup, disconnect the TV from pow
 
 In the desktop installer, open **Maintenance → Advanced → Adjust LG settings (Debloat)** with your saved TV connection. Select the settings you want to change, choose **Apply selected settings**, then review the results. If an earlier operation is unresolved, choose **Review recovery options** with its original saved connection first.
 
-- [Continue interrupted Root setup on LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
+- [Continue interrupted Root setup on LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3) Use the desktop installer that started setup.
 - [Interrupted Root update](../RECOVERY.md#interrupted-standalone-root-update)
 - [Interrupted rollback after computer recovery](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)

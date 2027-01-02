@@ -18,6 +18,9 @@ OWNERS=frozenset(('com.cleanyourtv.root.preview','com.cleanyourtv.root.updater',
                   'com.cleanyourtv.system.updater','com.cleanyourtv.installer',
                   'com.cleanyourtv.screensaver', 'com.cleanyourtv.root.ribbon.popup', 'com.gathin.tvhome.ribbon'))
 
+if 'click.cytv.root.home' in OWNERS:
+    OWNERS = OWNERS | {'click.cytv.root.overlay'}
+
 
 def read(path,limit=65536,uid=0,installed=INSTALLED):
     """Strict unanchored DATA; writable own leaves require read_verified."""

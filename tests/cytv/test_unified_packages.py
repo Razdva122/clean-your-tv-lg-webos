@@ -108,6 +108,8 @@ class UnifiedPackages(unittest.TestCase):
         from unittest.mock import Mock
         pair = self.root / 'pair'
         pair.mkdir()
+        (self.root / 'beta-removal').mkdir()
+        (self.root / 'beta-removal/fixture').write_bytes(b'recovery')
         payload = self.root / 'payload'
         payload.mkdir()
         versions = dict(root='0.7.8', helper=ids.HELPER_VERSION)
@@ -125,6 +127,9 @@ class UnifiedPackages(unittest.TestCase):
             self.assertEqual(command[command.index('--version') + 1], versions['root'])
             graphics = command[command.index('--resolution') + 1]
             builds[name] = (graphics, '--single-tile' in command)
+            split = name.startswith(('pair-catalog/', 'root-chooser'))
+            self.assertEqual('--home-chooser' in command, split)
+            self.assertIn('--split-overlay', command)
             (folder / 'release.json').write_bytes(json.dumps(builds[name]).encode())
 
         stubs = {name: Mock() for name in ('stage_installer_support', 'stage_theme_previews',
@@ -137,11 +142,20 @@ class UnifiedPackages(unittest.TestCase):
             self.api['_prepare_payload'](payload, self.root, versions, fresh_pair=pair)
         manifest = package.verify_payload(payload)
         self.assertIs(manifest['pair_catalog'], True)
+        self.assertEqual(manifest['beta_removal'], 1)
+        self.assertIn('beta-removal/fixture', manifest['files'])
+        self.assertNotIn('legacy_root_beta', manifest)
         self.assertNotIn('single_tile', manifest)
-        self.assertEqual(len(builds), 4)
+        self.assertIs(manifest['root_chooser'], True)
+        self.assertIs(manifest['root_native_overlay'], True)
+        self.assertIs(stubs['stage_c1_root'].call_args.kwargs['native_split'], True)
+        self.assertEqual(len(builds), 6)
         for graphics, name in [('1920x1080', 'root'), ('1280x720', 'root-720p')]:
             self.assertEqual(manifest['graphics'][graphics]['root'], name)
             self.assertEqual(builds[name], (graphics, False))
+            chooser = name.replace('root', 'root-chooser')
+            self.assertEqual(builds[chooser], (graphics, False))
+            self.assertIn(chooser + '/release.json', manifest['files'])
             self.assertEqual(builds['pair-catalog/' + name], (graphics, True))
             self.assertIn('pair-catalog/' + name + '/release.json', manifest['files'])
         (payload / 'pair-catalog/root-720p/release.json').write_bytes(b'changed')

@@ -48,13 +48,13 @@ REASONS = ('unknown', 'user-error', 'wam-codecache-unsupported', 'ssh-command-fa
            'ssh-authentication', 'ssh-identity-changed', 'ssh-trust-record', 'ssh-identity-unverified', 'ssh-key-file', 'host-runtime',
            'helper-running', 'helper-state-unverified', 'root-requirements', 'no-root-ribbon-reinstall',
            'pending-operation', 'root-operation-unconfirmed', 'project-apps-remain', 'version-mismatch',
-           'inventory-unavailable', 'graphics-unverified', 'root-home-interfaces', 'native-home-script', 'foreign-home-handoff-required',
+           'existing-installation', 'inventory-unavailable', 'graphics-unverified', 'root-home-interfaces', 'native-home-script', 'foreign-home-handoff-required',
            'root-worker-busy', 'root-access-required', 'removal-failed',
            'cleanup-check-failed', 'cleanup-scratch-unverified', 'controls-unverified', 'ownership-conflict', 'connection-interrupted',
            'operation-timeout', 'tv-storage-full', 'tv-storage-ramfs', 'tv-storage-unavailable', 'storage-preflight-failed',
            'computer-storage-full', 'computer-storage-unavailable')
 REASONS += ACTIVATION_CODES + ROOT_UPDATE_RECOVERY_REASONS
-REASONS += ('restart-unverified', 'installer-runtime-mismatch', 'clean-handoff-refused', 'foreign-home-restore-failed',
+REASONS += ('stale-home-source', 'restart-unverified', 'installer-runtime-mismatch', 'clean-handoff-refused', 'foreign-home-restore-failed',
             'pairing-rejected', 'pairing-connection-refused', 'tv-not-ready',
             'home-chooser-launcher-active', 'home-chooser-missing', 'system-updates-incomplete')
 ACTIONS = ('recover', 'install', 'uninstall', 'restore', 'status', 'doctor', 'home-diagnostics',
@@ -79,7 +79,7 @@ CODES = ('unknown_operation', 'operation_pending', 'verified', 'installation_req
          'operation_requires_recovery', 'recovery_evidence_required', 'continuation_requires_recovery',
          'historical_completion_is_not_current', 'installer-runtime-mismatch', 'clean-handoff-refused')
 COMPONENTS = {'com.gathin.tvhome': 'home', 'com.local.nativehome': 'helper',
-              'com.gathin.tvhome.ribbon': 'ribbon',
+              'com.gathin.tvhome.ribbon': 'ribbon', 'click.cytv.overlay': 'overlay',
               'com.cleanyourtv.root.preview': 'root', 'com.cleanyourtv.root.updater': 'root_updater',
               'com.cleanyourtv.system.updater': 'system_updater'}
 HELPER_STATES = ('running', 'stopped', 'stale', 'uncertain', 'unknown')
@@ -167,7 +167,8 @@ def root_diagnostics_summary(value):
     compositor=mapping(value.get('compositor'))
     if compositor:
         from .root_activation_diagnostics import (
-            ACTIVATION_TIMEOUT_PHASES, COMPOSITOR_STOPS, HOME_FAILURE_REASONS, INPUT_TIMEOUT_PHASES)
+            ACTIVATION_TIMEOUT_PHASES, COMPOSITOR_STOPS, HOME_FAILURE_REASONS, INPUT_TIMEOUT_PHASES,
+            CONTROLLER_EXIT_PHASES, INPUT_FAULTS, OBSERVER_STOPS)
         observed={'status':choice(compositor.get('status'),
             ('read','missing','unsafe','unavailable','stale','inconsistent'))}
         if observed['status']=='read':
@@ -188,6 +189,16 @@ def root_diagnostics_summary(value):
                 if (stop in ('controller_lost', 'controller_expired')
                         and compositor.get('controller_timeout_phase') == 'configd-read'):
                     observed['controller_timeout_phase']='configd-read'
+                if stop in OBSERVER_STOPS:
+                    fault = choice(compositor.get('last_input_fault'), INPUT_FAULTS, None)
+                    if fault is not None:
+                        observed['last_input_fault'] = fault
+                    if compositor.get('guardian_pipe_closed') is True:
+                        observed['guardian_pipe_closed'] = True
+                if stop in ('controller_lost', 'controller_expired'):
+                    phase = choice(compositor.get('controller_exit_phase'), CONTROLLER_EXIT_PHASES, None)
+                    if phase is not None:
+                        observed['controller_exit_phase'] = phase
                 if compositor.get('guardian_release')=='ui_release_failed':
                     observed['guardian_release']='ui_release_failed'
                 phase=compositor.get('input_timeout_phase')
@@ -353,8 +364,7 @@ def tv_summary(value):
             for key in ('theme', 'weather', 'renewal', 'block_updates', 'tv_name', 'launchpoint_title', 'usage_sort') if key in settings}
     for key, allowed in (('helper_state', HELPER_STATES), ('kernel_arch', KERNEL_ARCHES),
                          ('userland_abi', ('arm32', 'arm64', 'other', 'unknown')),
-                         ('home_window', ('popup', 'fullscreen')),
-                         ('popup_output', ('1280x720', '1920x1080', 'unavailable')),
+                         ('compositor_output', ('1280x720', '1920x1080', 'unavailable')),
                          ('graphics_resolution', ('1280x720', '1920x1080'))):
         if key in value:
             result[key] = choice(value[key], allowed)
@@ -612,7 +622,7 @@ def product_summary(value):
     if 'passive' in value:
         passive=mapping(value['passive'])
         result['passive']={'schema':1,**{key:choice(passive[key],allowed) for key,allowed in (
-            ('status',('read','missing','unsafe','inconsistent','unavailable')),
+            ('status',('read','missing','unsafe','inconsistent','unavailable','native-previous')),
             ('operation',('consistent-not-admission',)),('worker',('unclassified','exception-recorded','not-applicable')),
             ('python',('system-default-unverified','private-bytes-match-unexecuted'))) if key in passive}}
         from .root_passive import package_evidence
@@ -715,6 +725,11 @@ def status_summary(value):
         result['helper_state'] = choice(device['helper_state'], HELPER_STATES)
     if 'home_input' in device:
         result['home_input'] = choice(device['home_input'], ('orphaned', 'absent', 'unknown'))
+    if 'eim_last_input_type' in device:
+        result['eim_last_input_type'] = choice(device['eim_last_input_type'], ('mvpd', 'other', 'unknown'))
+    for key in ('eim_last_input', 'eim_physical_last_input'):
+        if key in device:
+            result[key] = choice(device[key], ('cytv-home', 'lg-home', 'other', 'unknown'))
     if 'product' in device:
         result['product'] = product_summary(device['product'])
     if 'deployment_stage' in value or 'deployment_stage' in device:

@@ -14,7 +14,9 @@ Cliquez sur l’image de votre appareil. Les boutons téléchargent la dernière
 
 CYTV No-root Setup nécessite webOS 4.0 ou une version ultérieure. Sur les versions antérieures, utilisez le programme d’installation sur ordinateur.
 
-Si [Homebrew Channel](../../README.md#install-with-homebrew-channel) affiche les deux programmes, choisissez **CYTV Root Setup** uniquement sur un téléviseur avec accès root. En Developer Mode sans root, ouvrez **CYTV No-root Setup**. Acceptez l’ajout du catalogue et installez CYTV Home puis CYTV Helper. Revenez dans Setup après chaque installation. À 2/2, ouvrez Helper et confirmez le jumelage LG.
+Si [Homebrew Channel](../../README.md#install-with-homebrew-channel) affiche les deux programmes, choisissez **CYTV Root Setup** uniquement sur un téléviseur avec accès root. En Developer Mode sans root, ouvrez **CYTV No-root Setup**. Acceptez l’ajout du catalogue. Pour une nouvelle installation, suivez la liste de Setup. Installez CYTV Home, puis CYTV Overlay s’il figure dans la liste et enfin CYTV Helper. Revenez dans Setup après chaque installation. À 3/3 (2/2 sans Overlay), ouvrez Helper et confirmez le jumelage LG.
+
+Si seul Overlay manque parmi les trois composants et que Setup propose de l’installer, installez-le depuis le même catalogue. Si vous avez déjà une installation à deux composants, conservez Home et Helper. N’ajoutez pas Overlay manuellement. Si Setup propose une migration, suivez ses instructions pour vérifier sur l’ordinateur si elle est possible.
 
 Si Setup ne peut pas vérifier l’état de l’ancien Helper, assurez-vous qu’il est arrêté et sélectionnez **Check again**.
 
@@ -80,8 +82,6 @@ Le lien avec une étoile sur l’écran des résultats ouvre le projet sur GitHu
 
 **Maintenance → Vérifier l’espace uniquement**. Choisissez un téléviseur No-root associé (Developer Mode). Estimations uniquement. Aucun paquet ne sera envoyé.
 
-Si Home reste invisible après l’installation No-root avec Developer Mode, cochez **Home en plein écran** lors de la vérification des versions sur l’ordinateur. Ribbon masquera la vidéo. Pour revenir au mode précédent, décochez cette option lors de la prochaine mise à jour compatible.
-
 Une seule estimation couvre Home et Helper. Seuls les programmes d’installation avec un paquet distinct pour l’économiseur d’écran proposent l’option 1080p.
 
 Si le paquet complet ne tient pas lors de la première installation de No-root via Developer Mode, CYTV peut afficher deux estimations. Confirmez uniquement si vous souhaitez les vidéos 1080p et les images fixes sans les vidéos 4K fournies. Entrée annule. En cas d’interruption, conservez la connexion enregistrée et les données de récupération. La configuration ne peut se terminer qu’après vérification de tous les paquets. Une interruption peut nécessiter une désinstallation distincte. Seuls les paquets vérifiés de cette installation peuvent être supprimés.
@@ -121,6 +121,8 @@ Si Home Chooser est installé, **CYTV Root Setup** lui laisse la gestion du bout
 **Ordinateur ou Android**
 
 Si [Home Chooser](https://github.com/webosbrew/home-chooser) est installé depuis Homebrew Channel, la configuration Root affiche une étape supplémentaire : **Comment le bouton Home doit-il fonctionner ?** Sans Home Chooser, cette étape n’apparaît pas.
+
+Lors de l’installation standard de Root depuis un ordinateur, les deux modes installent Overlay pour Ribbon. Si Clean Your TV gère le bouton Home, sélectionnez Ribbon dans les réglages. Home Chooser est alors facultatif.
 
 - **CYTV remplace Home** (par défaut) : Clean Your TV contrôle le bouton Home avec **Modifier Home**.
 - **Home Chooser remplace Home** : Home Chooser gère le bouton Home et **Modifier Home** reste désactivé.
@@ -204,9 +206,15 @@ Pour demander de l’aide, indiquez l’opération, l’étape et la dernière v
 
 Si le téléviseur refuse `codecache` lors du [nettoyage de WAM](../WAM-CLEANUP.md) avec Root, le programme peut vous demander de confirmer séparément la suppression de `cache` uniquement. La réponse par défaut est **Non**. Vérifiez l’espace libre dans `/var/lib` avant de relancer l’installation.
 
+**No-root · Restauration de la source non confirmée**
+
+Le téléviseur indique toujours l’application supprimée Clean Your TV comme source. Avec la télécommande, choisissez une entrée HDMI connectée ou la TV en direct, puis réessayez de revenir à LG Home.
+
 [Signaler un problème](../FEEDBACK.md) · [Récupération — anglais](../RECOVERY.md) · [Mettre à jour ou supprimer — anglais](../MAINTENANCE.md) · [Autres langues](../LANGUAGES.md)
 
 ### Suppression simple
+
+Si l’installation de Root Beta est interrompue, gardez la connexion Root enregistrée et choisissez No-root via Root SSH pour le même téléviseur. Le programme sélectionne la récupération dès qu’il reconnaît l’interruption. Sauvegardez vos préférences avant de confirmer la suppression. Après un redémarrage demandé, reprenez la même connexion. Les fichiers IPK vérifiés sont supprimés automatiquement.
 
 Choisissez **Désinstaller Clean Your TV** dans Maintenance avec la même connexion enregistrée. Confirmez une fois. Les applications et fichiers connus du projet présents sont supprimés ; les éléments absents sont ignorés, même après une installation partielle.
 
@@ -217,6 +225,8 @@ Quand demandé, débranchez l’alimentation TV, rebranchez-la, attendez le reto
 Si l’installateur sur ordinateur attend le téléviseur, choisissez **Poursuivre la désinstallation** quand le bouton apparaît. Choisissez **Annuler** pour arrêter l’attente ou **Réessayer** pour vérifier la connexion manuellement.
 
 Si **Revenir à LG Home** apparaît pendant la désinstallation, sélectionnez cette option. Une fois la restauration vérifiée, choisissez **Poursuivre la désinstallation**. Si vous revenez à LG Home directement depuis le menu de maintenance, les applications restent installées.
+
+Si le programme d’installation No-root sur ordinateur propose un nouvel appairage à cette étape, poursuivez et acceptez la demande de CYTV sur le téléviseur avec la télécommande.
 
 Si l’installateur ne peut pas vérifier la suppression, le nettoyage final, les commandes du téléviseur ou le résultat de l’opération sur les paquets, ou signale des chemins de projet modifiés, choisissez **Examiner les options de récupération** avec la connexion d’origine enregistrée. Confirmez séparément la poursuite si l’installateur la propose. Si la récupération d’une installation No-root propose **Vérifier l’état du téléviseur**, choisissez cette option et conservez les données de récupération.
 
@@ -240,7 +250,7 @@ Si l’assistant demande un redémarrage complet pendant le nettoyage, débranch
 
 Dans l’installateur de bureau, ouvrez **Maintenance → Options avancées → Ajuster les réglages LG (Debloat)** avec la connexion TV enregistrée. Sélectionnez les réglages à modifier, choisissez **Appliquer les réglages sélectionnés**, puis vérifiez les résultats. Si une opération reste en attente, choisissez d’abord **Examiner les options de récupération** avec sa connexion d’origine enregistrée.
 
-- [Reprendre la configuration de Root sur un LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
+- [Reprendre la configuration de Root sur un LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3) Utilisez le programme d’installation sur ordinateur qui a lancé la configuration.
 - [Mise à jour Root interrompue](../RECOVERY.md#interrupted-standalone-root-update)
 - [Retour à la version précédente interrompu après récupération sur ordinateur](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)

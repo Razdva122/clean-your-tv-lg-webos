@@ -301,6 +301,31 @@ def install_screensaver(bundle, release, observe=observed_install, *, profile_fi
                        install=observe, app_id=app_id)
 
 
+def verify_split_registration(release):
+    """Check SAM after the independent package completions and before activation."""
+    if release.get('native_overlay') is not True:
+        return
+    # The isolated deploy worker ships provision without the runtime package.
+    from provision import RecoveryRPCError, _luna_reply as call
+    from updater.package import OVERLAY
+    import time
+    for app, window in ((APP, 'card'), (OVERLAY, 'overlay')):
+        for attempt in range(3):
+            try:
+                reply = call('luna://com.webos.applicationManager/getAppInfo', {'id': app}, timeout=2)
+                info = reply.get('appInfo')
+                if (isinstance(info, dict) and info.get('id') == app and info.get('type') == 'web'
+                        and info.get('version') == release['version'] and info.get('appCategory') == ['home']
+                        and info.get('defaultWindowType') == window):
+                    break
+            except (TimeoutError, RuntimeError, RecoveryRPCError):
+                pass
+            if attempt < 2:
+                time.sleep(.25)
+        else:
+            raise ValueError('Root window registration unconfirmed: ' + app)
+
+
 def require_compositor_bundle(release, migrate=False):
     if (release.get('home_backend') != 'c1-native-gate' or migrate
             or release.get('routing') != 'compositor-keyfilter-v1'
@@ -347,15 +372,28 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
         from provision import require_home_interfaces
         require_home_interfaces()
         manifest = verify_bundle(bundle)
-    from updater.package import RIBBON, root_companions
+    from updater.package import RIBBON, OVERLAY, installed_companion, root_companions
     root = Path(bundle).resolve()
     release = json.loads(checked_file(root, 'release.json'))
     raw = checked_file(root, manifest['package'])
     single_tile = release.get('product_generation') == 2
     if single_tile and migrate:
         raise ValueError('Personalize the single-tile Root package before installation')
-    has_ribbon = root_companions(raw, {'version': release['version'], 'size': len(raw),
-                                      'sha256': manifest['files'][manifest['package']]})[RIBBON] is not None
+    selected = root_companions(raw, {'version': release['version'], 'size': len(raw),
+                                     'sha256': manifest['files'][manifest['package']]})
+    split = selected.get(OVERLAY) is not None
+    if split != ('companion' in release) or (split and (
+            release['companion'] != OVERLAY
+            or (release.get('home_chooser_required') is True) == (release.get('native_overlay') is True)
+            or (not single_tile and (release.get('split_desktop') is not True or migrate))
+            or single_tile and ('split_desktop' in release or 'native_overlay' in release)
+            or experimental_c1_gate and release.get('native_overlay') is not True)):
+        raise ValueError('Root Overlay release and installer contract disagree')
+    if OVERLAY in selected and any(not installed_companion(INSTALLED, None, app_id=app_id)
+                                   for app_id in (OVERLAY, RIBBON)):
+        raise FileExistsError('Existing Root window package requires verified removal')
+    has_ribbon = selected[RIBBON] is not None or split
+    del selected
     # Validate and retain the exact migration bytes before any install mutation.
     if homebrew_settings is not None:
         prepared, _ = homebrew_migration(expected=homebrew_settings)
@@ -408,6 +446,7 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
     verify_payload(release)
     write_stage('payload-verified')
     install_screensaver(bundle, release, observe, profile_files=prepared[0] if migrate else None)
+    verify_split_registration(release)
     if migrate:
         migrate_packaged_home(prepared)
     for step in ('apply', 'refresh', 'finalize'):

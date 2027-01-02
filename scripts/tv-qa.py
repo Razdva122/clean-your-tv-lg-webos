@@ -53,10 +53,17 @@ def parse_args(argv):
     target = parser.add_mutually_exclusive_group()
     target.add_argument('--stock', action='store_true', help=f'Home only: expect {STOCK_HOME}')
     target.add_argument('--expect-app', help='Home only: expected foreground app ID from the QA case')
+    target.add_argument('--expect-card', choices=('click.cytv.home', 'click.cytv.root.home'),
+                        help='Home only: require a visible foreground Home CARD')
+    target.add_argument('--expect-overlay', choices=('click.cytv.overlay', 'click.cytv.root.overlay'),
+                        help='Home only: require a visible Ribbon Overlay above the starting CARD')
     parser.add_argument('--output', type=Path, help='capture only: new PNG in a private directory outside Git')
     parser.add_argument('--display', action='store_true',
                         help='capture only: request DISPLAY, which may include video (default GRAPHIC)')
     args = parser.parse_args(argv)
+    args.surface = 'card' if args.expect_card else 'overlay' if args.expect_overlay else None
+    if args.surface:
+        args.expect_app = args.expect_card or args.expect_overlay
     if args.mode == 'capture':
         if (not args.output or args.hdmi or args.start_app is not None or
                 args.stock or args.expect_app is not None):
@@ -227,6 +234,34 @@ async def check(client, args):
 
     async def observe():
         current = await client.get_current_app()
+        if args.surface and phase != 'connect':
+            reply = await client.request('com.webos.applicationManager/getForegroundAppInfo',
+                                         {'extraInfo': True})
+            layers = reply.get('foregroundAppInfo')
+            if not isinstance(layers, list) or not layers:
+                raise Blocked('layers-unavailable')
+            if any(not isinstance(x, dict) for x in layers):
+                raise Blocked('layers-incomplete')
+            visible = [x for x in layers if x.get('visible') is not False and not x.get('hidden')
+                       and not x.get('obscured') and x.get('displayId', 0) == 0]
+            if not visible or any(not x.get('appId') or not x.get('windowType') for x in visible):
+                raise Blocked('layers-incomplete')
+            if phase == 'start':
+                if len(visible) != 1 or visible[0]['appId'] != current or not visible[0]['windowType'].endswith('_CARD'):
+                    current = None
+            else:
+                matches = [x for x in visible if x['appId'] == args.expect_app]
+                if len(matches) > 1:
+                    raise Blocked('duplicate-surface')
+                kind = '_WEBOS_WINDOW_TYPE_' + args.surface.upper()
+                if not matches or matches[0]['windowType'] != kind:
+                    current = None
+                elif args.expect_overlay:
+                    base = [x for x in visible if x['windowType'] == '_WEBOS_WINDOW_TYPE_CARD']
+                    current = (args.expect_app if len(base) == 1 and base[0]['appId'] == args.start_app
+                               and len(visible) == 2 else None)
+                elif len(visible) != 1:
+                    current = None
         label = 'unknown'
         if isinstance(current, str) and current:
             if current in PUBLIC_IDS:
@@ -255,6 +290,8 @@ async def check(client, args):
         result.update(status=status, reason=reason)
         return result
 
+    if args.surface:
+        result['surface'] = args.surface
     phase = 'connect'
     try:
         if await asyncio.wait_for(client.connect(), WINDOW) is False:
@@ -308,6 +345,8 @@ async def check(client, args):
                         return result
                 elif matched_at is not None:
                     return stop('fail', 'destination-unstable')
+    except Blocked as error:
+        return stop('fail' if str(error) == 'duplicate-surface' else 'blocked', str(error))
     except TimeoutError:
         return stop('fail' if result.get('home_sent') else 'blocked', f'{phase}-timeout')
     except Exception as error:

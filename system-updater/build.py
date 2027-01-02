@@ -15,9 +15,12 @@ from cytv import package
 SERVICE='com.cleanyourtv.system.updater.service'
 APP='com.cleanyourtv.system.updater'
 VERSION='1.2.13'
-ENGINE_VERSION='1.2.32'
-SINGLE_TILE_ENGINE_VERSION='2.0.4'
+ENGINE_VERSION='1.2.33'
+SINGLE_TILE_ENGINE_VERSION='2.0.5'
 APPS={'home':'com.gathin.tvhome','helper':'com.local.nativehome','updater':'com.cleanyourtv.updater','root':'com.cleanyourtv.root.preview','root-updater':'com.cleanyourtv.root.updater'}
+
+if APPS['home'] == 'click.cytv.home':
+    APPS['overlay'] = 'click.cytv.overlay'
 
 def digest(raw):return hashlib.sha256(raw).hexdigest()
 
@@ -99,7 +102,7 @@ def build(output, legacy_node_prototype=False, legacy_node_beta=False, *, single
 def component(name,raw,local=True,release=None,graphics="1920x1080",*,single_tile=False):
     result={'name':name,'kind':'ipk','application':APPS[name],'sha256':digest(raw),'size':len(raw)}
     info=json.loads(package.data_files(raw)['usr/palm/applications/'+APPS[name]+'/appinfo.json'])
-    if name in ('home', 'helper') and APPS['home'] == 'click.cytv.home':
+    if name in ('home', 'helper','overlay') and APPS['home'] == 'click.cytv.home':
         runpy.run_path(str(ROOT/'system-updater/setup.py'))['require_generation'](info, 2 if single_tile else 1)
         if name == 'home' and info.get('systemUpdateProtocol') != 1:
             raise ValueError('Missing Home restore protocol')
@@ -113,11 +116,11 @@ def component(name,raw,local=True,release=None,graphics="1920x1080",*,single_til
             raise ValueError('Single-tile Home profile protocol mismatch')
     if info['id']!=APPS[name]:raise ValueError('Package identity mismatch')
     result['version']=info['version']
-    if name in ('home','root') and info.get('resolution', '1920x1080')!=graphics:raise ValueError('Package graphics resolution mismatch')
+    if name in ('home','root','overlay') and info.get('resolution', '1920x1080')!=graphics:raise ValueError('Package graphics resolution mismatch')
     if local:result['local']=True
     else:
         arch='arm' if name=='helper' else 'all'
-        result['url']='https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/'+release+'/'+APPS[name]+'_'+info['version']+('_720p' if graphics=='1280x720' and name in ('home','root') else '')+'_'+arch+'.ipk'
+        result['url']='https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/'+release+'/'+APPS[name]+'_'+info['version']+('_720p' if graphics=='1280x720' and name in ('home','root','overlay') else '')+'_'+arch+'.ipk'
     return result
 
 def infrastructure(payload,graphics="1920x1080",*,single_tile=False):
@@ -151,9 +154,26 @@ def release_set(payload,edition,release,local=True,notes='Computer-provisioned b
     root_folder='root-720p' if graphics=='1280x720' else 'root'
     if edition not in ('root','no-root'):raise ValueError('Invalid edition')
     payload=Path(payload);raws={}
+    split_triple = False
     if edition=='no-root':
+        if single_tile and APPS['home'] == 'click.cytv.home':
+            overlay = payload/('overlay-720p.ipk' if graphics=='1280x720' else 'overlay.ipk')
+            if overlay.exists():
+                split_triple = True
+                raws['overlay'] = source(overlay)
         for name,filename in (('home','launcher-720p.ipk' if graphics=='1280x720' else 'launcher.ipk'),('helper','helper.ipk'),('updater','updater.ipk')):
             if name != 'updater' or not single_tile:raws[name]=source(payload/filename)
+        if single_tile and APPS['home'] == 'click.cytv.home':
+            setup = runpy.run_path(str(ROOT/'system-updater/setup.py'))
+            for name, raw in raws.items():
+                files = package.data_files(raw)
+                info = json.loads(files['usr/palm/applications/' + APPS[name] + '/appinfo.json'])
+                if ('cytvTripleOTA' in info) != split_triple:
+                    raise ValueError('Mixed pair and triple assets')
+                if split_triple:
+                    setup['check_split_package'](files, info)
+                    if name != 'helper' and files['usr/palm/applications/' + APPS[name] + '/apps.js'] != b'window.TV_APPS = {apps:[],inputs:[]};\n':
+                        raise ValueError('Private app inventory in public release')
     if edition=='root':
         root=json.loads(source(payload/root_folder/'bundle.json'))
         raws['root']=source(payload/root_folder/root['package'])
@@ -178,8 +198,19 @@ def release_set(payload,edition,release,local=True,notes='Computer-provisioned b
         components.append(item)
     app_component = 'root' if edition == 'root' else 'home'
     protocol = 1 if local else package.companion_protocol(package.data_files(raws[app_component]), APPS[app_component])
+    if split_triple:
+        if components[0]['version'] != components[1]['version']:
+            raise ValueError('Incompatible Overlay release')
+        protocol = 4
+    if edition == 'root' and protocol == 4:
+        if (not single_tile or descriptor.get('home_chooser_required') is not True
+                or descriptor.get('companion') != 'click.cytv.root.overlay'
+                or descriptor.get('inventory') == 'personalized'):
+            raise ValueError('Only generic Home Chooser packages can use the split update protocol')
     manifest={'schema':2 if single_tile else 1,'edition':edition,'release':release,'supervisor':protocol,'notes':notes,'components':components}
-    if protocol == 3:
+    if protocol == 4:
+        manifest['minimumSupervisorVersion'] = '1.2.13'
+    elif protocol == 3:
         manifest['minimumSupervisorVersion'] = '1.2.12'
     elif edition == 'root' and not local:
         manifest['minimumSupervisorVersion'] = '1.2.10' if protocol == 2 else '1.1.1'

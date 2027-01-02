@@ -167,6 +167,40 @@ state.
    hold duration, needs evidence from that input path. For release QA, record
    the run against the selected artifact in the verification ledger.
 
+### Simulate emergency Home on the project C3 without owner assistance
+
+During authorized unattended No-root QA on the project OLED55C3RLA, the agent
+runs the emergency Stop check independently. Do not ask the owner to press
+Home three times. Verify the running Helper and idle recovery, open Media Player
+alone with the paired network remote, then run
+`python scripts/c3-triple-home.py --simulate` from a clean checkout using the
+maintainer Mac environment. The command sends only three short Home taps on
+the named Magic input, checks Stop and LG Home and verifies stock routing
+from Media Player. Three SSAP Home commands do not exercise this path.
+
+If the command fails, inspect Helper, the visible layers and recovery before
+another action. Do not retry blindly or change input permissions. The command
+leaves Helper stopped on success. Run explicit Start and verify the planned
+Home destination when required by the case. Record simulated input separately
+from a physical remote, cold boot or final acceptance. During unattended QA
+record unavailable physical-only observations as gaps and continue independent
+cases without involving the owner. Never apply this to another TV.
+
+### Resume a refused rollback on the project C3
+
+During authorized unattended release QA on the project OLED55C3RLA, the
+maintainer authorizes one retry through the normal recovery UI without asking
+again when a preflight refusal occurred before any component replacement.
+Verify the TV, edition and original transaction. Require known successful
+forward results, rollbackAttempted false, no rollback intents or terminals,
+and no conflicting operation. Resolve the cause through supported controls,
+verify the corrected state, refresh recovery status and check the focused
+confirmation before proceeding. Preserve Stop, profiles, journals and backups.
+Verify the terminal result, installed files and routing before switching editions.
+
+Never retry an ambiguous operation, bypass a refusal, edit a receipt or infer
+permission for other devices. Separate platform approvals still apply.
+
 ### Ask the owner only for required physical evidence
 
 Select TV cases from the changed code, package bytes and affected behavior. Reuse

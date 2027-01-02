@@ -13,6 +13,11 @@
 
 > **Release 1.9.0:** see [versions, tested scope and recovery limits](RELEASE-1.9.0.md). C1 Beta is fresh-install only, selected automatically in the common installer; normal OTA is unavailable and physical C1 acceptance is pending. Historical results below retain their original artifact scope.
 
+If a No-root migration stops before completion, keep the original packages
+and the saved TV connection. Check TV status and follow Recovery. A lost
+reply can leave installation in progress. Do not submit a second installation
+or remove Overlay manually while the outcome is unknown.
+
 ## Return to LG Home
 
 If the installer reports that another Home integration covers LG Home, use
@@ -47,8 +52,13 @@ Key Server so the installer can connect. Choose **Check TV status** and save
 the diagnostic report, then run **Return to LG Home** with the same TV
 connection. You can run this action even when Clean Your TV is missing.
 In the console, use `cytv status --edition no-root` and
-`cytv restore --edition no-root`. After restoring, turn the TV off and on with
-the remote to see whether it opens directly to LG Home.
+`cytv restore --edition no-root`.
+
+If the installer says **Source restoration unconfirmed**, the TV still lists
+the removed app as a source. Use the remote to select a connected HDMI input
+or Live TV. Once it opens, retry **Return to LG Home**. If the warning
+persists, save the new diagnostic report. After restoring, turn the TV off
+and on with the remote to see whether it opens directly to LG Home.
 
 <a id="no-root-watchdog-recovery-unpublished-candidate"></a>
 
@@ -206,28 +216,30 @@ unfinished installation record. Keep the saved connection and recovery data.
 Keep LG Home working. Do not delete the record or retry either installation.
 Restore changes Home routing and cannot settle a package request.
 
-**Check the installer first.** The installer for fresh `click.cytv.*`
-installations omits recovery for the earlier Root Beta package IDs. Downloading
-another copy of that installer will not help. Keep the saved Root connection
-and ask the project for a matching recovery build if you do not have one.
-The original installer may also predate the interrupted upload check.
-[Maintainer build instructions](CLI.md#legacy-root-beta-recovery-build).
+**Next standard installer.** On the same computer, choose No-root over
+Root SSH for the same TV and port. Keep the saved Root Beta connection.
+The installer checks the TV identity, runtime, original deployment and
+package inventory. If it recognizes an interrupted first installation on
+embedded Home at `install-submitting`, it selects the built-in recovery tools.
+No separate download or manual IPK deletion is needed.
 
-With a matching build, check `cytv status --read-only --edition root` on the
-original connection. For a first Root Beta setup stopped at `install-submitting`
-on embedded Home, full removal can verify the original upload even without
-a pending operation on the computer. This check requires intact evidence.
-It does not cover `install-accepted`.
+Back up preferences before confirming full removal. If a restart is requested,
+follow the instructions and choose the same No-root connection again.
+The installer resumes the same removal, checks LG Home and package absence,
+and retires the verified original IPK and installer copy. No-root setup can
+proceed only after the remaining installation checks pass.
 
-Only if you want to remove **all** Clean Your TV components, including No-root,
-back up your preferences and follow the [full removal steps](#finish-a-saved-root-beta-removal).
-Start No-root separately only after verified removal. If the check stops,
-keep the recovery data and save the diagnostic report.
+For removal alone, use [Uninstall Clean Your TV](#finish-a-saved-root-beta-removal)
+with the original Root connection. If the stage is `install-accepted`, another
+installation is present or the original upload cannot be verified, keep the
+recovery data and save the diagnostic report. [Offline component check](CLI.md#legacy-root-beta-recovery-build).
 
 ### Continue interrupted Root setup on LG C3
 
 If setup stopped after installing Home Root and before turning on Home control,
-keep the TV on. On the same computer, open **Maintenance → Advanced → Review
+keep the TV on. Use the desktop installer that started this setup. A newer
+installer may expect a different Root package and cannot verify the original
+operation in that case. On the same computer, open **Maintenance → Advanced → Review
 recovery options** and select the original saved Root connection.
 Confirm the check of the original operation. If the installer offers **Finish
 Root setup and turn on Home control?**, choose **Continue** to use the installed
@@ -247,6 +259,10 @@ To remove the apps, select **Uninstall Clean Your TV** under
 and files that are present, including after a partial setup.
 
 - If the removal result offers **Return to LG Home**, choose it and confirm.
+  On older No-root TVs the desktop installer may ask **Try pairing again?**
+  if it cannot use a saved pairing to check the active screen. Select **Continue**
+  and approve the CYTV request on the TV with your remote. If you decline,
+  removal stays pending. Pairing alone does not confirm the active screen.
   The restore result can show **LG Home is restored.** while apps remain.
   Choose **Continue removal** to resume that already approved removal.
   On some older No-root TVs the installer may observe Live TV or an HDMI input

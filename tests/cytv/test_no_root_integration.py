@@ -545,7 +545,7 @@ apps=json.loads"""))
         single_tile_maintenance.run(self.installer, self.installer.single_tile_source())
         self.assertEqual((self.root / 'requests').read_text().splitlines(), requests + [popup])
 
-    def check_popup_output_pair(self, mode):
+    def check_compositor_output_pair(self, mode):
         app = self.include_ribbon_companion()
         info = {'id': operations.HOME, 'version': self.installer.manifest['home_version'],
                 'resolution': '1280x720'}
@@ -559,7 +559,7 @@ apps=json.loads"""))
                 return {'returnValue': True, 'UHD': False}
             return luna(uri, payload, **kw)
         with patch.object(self.remote, 'luna', side_effect=system_info), \
-                patch('cytv.popup_output.probe', return_value=mode) as read:
+                patch('cytv.compositor_output.probe', return_value=mode) as read:
             self.installer.install(self.inventory, 'paired')
         read.assert_called_once_with(self.remote)
         for package_id in (operations.HOME, app):
@@ -571,11 +571,11 @@ apps=json.loads"""))
             self.assertEqual((installed / 'apps.js').read_bytes(), expected)
         self.assertIsNone(self.store.pending(self.profile))
 
-    def test_popup_output_installs_hd_pair(self):
-        self.check_popup_output_pair('1280x720')
+    def test_compositor_output_installs_hd_pair(self):
+        self.check_compositor_output_pair('1280x720')
 
-    def test_popup_output_installs_full_size_pair(self):
-        self.check_popup_output_pair('1920x1080')
+    def test_compositor_output_installs_full_size_pair(self):
+        self.check_compositor_output_pair('1920x1080')
 
     def test_ribbon_appearing_after_review_stops_before_helper_or_package_changes(self):
         from cytv.errors import UserError
@@ -597,7 +597,7 @@ apps=json.loads"""))
         self.assertFalse(any((self.root / 'public').iterdir()))
         self.assertFalse(any(call[1].endswith('/dev/remove') for call in self.remote.calls))
 
-    def test_fullscreen_upgrade_verifies_card_and_preserves_ribbon_reinstall_guard(self):
+    def test_current_card_upgrade_verifies_card_and_preserves_ribbon_reinstall_guard(self):
         from cytv.errors import UserError
         self.include_screensaver_companion()
         ribbon = self.include_ribbon_companion()
@@ -607,21 +607,18 @@ apps=json.loads"""))
         files = package.data_files(launcher.read_bytes())
         prefix = 'usr/palm/applications/' + operations.HOME + '/'
         info = json.loads(files[prefix + 'appinfo.json'])
-        info.update(defaultWindowType='popup', transparent=True, handlesRelaunch=True)
+        info.update(defaultWindowType='card', transparent=False, handlesRelaunch=True)
         files[prefix + 'appinfo.json'] = json.dumps(info).encode()
-        files[prefix + 'no-root-window.js'] = b'void 0;'
-        files[prefix + 'index.html'] = b'<!DOCTYPE html><html data-cytv-window="popup"></html>'
+        files[prefix + 'index.html'] = b'<!DOCTYPE html><html data-cytv-window="card"></html>'
         launcher.write_bytes(package.ipk(operations.HOME, info['version'], files))
         installer.manifest['files']['launcher.ipk'] = hashlib.sha256(launcher.read_bytes()).hexdigest()
         (self.root / 'installed.json').write_text(json.dumps({operations.HOME: '1.2.1', ribbon: '1.2.1'}))
-        installer.home_window = 'fullscreen'
         installer.install(self.inventory, 'paired')
         app = Path(self.base) / 'applications' / operations.HOME
         self.assertEqual(json.loads((app / 'appinfo.json').read_text())['defaultWindowType'], 'card')
         self.assertIn('data-cytv-window="card"', (app / 'index.html').read_text())
         self.assertIsNone(self.store.pending(self.profile))
         sent = (self.root / 'requests').read_text()
-        installer.home_window = 'popup'
         with self.assertRaisesRegex(UserError, 'Ribbon'):
             installer.install(self.inventory, 'paired')
         self.assertEqual((self.root / 'requests').read_text(), sent)

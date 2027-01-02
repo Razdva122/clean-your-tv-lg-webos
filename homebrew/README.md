@@ -2,7 +2,7 @@
 
 ## Install with Homebrew Channel
 
-Use these catalogs for clean installation only. For an existing computer installation, use the computer installer for recovery. Do not install standalone Home or Helper over a managed installation.
+Use these catalogs for clean installation only. For an existing computer installation, use the computer installer for recovery. Do not install standalone components over a managed installation.
 
 The two catalogs activate after the release downloads pass verification. If the addresses are unavailable, use the [computer or Android installer](../README.md#download-and-install).
 
@@ -16,26 +16,45 @@ The two catalogs activate after the release downloads pass verification. If the 
 
    | Your TV | Choose | Next steps |
    | --- | --- | --- |
-   | Active LG Developer Mode, no root | **CYTV No-root Setup** (NO ROOT) | Confirm adding the component catalog. Install **1. CYTV Home**, reopen Setup, install **2. CYTV Helper**, then reopen Setup. At **2/2**, open CYTV Helper, choose LG pairing and approve the TV prompt. Keep Developer Mode active. |
+   | Active LG Developer Mode, no root | **CYTV No-root Setup** (NO ROOT) | Confirm adding the component catalog. Install the apps listed by Setup in order, reopening Setup after each installation. When Setup offers to open **CYTV Helper**, choose LG pairing and approve the TV prompt. Keep Developer Mode active. |
    | Already rooted | **CYTV Root Setup** (ROOT) | Let Setup check the TV. Confirm installation. If Home Chooser is installed, choose **Open Home Chooser** after installation and select **Clean Your TV Home**. Wait for the check mark and **Done** before leaving. Otherwise CYTV handles Home directly. If Setup offers its built-in No-root option, continue in the same installer. No separate components or LG pairing are needed for that option. |
+
+   For a fresh No-root installation, match the list in Setup to the cards in Homebrew Channel.
+
+   | Setup list | Installation order | Complete |
+   | --- | --- | --- |
+   | Three components | **1. CYTV Home** → **2. CYTV Overlay** → **3. CYTV Helper** | **3/3** |
+   | Two components | **1. CYTV Home** → **2. CYTV Helper** | **2/2** |
+
+   Overlay displays Ribbon over a running app. Install all three components when listed, even if you plan to use another theme. If the catalog and Setup disagree, stop and check the catalog below.
 
 3. Open an app and press **Home** on the remote. Check that CYTV opens and **Back** returns to the app.
 
 ## Troubleshooting
 
-**Helper storage unavailable?** Press **Back**. The 2/2 count only confirms that both apps are installed. Helper needs secure storage before it can request LG pairing. [Check how to switch installers](#standalone-pairing).
+**Helper storage unavailable?** Press **Back**. A full count confirms component presence only. Helper needs secure storage before it can request LG pairing. [Check how to switch installers](#standalone-pairing).
 
-**Missing Home or Helper?** Press Back from the Setup card to see the list. If the cards are missing, select **Add catalog again** in No-root Setup or add the following URL in Homebrew Channel. This second catalog contains only Home and Helper.
+**Missing a component card?** Press Back from the Setup card to see the list. If the cards are missing, select **Add catalog again** in No-root Setup or add the following URL in Homebrew Channel.
 
 <https://cytv.click/ipk/apps.json>
 
+**Missing Overlay?** If Setup recognizes the other two components of a three-component installation and offers **CYTV Overlay**, install only that card from the matching catalog. Reopen Setup and check for **3/3**. For a computer installation, use the original installer and proceed only if it offers to repair Overlay alone. If Setup reports incompatible components or cannot read the installation, leave it intact and use the original installer.
+
+## Existing two-component installations
+
+Keep Home and Helper installed. Adding Overlay manually does not migrate an existing pair. If Setup offers a migration check and you want to proceed, use the desktop installer with the TV’s saved No-root Developer Mode connection.
+
+1. Keep Developer Mode active, turn off automatic renewal and press **Home** three times within two seconds to stop Helper. Check that LG Home opens. Remove only No-root Setup when prompted.
+2. On the computer, choose **Install** for the saved TV. If offered, download the original Homebrew packages through the installer or select the folder with the matching originals. The installer needs them for verification and recovery.
+3. Proceed only if the installer verifies the pair and offers migration. If the originals are unavailable, choose **Keep the current installation**. If a migration is interrupted, keep Helper stopped and use **Recovery** on the same computer. Do not remove Home or Helper.
+
 ## Standalone pairing
 
-CYTV No-root Setup, Home and Helper in the Homebrew catalogs require webOS 4.0 or later. On older TVs, start with the [computer installer](../docs/INSTALL.md).
-The wizard can show **2/2** even when Helper cannot store a pairing key.
+CYTV No-root Setup and its components require webOS 4.0 or later. On older TVs, start with the [computer installer](../docs/INSTALL.md).
+The wizard can show **3/3** or **2/2** even when Helper cannot store a pairing key.
 
 If Helper says storage is unavailable, press **Back**. If you have never paired
-this standalone installation, remove its Helper, Home and No-root Setup tiles
+this standalone installation, remove Helper, Overlay if installed, Home and No-root Setup through Homebrew Channel
 before switching to the computer installer. If Helper was paired before, press **Home**
 three times within two seconds to stop it. Before removing the tiles, check
 that LG Home opens and the CYTV input disappears. If you
@@ -214,10 +233,12 @@ See [catalog review](DEVELOPMENT.md#catalog-review).
 
 ## Private catalog for desktop No-root packages
 
-After building the desktop payload, generate a stock Homebrew Channel catalog from its Home, Helper and Screensaver IPKs. If Home includes the Ribbon popup, the catalog also lists its matching IPK. Choose the resolution used by the desktop installer for the TV. Serve the output directory at the supplied base URL and add its `apps.json` to Homebrew Channel.
+Build a matching Home CARD, Overlay and Helper from the same private inventory.
+Choose the TV graphics resolution. Serve the resulting directory at the supplied
+base URL and add its `apps.json` to Homebrew Channel.
 
 ```sh
-.venv-cytv/bin/python -m homebrew.component_catalog --desktop-payload build/cytv/payload --resolution 1920x1080 --base-url https://example.org/private-components --output build/private-components
+.venv-cytv/bin/python -m homebrew.split_no_root --inventory /path/to/inventory.json --resolution 1920x1080 --base-url https://example.org/private-components --output build/private-components
 ```
 
 ## Private two-package No-root trial

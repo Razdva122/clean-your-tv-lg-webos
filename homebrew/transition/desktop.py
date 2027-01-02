@@ -78,10 +78,25 @@ def verify_embedded(read, manifest, versions):
             or any(name in inventory for name in (*ids.GRAPHICS.values(), 'helper.ipk', 'updater.ipk'))
             or any(name.startswith('legacy-root-beta/') for name in inventory)):
         raise ValueError('Incorrect clean installer baseline')
+    from cytv import beta_removal
+    if 'beta_removal' in manifest or any(name.startswith(beta_removal.PREFIX) for name in inventory):
+        beta_removal.verify(member, manifest, versions['root'])
     prefix = 'unified-no-root/'
     pair = json.loads(member(prefix + 'manifest.json'))
-    hashes = {name: inventory[prefix + name] for name in (*ids.GRAPHICS.values(), 'helper.ipk')}
-    if pair != dict(schema=1, files=hashes, graphics=ids.GRAPHICS, home=ids.HOME, helper=ids.HELPER,
+    if pair.get('schema') == 2:
+        from cytv.unified_no_root import SPLIT_NAMES, split_manifest, verify_split_package
+        hashes = {name: inventory[prefix + name] for name in SPLIT_NAMES}
+        if (pair != split_manifest(hashes) or
+                {name[len(prefix):] for name in inventory if name.startswith(prefix)} != {*hashes, 'manifest.json'}):
+            raise ValueError('Inconsistent No-root split manifest')
+        for name in hashes:
+            raw = member(prefix + name)
+            app, version = verify_split_package(name, raw)
+            verify_no_root_control(raw, app, version, 'arm' if app == ids.HELPER else 'all')
+        hashes = {}
+    else:
+        hashes = {name: inventory[prefix + name] for name in (*ids.GRAPHICS.values(), 'helper.ipk')}
+    if hashes and pair != dict(schema=1, files=hashes, graphics=ids.GRAPHICS, home=ids.HOME, helper=ids.HELPER,
                     home_version=ids.HOME_VERSION, helper_version=ids.HELPER_VERSION):
         raise ValueError('Inconsistent No-root pair manifest')
     for name in hashes:
@@ -128,7 +143,7 @@ def verify_embedded(read, manifest, versions):
                 or any(inventory.get(folder + key) != sha for key, sha in bundle['files'].items())):
             raise ValueError('Incorrect generation 2 Root inventory')
         raw = member(folder + name)
-        version = verify_ipk(raw, ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution)
+        version = verify_ipk(raw, ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution, split=True)
         files = package.data_files(raw)
         info = json.loads(files['usr/palm/applications/' + ids.ROOT_HOME + '/appinfo.json'])
         if (version != versions['root'] or info.get('visible') is not False
@@ -139,9 +154,10 @@ def verify_embedded(read, manifest, versions):
 
 
 def assemble(tree, *, freeze, desktop=False):
-    # Compile the shared pair once, from the original guarded source tree.
-    stage = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))['stage_unified_no_root_packages']
-    stage(tree / 'build')
+    # Compile the shared Home, Overlay and Helper once, from the original guarded source tree.
+    builder = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
+    builder['stage_beta_removal'](tree / 'build')
+    builder['stage_unified_no_root_packages'](tree / 'build', split=True)
     prepare(tree)
     run_tree(tree, '-c', """import json, runpy, sys, shutil, tempfile
 from pathlib import Path
@@ -153,13 +169,15 @@ payload.mkdir(parents=True)
 versions = json.loads(Path('release-versions.json').read_bytes())
 tools['_prepare_payload'](payload, work, versions, fresh_pair=Path('build/unified-no-root'))
 manifest = package.verify_payload(payload)
+from cytv import beta_removal
+beta_removal.verify(lambda name: (payload/name).read_bytes(), manifest, versions['root'])
 updaters = root_policy.verify_root_build(lambda name: (payload/name).read_bytes(), manifest,
                                          versions['root'], variant=None)
 if (updaters['root-updater'] != versions['updater'] or package.ROOT_APP != ids.ROOT_HOME
         or not manifest['canonical_root'] or not manifest['unified_no_root']):
     raise ValueError('Incorrect Desktop component baseline')
 # Exercise the exact Desktop personalization and rollback checks on copies.
-for relative in ('root', 'root-720p', 'root-c1', 'root-c1-720p'):
+for relative in ('root', 'root-720p', 'root-c1', 'root-c1-720p', 'root-chooser', 'root-chooser-720p'):
     with tempfile.TemporaryDirectory() as tmp:
         selected = Path(tmp) / 'root'
         shutil.copytree(payload / relative, selected)
@@ -176,7 +194,10 @@ if sys.argv[1] != 'payload':
     payload = tree / 'build/cytv/payload'
     for resolution, name in [('1920x1080', 'root'), ('1280x720', 'root-720p')]:
         ipk, = (payload / name).glob('*.ipk')
-        verify_ipk(ipk.read_bytes(), ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution)
+        verify_ipk(ipk.read_bytes(), ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution, split=True)
+        c1, = (payload / name.replace('root', 'root-c1')).glob('*.ipk')
+        verify_ipk(c1.read_bytes(), ids.ROOT_HOME, ids.ROOT_HOME + '.service', resolution,
+                   split=True, compositor=True)
     for name, app in [('root-updater', ids.ROOT_UPDATER), ('system-updater', ids.SYSTEM_UPDATER)]:
         verify_ipk((payload / name / (name + '.ipk')).read_bytes(), app, app + '.service')
     return payload

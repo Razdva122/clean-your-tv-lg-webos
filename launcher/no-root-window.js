@@ -359,10 +359,34 @@
       true
     );
   guardCard();
+  var early = window.takeColdHomeLaunch && window.takeColdHomeLaunch();
   var initial = params(native && native.launchParams);
   if (!native || (initial && Object.keys(initial).length)) {
     coldReceived = true;
     receive(initial, 'initial');
+  } else if (early) {
+    coldReceived = true;
+    receive(early.detail || initial, 'launch');
+  } else if (
+    webOS4 &&
+    !card &&
+    window.CYTVTwoPackage &&
+    initial &&
+    !Array.isArray(initial) &&
+    typeof initial === 'object'
+  ) {
+    // #1379: an empty direct launch can also omit the event entirely.
+    // Only the fresh launching document gets this opportunity. Never
+    // reactivate on a later focus/visibility change or invent a Home grant.
+    document.addEventListener('DOMContentLoaded', function () {
+      if (coldReceived || revision || document.visibilityState !== 'launching')
+        return;
+      var current = params(native.launchParams);
+      if (!current || typeof current !== 'object' || Array.isArray(current))
+        return;
+      coldReceived = true;
+      receive(current, 'initial');
+    });
   }
   document.addEventListener(
     'webOSLaunch',
@@ -810,7 +834,7 @@
             // Helper may see the next press before WAM delivers its relaunch.
             // Never use its grant or hide its window during that handoff.
             var pendingFullscreen =
-              webOS5 &&
+              (webOS5 || webOS6Popup) &&
               !card &&
               current === coldRevision &&
               fullscreen &&

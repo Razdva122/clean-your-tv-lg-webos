@@ -300,6 +300,8 @@ class LocalDevice:
         if compositor:
             deploy.require_compositor_bundle(release)
         verify_bundle(self.payload/'root-updater')
+        if (product or compositor) and APP == 'click.cytv.root.home':
+            self.require_no_root_overlay_absent(self.apps())
         self.single_tile = release.get('product_generation') == 2
         if options['prepare_supervisor']:
             supervisor = self.system_setup().verify_bundle(self.payload/'supervisor')
@@ -772,7 +774,8 @@ class LocalDevice:
             try:
                 choice = safe_bytes(HOME_CHOOSER_CHOICE, limit=4096, require_complete=True).strip(b' \t\r\n')
                 if re.fullmatch(rb'[A-Za-z0-9][A-Za-z0-9._-]*', choice):
-                    state['root_selected'] = choice == APP.encode('ascii')
+                    state['root_selected'] = choice == APP.encode('ascii') or (
+                        APP == 'click.cytv.root.home' and choice == b'click.cytv.root.overlay')
             except (OSError, ValueError):
                 pass
         return state
@@ -800,10 +803,18 @@ class LocalDevice:
         self.require_selected_runtime(payload)
         self.validate_root_driver()
         runtime = [deploy.python_command(ROOT), str(ROOT/'runtime/cli.py')]
+        # The owner may have changed the selection since submission. EIM
+        # registration in the split runtime requires a second stock readback.
+        split = (APP == 'click.cytv.root.home' and
+                 read_journal(ROOT/'release.json').get('companion') == 'click.cytv.root.overlay')
+        if split:
+            self.require_lg_home_selected()
         # The runtime binds the record to this operation's lease and saved selection.
         reply = deploy.command(runtime + ['external-home', 'home-chooser', identifier])
         if reply.get('result', {}).get('external_home') != 'home-chooser':
             raise ValueError('external_home_unconfirmed')
+        if split and reply['result'].get('native_input') not in ('active', 'preserved-startup-setting'):
+            raise ValueError('startup_input_unconfirmed')
         status = deploy.command(runtime + ['status']).get('result', {})
         intent = status.get('intent') if isinstance(status, dict) else None
         if (not isinstance(status, dict) or status.get('external_home') != 'home-chooser'
@@ -884,7 +895,7 @@ class LocalDevice:
         component = PREVIOUS_COMPONENTS.get(app, app)
         service=app+'.renewal' if component=='com.gathin.tvhome' else app+'.service'
         paths = [('applications', app), ('packages', app)]
-        if component not in ('com.cleanyourtv.screensaver', 'com.cleanyourtv.root.ribbon.popup', 'com.gathin.tvhome.ribbon'):
+        if component not in ('com.cleanyourtv.screensaver', 'com.cleanyourtv.root.ribbon.popup', 'com.gathin.tvhome.ribbon', 'click.cytv.root.overlay'):
             paths.append(('services', service))
         return [INSTALLED/'usr/palm'/folder/name for folder,name in paths]
 
@@ -961,7 +972,9 @@ class LocalDevice:
         if result['present']:raise ValueError('package_remains')
 
     def close_running_ribbons(self, present):
-        targets = {'com.gathin.tvhome.ribbon', 'com.cleanyourtv.root.ribbon.popup'} & present
+        from clean_removal import APPS
+        targets = {'com.gathin.tvhome.ribbon', 'com.cleanyourtv.root.ribbon.popup',
+                   'click.cytv.root.overlay'}.intersection(present, APPS)
         if not targets:
             return
         sam = 'com.webos.applicationManager/'
@@ -1211,6 +1224,28 @@ class LocalDevice:
             state = 'absent'
         return checkpoint['boot'], state
 
+    def require_no_root_overlay_absent(self, present):
+        # The independent No-root Overlay is owned by the No-root cleanup
+        # protocol. It must not be adopted or swept by a Root-only installer.
+        if APP == 'click.cytv.root.home':
+            if 'click.cytv.overlay' in present:
+                raise ValueError('project_apps_remain')
+            self.absent('click.cytv.overlay')
+
+    def original_root_layout(self, present, uid):
+        # Only a verified original popup qualifies for a nine-package receipt.
+        # Missing, partial or conflicting evidence retains the broader checks.
+        overlay = 'click.cytv.root.overlay'
+        if not {APP, 'click.cytv.root.ribbon.popup'} <= present or overlay in present:
+            return 'expanded'
+        from package_identity import identity
+        try:
+            self.absent(overlay)
+            info = identity(APP, installed=INSTALLED, uid=uid, full=True)
+        except (ValueError, KeyError, OSError, RuntimeError):
+            return 'expanded'
+        return 'popup' if info.get('defaultWindowType') == 'popup' else 'expanded'
+
     def clean_remove(self, record, save, *, resume=False):
         """Full removal using current support, old snapshots and original locks."""
         from clean_removal import locks, routes, remove_packages, restore_registrations, validate_restored_root_api, boot_format, verified_restart, cleanup_step
@@ -1253,6 +1288,11 @@ class LocalDevice:
                 private=self.shared_cleanup('inventory',record)
             record['cleanup_staging_ids']=private.get('staging_ids',[])
             if private.get('external_update_hint'):record['previous_update_status']=private['external_update_hint']
+            if APP == 'click.cytv.root.home':
+                present = self.apps()
+                self.require_no_root_overlay_absent(present)
+                if 'original-writers-fenced' not in record['done'] and 'root_layout' not in record:
+                    record['root_layout'] = self.original_root_layout(present, uid)
             if 'original-writers-fenced' not in record['done']:
                 # A component that held its own lock before our first attempt
                 # may have advanced since the initial snapshot. Preserve both
@@ -1756,6 +1796,42 @@ class LocalDevice:
             result=self.rpc('com.palm.activitymanager/cancel',{'activityId':identifier})
             if result.get('returnValue') is not True and result.get('errorCode')!=2:raise ValueError('owned_activity_remains')
 
+    def retire_beta_upload(self, record):
+        # The public installer copy and the original private upload have
+        # different lifetimes. Keep the latter until every rollback check passes.
+        proof = record.get('beta_upload')
+        if proof is None:
+            return
+        deployment = record['fenced_components']['deploy']
+        package = Path(deployment['package'])
+        if (record['original']['request'] is not None
+                or record['original']['components']['deploy'] != deployment
+                or deployment['stage'] != 'install-submitting' or deployment['app'] != APP
+                or package.parent.parent != PRIVATE_TEMP or not support_stage_path(package.parent, 'c1-root')
+                or not re.fullmatch(re.escape(APP)+r'_\d{1,4}\.\d{1,4}\.\d{1,4}_all\.ipk', package.name)
+                or proof['sha256'] not in record['staging_hashes']
+                or record['packages'][APP]['state'] != 'absent' or 'package-removal' not in record['done']):
+            raise ValueError('preview_fence_unverified')
+        uid = self.ownership.store.uid
+        fd = checked_store(package.parent, uid)._directory()
+        try:
+            try:
+                info = os.stat(package.name, dir_fd=fd, follow_symlinks=False)
+            except FileNotFoundError:
+                return  # A previous attempt unlinked this exact member.
+            if (stat.S_IMODE(os.fstat(fd).st_mode) != 0o700
+                    or (info.st_dev, info.st_ino) != (proof['dev'], proof['ino'])
+                    or sha(safe_bytes(package, uid=uid, require_complete=True)) != proof['sha256']
+                    or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1):
+                raise ValueError('preview_fence_unverified')
+            current = os.stat(package.name, dir_fd=fd, follow_symlinks=False)
+            if (current.st_dev, current.st_ino, current.st_ctime_ns) != (info.st_dev, info.st_ino, info.st_ctime_ns):
+                raise ValueError('preview_fence_unverified')
+            os.unlink(package.name, dir_fd=fd)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
     def retire_clean_private(self, record):
         from clean_removal import retire_tree
         uid=self.ownership.store.uid
@@ -1765,6 +1841,16 @@ class LocalDevice:
             # any surviving native process before retiring its private staging.
             self.clean_quiescent(record,all_processes=True)
             retire_tree(volatile,{'gate','gate.empty1','gate.empty2'},uid=uid)
+        if (('preview_removal' in record or 'preview_absence_boot' in record)
+                and record['original'].get('request') is None and 'beta_upload' not in record
+                and os.path.lexists(ROOT/'home-backend.json')):
+            if not self.interrupted_preview(record):
+                raise ValueError('preview_fence_unverified')
+            package = Path(record['fenced_components']['deploy']['package'])
+            info = package.lstat()
+            digest = json.loads(safe_bytes(ROOT/'bundle.json', uid=uid))['files'][package.name]
+            record['beta_upload'] = dict(dev=info.st_dev, ino=info.st_ino, sha256=digest)
+            self.ownership.store.write('clean-removal-'+record['operation'],record)
         if 'staging_hashes' not in record:
             hashes=set()
             for root,name in ((ROOT,'bundle'),(UPDATER,'bootstrap-bundle'),(SUPERVISOR,'bootstrap-bundle')):
@@ -1868,6 +1954,9 @@ class LocalDevice:
             parent=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
             try:os.fsync(parent)
             finally:os.close(parent)
+
+        self.retire_beta_upload(record)
+        record.pop('beta_upload', None)  # Drop inode proof before journal compaction.
 
     def current_coordinator_reader(self, args):
         """Concurrent polling cannot mutate a product or resume a request."""
@@ -2161,7 +2250,7 @@ class LocalDevice:
         if _optional_record(self.ownership.store,key) is not None:return
         backup={}
         for name in ('profile-trial.json','persistent-intent.json','persistent-binding.json','boot-continuation.json',
-                     'profile-candidate.stage','home-backend.json','c1-gate/active',
+                     'profile-candidate.stage','native-input.json','home-backend.json','c1-gate/active',
                      'c1-keyfilter/ownership.json','c1-keyfilter/pending.json',
                      'startup-hook.json','startup-hook.previous.json','system-permissions.json',
                      'firmware-permissions.json','theme-receiver-permissions.json','wallpaper-media-permissions.json','weather-permissions.json'):
@@ -2345,7 +2434,9 @@ class LocalDevice:
         homes = {app for app in checked if PREVIOUS_COMPONENTS.get(app, app) == 'com.gathin.tvhome'}
         roots = {app for app in checked if PREVIOUS_COMPONENTS.get(app, app) == APP}
         recovery = {app+'.service.recovery' for app in roots}
-        if self.apps().intersection(checked):raise ValueError('project_apps_remain')
+        present = self.apps()
+        self.require_no_root_overlay_absent(present)
+        if present.intersection(checked):raise ValueError('project_apps_remain')
         for app in checked:self.absent(app)
         if check_routes:
             from provision import completed_stock_cleanup
@@ -2394,7 +2485,10 @@ class LocalDevice:
                 or str(item.get('callback',{}).get('method','')).startswith(tuple('luna://'+app+('.renewal/' if app in homes else '.service/') for app in checked)) for item in activities)):
             raise ValueError('owned_activity_remains')
         devices=self.rpc('com.webos.service.eim/getAllInputStatus',{}).get('devices')
-        if not isinstance(devices,list) or any(d.get('id') in homes or d.get('appId') in homes for d in devices):
+        input_owners = homes | roots
+        input_ids = input_owners | {'MVPD_IP-' + app for app in input_owners}
+        if not isinstance(devices,list) or any(not isinstance(d, dict) or d.get('id') in input_ids
+                                               or d.get('appId') in input_owners for d in devices):
             raise ValueError('owned_input_registration_remains')
         self.clean_quiescent(record, all_processes=True, checked_apps=checked,
                              same_boot=record.get('cleanup_without_restart') is True)
@@ -2471,8 +2565,8 @@ class LocalDevice:
                 if not isinstance(devices,list) or any(d.get('id')==home or d.get('appId')==home for d in devices):raise ValueError('legacy_input_registration_remains')
             self.rpc('com.webos.applicationManager/launch',{'id':'com.webos.app.home'})
         step('restore-home',restore_home);step('legacy-permissions',lambda:self.cleanup('legacy_permissions'))
-        for app in ('com.cleanyourtv.root.updater',legacy,helper,home,supervisor,'com.cleanyourtv.screensaver',
-                    'com.cleanyourtv.root.ribbon.popup','com.gathin.tvhome.ribbon'):
+        from clean_removal import APPS
+        for app in ('com.cleanyourtv.root.updater',legacy,helper,home,supervisor) + APPS[6:]:
             previous=record['removals'].get(app)
             if previous is not None:
                 if previous.get('state')=='submitted':raise ValueError('package_removal_terminal_unknown')

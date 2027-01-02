@@ -107,9 +107,14 @@ class Device:
         resolution=self.graphics_resolution()
         self.require_components()
         self.integrity()
+        owner = self.owner_identity(APP)
+        if owner.get('cytvSplitDesktop') is True:
+            # Generation 1 has no compatible split feed. Keep status and recovery available.
+            return dict(installed=owner['version'], candidate=None, prior=None,
+                        canInstall=False, reason='recovery-only')
         candidate=self.fetch('offer',{'resolution':resolution})['candidate'];self.descriptor(candidate,True)
         self.require_graphics(candidate,resolution)
-        prior=self.store.read('current');installed=self.installed()['version']
+        prior=self.store.read('current');installed=owner['version']
         reason='available'
         if tuple(map(int,candidate['version'].split('.')))<=tuple(map(int,installed.split('.'))):reason='current'
         elif not prior or prior.get('version')!=installed:reason='missing-rollback'
@@ -132,10 +137,12 @@ class Device:
         self.require_graphics(candidate,self.graphics_resolution())
         self.require_components()
         self.integrity();self.descriptor(candidate,True);self.descriptor(prior)
-        from updater.package import installed_companion, root_companions
+        from updater.package import OVERLAY, installed_companion, root_companions
         previous = safe_bytes(self.cached(prior), uid=0)
         for app_id, selected in root_companions(previous, prior).items():
-            if selected and not installed_companion(self.installed_root, selected, self.store.uid, app_id):
+            if app_id == OVERLAY and selected:
+                raise ValueError('Root Overlay requires the complete System Updater')
+            if (selected or app_id == OVERLAY) and not installed_companion(self.installed_root, selected, self.store.uid, app_id):
                 raise ValueError('Prior companion could not be verified: ' + app_id)
         # Include decompressed application, cached rollback and filesystem overhead.
         if shutil.disk_usage(self.state).free < candidate['size']+64*1024*1024:raise ValueError('Insufficient space for update and rollback')
@@ -146,6 +153,8 @@ class Device:
             fd=os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
             with os.fdopen(fd,'wb') as f:f.write(raw);f.flush();os.fsync(f.fileno())
             self.sync(target.parent)
+        if root_companions(safe_bytes(target, uid=0), candidate).get(OVERLAY):
+            raise ValueError('Standalone updates cannot migrate the Root window layout')
         return {'candidate':candidate,'prior':prior}
 
     @staticmethod

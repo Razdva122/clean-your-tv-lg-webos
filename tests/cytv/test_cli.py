@@ -1468,41 +1468,6 @@ class CLITests(unittest.TestCase):
                 self.assertIn(('step', (2, 'Choose how you normally connect to this TV.', True)), events)
                 self.assertFalse(any(event[0] == 'step' and event[1][1] == 'Choose your edition' for event in events))
 
-    def test_version_review_applies_window_choice_before_install(self):
-        from types import SimpleNamespace
-        from cytv.desktop import Channel
-        from cytv.terminal import Console
-        profile = {'edition': 'no-root'}
-        for saved, answer, expected in (
-                ('popup', 'fullscreen', 'fullscreen'),
-                ('fullscreen', 'popup', 'popup'),
-                ('fullscreen', 'n', None)):
-            events = []
-            channel = Channel(lambda *event: events.append(event))
-            channel.answer(answer)
-            installer = SimpleNamespace(home_window=saved, tv_info={}, profile=profile)
-            args = SimpleNamespace(home_window=None, yes=False)
-            approved = cli._approve_versions(installer, args, channel.ask, channel.console)
-            self.assertEqual(approved, expected is not None)
-            self.assertEqual(installer.tv_info.get('home_window'), expected)
-            prompt = events[-1][1]
-            self.assertEqual((prompt.kind, prompt.title), ('confirm', 'Install these versions?'))
-            self.assertEqual(prompt.options, [(saved, 'Full-screen Home', '')])
-        for option in ('popup', 'fullscreen', None):
-            args = SimpleNamespace(home_window=option, yes=True)
-            installer = SimpleNamespace(home_window='fullscreen', tv_info={}, profile=profile)
-            self.assertTrue(cli._approve_versions(installer, args, self.fail, Console(lambda _: None)))
-            self.assertEqual(installer.home_window, option or 'fullscreen')
-
-    def test_fullscreen_selection_is_limited_to_developer_install(self):
-        for args in (['status'], ['install', '--edition', 'root'],
-                     ['install', '--edition', 'no-root', '--connection', 'root-ssh']):
-            with self.subTest(args=args), tempfile.TemporaryDirectory() as tmp:
-                code, output, calls = self.run_cli([*args, '--home-window', 'fullscreen', '--data-dir', tmp])
-                self.assertEqual(code, 2, output)
-                self.assertIn('--home-window', output)
-                self.assertFalse(calls)
-
     def test_connected_version_review_can_cancel_before_install_or_pairing(self):
         class Remote:
             def luna(self, uri, payload, timeout=30):
@@ -1872,7 +1837,7 @@ class CLITests(unittest.TestCase):
                 outcome.startup_observed('process-observed')
                 return {}
 
-            return Mock(profile=args[2], tv_info=tv_info, home_window='popup',
+            return Mock(profile=args[2], tv_info=tv_info,
                         outcome=outcome, install=install, version_summary=lambda: [])
 
         for flags in ([], ['--non-interactive'], ['--result-json']):

@@ -221,6 +221,55 @@ class ActivationSnapshotTests(unittest.TestCase):
         write('intent.json', json.dumps(dict(schema=1, enabled=False, phase='disabled', token=token, boot=boot)))
         return boot, token, directory, write
 
+    def test_failed_home_refreshes_matching_attempt_even_when_status_times_out(self):
+        from unittest.mock import Mock, patch
+        from cytv import diagnostics, operations, state
+        boot, token, directory, write = self.compositor_fixture()
+        profile = state.target('tv.local', 'root')
+        store = state.Store(self.tmp.name)
+        installer = operations.Installer(Mock(), store, profile, self.root, {}, lambda *_: None)
+        installer.tv_info.update(home_backend_schema=3, root_diagnostics={'compositor':{'status':'stale'}})
+        installer.outcome.values['home_button'] = 'not-working'
+        write('outcome', f'{token} controller_lost\n')
+        rows = [
+            dict(event='input-observer-fault', transaction=token, reason='read_error', errno=19),
+            dict(event='controller-exit', token=token, phase='native-status-timeout'),
+            dict(event='input-observer-exit', transaction=token, reason='guardian_closed', errno=32),
+            dict(event='controller-exit', token='b'*32, phase='filter-missing'),
+            dict(event='input-observer-fault', transaction=token, reason='PRIVATE'),
+        ]
+        write('native.log', ''.join(json.dumps(row) + '\n' for row in rows))
+        with patch.object(installer, 'root_action', side_effect=TimeoutError), \
+                patch.object(self.module, 'collect', return_value=self.snapshot()):
+            installer._verified_home_token = 'b'*32
+            installer.observe_failed_root_home_button()
+            self.assertEqual(installer.tv_info['root_diagnostics']['compositor'], {'status':'stale'})
+            installer._verified_home_token = token
+            installer.observe_failed_root_home_button()
+        report = json.loads(diagnostics.create_report(store, 'install', profile, 'install-complete',
+                            tv_info=installer.tv_info).read_text())
+        self.assertEqual(report['tv']['root_diagnostics']['compositor'], {
+            'status':'read', 'scope':'retained', 'original_stop':'controller_lost',
+            'controller_exit_phase':'native-status-timeout', 'last_input_fault':'device-removed',
+            'guardian_pipe_closed':True})
+        for private in (token, boot, 'PRIVATE'):
+            self.assertNotIn(private, json.dumps(report))
+
+    def test_input_evidence_requires_same_attempt_and_allowlisted_values(self):
+        from cytv.diagnostic_context import root_diagnostics_summary
+        _, token, _, write = self.compositor_fixture()
+        write('outcome', f'{token} input_lost\n')
+        rows = [dict(event='controller-exit', token=token, phase='native-status-timeout'),
+                dict(event='input-observer-exit', transaction='b'*32, reason='guardian_closed'),
+                dict(event='input-observer-fault', transaction=token, reason='reconnect_failed')]
+        write('native.log', ''.join(json.dumps(row) + '\n' for row in rows))
+        observed = self.snapshot()['compositor']
+        self.assertEqual(observed, {'status':'read', 'scope':'retained', 'original_stop':'input_lost',
+                                    'last_input_fault':'reconnect_failed'})
+        observed.update(controller_exit_phase='PRIVATE', last_input_fault='PRIVATE', guardian_pipe_closed=1)
+        self.assertEqual(root_diagnostics_summary({'compositor':observed})['compositor'],
+                         {'status':'read', 'scope':'retained', 'original_stop':'input_lost'})
+
     def test_boot_restore_origin_requires_matching_stop_and_private_event(self):
         from cytv.diagnostic_context import root_diagnostics_summary
         _, token, directory, write = self.compositor_fixture()

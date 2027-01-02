@@ -14,7 +14,9 @@ Clean Your TV는 LG webOS TV를 위한 나만의 홈 화면입니다. 이 메뉴
 
 CYTV No-root Setup을 사용하려면 webOS 4.0 이상이 필요합니다. 이전 버전에서는 컴퓨터용 설치 프로그램을 사용하세요.
 
-[Homebrew Channel](../../README.md#install-with-homebrew-channel)에 두 설치 앱이 표시되면 루팅된 TV에서만 **CYTV Root Setup**을 선택하세요. 루팅 없이 Developer Mode를 사용하는 경우 **CYTV No-root Setup**을 여세요. 저장소 추가를 승인하고 CYTV Home과 CYTV Helper를 차례로 설치하세요. 앱을 하나 설치할 때마다 Setup으로 돌아가세요. 2/2가 표시되면 Helper를 열고 LG 페어링을 승인하세요.
+[Homebrew Channel](../../README.md#install-with-homebrew-channel)에 두 설치 앱이 표시되면 루팅된 TV에서만 **CYTV Root Setup**을 선택하세요. 루팅 없이 Developer Mode를 사용하는 경우 **CYTV No-root Setup**을 여세요. 저장소 추가를 승인하세요. 새로 설치할 때는 Setup 목록에 따라 CYTV Home을 먼저 설치하고 목록에 CYTV Overlay가 있으면 이어서 설치한 뒤 마지막으로 CYTV Helper를 설치하세요. 앱을 하나 설치할 때마다 Setup으로 돌아가세요. 3/3(Overlay가 없으면 2/2)이 표시되면 Helper를 열고 LG 페어링을 승인하세요.
+
+세 구성 요소 중 Overlay만 빠져 있고 Setup에서 설치를 제안하면 같은 저장소에서 설치하세요. 이미 두 구성 요소로 설치한 경우 Home과 Helper를 그대로 두고 Overlay를 수동으로 추가하지 마세요. Setup에서 마이그레이션을 제안하면 안내에 따라 컴퓨터에서 진행 가능한지 확인하세요.
 
 Setup에서 이전 Helper의 상태를 확인할 수 없으면 이전 Helper가 중지되었는지 확인한 후 **Check again**을 선택하세요.
 
@@ -80,8 +82,6 @@ No-root를 처음 설치할 때 HDMI 입력 목록을 읽지 못했다는 경고
 
 **유지 관리 → 저장 공간만 확인**. 페어링된 No-root TV를 선택하세요(Developer Mode). 예상치입니다. 패키지를 전송하지 않습니다.
 
-Developer Mode로 No-root를 설치한 뒤 Home이 보이지 않으면 컴퓨터에서 버전을 확인할 때 **전체 화면 Home** 옵션을 선택하세요. Ribbon이 동영상을 가립니다. 이전 모드로 돌아가려면 다음 호환 업데이트에서 이 옵션을 해제하세요.
-
 Home과 Helper에 필요한 공간은 합산해 표시됩니다. 화면 보호기 패키지가 별도로 있는 설치 프로그램에서만 1080p 옵션을 제공합니다.
 
 Developer Mode로 No-root를 처음 설치할 때 전체 패키지 공간이 부족하면 CYTV가 예상 용량 두 가지를 표시할 수 있습니다. 기본 4K 동영상 없이 1080p 동영상과 정지 이미지만 원할 때 확인하세요. Enter를 누르면 취소됩니다. 설치가 중단되면 저장된 연결과 복구 데이터를 유지하세요. 모든 패키지가 확인되어야 설정을 마칠 수 있습니다. 설치가 중단되면 별도로 제거해야 할 수 있습니다. 이번 설치에서 확인된 패키지만 제거할 수 있습니다.
@@ -121,6 +121,8 @@ Home Chooser가 설치되어 있으면 **CYTV Root Setup**은 홈 버튼 관리�
 **컴퓨터 또는 Android**
 
 Homebrew Channel에서 [Home Chooser](https://github.com/webosbrew/home-chooser)를 설치했다면 Root 설정에 **홈 버튼을 어떻게 사용할까요?** 단계가 추가로 표시됩니다. Home Chooser가 없으면 이 단계는 표시되지 않습니다.
+
+컴퓨터에서 Root를 표준 설치하면 두 모드 모두 Ribbon용 Overlay를 설치합니다. Clean Your TV가 Home 버튼을 관리하는 경우 설정에서 Ribbon을 선택하세요. Home Chooser는 필요하지 않습니다.
 
 - **CYTV로 홈 대체**(기본값): Clean Your TV가 **홈 변경**으로 홈 버튼을 제어합니다.
 - **Home Chooser로 홈 대체**: Home Chooser가 홈 버튼을 관리하며 **홈 변경**은 꺼진 상태로 유지됩니다.
@@ -204,9 +206,15 @@ No-root에서 **저장 공간 다시 확인**이 표시되면 같은 TV에서 �
 
 Root에서 [WAM 캐시를 지울 때](../WAM-CLEANUP.md) TV가 `codecache`를 거부하면 설치 프로그램에서 `cache`만 지울지 별도로 물어볼 수 있습니다. 기본값은 **아니요**입니다. 설치를 다시 시도하기 전에 `/var/lib`의 여유 공간을 확인하세요.
 
+**No-root · 입력 복원 미확인**
+
+TV에 삭제된 Clean Your TV 앱이 여전히 입력 소스로 표시됩니다. 리모컨으로 연결된 HDMI 입력 또는 실시간 TV를 선택한 다음 LG 홈으로 돌아가기를 다시 시도하세요.
+
 [문제 신고](../FEEDBACK.md) · [자세한 복구 — 영어](../RECOVERY.md) · [업데이트 및 삭제 — 영어](../MAINTENANCE.md) · [다른 언어](../LANGUAGES.md)
 
 ### 간단한 제거
+
+Root Beta 설치가 중단되면 저장한 Root 연결을 유지하고 같은 TV에서 Root SSH를 통한 No-root를 선택하세요. 설치 프로그램이 중단된 설치를 감지하면 복구 방법을 자동으로 선택합니다. 삭제를 확인하기 전에 설정을 백업하세요. 다시 시작하라는 안내가 나오면 재시작 후 같은 연결을 선택하세요. 검증된 IPK 파일은 자동으로 삭제됩니다.
 
 동일한 저장된 TV 연결로 유지관리의 **Clean Your TV 제거**를 선택하세요. 한 번 확인하면 존재하는 알려진 프로젝트 앱과 파일을 제거하고 없는 항목은 건너뜁니다. 부분 설치 후에도 사용할 수 있습니다.
 
@@ -217,6 +225,8 @@ Root 설정에서 이전 No-root 제거의 복구가 표시되고 Developer Mode
 데스크톱 설치 프로그램이 TV를 기다리는 중이면 **제거 계속**이 나타날 때 선택하세요. 대기를 중지하려면 **취소**, 연결을 직접 확인하려면 **다시 시도**를 선택하세요.
 
 제거 화면에 **LG Home으로 돌아가기**가 표시되면 선택하세요. 설치 프로그램에서 복원을 확인한 후 **제거 계속**을 선택하세요. 유지 관리 메뉴에서 바로 LG Home으로 돌아가면 앱은 설치된 상태로 유지됩니다.
+
+이 단계에서 컴퓨터의 No-root 설치 프로그램이 다시 페어링할지 묻는다면 계속 진행하고 리모컨으로 TV에 표시된 CYTV 요청을 승인하세요.
 
 설치 프로그램에서 제거, 최종 정리, TV 제어 또는 패키지 작업 결과를 확인할 수 없거나 프로젝트 경로가 변경되었다고 표시되면 원래 저장된 연결로 **복구 옵션 확인**을 선택하세요. 계속 진행할 수 있다는 안내가 나오면 별도로 확인하세요. No-root 설치 복구 중에 **TV 상태 확인**이 표시되면 선택하고 복구 데이터를 보관하세요.
 
@@ -240,7 +250,7 @@ Root 설정에서 이전 No-root 제거의 복구가 표시되고 Developer Mode
 
 데스크톱 설치 프로그램에서 저장된 TV 연결로 **유지 관리 → 고급 → LG 설정 조정 (Debloat)**을 엽니다. 변경할 설정을 선택하고 **선택한 설정 적용**을 누른 다음 결과를 확인하세요. 이전 작업이 해결되지 않았다면 먼저 원래 저장된 연결로 **복구 옵션 확인**을 선택하세요.
 
-- [LG C3에서 중단된 Root 설정 계속하기](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
+- [LG C3에서 중단된 Root 설정 계속하기](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3) 설정을 시작할 때 사용한 데스크톱 설치 프로그램을 사용하세요.
 - [중단된 Root 업데이트](../RECOVERY.md#interrupted-standalone-root-update)
 - [컴퓨터에서 복구한 후 중단된 롤백](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)

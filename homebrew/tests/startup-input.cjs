@@ -7,11 +7,13 @@ const ok = { returnValue: true },
 function scenario(initial = 'none') {
   let saved = initial;
   const calls = [],
+    writes = [],
     results = [];
   const api = create(
     (method, payload, cb) => calls.push({ method, payload, cb }),
     () => saved,
     (v) => {
+      writes.push(v);
       saved = v;
     },
     (phase) => results.push(phase)
@@ -33,6 +35,7 @@ function scenario(initial = 'none') {
     api,
     calls,
     results,
+    writes,
     read: () => saved,
     inventory: (...items) => reply('getAllInputStatus', list(...items)),
     reply
@@ -114,3 +117,12 @@ for (const state of ['adding', 'removing', 'malformed']) {
 console.log(
   'PASS two-package input ownership, interruption, stop, stale and uncertain replies'
 );
+
+{
+  const s = scenario('owned');
+  s.api.set(true);
+  s.inventory(entry);
+  assert.deepEqual(s.writes, ['owned']);
+  assert.equal(s.calls.length, 0);
+  assert.deepEqual(s.results, ['retained']);
+}

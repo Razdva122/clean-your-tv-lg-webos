@@ -14,7 +14,9 @@ Clean Your TV 為 LG webOS 提供個人主畫面：依自己的順序排列應�
 
 CYTV No-root Setup 需要 webOS 4.0 或更新版本。若系統版本較舊，請使用電腦版安裝程式。
 
-如果 [Homebrew Channel](../../README.md#install-with-homebrew-channel) 顯示兩個安裝程式，只有已取得 root 權限的電視才應選擇 **CYTV Root Setup**。使用 Developer Mode 且沒有 root 權限時，請開啟 **CYTV No-root Setup**。確認新增軟體來源，依序安裝 CYTV Home 和 CYTV Helper，每次安裝後都返回 Setup。看到 2/2 後，開啟 Helper 並確認 LG 配對要求。
+如果 [Homebrew Channel](../../README.md#install-with-homebrew-channel) 顯示兩個安裝程式，只有已取得 root 權限的電視才應選擇 **CYTV Root Setup**。使用 Developer Mode 且沒有 root 權限時，請開啟 **CYTV No-root Setup**。確認新增軟體來源。全新安裝時，請依照 Setup 中的清單先安裝 CYTV Home，如果清單中有 CYTV Overlay，接著安裝它，最後安裝 CYTV Helper。每次安裝後都返回 Setup。看到 3/3（不含 Overlay 時為 2/2）後，開啟 Helper 並確認 LG 配對要求。
+
+如果三個元件中只缺少 Overlay，且 Setup 提示安裝，請從同一軟體來源安裝它。如果已安裝的是雙元件套件，請保留 Home 和 Helper，不要手動新增 Overlay。如果 Setup 提供移轉選項，請依照提示在電腦上檢查能否移轉。
 
 如果 Setup 無法檢查舊版 Helper 的狀態，請確認它已停止執行，然後選擇 **Check again**。
 
@@ -80,8 +82,6 @@ Developer Mode 讓 CYTV 可以在沒有 root 的電視上安裝應用程式。
 
 **維護 → 僅檢查儲存空間**. 選擇已配對的 No-root 電視（Developer Mode）。 僅供估算。不會傳送任何安裝套件。
 
-透過 Developer Mode 安裝 No-root 後，如果看不到 Home，請在電腦上核對版本時勾選 **全螢幕 Home**。Ribbon 會遮住影片。若要恢復原本的模式，請在下次相容更新時取消勾選。
-
 Home 和 Helper 共用一份空間估算。只有包含獨立螢幕保護程式套件的安裝程式才提供 1080p 選項。
 
 透過 Developer Mode 首次安裝 No-root 時，若完整套件空間不足，CYTV 可能顯示兩種空間估算。僅在接受保留 1080p 影片和靜態圖片、不含內建 4K 影片時確認。按 Enter 取消。若安裝中斷，請保留已儲存的連線和復原資料。必須驗證所有套件後才能完成設定。 安裝中斷後可能需要另外解除安裝。只能移除本次安裝中已驗證的套件。
@@ -121,6 +121,8 @@ Root 安裝程式會在需要時自動使用經過驗證的內部暫存空間，
 **電腦或 Android 裝置**
 
 如果已透過 Homebrew Channel 安裝 [Home Chooser](https://github.com/webosbrew/home-chooser)，Root 設定會顯示一個額外步驟：**Home 鍵應如何運作？** 未安裝 Home Chooser 時不會顯示此步驟。
+
+從電腦標準安裝 Root 時，兩種模式都會安裝 Ribbon 所需的 Overlay。如果由 Clean Your TV 管理 Home 鍵，請在設定中選取 Ribbon，無須安裝 Home Chooser。
 
 - **由 CYTV 取代 Home**（預設）：Clean Your TV 透過**變更 Home**控制 Home 鍵。
 - **由 Home Chooser 取代 Home**：Home Chooser 管理 Home 鍵，**變更 Home**保持關閉。
@@ -204,9 +206,15 @@ No-root: 要重新啟動 Home 控制，請開啟 Home Helper，選擇啟動 Help
 
 如果在 Root 版中[清理 WAM 快取](../WAM-CLEANUP.md)時電視拒絕了 `codecache`，安裝程式可能會另外詢問是否只清除 `cache`。預設選項為**否**。再次安裝前，請檢查 `/var/lib` 的可用空間。
 
+**No-root · 未確認訊號源是否已還原**
+
+電視仍將已移除的 Clean Your TV 應用程式列為訊號源。 請用遙控器選擇已連接裝置的 HDMI 輸入或電視直播，然後再次嘗試返回 LG 首頁。
+
 [回報問題](../FEEDBACK.md) · [詳細復原說明（英文）](../RECOVERY.md) · [更新或移除（英文）](../MAINTENANCE.md) · [其他語言](../LANGUAGES.md)
 
 ### 簡單移除
+
+如果 Root Beta 安裝中斷，請保留已儲存的 Root 連線，為同一台電視選擇透過 Root SSH 安裝 No-root。安裝程式辨識出中斷的安裝後會自動選擇復原方式。確認移除前請備份設定。如提示重新啟動，請在重新啟動後再次選擇同一連線。安裝程式會自動清理已驗證的 IPK 檔案。
 
 請使用同一儲存的電視連線，在維護中選擇**解除安裝 Clean Your TV**。確認一次後，移除實際存在的已知專案應用程式和檔案，略過不存在的項目；部分安裝後也可使用。
 
@@ -217,6 +225,8 @@ No-root: 要重新啟動 Home 控制，請開啟 Home Helper，選擇啟動 Help
 如果桌面安裝程式正在等待電視上線，請在出現**繼續解除安裝**時選取它。選擇**取消**可停止等待，選擇**重試**可手動檢查連線。
 
 如果解除安裝畫面顯示 **返回 LG Home**，請選擇它。安裝程式確認復原成功後，選擇 **繼續解除安裝**。直接從維護選單返回 LG Home 會保留已安裝的應用程式。
+
+在此步驟中，如果電腦上的 No-root 安裝程式詢問是否重新配對，請選擇繼續，然後用遙控器在電視上確認 CYTV 的要求。
 
 如果安裝程式無法驗證解除安裝、最終清理、電視控制或套件操作結果，或回報專案路徑已變更，請使用原有的已儲存連線選擇 **檢查復原選項**。如果安裝程式提供繼續選項，請另行確認。 如果復原 No-root 安裝時出現**檢查電視狀態**選項，請選擇該選項並保留復原資料。
 
@@ -240,7 +250,7 @@ No-root: 要重新啟動 Home 控制，請開啟 Home Helper，選擇啟動 Help
 
 在桌面安裝程式中，使用已儲存的電視連線開啟 **維護 → 進階選項 → 調整 LG 設定（Debloat）**。選取要變更的設定，選擇 **套用選取的設定**，然後查看結果。如果先前的操作尚未解決，請先使用原有的已儲存連線選擇 **檢查復原選項**。
 
-- [在 LG C3 上繼續中斷的 Root 設定](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
+- [在 LG C3 上繼續中斷的 Root 設定](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3) 請使用最初啟動設定的電腦版安裝程式。
 - [Root 更新中斷](../RECOVERY.md#interrupted-standalone-root-update)
 - [透過電腦復原後回復舊版時中斷](../RECOVERY.md#interrupted-rollback-after-computer-recovery)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)

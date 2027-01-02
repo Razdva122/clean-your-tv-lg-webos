@@ -11,6 +11,9 @@ const { chromium } = require('playwright');
     page.setDefaultTimeout(5000);
     const installed = new Set();
     const launches = [];
+    let denied = 0;
+    let mixed = false,
+      previous = false;
     let acknowledge;
     const waitForLaunch = () =>
       new Promise((resolve, reject) => {
@@ -26,6 +29,24 @@ const { chromium } = require('playwright');
     await page.exposeFunction('rpc', (uri, args) => {
       if (uri.endsWith('/getAppLoadStatus'))
         return { returnValue: true, exist: installed.has(args.appId) };
+      if (uri.endsWith('/getAppInfo')) {
+        if (denied && args.id.endsWith('.home'))
+          return { returnValue: false, errorCode: denied };
+        const appInfo = require(
+          path.join(process.argv[2], 'applications', args.id, 'appinfo.json')
+        );
+        if (previous) {
+          const info = { ...appInfo, cytvPairOTA: 1 };
+          delete info.cytvSplitOverlay;
+          delete info.cytvTripleOTA;
+          if (args.id.endsWith('.home')) info.defaultWindowType = 'popup';
+          return { returnValue: true, appInfo: info };
+        }
+        return {
+          returnValue: true,
+          appInfo: mixed ? { ...appInfo, cytvTripleOTA: 0 } : appInfo
+        };
+      }
       assert.equal(uri, 'luna://com.webos.applicationManager/launch');
       launches.push(args);
       acknowledge();
@@ -71,6 +92,48 @@ const { chromium } = require('playwright');
     await Promise.all([waitForLaunch(), page.locator('#catalog').click()]);
     installed.add('click.cytv.home');
     installed.add('click.cytv.helper');
+    previous = true;
+    await page.reload();
+    await page.getByText(/Do not add Overlay manually/).waitFor();
+    assert(await page.locator('#catalog').isHidden());
+    assert(await page.locator('#pair').isHidden());
+    assert(
+      !/Install/.test(await page.locator('#components li').nth(1).innerText())
+    );
+    assert.equal(launches.length, 1);
+    previous = false;
+    denied = -1;
+    await page.reload();
+    await page.getByText(/Restore Overlay in Homebrew only/).waitFor();
+    assert(await page.locator('#catalog').isHidden());
+    assert(await page.locator('#pair').isHidden());
+    denied = 0;
+    await page.reload();
+    await page
+      .locator('#heading')
+      .getByText(/CYTV Overlay/)
+      .waitFor();
+    assert(await page.locator('#pair').isHidden());
+    installed.add('click.cytv.overlay');
+    denied = -1;
+    mixed = true;
+    await page.reload();
+    await page.getByText(/components do not match/).waitFor();
+    assert(await page.locator('#pair').isHidden());
+    mixed = false;
+    await page.reload();
+    await page.getByText(/Compare installed versions/).waitFor();
+    assert(await page.locator('#pair').isHidden());
+    assert(await page.locator('#catalog').isHidden());
+    await Promise.all([
+      waitForLaunch(),
+      page.getByRole('button', { name: 'Versions in Homebrew' }).click()
+    ]);
+    assert.deepEqual(launches.pop(), {
+      id: 'org.webosbrew.hbchannel',
+      params: {}
+    });
+    denied = 0;
     await page.reload();
     await Promise.all([waitForLaunch(), page.locator('#pair').click()]);
     assert.deepEqual(launches, [

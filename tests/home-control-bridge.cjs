@@ -616,6 +616,34 @@ if ((fs.statSync(dir).mode & 0o7777) !== 0o2770) {
     let retainSetgid = false;
     try {
       fs.chmodSync(drifted, 0o775);
+      // Renewal has not published its first request yet. No checked reads
+      // should be scheduled for a private channel that does not exist.
+      const stale = { 'home-request': { skips: 1 } };
+      assert.deepEqual(storage.channelRequestHints(drifted, stale), {});
+      assert.deepEqual(stale, {});
+      assert.deepEqual(fs.readdirSync(drifted), []);
+      assert.throws(() => storage.readChannelRecord(drifted, 'home-request'));
+      fs.symlinkSync(dir, privateDir);
+      assert.throws(() => storage.channelRequestHints(drifted));
+      fs.unlinkSync(privateDir);
+      fs.mkdirSync(privateDir);
+      fs.chmodSync(privateDir, 0o775);
+      const oldRequest = path.join(privateDir, 'home-request.json');
+      fs.writeFileSync(oldRequest, 'untrusted');
+      stale['home-request'] = { skips: 2 };
+      for (let tick = 0; tick < 3; tick++)
+        assert.deepEqual(storage.channelRequestHints(drifted, stale), {});
+      assert.deepEqual(stale, {});
+      assert.throws(
+        () => storage.readChannelRecord(drifted, 'home-request'),
+        /unsafe-storage/
+      );
+      assert.equal(fs.statSync(privateDir).mode & 0o7777, 0o775);
+      assert.equal(fs.readFileSync(oldRequest, 'utf8'), 'untrusted');
+      fs.chmodSync(privateDir, 0o777);
+      assert.throws(() => storage.channelRequestHints(drifted));
+      fs.unlinkSync(oldRequest);
+      fs.rmdirSync(privateDir);
       for (const [method, original] of stats) {
         fs[method] = function (...args) {
           const stat = original.apply(fs, args);

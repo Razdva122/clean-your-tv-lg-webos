@@ -376,7 +376,7 @@ exports.create = function (options) {
             headers['Content-Range'] =
               'bytes ' + start + '-' + last + '/' + f.size;
           // Only an authenticated fixed route with a valid range renews the
-          // lease; the popup may retain photo bytes with bounded HEAD probes.
+          // lease; Home may retain photo bytes with bounded HEAD probes.
           touch(s);
           res.writeHead(status, headers);
           if (req.method === 'HEAD') {

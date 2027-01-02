@@ -208,6 +208,15 @@ function read(installed, extra = {}) {
     terminate() {}
     send(raw) {
       const m = JSON.parse(raw);
+      if (extra.requests) extra.requests.push(m.uri);
+      if (extra.capture) extra.capture(this);
+      if (m.id === 'apps' && extra.primary) {
+        if (extra.primary !== 'silent')
+          queueMicrotask(() =>
+            this.emit('message', JSON.stringify({ id: m.id, ...extra.primary }))
+          );
+        return;
+      }
       if (m.id === 'tuner' && installed === 'silent') return;
       queueMicrotask(() =>
         this.emit(
@@ -493,4 +502,156 @@ test('No-root tries installed-app icons and retains tuner launch-point icons', a
     )
   );
   assert(!calls.some((c) => c.path === '/unrelated'));
+});
+
+test('fresh Home replaces a completely stale packaged grid from a confirmed TV catalog once', () => {
+  const { storage } = model();
+  const packaged = [{ id: 'old', title: 'Old' }];
+  const config = { dockApps: ['old'], hiddenApps: ['hidden'] };
+  const items = ['video', 'music', 'hidden'].map((id) => ({ id, title: id }));
+  const ids = items.map((app) => app.id);
+  const library = create(storage, packaged, config);
+  library.refresh(items, null, true);
+  assert.deepEqual(
+    library.visible().map((app) => app.id),
+    ['old']
+  );
+  library.refresh([], [], true);
+  assert.equal(storage.getItem('tvhome.layout'), null);
+  library.refresh(items, ids, true);
+  assert.deepEqual(
+    library.visible().map((app) => app.id),
+    ['music', 'video']
+  );
+  assert.deepEqual(library.hidden(), ['hidden']);
+  assert.deepEqual(
+    create(storage, packaged, config).visible(),
+    library.visible()
+  );
+  library.refresh(
+    [...items, { id: 'new', title: 'New' }],
+    [...ids, 'new'],
+    true
+  );
+  assert.deepEqual(
+    library.visible().map((app) => app.id),
+    ['music', 'video']
+  );
+});
+
+test('a live catalog never fills an edited, saved or legacy grid or adds to surviving tiles', () => {
+  const items = [{ id: 'new', title: 'New' }];
+  for (const mode of ['edit', 'saved', 'legacy', 'survivor']) {
+    const { storage, library } = model();
+    const packaged = [{ id: 'old', title: 'Old' }];
+    if (mode === 'legacy')
+      storage.setItem(
+        'tvhome.order',
+        JSON.stringify({ dock: '', ids: ['old'] })
+      );
+    if (mode === 'saved') library.save([], []);
+    const fresh = create(storage, packaged, {});
+    if (mode === 'edit') fresh.save([], []);
+    fresh.refresh(items, mode === 'survivor' ? ['new', 'old'] : ['new'], true);
+    assert.deepEqual(
+      fresh.visible().map((a) => a.id),
+      mode === 'survivor' ? ['old'] : [],
+      mode
+    );
+  }
+});
+
+test('No-root recovers visible apps without pruning when launch points fail', async () => {
+  for (const primary of [
+    { type: 'error' },
+    { payload: { returnValue: false } },
+    { payload: { launchPoints: {} } },
+    'silent'
+  ]) {
+    const requests = [];
+    const result = await read(
+      {
+        returnValue: true,
+        apps: [
+          { id: 'video', title: 'Video', visible: true },
+          { id: 'video', title: 'Duplicate', visible: true },
+          { id: 'internal', title: 'Internal', visible: false },
+          { id: 'unknown', title: 'Unknown' },
+          { id: 'hidden', title: 'Hidden', visible: true, hidden: true },
+          { id: 'bad id', title: 'Invalid', visible: true },
+          { id: 'com.webos.app.livetv', title: 'Live TV', visible: false }
+        ]
+      },
+      { primary, requests }
+    );
+    assert.deepEqual(requests, [
+      undefined,
+      'ssap://com.webos.applicationManager/listLaunchPoints',
+      'ssap://com.webos.applicationManager/listApps'
+    ]);
+    assert.deepEqual(
+      result.apps.map((a) => a.id),
+      ['video', 'com.webos.app.livetv']
+    );
+    assert.equal(result.installedIds, undefined);
+    const { library } = model();
+    library.refresh(result.apps, result.installedIds);
+    assert(library.visible().some((a) => a.id === 'gone'));
+  }
+});
+test('failed launch points and unusable installed list keep the saved-list warning', async () => {
+  for (const apps of [
+    [],
+    [null],
+    [{ id: 'sys', title: 'System', visible: false }],
+    Array(301).fill({ id: 'a', title: 'A', visible: true })
+  ]) {
+    await assert.rejects(
+      read({ returnValue: true, apps }, { primary: { type: 'error' } }),
+      /inventory-denied/
+    );
+  }
+  const requests = [];
+  await assert.rejects(
+    read(
+      { returnValue: true, apps: [] },
+      { requests, primary: { payload: { pairingType: 'PROMPT' } } }
+    ),
+    /pairing-required/
+  );
+  assert.equal(requests.length, 2);
+});
+
+test('slow launch points can still win after an unusable fallback within the original deadline', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  let socket;
+  const requests = [];
+  const pending = read(
+    { returnValue: false },
+    {
+      primary: 'silent',
+      requests,
+      capture: (s) => {
+        socket = s;
+      }
+    }
+  );
+  await new Promise(setImmediate);
+  t.mock.timers.tick(75);
+  await new Promise(setImmediate);
+  assert.equal(requests.length, 3);
+  socket.emit(
+    'message',
+    JSON.stringify({
+      id: 'apps',
+      payload: { launchPoints: [{ id: 'late', title: 'Late' }] }
+    })
+  );
+  assert.equal((await pending).apps[0].id, 'late');
+  assert.equal(requests.length, 3);
+
+  const silent = read('silent', { primary: 'silent' });
+  await new Promise(setImmediate);
+  t.mock.timers.tick(100);
+  await assert.rejects(silent, /inventory-timeout/);
 });

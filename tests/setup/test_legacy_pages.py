@@ -1,4 +1,4 @@
-"""Check static compatibility with legacy browser links and JSON clients."""
+"""Check static compatibility with legacy browser links."""
 import json
 from pathlib import Path
 import re
@@ -29,41 +29,25 @@ class LegacyPages(unittest.TestCase):
         ''', script, json.dumps(cases)], text=True)
         self.assertEqual(output.splitlines(), ['https://cytv.click' + (s or '/') for s in cases])
 
-    def test_machine_files_and_redirects(self):
+    def test_only_legacy_browser_redirects(self):
         with tempfile.TemporaryDirectory() as tmp:
-            src = Path(tmp) / 'site'
             out = Path(tmp) / 'deploy'
+            PAGES['build'](out)
+            files = {path.relative_to(out).as_posix() for path in out.rglob('*') if path.is_file()}
+            self.assertEqual(len(files), 149)
+            self.assertTrue({'404.html', 'index.html', 'support/homebrew/index.html',
+                             'demo/root-launcher/index.html', 'ru/install/index.html',
+                             'zh-Hant/articles/lg-developer-mode/index.html'} <= files)
+            for path in files:
+                self.assertTrue(path == '404.html' or path.endswith('index.html'))
+                route = '' if path == '404.html' else path.removesuffix('index.html')
+                html = (out / path).read_text()
+                self.assertIn('location.replace', html)
+                self.assertIn(f'<noscript><meta http-equiv="refresh" content="0;url=https://cytv.click/{route}">', html)
 
-            def put(path, data):
-                dest = src / path
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_text(data)
-
-            for page in ('index.html', '404.html', 'support/homebrew/index.html',
-                         'demo/index.html', 'de/install/index.html'):
-                put(page, 'old page')
-            put('sitemap.xml', '<urlset/>')
-            put('CNAME', 'cytv.click')
-            put('.git/config', 'private')
-            put('demo/preview/themes.json', '[]')
-            for name, alias, items in [('installers', 'get', ['root', 'no-root']),
-                                       ('components', 'ipk', ['home', 'helper'])]:
-                cards = []
-                for item in items:
-                    url = f'https://cytv.click/{alias}/{item}'
-                    cards.append({'id': item, 'iconUri': url + '.png', 'manifestUrl': url + '.json'})
-                for prefix in ('homebrew/' + name, alias):
-                    put(prefix + '/apps.json', json.dumps({'packages': cards}))
-                    for card in cards:
-                        put(prefix + '/' + card['id'] + '.json', json.dumps(card))
-                        put(prefix + '/' + card['id'] + '.png', 'icon')
-            PAGES['build'](src, out)
-            self.assertFalse((out / 'CNAME').exists())
-            self.assertFalse((out / '.git').exists())
-            for path in src.rglob('*.html'):
-                self.assertIn('location.replace', (out / path.relative_to(src)).read_text())
-            for path in src.rglob('*.json'):
-                self.assertEqual(path.read_bytes(), (out / path.relative_to(src)).read_bytes())
-            put('ipk/apps.json', '[]')
-            with self.assertRaisesRegex(ValueError, 'Inconsistent Homebrew alias'):
-                PAGES['build'](src, Path(tmp) / 'invalid')
+    def test_refuse_stale_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / 'apps.json').write_text('[]')
+            with self.assertRaises(FileExistsError):
+                PAGES['build'](out)

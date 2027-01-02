@@ -14,11 +14,15 @@ from .errors import (TVRejected, UserError, TVCommandError, TV_STORAGE_FULL, CLE
                      OBSERVER_FILESYSTEM_OPERATIONS, ROOT_CLEANUP_ACCESS_REQUIRED, connection_interrupted, no_root_cleanup_details)
 from .transport import LunaReplyUnconfirmed
 from .package import RIBBON_APP, SCREENSAVER_APP, TILE_APP
+from .package_identity import HOME_OVERLAY, ROOT_OVERLAY
 from .recovery_state import REMOVAL_COMPONENTS, RETAINED_DIR_FLAGS
 
 from .tv_sources import node_loader, trusted_source
 
-APPS = ('com.local.nativehome', 'com.gathin.tvhome', 'com.cleanyourtv.updater', SCREENSAVER_APP, RIBBON_APP)
+# The isolated current build binds the Home ID. A legacy tool may detect
+# the split, but cannot take ownership of its separate package.
+PANELS = (RIBBON_APP, HOME_OVERLAY) if 'com.gathin.tvhome' == 'click.cytv.home' else (RIBBON_APP,)
+APPS = ('com.local.nativehome', 'com.gathin.tvhome', 'com.cleanyourtv.updater', SCREENSAVER_APP, *PANELS)
 RESTORE_INPUT_OBSERVED = 'restore-input-observed.json'
 STARTUP_SERVICES = ('com.local.nativehome.service', 'com.gathin.tvhome.renewal')
 RESTART_MESSAGE = 'Restart the TV completely, then choose Try again to finish removal.'
@@ -41,6 +45,7 @@ if(input.connection==='root-ssh'){
  publicRoot='/var/lib/clean-your-tv-installer';
 }
 var apps=['com.local.nativehome','com.gathin.tvhome','com.cleanyourtv.updater','com.cleanyourtv.screensaver','com.gathin.tvhome.ribbon'];
+if(apps[1]==='click.cytv.home')apps.push('click.cytv.overlay');
 var services=['com.local.nativehome.service','com.gathin.tvhome.renewal','com.cleanyourtv.updater.service'];
 var reply={schema:1,present:[],blocked:[],root_present:[],startup_services:[],external_update_hint:null,resident_installer:false,staging_ids:input.staging_ids||[]};
 if(!Array.isArray(reply.staging_ids)||reply.staging_ids.length>128||reply.staging_ids.some(function(id){return typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id);}))throw Error('invalid-staging-scope');
@@ -244,9 +249,10 @@ if(input.action.indexOf('boot-')===0){
  process.stdout.write(JSON.stringify(reply));return;
 }
 if(input.action==='root-package'){
- var ribbonPopup='com.cleanyourtv.root.ribbon.popup';
- if(uid!==0||apps.concat(['com.cleanyourtv.root.preview','com.cleanyourtv.root.updater','com.cleanyourtv.system.updater',ribbonPopup]).indexOf(input.app)<0)throw Error('invalid-root-package');
- var service=apps.indexOf(input.app)>=0?services[apps.indexOf(input.app)]:input.app!==ribbonPopup&&input.app+'.service';
+ var strips=['com.cleanyourtv.root.ribbon.popup'];
+ if('com.cleanyourtv.root.preview'==='click.cytv.root.home')strips.push('click.cytv.root.overlay');
+ if(uid!==0||apps.concat(['com.cleanyourtv.root.preview','com.cleanyourtv.root.updater','com.cleanyourtv.system.updater'],strips).indexOf(input.app)<0)throw Error('invalid-root-package');
+ var service=apps.indexOf(input.app)>=0?services[apps.indexOf(input.app)]:strips.indexOf(input.app)<0&&input.app+'.service';
  if(input.checked_preview===true){
   if(input.app!=='com.cleanyourtv.root.preview')fail();
   // Before provisioning there may be no package receipt. Validate every
@@ -394,7 +400,8 @@ if(input.action==='idle'){
  // File absence alone cannot prove that a deleted service or installer stopped.
  var prefixes=installerRoots.concat([publicRoot+'/cytv-', '/var/lib/clean-your-tv-', '/tmp/cytv-', '/tmp/clean-your-tv-']);
  var targets=apps.concat(services);
- var componentNames=['helper','home','updater','screensaver','ribbon','helper-service','renewal-service','updater-service'];
+ var componentNames=['helper','home','updater','screensaver','ribbon','overlay'].slice(0,apps.length)
+   .concat(['helper-service','renewal-service','updater-service']);
  var componentPaths=apps.map(function(app){return base+'/applications/'+app;})
   .concat(services.map(function(service){return base+'/services/'+service;}));
  var shellPrefixes=prefixes.concat(componentPaths);
@@ -471,7 +478,7 @@ if(input.action==='idle'){
   var relay=argv[0]===helper+'/relay';
   var helperApp=controller||relay||argv[0]===helper+'/detach'||(node&&argv[1]===helper+'/helper-entry.js');
   var webApp=argv.length===2&&['/usr/bin/WebProcess','/usr/bin/QtWebProcess','/usr/bin/WebAppMgr'].indexOf(argv[0])>=0;
-  var homeApp=webApp&&argv[1]===apps[1],ribbonApp=webApp&&argv[1]==='com.gathin.tvhome.ribbon';
+  var homeApp=webApp&&argv[1]===apps[1],ribbonApp=webApp&&apps.slice(4).indexOf(argv[1])>=0;
   var host=node&&argv.length===3&&argv[1]==='/usr/bin/run-js-service';
   if(controller)reply.helper_controller_running=true;
   if(relay)reply.helper_relay_running=true;
@@ -596,6 +603,14 @@ if(input.action==='stop'){
  };stopped();return;
 }
 if(input.guard_owner){reply.footprints=[];reply.protected_targets=[];reply.legacy_registered=[];reply.legacy_registration_absent=[];}
+// Only the next unclaimed slot is expected to be empty after an earlier
+// package has passed readback. The active reservation was inspected above.
+if(input.install_slot){
+ var slotIndex=apps.indexOf(input.install_slot);
+ if(input.action!=='inventory'||!input.guard_owner||!input.inspect_only||!input.plan||
+    slotIndex<0||slotIndex>1)fail();
+ apps=[apps[slotIndex]];services=[services[slotIndex]];
+}
 apps.forEach(function(app,index){
  function project(p,area){
   if(input.guard_owner)developerVisit(base+p,app+' '+area,app);
@@ -683,8 +698,8 @@ function next(){if(!stages.length){process.stdout.write(JSON.stringify(reply));r
  try{pin=fs.lstatSync(dir);if(!pin.isDirectory()||pin.isSymbolicLink()){if(known)visit(dir,'installer-staging');next();return;}files=fs.readdirSync(dir);}catch(e){if(known)blocked('installer-staging',e);next();return;}
  function retire(name,expected){if(!expected)return;owned=true;try{if(!same(pin,fs.lstatSync(dir)))fail();if(input.action==='sweep')remove(dir+'/'+name,expected);if(exists(dir+'/'+name))reply.present.push('installer-staging '+name);}catch(e){blocked('installer-staging',e);}}
  function file(){if(!files.length){try{if(input.action==='sweep'&&(known||owned)&&same(pin,fs.lstatSync(dir))&&!fs.readdirSync(dir).length)fs.rmdirSync(dir);}catch(e){blocked('installer-staging',e);}next();return;}
-  var name=files.shift(),index=['helper.ipk','launcher.ipk','updater.ipk','screensaver.ipk','ribbon.ipk','tile-no-root.ipk'].indexOf(name);if(index<0){if(known)retire(name,exists(dir+'/'+name));file();return;}
-  controlIdentity(dir+'/'+name,function(error,app,expected){if(error){if(known)retire(name,exists(dir+'/'+name));file();return;}if(app===(name==='tile-no-root.ipk'?'io.github.razdva122.cytvinstaller':apps[index]))retire(name,expected);file();});
+  var name=files.shift(),index=['helper.ipk','launcher.ipk','updater.ipk','screensaver.ipk','ribbon.ipk','overlay.ipk','tile-no-root.ipk','prior-home.ipk'].indexOf(name);if(index<0){if(known)retire(name,exists(dir+'/'+name));file();return;}
+  controlIdentity(dir+'/'+name,function(error,app,expected){if(error){if(known)retire(name,exists(dir+'/'+name));file();return;}if(app===(name==='tile-no-root.ipk'?'io.github.razdva122.cytvinstaller':name==='prior-home.ipk'?apps[1]:apps[index]))retire(name,expected);file();});
  }file();
 }next();
 }());
@@ -762,6 +777,10 @@ def _missing_capsule_receipt(previous):
         supported = tuple(hashlib.sha256(observer.companion_source(program, tile=tile, screensaver=screensaver,
                           maintenance=maintenance, ribbon=ribbon).encode()).hexdigest()
                           for program in (observer.PROGRAM, observer.PACKAGED_STATE_PROGRAM))
+    if maintenance == observer.MIGRATION_FILES:
+        from .no_root_rollback import source as rollback_source
+        program = observer.companion_source(observer.PROGRAM, screensaver=False, maintenance=maintenance)
+        supported += (hashlib.sha256(rollback_source(program).encode()).hexdigest(),)
     if source not in supported:
         return None
     return {'operation': operation, 'diagnostic_id': diagnostic_id, 'versions': versions,
@@ -779,7 +798,7 @@ _BOOT_PROOF_KINDS = {1: 'volatile-marker', 2: 'kernel-only', 3: 'kernel-uptime'}
 
 def _device(installer, action, proof=None, *, after_stop=False, wait_for_idle=False, guard=False, inspect_only=False,
             allow_empty_dirs=False, pending=None, drain_services=(), allow_home_app=False,
-            allow_helper_app=False, allow_ribbon_app=False):
+            allow_helper_app=False, allow_ribbon_app=False, install_slot=None):
     if pending is None:
         pending = installer.store.pending(installer.profile) or {}
     request = {'action':action, 'staging_ids':pending.get('cleanup_staging_ids', []),
@@ -798,6 +817,8 @@ def _device(installer, action, proof=None, *, after_stop=False, wait_for_idle=Fa
         request['guard_owner'] = True
         if inspect_only:
             request['inspect_only'] = True
+            if install_slot:
+                request['install_slot'] = install_slot
         if 'hd_slots' in pending:
             request['hd_stage'] = pending['previous']['observer_operation']
         if (allow_empty_dirs and action in ('inventory', 'sweep', 'stop')
@@ -924,7 +945,7 @@ def _protected_package(row):
     if row.get('reason') != 'permission-denied':
         return None
     scope = row.get('scope', '')
-    for app in (SCREENSAVER_APP, RIBBON_APP):
+    for app in (SCREENSAVER_APP, *PANELS):
         if scope in (app + ' app', app + ' package') or scope.startswith('registration ' + app + '.'):
             return app
     for app, service in zip(APPS, ('com.local.nativehome.service', 'com.gathin.tvhome.renewal', 'com.cleanyourtv.updater.service')):
@@ -1000,6 +1021,31 @@ def _exact_developer_app(installer, app):
     return True
 
 
+def verify_retained_pair(installer, pair, removals, result, *, pending=None, removal=None):
+    # Never replay a previous cancellation, staging scope or other package receipts.
+    terminals = {app: 'terminal' for app in pair if removals.get(app) == 'terminal'}
+    if not terminals:
+        return False
+    scope = {'removals': terminals}
+    if pending:
+        # Use the existing read-only reservation check. Never claim or cancel it.
+        scope.update(previous=pending, removal_operation=removal)
+    current = _device(installer, 'inventory', guard=True, inspect_only=True,
+                      allow_empty_dirs=True, pending=scope, install_slot=pair[0] if pending else None)
+    _check_access(current, guard=True)
+    if (pending and not (current.get('cancellation') or {}).get('reservation')
+            or current.get('legacy_registered')
+            or any(scope != 'installer-staging' and not scope.startswith('installer-staging ')
+                   for scope in current['present'])
+            or not isinstance(current.get('footprints'), list)
+            or any(app not in terminals for app in current['footprints'])
+            or any(current.get(key) is True and result.get(key) is not True for key in RETAINED_DIR_FLAGS)
+            or any(_exact_developer_app(installer, app) for app in pair)):
+        raise UserError('Check the existing Clean Your TV installation before continuing.',
+                        reason_code='existing-installation')
+    return True
+
+
 def _has_developer_target(observation, app):
     return (app in observation.get('protected_targets', ()) or
             app in observation.get('footprints', ()) and app in observation.get('legacy_registered', ()))
@@ -1031,6 +1077,88 @@ def _remove_package(installer, app):
         if isinstance(error, LunaReplyUnconfirmed) or error.reason_code == 'operation-timeout':
             error.removal_failure_phase = 'removal-terminal-unknown'
         raise
+
+
+def remove_handoff_overlay(installer, pending):
+    """Retire the No-root panel before the shared worker claims the removal."""
+    from . import unified_no_root as split
+    from .no_root_migration import verify_original
+    from .root_no_root_handoff import cleanup_target
+    from .single_tile_setup import app_metadata
+
+    if HOME_OVERLAY not in PANELS:
+        return
+    profile, store = installer.profile, installer.store
+    removals = dict(pending.get('removals', {}))
+    receipt = removals.get(HOME_OVERLAY)
+
+    def conflict():
+        return UserError('Removal could not be verified. Review recovery options before continuing.',
+                         reason_code='cleanup-check-failed')
+
+    if receipt == 'submitted':
+        raise _unverified_package_removal()
+    if (profile.get('connection') != 'root-ssh' or profile['edition'] != 'no-root'
+            or receipt not in (None, 'terminal') or store.pending(profile) != pending):
+        raise conflict()
+
+    def listed():
+        return {app['id'] for app in installer.installed_apps()}
+
+    apps = listed()
+    if HOME_OVERLAY not in apps:
+        installer.verify_absent(HOME_OVERLAY)
+        return
+    if receipt or not set(split.TRIPLE) <= apps:
+        raise conflict()
+    stamp = {key: pending['root_cleanup_' + key] for key in ('lease', 'operation', 'node')}
+    if cleanup_target(installer) != stamp:
+        raise conflict()
+    bundles, versions, _ = split.selected_packages(installer)
+    for app in split.TRIPLE:
+        info = app_metadata(installer, app)
+        if not split.split_component(app, info) or info.get('version') != versions.get(app):
+            raise conflict()
+    prior = {HOME_OVERLAY: dict(version=versions[HOME_OVERLAY], files=split.digests(bundles['overlay.ipk']))}
+    verify_original(installer, prior, [HOME_OVERLAY])
+    if installer.helper_state() == 'running':
+        installer.stop_helper()
+    if installer.helper_state() not in ('stopped', 'stale'):
+        raise conflict()
+
+    def running():
+        response = installer.remote.luna('com.webos.applicationManager/running', {})
+        rows = response.get('running')
+        if response.get('returnValue') is not True or not isinstance(rows, list):
+            raise conflict()
+        return any(HOME_OVERLAY in (row.get('id'), row.get('appId')) for row in rows)
+
+    if running():
+        result = installer.remote.luna('com.webos.applicationManager/closeByAppId', {'id': HOME_OVERLAY})
+        if result.get('returnValue') is not True:
+            raise conflict()
+        for attempt in range(10):
+            if not running():
+                break
+            sleep(.25)
+        else:
+            raise conflict()
+    if cleanup_target(installer) != stamp or store.pending(profile) != pending:
+        raise conflict()
+    removals[HOME_OVERLAY] = 'submitted'
+    store.checkpoint(profile, removals=removals)
+    try:
+        _remove_package(installer, HOME_OVERLAY)
+    except TVRejected as error:
+        if error.definite_package_removal_rejection(HOME_OVERLAY):
+            removals.pop(HOME_OVERLAY)
+            store.checkpoint(profile, removals=removals)
+        raise
+    removals[HOME_OVERLAY] = 'terminal'
+    store.checkpoint(profile, removals=removals)
+    if HOME_OVERLAY in listed():
+        raise conflict()
+    installer.verify_absent(HOME_OVERLAY)
 
 
 def remove_single_tile(installer, *, check_only=False):
@@ -1116,7 +1244,7 @@ def _delete_input_shortcut(installer):
     return _input_request(installer, 'deleteDevice', {'appId': APPS[1]}).get('returnValue') is True
 
 
-def restore_stock_home(installer, *, allow_legacy_launch_ack=False):
+def restore_stock_home(installer, *, allow_legacy_launch_ack=False, confirm_pairing=None):
     """Distinguish a launch acknowledgement from a foreground observation."""
     uri='com.webos.applicationManager/'
     home = 'com.webos.app.home'
@@ -1157,8 +1285,16 @@ def restore_stock_home(installer, *, allow_legacy_launch_ack=False):
                     from .tv import SSAP
                     profile = installer.profile
                     try:
-                        paired = connection.enter_context(SSAP(profile['host'], installer.store.device_dir(profile),
-                                                               installer.progress, reuse_only=True))
+                        directory = installer.store.device_dir(profile)
+                        try:
+                            paired = connection.enter_context(SSAP(profile['host'], directory, installer.progress,
+                                                                   reuse_only=True))
+                        except UserError as pairing_error:
+                            # Only the interactive Restore linked to a confirmed uninstall can ask.
+                            if (not legacy_home or pairing_error.reason_code not in ('pairing-required', 'pairing-rejected')
+                                    or not confirm_pairing or not confirm_pairing()):
+                                raise
+                            paired = connection.enter_context(SSAP(profile['host'], directory, installer.progress))
                     except (OSError, ValueError, UserError, WebSocketException) as exc:
                         if legacy_home and allow_legacy_launch_ack:
                             return None
@@ -1423,8 +1559,10 @@ def continue_removal(installer, expected_pending):
         apps = {app['id'] for app in app_info}
         observe_catalog(apps)
         if apps.intersection(('com.cleanyourtv.root.preview', 'com.cleanyourtv.root.updater',
-                              'com.cleanyourtv.system.updater')):
+                              'com.cleanyourtv.system.updater', ROOT_OVERLAY, 'click.cytv.root.ribbon.popup')):
             raise UserError(ROOT_CLEANUP_ACCESS_REQUIRED, reason_code='root-access-required')
+        if HOME_OVERLAY in apps and HOME_OVERLAY not in PANELS:
+            raise UserError('Use the installer for the installed Clean Your TV version.', reason_code='existing-installation')
         # An older cytv may have left an inert cleanup package registered.
         carriers = {app['id'] for app in app_info
                     if app.get('title') == 'Clean Your TV cleanup' and app.get('visible') is False}
@@ -1760,27 +1898,29 @@ def continue_removal(installer, expected_pending):
         return require_restart(restart_triggers, rearm=restarted)
 
     process_phase = 'before-packages'
-    if not guard and RIBBON_APP in apps and device('idle', after_stop=True).get('ribbon_app_running') is True:
+    for panel in PANELS:
+        if guard or panel not in apps or device('idle', after_stop=True).get('ribbon_app_running') is not True:
+            continue
         for uri in ('com.webos.applicationManager/closeByAppId', 'com.webos.applicationManager/dev/closeByAppId'):
             try:
-                closed = installer.remote.luna(uri, {'id': RIBBON_APP}, timeout=5)
+                closed = installer.remote.luna(uri, {'id': panel}, timeout=5)
                 if not isinstance(closed, dict) or closed.get('returnValue') is not True:
-                    raise TVRejected('The Ribbon popup could not be closed.', closed, uri)
+                    raise TVRejected('The Ribbon window could not be closed.', closed, uri)
             except TVRejected as error:
                 if error.close_method_missing and '/dev/' not in uri:
                     continue
-                if not error.ribbon_not_running:
+                if not (error.overlay_not_running if panel == HOME_OVERLAY else error.ribbon_not_running):
                     raise
                 idle = device('idle', after_stop=True)
                 if idle.get('proc_enumerated') is not True or idle.get('ribbon_app_running') is not False:
-                    raise UserError('The Ribbon popup is not confirmed stopped. Recovery data was kept.',
+                    raise UserError('The Ribbon window is not confirmed stopped. Recovery data was kept.',
                                     reason_code='cleanup-check-failed') from error
             break
     if not wait_for_stopped_processes(invalid_stop_record or
                                      not restarted and (uncertain_install or inaccessible_packages or unavailable),
                                      drain_services=disabled_services, allow_home_app=guard and APPS[1] in apps and not invalid_stop_record,
                                      allow_helper_app=guard and APPS[0] in apps and not invalid_stop_record,
-                                     allow_ribbon_app=guard and RIBBON_APP in apps and not invalid_stop_record):
+                                     allow_ribbon_app=guard and bool(apps.intersection(PANELS)) and not invalid_stop_record):
         if invalid_stop_record:
             raise UserError('Removal could not be verified. Review recovery options before continuing.', reason_code='cleanup-check-failed')
         return require_restart(['process-idle-unverified'], rearm=restarted)
@@ -1801,7 +1941,7 @@ def continue_removal(installer, expected_pending):
 
     # opkg 0.1.8 deletes com.gathin.tvhome.* metadata when removing Home,
     # including the separate Ribbon package's file list. Keep APPS in service order.
-    for app, message in ((APPS[0], 'Removing Helper…'), (RIBBON_APP, 'Removing the Ribbon popup…'),
+    for app, message in ((APPS[0], 'Removing Helper…'), *((panel, 'Removing the Ribbon window…') for panel in PANELS),
                          (APPS[1], 'Removing Home…'), (APPS[2], 'Removing the updater…'),
                          (SCREENSAVER_APP, 'Removing the screensaver…')):
         if app not in targets:
@@ -1816,13 +1956,16 @@ def continue_removal(installer, expected_pending):
             check(fresh, defer_packages=True)
             if app not in apps and not nominated(fresh, app):
                 continue
-        if app == APPS[1] and RIBBON_APP in targets:
-            if removals.get(RIBBON_APP) != 'terminal' and rejected:
-                raise rejected
-            if RIBBON_APP in terminals_this_pass:
-                listed = catalog_after_removal((RIBBON_APP,))
-                if RIBBON_APP in listed:
-                    raise catalog_conflict(listed)
+        if app == APPS[1]:
+            for panel in PANELS:
+                if panel not in targets:
+                    continue
+                if removals.get(panel) != 'terminal' and rejected:
+                    raise rejected
+                if panel in terminals_this_pass:
+                    listed = catalog_after_removal((panel,))
+                    if panel in listed:
+                        raise catalog_conflict(listed)
         installer.progress(message)
         if scoped:
             live = store.pending(profile)

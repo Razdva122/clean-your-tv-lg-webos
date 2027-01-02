@@ -1,0 +1,104 @@
+html,
+body {
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  color: white;
+  font: bold 28px/32px sans-serif;
+}
+main {
+  visibility: hidden;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 1920px;
+  height: 180px;
+  transform-origin: left bottom;
+}
+nav {
+  display: flex;
+  position: absolute;
+  height: 180px;
+  align-items: center;
+  justify-content: center;
+}
+nav:before {
+  content: '';
+  position: absolute;
+  left: -64px;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: #20242b;
+}
+nav:before,
+.item {
+  transform: skewX(-13deg);
+  transform-origin: center bottom;
+}
+.pill {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  margin: 0 4px;
+  box-sizing: border-box;
+  border: 3px solid transparent;
+  border-radius: 30px;
+}
+svg {
+  fill: white;
+  width: 30px;
+  height: 30px;
+  margin: 12px;
+}
+.pill.focused {
+  background: #303238;
+  border-color: white;
+}
+.item {
+  position: absolute;
+  height: 180px;
+  text-align: center;
+}
+.card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #2c2c2e;
+  overflow: hidden;
+}
+.focused .card {
+  top: -36px;
+  border: 3px solid white;
+}
+.name {
+  display: none;
+  position: absolute;
+  left: -40px;
+  right: -40px;
+  bottom: 236px;
+  max-height: 96px;
+  overflow: hidden;
+  word-wrap: break-word;
+  text-shadow: 0 2px 8px #000;
+  transform-origin: center bottom;
+  transform: translateX(-4.62px) skewX(13deg);
+}
+.focused .name {
+  display: block;
+}
+.ctv-icon {
+  position: absolute;
+  width: 65%;
+  height: 117px;
+  top: 31.5px;
+  left: 17.5%;
+  object-fit: contain;
+  transform: skewX(13deg);
+  line-height: 117px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

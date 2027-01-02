@@ -298,8 +298,8 @@ class RuntimeTests(unittest.TestCase):
             dict(model='OLED55C15LA', firmware='03.51.15', webos='6.5.0') if c1 else
             dict(model='65NANO926PB', firmware='03.34.55', webos='6.3.2')))
         self.enterContext(patch.object(self.k, 'W21_SYSTEM_UI_SHA256', {hashlib.sha256(b'factory').hexdigest()}))
-        # The complete missing-key reply from #830. #440 exposes only the
-        # category settings-rejected, so also exercise other negative replies.
+        # The full missing-key reply comes from #830. Doctor in #440 confirmed
+        # the category for both selectors without recording the raw replies.
         tv.bulk = tv.single = dict(returnValue=False, category='general', subscribed=False,
                                    method='getSystemSettings', errorText='There is no matched result from DB')
         return tv
@@ -377,6 +377,20 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(self.c3_boot(tv, digit), 'restored')
                 self.assertFalse(tv.retired)
                 self.assertFalse(tv.writes)
+
+    def test_webos6_w21u_033490_resume_requires_the_same_handler(self):
+        tv = self.c3_runtime(webos6=dict(model='65NANO926PB', firmware='03.34.90', webos='6.3.2'))
+        tv.bulk = tv.single = dict(returnValue=False, errorText='There is no matched result from DB')
+        # Substitute the measured digest at the file boundary, keeping the production allowlist.
+        digest = 'c2f58455b1f5255171ede3fe0d27b372f41aa3fef45829376ecc16910f1067df'
+        with patch.object(self.k, 'factory_home_handler', return_value=digest) as handler:
+            self.assertEqual(self.c3_command('enable')['intent'].get('session'), tv.session)
+            self.assertTrue(self.c3_boot(tv)['effective']['routing_active'])
+            handler.return_value = digest[:-1] + '0'
+            with self.assertRaisesRegex(ValueError, 'LG Home destination not verified'):
+                self.c3_boot(tv, 'c')
+            self.assertFalse(tv.writes)
+            self.assertNotIn('session', self.k.read_intent(self.root, self.uid))
 
     def test_webos6_missing_setting_with_factory_home_rotates_across_boot_and_respects_off(self):
         tv = self.webos6_runtime()
@@ -1630,6 +1644,7 @@ class RuntimeTests(unittest.TestCase):
             with self.assertRaises(TimeoutError):
                 self.k.enable_locked(self.root, self.uid, 0)
         observer, guardian = [call.args[0] for call in start.call_args_list]
+        self.assertEqual(start.call_args_list[0].kwargs['env']['CYTV_INPUT_TRANSACTION'], guardian[2])
         self.assertEqual(observer[3:], [reader_flag] if reader_flag else [])
         self.assertEqual(guardian[1], guard_flag)
 
@@ -2969,6 +2984,27 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(native.call_count, len(native_replies))
                 launch.assert_not_called()
 
+    def test_controller_native_status_timeout_records_phase_and_still_revokes(self):
+        token = '1' * 32
+        child = Mock()
+        child.poll.return_value = None
+        control, writer = os.pipe()
+        ready, ack = os.pipe()
+        self.addCleanup(os.close, control)
+        self.addCleanup(os.close, ready)
+        with patch.object(self.k.subprocess, 'Popen', return_value=child), \
+                patch.object(self.k, 'selection', return_value={'schema':3}), \
+                patch.object(self.k, 'read_intent', return_value={'token':token, 'phase':'active'}), \
+                patch.object(self.k.select, 'select', return_value=([child.stdout], [], [])), \
+                patch.object(self.k.os, 'read', return_value=b'{"returnValue":true,"subscribed":true}\n'), \
+                patch.object(self.k, 'native', side_effect=self.k.subprocess.TimeoutExpired('PRIVATE', .3)), \
+                contextlib.redirect_stdout(io.StringIO()) as trace:
+            with self.assertRaises(self.k.subprocess.TimeoutExpired):
+                self.k.watch(token, writer, ack, self.root, self.uid)
+        self.assertEqual(os.read(control, 128), b'READY\nLOST\n')
+        self.assertEqual(json.loads(trace.getvalue()), {
+            'event':'controller-exit', 'token':token, 'phase':'native-status-timeout'})
+
     def test_slow_lifecycle_launch_needs_fresh_controller_proof_before_expiry(self):
         import threading
         self.admission.update(model='OLED55C15LA')
@@ -3030,9 +3066,12 @@ class RuntimeTests(unittest.TestCase):
                         patch.object(self.k, 'controller_filter_present', side_effect=[True, False]), \
                         patch.object(self.k, 'native', side_effect=status), \
                         patch.object(self.k, 'return_ready', return_value=True), \
-                        patch.object(self.k, 'launch_return', side_effect=launch) as dispatch:
+                        patch.object(self.k, 'launch_return', side_effect=launch) as dispatch, \
+                        contextlib.redirect_stdout(io.StringIO()) as trace:
                     with contextlib.nullcontext() if change == 'healthy' else self.assertRaises(ValueError):
                         self.k.watch(token, 10, 11, self.root, self.uid)
+                phase = {'healthy':'subscription', 'off':'intent', 'attachment':'filter-missing'}.get(change, 'home-return')
+                self.assertEqual(json.loads(trace.getvalue()), {'event':'controller-exit', 'token':token, 'phase':phase})
                 dispatch.assert_called_once_with(self.root, self.uid, token)
                 self.assertTrue(done.wait(1))
                 self.assertEqual(renewed.is_set(), change == 'healthy')
@@ -3062,6 +3101,7 @@ class RuntimeTests(unittest.TestCase):
                     # The stock Home hint is due on the first healthy status.
                     now = 1.1
                     if args[1:] == ['--home', token]:
+                        self.assertEqual(kwargs['env']['CYTV_LIFECYCLE_CARD'], '1')
                         value = dict(refused, **changes)
                         return SimpleNamespace(returncode=code, stdout=json.dumps(value).encode())
                     return SimpleNamespace(returncode=0, stdout=json.dumps(next(replies)).encode())
