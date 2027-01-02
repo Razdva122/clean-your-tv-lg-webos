@@ -20,6 +20,8 @@ Se dei tre componenti manca solo Overlay e Setup propone di installarlo, install
 
 Se Setup non riesce a verificare lo stato del precedente Helper, assicurati che sia fermo e scegli **Check again**.
 
+Se durante il controllo iniziale **CYTV Root Setup** mostra «**Accesso a Homebrew negato**», l’installazione dei pacchetti non è ancora iniziata. Su webOS 11 o versioni successive, se necessario aggiorna Homebrew Channel alla versione 0.8.0 o successiva. In Root Setup seleziona **Controlla stato**. Se l’accesso è ancora negato, usa il programma di installazione per computer o Android.
+
 Se l’installazione in **CYTV Root Setup** si interrompe, riapri l’app e seleziona **Controlla stato**. Se compare **Continua operazione originale**, seleziona questa opzione invece di ricominciare.
 
 <a id="scegliere-ledizione"></a>

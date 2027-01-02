@@ -20,6 +20,8 @@ CYTV No-root Setup 需要 webOS 4.0 或更新版本。若系統版本較舊，�
 
 如果 Setup 無法檢查舊版 Helper 的狀態，請確認它已停止執行，然後選擇 **Check again**。
 
+如果 **CYTV Root Setup** 在初次檢查時顯示「**Homebrew 拒絕存取**」，表示尚未開始安裝套件。在 webOS 11 或更新版本上，如有需要，請將 Homebrew Channel 更新至 0.8.0 或更新版本。在 Root Setup 中選擇**檢查狀態**。如果仍無法存取，請使用電腦或 Android 版安裝程式。
+
 如果 **CYTV Root Setup** 中的安裝中斷，請重新開啟該應用程式並選擇 **檢查狀態**。如果出現 **繼續原操作**，請選擇該選項，不要重新安裝。
 
 <a id="選擇版本"></a>

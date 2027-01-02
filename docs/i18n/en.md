@@ -20,6 +20,8 @@ If only Overlay is missing from a three-component installation, install it from 
 
 If Setup cannot check the previous Helper, make sure it is stopped and select **Check again**.
 
+If **CYTV Root Setup** shows **Homebrew access denied** on the initial check, package installation hasn’t started. On webOS 11 or later, update Homebrew Channel to 0.8.0 or later if needed. Select **Check status** in Root Setup. If access is still denied, use the computer or Android installer.
+
 If installation stops in **CYTV Root Setup**, reopen it and select **Check status**. If **Continue original operation** appears, select it instead of starting over.
 
 <a id="choose-an-edition"></a>
