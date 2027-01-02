@@ -5,7 +5,7 @@ import re
 import shlex
 import time
 
-from . import package, root_profile_inspector, system_updater_remove
+from . import package, previous_root, root_profile_inspector, system_updater_remove
 from .errors import UserError
 from .operations import BASE, SYSTEM_UPDATER_STATE
 
@@ -18,11 +18,15 @@ _CONTROL = (system_updater_remove.SCRIPT + r"""
 if os.geteuid() != 0:
     raise PermissionError('Explicit Root connection required')
 method = sys.argv[1]
+expected_app = sys.argv[2]
 if method not in ('status', 'check', 'install', 'wake'):
     raise ValueError('Invalid computer update action')
 proof = bootstrap(STATE)
 if proof['edition'] != 'root' or proof.get('product_schema', 1) != 1:
     raise ValueError('Incompatible supervisor')
+baseline = json.loads(read(STATE / 'baseline.json'))
+if [c.get('application') for c in baseline['components'] if c['name'] == 'root'] != [expected_app]:
+    raise ValueError('Different Root update channel')
 code = STATE / 'code'
 receipt = json.loads(read(STATE / 'infrastructure.json'))
 anchor = json.loads(read(STATE / 'bootstrap-bundle.json'))
@@ -82,8 +86,12 @@ _ROOT_PROFILE = r'''function(context) {
 }'''
 
 
+def _app(installer):
+    return previous_root.HOME if getattr(installer, '_previous_root_update', False) is True else package.ROOT_APP
+
+
 def _installed_root(installer):
-    app = package.ROOT_APP
+    app = _app(installer)
     reply = installer.remote.luna('com.webos.applicationManager/getAppInfo', {'id': app}, timeout=5)
     info = reply.get('appInfo', {})
     folder = BASE + '/applications/' + app
@@ -110,7 +118,7 @@ def _supervisor_present(installer):
 
 def _status_call(installer, method, data=None):
     python = installer._python(SYSTEM_UPDATER_STATE)
-    command = installer._python_command([python, '-I', '-B', '-c', _RECEIVER, method])
+    command = installer._python_command([python, '-I', '-B', '-c', _RECEIVER, method, _app(installer)])
     request = json.dumps(data or {}, ensure_ascii=False, allow_nan=False).encode()
     if len(request) > 4 * 1024 * 1024:
         raise UserError('The Root profile is too large to update safely.')
@@ -124,7 +132,7 @@ def _status_call(installer, method, data=None):
 
 
 def _capture(installer, expected):
-    app = package.ROOT_APP
+    app = _app(installer)
     if _installed_root(installer) != expected:
         raise UserError('No verified Root update is available.')
     from paramiko import SSHException
@@ -184,11 +192,23 @@ def _observe(installer, state, *, already_woken=False):
     raise UserError(_ATTENTION, reason_code='pending-operation')
 
 
-def update(installer, approve):
+def update(installer, approve, *, previous=False, cancel_request=None):
+    if not previous:
+        return _update(installer, approve)
+    pending = installer.store.pending(installer.profile)
+    previous_root.verify(installer, pending)
+    installer._previous_root_update = True
+    try:
+        return _update(installer, approve, pending, cancel_request)
+    finally:
+        del installer._previous_root_update
+
+
+def _update(installer, approve, pending=None, cancel_request=None):
     profile = installer.profile
     if profile.get('edition') != 'root':
         raise UserError('Use the saved connection for this Clean Your TV installation.')
-    if installer.store.pending(profile):
+    if installer.store.pending(profile) != pending:
         raise UserError(_ATTENTION, reason_code='pending-operation')
     if profile.get('root_variant') or installer.native_root_present():
         raise UserError('Signed Root updates are unavailable on this TV. Keep the saved connection for recovery.')
@@ -198,6 +218,8 @@ def update(installer, approve):
     if state is not None:
         state = _transaction(state)
         if state['phase'] not in _TERMINAL or _unfinished_home(state):
+            if pending is not None:
+                raise UserError(_ATTENTION, reason_code='pending-operation')
             wake = state['phase'] != 'recovery-required'
             if wake:
                 _status_call(installer, 'wake', {'transaction': state['id']})
@@ -223,9 +245,15 @@ def update(installer, approve):
             or not isinstance(root[0].get('version'), str) or not re.fullmatch(_VERSION, root[0]['version'])
             or root[0]['version'] == source):
         raise UserError('No verified Root update is available.')
+    if pending is not None and (cancel_request is None or not cancel_request()):
+        return {'phase': 'cancelled'}
     if not approve(release):
         return {'phase': 'cancelled'}
     saved = _capture(installer, source)
+    if pending is not None:
+        previous_root.retire_request(installer, pending)
+    elif getattr(installer, '_previous_root_update', False) is True:
+        previous_root.verify(installer, None)
     data = {'edition': 'root', 'release': release, 'profile': saved}
     # The supervisor owns the only install receipt. Its lease and signed offer
     # recheck refuse a duplicate reservation across computers or reconnects.

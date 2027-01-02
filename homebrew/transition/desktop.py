@@ -157,6 +157,8 @@ def assemble(tree, *, freeze, desktop=False):
     # Compile the shared Home, Overlay and Helper once, from the original guarded source tree.
     builder = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
     builder['stage_beta_removal'](tree / 'build')
+    # Provision existing desktop installations without changing app identities.
+    runpy.run_path(str(ROOT / 'system-updater/build.py'))['build'](tree / 'build/original-updater')
     builder['stage_unified_no_root_packages'](tree / 'build', split=True)
     prepare(tree)
     run_tree(tree, '-c', """import json, runpy, sys, shutil, tempfile

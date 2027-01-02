@@ -28,6 +28,9 @@ def check_assets(meta, build, files):
         'cytv-macos-arm64', 'cytv-macos-arm64.zip', 'cytv-macos-x64', 'cytv-macos-x64.zip',
         *files, *archives.archive_names(build['versions']), *packages(build.get('homebrew_catalogs'))}
     signed = {'system-bootstrap-v2.json', *map(feed_name, VARIANTS)}
+    if 'original_engine' in build:
+        from .original import SIGNED
+        signed.update(SIGNED)
     names = set()
     for asset in meta['assets']:
         name = asset['name']
@@ -102,6 +105,14 @@ def prepare(meta, build, prior, folder, download, *, version, verify_engine_tran
     # verify_archives runs verify_system_assets(single_tile=True, clean_pair=True)
     # with the canonical companion identities in the trusted checkout.
     check_transition(build, prior, system, version)
+    if 'original_engine' in build:
+        from .original import CATALOG
+        original = json.loads(files[CATALOG])
+        first = original['engine']
+        if first['bootstrap'] != 1 or first != build['original_engine'] or original['schema'] != 1:
+            raise ValueError('Incorrect original engine identity')
+        raw = files['system-engine_' + first['version'] + '.tar.gz']
+        verify_engine_transition(first, raw, raw, prior.get('original_engine'))
     name = 'system-engine_' + engine['version'] + '.tar.gz'
     previous = prior['system_engine'] if prior.get('product_schema') == 2 else None
     verify_engine_transition(engine, (folder / name).read_bytes(), files[name], previous)

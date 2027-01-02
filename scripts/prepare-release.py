@@ -578,6 +578,12 @@ def main():
                 verify_engine_transition=verify_engine_transition)
             public.sign(manifests, output, signing)
             public.record(build, manifests, output)
+            if 'original_engine' in build:
+                from homebrew.transition import original
+                if source_engine_version(build['source_commit']) != build['original_engine']['version']:
+                    raise ValueError('Original engine version differs from release source')
+                original.sign(current, output, signing)
+                build['automatic_update_feeds'] += ' Original desktop IDs use a separate signed generation 1 System catalog.'
             finish(build, meta, output)
             print('Prepared ' + args.tag + ' generation 2 System feeds from both release archives')
             return

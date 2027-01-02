@@ -26,7 +26,8 @@ class _PageChanging(ValueError):
 
 def _page(entries, app, *, no_root=False):
     from .package_identity import HOME
-    _require(app == (HOME if no_root else package.ROOT_APP) and isinstance(entries, list))
+    from .previous_root import HOME as previous_home
+    _require(app in ((HOME,) if no_root else (package.ROOT_APP, previous_home)) and isinstance(entries, list))
     path = '/media/developer/apps/usr/palm/applications/' + app + '/index.html'
     origins = {'file://' + path, 'file://' + app + '-webos' + path, 'file://' + app + '-webos/index.html'}
     pages = [e for e in entries if isinstance(e, dict) and e.get('type') == 'page' and e.get('url') in origins]

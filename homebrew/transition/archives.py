@@ -72,6 +72,8 @@ def zip_entries(payload, versions):
 
 def stage_root(payload, destination):
     shutil.copyfile(payload / 'payload.json', destination / 'payload.json')
+    if (payload / 'original-system').is_dir():
+        shutil.copytree(payload / 'original-system', destination / 'original-system')
     for folder, target in ROOT_DIRS.items():
         checked_bundle(payload / folder)
         shutil.copytree(payload / folder, destination / target)
@@ -156,6 +158,10 @@ def _restore(folder, versions, payload, commit):
                     raise ValueError('Root source differs from release commit: ' + relative)
                 continue
             target = relative[len('build/'):]
+            if target.startswith('original-system/'):
+                save(target, archive.extractfile(entry).read())
+                names.remove(target)
+                continue
             if target == 'payload.json':
                 save(target, archive.extractfile(entry).read())
                 continue
@@ -241,6 +247,11 @@ qa['prepare_catalog']({'versions': versions, 'release': 'v' + versions['release'
 """, str(payload.resolve()), str(output.resolve()), json.dumps(versions), str(tools.parent / 'projection')], check=True, cwd=tools, env=tool_env())
 
 
+    if (payload / 'original-system').is_dir():
+        from .original import prepare
+        prepare(payload / 'original-system', output, versions)
+
+
 def archive_hashes(folder, versions):
     result = {}
     for name in archive_names(versions):
@@ -265,6 +276,10 @@ def verify_archives(folder, build, *, expected_files=None):
         prepare_catalog(payload, output, versions)
         files = {path.name: path.read_bytes() for path in output.iterdir()}
     engine = json.loads(files['system-bootstrap-manifest.json'])['engine']
+    from .original import CATALOG
+    if (CATALOG in files) != ('original_engine' in build) or (
+            CATALOG in files and json.loads(files[CATALOG])['engine'] != build['original_engine']):
+        raise ValueError('Original engine differs from the release inventory')
     if build.get('system_engine') != engine or expected_files is not None and files != expected_files:
         raise ValueError('Release archive and System catalog differ')
     return files

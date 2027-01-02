@@ -603,6 +603,7 @@ def _prepare_payload(payload, work, versions, *, single_tile=False, fresh_pair=N
             raise ValueError('Fresh pair requires the isolated Desktop build')
         shutil.copytree(fresh_pair, payload / 'unified-no-root')
         shutil.copytree(fresh_pair.parent / 'beta-removal', payload / 'beta-removal')
+        shutil.copytree(fresh_pair.parent / 'original-updater', payload / 'original-updater')
         launcher = no_root_home_sources()[0]
         (payload / 'fallback.png').write_bytes(launcher['brand-v2-icon.png'])
     from scripts.chinese_fonts import with_fonts

@@ -405,6 +405,8 @@ def _assemble_assets(artifacts, output, versions, commit, build_commit):
         if clean:
             from homebrew.transition import archives
             catalog = tmp / 'unsigned'
+            from homebrew.transition import original
+            original.stage(artifacts / 'cytv-original-system', payload / 'original-system')
             archives.prepare_catalog(payload, catalog, versions)
             expected = {p.name: p.read_bytes() for p in catalog.iterdir()}
         else:
@@ -427,7 +429,8 @@ def _assemble_assets(artifacts, output, versions, commit, build_commit):
             shutil.copytree(payload / 'system-updater', staging / 'build/system-updater')
         write_outer_archives(payload, staging, output, versions, commit)
         if clean:
-            archive_info = {'product_schema': 2, 'archive_sha256': archives.archive_hashes(output, versions),
+            archive_info = {'product_schema': 2,
+                            'original_engine': json.loads(expected[original.CATALOG])['engine'], 'archive_sha256': archives.archive_hashes(output, versions),
                             'system_engine': json.loads(expected['system-bootstrap-manifest.json'])['engine']}
             archives.verify_archives(output, {**archive_info, 'versions': versions, 'tag': 'v' + versions['release'],
                                               'source_commit': commit}, expected_files=expected)

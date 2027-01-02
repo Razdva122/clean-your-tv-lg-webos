@@ -18,6 +18,8 @@ def bind_tools(target, revision):
     subprocess.run(['git', 'worktree', 'add', '--detach', str(target), head], cwd=ROOT, check=True)
     from homebrew.transition.desktop import bind_host
     bind_host(target)
+    (target / 'system-updater/original-policy.js').write_bytes(
+        (target / 'system-updater/policy.js').read_bytes())
     for name in ('cytv/package.py', 'system-updater/build.py', 'system-updater/setup.py',
                  'system-updater/policy.js'):
         path = target / name
