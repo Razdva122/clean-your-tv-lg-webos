@@ -435,9 +435,6 @@
           ids = initialPositions(ids, updates);
           awaitingFirstCatalog = false;
         }
-        function retained(id) {
-          return inputId(id) || authoritative[id];
-        }
         // An untouched packaged grid may belong to a different inventory.
         // Seed it once if the first complete TV reply removes every position.
         var initialize =
@@ -464,6 +461,9 @@
         if (!authoritative) {
           catalog = next;
           return;
+        }
+        function retained(id) {
+          return inputId(id) || authoritative[id];
         }
         commit(positions.filter(retained), hidden.filter(retained), {
           showAddApp: showAddApp,
