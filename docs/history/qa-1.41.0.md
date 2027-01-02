@@ -334,8 +334,9 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
       "No C1 available."
     ],
     "H01": [
-      "blocked",
-      "RC6 Root Setup admission, interlock, Chooser routes and restoration checked. No supported private generation 2 Root offer."
+      "deferred",
+      "Root Setup, Chooser, LG interlock and recovery verified. No supported private generation 2 Root offer. Check signed Root update and rollback on the public channel.",
+      "Maintainer release decision of 2027-01-02 recorded in the RC6 publication decision below and PR #1420."
     ],
     "H02": [
       "passed",
@@ -711,3 +712,9 @@ Same C3, firmware, SDK, pinned RC6 and Mac as above. Physical remote model unkno
 
 Cleanup. At 09:20 UTC Root removal stopped during Python compatibility verification. SSH and SSAP were both unreachable after the Quick Start+ test, as in the earlier No-root session. No causal link established. After the maintainer reconnected Wi-Fi, all four Root packages were still installed. Read-only CLI status offered continue-removal. Resuming the saved removal verified package absence and LG routing and requested a restart. Confirmed the restart by marker disappearance and uptime 32.73 seconds.
 At 09:27 UTC the CLI confirmed final cleanup. Both profiles idle, no CYTV apps or startup hooks, Quick Start+ off. Network Home from Media Player reached stock LG after 293 ms and remained there at 1515 ms.
+
+### RC6 publication decision on 2027-01-02 UTC
+
+09:30 UTC handoff. The maintainer chose publication of the existing RC6 without another build and explicitly approved the 17 pinned Homebrew files for 53263802230:1. The maintainer will check Homebrew Root OTA after publication. H01 update and rollback remain unverified until that follow-up. N05 and R06 remain blocked by unavailable test devices. No hardware evidence is inferred from this decision.
+
+[Original 26 cases](#original-case-plan-and-current-status). 20 observed passes, 3 reused, 2 blocked, 1 explicitly deferred, zero observed failures and zero independent untested cases. See the RC6 checks and physical follow-up above for limitations.

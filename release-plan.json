@@ -212,10 +212,15 @@
       "pr": 1419,
       "issues": [],
       "summary": "Record focused C3 RC6 verification, rollback and remaining acceptance gaps"
+    },
+    {
+      "pr": 1420,
+      "issues": [],
+      "summary": "Record RC6 installer audit, physical C3 results and release acceptance"
     }
   ],
   "excluded": [],
-  "acceptance": "",
+  "acceptance": "RC6 53263802230:1, signed QA 53266397894. See docs/history/qa-1.41.0.md for hashes, nine archives, Android upgrade and OLED55C3RLA 43.21.71 SDK 11.2.0. Signed No-root update and rollback, both Setup installs, native Root, physical Home and Back, standby and mains tested. Wi-Fi needed reconnection after wake. Prolonged input wait not observed. Developer Mode and C1 unavailable. Maintainer accepted release with these gaps and will check Homebrew Root OTA and rollback after publication.",
   "build": {
     "run_id": 53263802230,
     "attempt": 1,
@@ -263,8 +268,8 @@
     },
     "root_setup": true,
     "no_root_setup": true,
-    "approved": false,
-    "human_review": "The maintainer monitors Homebrew on every release and reports issues separately. No separate review reminder requested.",
+    "approved": true,
+    "human_review": "Maintainer expressly approved publication of all 17 pinned Homebrew files for RC6 build 53263802230:1 on 2027-01-02. Root OTA verification follows publication.",
     "hardware_acceptance": "docs/history/qa-1.41.0.md, RC6 focused C3 QA H01 and H02. Local pinned Setup checks and recovery on OLED55C3RLA. No signed Root update or public delivery inferred."
   }
 }
