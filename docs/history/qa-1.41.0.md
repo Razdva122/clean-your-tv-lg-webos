@@ -83,7 +83,7 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
 
 ```cytv-qa
 {
-  "source": "302694cbdaa7128f77656a651a1c7cbaa5b4af51",
+  "source": "c7167eab4eb97125790b8207b475614bb0e0eb1c",
   "plan": {
     "P01": [
       "Check published package identities and authenticated Engine transition",
@@ -278,80 +278,80 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
       "RC6 preparation below. Restore, original file comparison, routing and verify_baseline."
     ],
     "A01": [
-      "blocked",
-      "RC6 final build unavailable. No final archive to authenticate."
+      "untested",
+      "C3 inputs verified in RC6 selection and signing. Remaining non-C3 package archives still need full audit outside this focused TV session."
     ],
     "A02": [
       "blocked",
-      "RC6 final build unavailable. Compare Android inputs with verified RC5 upgrade before scheduling."
+      "RC5 emulator upgrade retained as history. Pending A01 Android package comparison to assess applicability."
     ],
     "A03": [
-      "blocked",
-      "RC6 final build unavailable. Await final host results."
+      "reused",
+      "RC5 installer host cases, unchanged cytv sources and passing RC6 Linux and Windows jobs. Archive checks tracked separately in A01."
     ],
     "N01": [
-      "blocked",
-      "RC6 final build unavailable. No signed No-root offer."
+      "passed",
+      "RC6 signed pair migration, retained layout and running Helper. See C3 log below."
     ],
     "N02": [
       "blocked",
-      "RC6 final build unavailable. Needs signed N01 to verify restored Ribbon, no physical remote evidence."
+      "RC6 fixed the observed warning. Simulated Magic Home retained player. Network Home used CARD fallback. Physical path unavailable."
     ],
     "N03": [
       "blocked",
-      "RC6 final build unavailable. Needs upgraded pair, previous wake produced a new boot."
+      "RC6 Active Standby produced a new boot. Cannot verify same-boot preservation."
     ],
     "N04": [
-      "blocked",
-      "RC6 final build unavailable. Requires signed update and post-boot receipt before rollback."
+      "passed",
+      "Post-boot rollback without Stop succeeded first attempt. Original files, grid and Home verified."
     ],
     "N05": [
       "blocked",
-      "RC6 final build unavailable. No Developer Mode test target."
+      "No verified Developer Mode target."
     ],
     "N06": [
-      "blocked",
-      "RC6 final build unavailable. Needs final installer and changed Overlay."
+      "passed",
+      "Restored LG, removed supervised pair and verified restart, idle profiles and stock routing."
     ],
     "R02": [
-      "blocked",
-      "RC6 final build unavailable. Requires native Root with new Guardian."
+      "passed",
+      "RC6 native installation, CARD, Ribbon and synthetic emergency LG, removal and restart verified."
     ],
     "C3-ROOT-1189": [
-      "blocked",
-      "RC6 final build unavailable. Check Preview dependencies against RC5 before repeating."
+      "reused",
+      "RC5 seven Preview observations. Identical 14 screensaver files and unchanged Preview code. No new timing claim."
     ],
     "R03": [
       "blocked",
-      "RC6 final build unavailable. New Guardian needed to assess unreadable lease after boot, no physical input."
+      "RC6 controller remained active after a new boot, including at the former failure time. Physical input and same-boot wake unavailable."
     ],
     "R05": [
       "blocked",
-      "RC6 final build unavailable. No AC control, preliminary cursor now works."
+      "Valid RC6 baseline cursor. No controlled mains cycle."
     ],
     "R06": [
       "blocked",
-      "RC6 final build unavailable. No C1 device."
+      "No C1 available."
     ],
     "H01": [
       "blocked",
-      "RC6 final build unavailable. No signed generation 2 private Root offer."
+      "RC6 Root Setup admission, interlock, Chooser routes and restoration checked. No supported private generation 2 Root offer."
     ],
     "H02": [
-      "blocked",
-      "RC6 final build unavailable. Requires signed-off package inventory for changed components."
+      "passed",
+      "RC6 local Setup, three pinned packages, file and icon checks, missing Overlay repair and removal verified."
     ],
     "@c3": [
       "available",
-      "Matched project C3 during RC6 preliminary compatibility checks."
+      "Matched project C3 during focused RC6 QA below."
     ],
     "@build": [
-      "unavailable",
-      "RC5 pin retired. Replacement full build and signatures needed for changed packages."
+      "available",
+      "RC6 53263802230:1 at c7167eab pinned in 16b59f45, private signing 53266397894."
     ],
     "@feed": [
-      "unavailable",
-      "No signed RC6 offer before build selection. Root generation 2 also lacks private staging."
+      "available",
+      "Signed No-root upgrade applied. Private Root generation 2 staging unavailable."
     ],
     "@physical": [
       "unavailable",
@@ -641,3 +641,22 @@ For the next pass compare affected package hashes and device preconditions befor
 - 07:01–07:04. #1415 merged as 8d52e728 after CI. #1416 merged as c7167eab with 33 PRs and 14 distinct issues. Verified merged scope against GitHub and protected README policy 76f1fc28. Signed workspace fixture and all preliminary gates passed at c7167eab. Comparison with RC5 rejected reuse due to changed product and compatibility inputs.
 - [Full run 53263802230:1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53263802230) on c7167eab, 07:04:00–07:22:55 UTC, 18m55s. 25 successful, three conditional skips. [Native macOS 15](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53263862623/job/164948749844) requested 07:04:37, started 07:04:42 and completed 07:13:19. Parent, route, job, attempt and source matched. GitHub delivery receipt archive SHA-256 ff9cfc650563b2ecf5f88849c71fde738165071b7da759b18acb93e5c5ef90d7. All 212 catalog entries matched the independent reference, including the five No-root packages checked against Desktop. Homebrew archive SHA-256 779a20c681141439b55872acf63267c83daf4a6af2e78cfa52c830c09d36dda2, 17 matches.
 - 07:24 UTC. Trusted build selection passed. Retain the pre-dispatch inventory until signatures and complete artifact review are available. No final acceptance, live update or publication. RC5 failures require targeted verification.
+
+### RC6 focused C3 QA on 2027-01-02 UTC
+
+Handoff 07:51 UTC. Project OLED55C3RLA, 43.21.71, SDK 11.2.0. macOS ARM64 CLI 0.35.0, Root SSH, paired network remote and simulated Magic input only. Selected 53263802230:1, private signing 53266397894. Original 26-case inventory retained. Changed Home, Helper, Overlay and Root require N01 upgrade to test N02, N03, N04 and native R03. Check #1412–#1414 under real inventory. Reuse unchanged Preview, handoff and independent settings checks where applicable. No hardware input, AC, C1 or Developer Mode inferred. No broad repeat of RC5.
+- 07:51–07:57 N01. Initial SSH unavailable, saved paired endpoint and identity matched, reconnected. Both profiles idle. Published 191 Home and 96 Helper files matched. Started Helper, enabled Supervisor 1.2.13 through the pinned CLI. Initial staging failed before creating a window, read-only admission check passed. Second attempt verified the signed offer on screen. Confirmed installation once. Engine handoff, backup, installation, verification and completion at 07:57:41. Closed offer. Verified 193 Home, 12 Overlay and 97 Helper files. Two running observations without re-pairing. Classic layout retained.
+- 07:58–08:02 N02. Selected Black Hole from built-in wallpapers, then moved focus. 3840-wide video time advanced 16.10 → 18.17 s. Restored theme wallpaper. Retained inventory on TV. Offline 20 inventory cases passed against signed modules, including a disjoint initial catalog and missing launch points. These exact fallback conditions were not observed on C3. Selected Ribbon. SSAP Home from Media Player missed the overlay-over-player expectation and produced Overlay over CYTV CARD as in RC5. Documented network fallback. Simulated Magic Home (112 ms) preserved player under Overlay at 1.15 s. Back restored player. Settings opened, selected LG Home once. Receipt owned 0600, one link. Launched verified Overlay above LG for N03.
+- 08:03–08:06 N03, N02. Active Standby with LG and one Overlay. Directed wake, connection dropped. Matched endpoint unavailable, repeated directed wake. New boot 733.58 → 44.20 s. First visible state one Overlay over CARD. Same-boot preservation still blocked. Startup input owned 0600 with one link. Back restored CARD focus, one selection, no delegation. Video 30.93 → 33.03 s at 3840. Simulated Magic Home (112 ms) kept player underneath at 1.21 s. Back returned to player. Direct LG launch produced one Overlay above CYTV CARD, no false warning and SplitAvailability true, unlike RC5. Opened Settings from Overlay gear. Retained matching P08 emergency simulation for the same Helper to avoid resetting the exact post-boot receipt before N04. No new physical proof.
+- 08:06–08:07 N04. Forward transaction complete, rollbackAttempted false. Receipt still owned 0600, one link. Update center could not check for a new update after the private window closed. Selected Recovery and confirmed previous system once without stopping Helper.
+- 08:07:28 rolling-back, 08:07:51 verifying-rollback, 08:08:08 rolled-back at first confirmation. Original published Home 1.30.0 and Helper 0.11.32, 191 and 96 hashes, no Overlay and Supervisor 1.2.13. Restored Classic and visible grid. Helper running. Initial player setup timed out because the restored Home covered it, no Home input sent. Dismissed Home with Back. Network Home from player to published surface at 828 ms, stable at 2038 ms. N04 passed. No re-pairing. N06 recovery is necessary to admit native Root, skip unrelated clean handoff install.
+- 08:09–08:12 N06. Restore through No-root CLI, LG from player 267 ms, stable at 1294 ms. Supervised uninstall through Root profile, startup hook absent and installer required restart. Marker gone, uptime 394.15 → 32.60 s. Continuation cleared apps, no active hooks, idle profiles. Network Home from player to LG 300 ms, stable at 1304 ms. Native Root installation needed for changed persistent_health.py, not a Preview retest.
+- 08:12–08:17 R02, R03 and R05 cursor. Native Home and Overlay 0.35.0, Updater 0.6.23 and screensaver 0.0.8. CARD active, valid cursor. Selected Ribbon, network Home from player registered Overlay at 1290 ms, stable 2565 ms. Active Standby with Overlay over player, directed wake. Connection dropped. Root CARD with cpcover, then one Overlay above CARD. Uptime 280.70 → 51.81 s. Log contained input-observer-fault read_error profile-rescan at 288.02 s of the preceding boot. No repeat in the new session or observed disabling. Controller and Guardian remained active at 52.80, 53.67, 54.83, 66.43, 67.34, 115.94 and 116.83 s with advancing sequence 21 → 659. Before Back, availability true. Back restored CARD focus, one selection, no delegation, 3840-wide video 53.23 → 55.37 s. Synthetic Magic Home 118 ms, Overlay over player at 1.32 s. Back returned to player. Valid baseline cursor again. RC5 supervisor_error did not recur in this run. No physical input, same-boot wake or mains evidence.
+- 08:17–08:19 R02. Synthetic triple Magic Home 664 ms from Media Player. Stock LG at 2.90 s, default restored and override absent. Independent network Home 355 ms, stable 1530 ms. Native uninstall removed the product packages and requested restart. Both Setup packages need the clean C3 condition after signed rollback per RELEASE-FLOW. All three No-root IPKs and the Root installer digest changed from RC5. Scope limited to those package changes, no full theme or Preview repeats.
+- 08:19–08:22. Native restart marker gone, uptime 226.18 → 32.54 s. Idle profiles, no apps or hooks, LG from player 272 ms, stable 1516 ms. H02 pinned local catalog. No-root Setup 1.0.10 showed 0/3 then 3/3 after Home, Overlay and Helper each returned status 30. TV hides versions in Setup, manual comparison available. Checked actual versions 1.31.0, 1.31.0 and 0.12.0. Verified all 193/12/97 hashes including icons. Only Overlay hidden. With Helper stopped, removed Overlay (31), Setup correctly reported 2/3 and identified missing component. Reinstalled only Overlay (30), Setup returned 3/3. Rechecked files, identities and stopped Helper. No public catalog delivery inferred.
+- 08:22–08:29 H02 removal returned 31 for all four apps. H01 local pinned Root Setup 1.0.8, terminal 30. All checks passed. Installed Home and Overlay 0.35.0, screensaver 0.0.8 and Supervisor 1.2.13 through Setup. Confirmed Home in Chooser, read-only removal interlock refused active launcher. Network Home from player to CARD in 5111 ms, stable at 6312 ms. Selected Ribbon and confirmed Overlay in Chooser, network Home from player to Overlay at 299 ms, stable at 1311 ms, player underneath. Back returned to player. RC6 still lacks supported private generation 2 Root staging. No public feed substitution. Confirmed LG in Chooser. Initial probe still indicated active while the picker was closing. Network Home reached LG at 274 ms, stable at 1283 ms. Rechecked inactive, no choice or mount before removal. All 14 screensaver files in the native Root IPK match RC5. Reuse its Preview measurements.
+- 08:29–08:32 H01 recovery. Supported uninstall and required software restart, marker gone, uptime 667.44 → 33.03 s. LG from Media Player 301 ms, stable at 1521 ms. Removed test installer (31). Rechecked stock LG, inactive Chooser, idle profiles, no product apps or startup hooks.
+
+#### RC6 focused session reconciliation
+
+[Original 26 cases](#original-case-plan-and-current-status). 14 observed passes, 3 reused, 8 blocked, 0 current observed failures, 0 approved deferrals and 1 independent outstanding case outside this C3 session (A01 remaining archives). A02 awaits Android input comparison. N02 and R03 lack physical proof, N03 same-boot wake, N05 Developer Mode, R05 mains, R06 C1 and H01 private Root offer. The three RC5 symptoms did not recur in the tested paths. SSAP Home still uses the documented CARD fallback on No-root. No complete release acceptance. The dependency checker must remain open until the artifact audit and unresolved dependencies are reconciled. No public catalog delivery or human approval inferred.
