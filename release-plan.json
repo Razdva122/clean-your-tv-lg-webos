@@ -60,5 +60,10 @@
     }
   ],
   "excluded": [],
-  "acceptance": "Preliminary offline evidence and outstanding prerequisites in docs/history/qa-1.41.1.md. Final artifacts and device acceptance pending."
+  "acceptance": "",
+  "build": {
+    "run_id": 53301989075,
+    "attempt": 1,
+    "source": "37a0f121c37b40432e52b7668e93cf2dec9108cd"
+  }
 }
