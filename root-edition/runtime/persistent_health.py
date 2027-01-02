@@ -78,7 +78,10 @@ def publish(transaction, sequence, *, waiting_since=None, observed_at=None):
 
 def load(transaction):
     d.trusted_dir(ROOT)
-    return d.safe_json(path(transaction))
+    # As for the independent Guardian pulse, read the complete snapshot
+    # already opened before the next atomic publish. Both consumers still
+    # validate transaction, boot, state and the original two-second expiry.
+    return d.safe_json_pulse(path(transaction))
 
 
 def require_fresh(transaction, *, allow_wait=False):

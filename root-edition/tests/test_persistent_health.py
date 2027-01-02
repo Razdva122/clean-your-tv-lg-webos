@@ -77,6 +77,24 @@ class HealthTests(IntegrationFixture, unittest.TestCase):
     self.assertNotIn('route-a',str(caught.exception))
     self.store.path.write_text(json.dumps(original));self.c.write_binding(binding)
     if d.FAILSAFE.exists():d.FAILSAFE.unlink()
+ def test_guardian_checks_open_input_pulse_across_atomic_replacement(self):
+  with patch.object(h.time,'monotonic',return_value=10):
+   h.publish('route-a',1)
+   pulse=h.path('route-a')
+   real_open=os.open
+   swaps=[]
+   def replace(path,flags,*args,**kwargs):
+    fd=real_open(path,flags,*args,**kwargs)
+    if path==pulse:
+     swaps.append(True)
+     h.publish('route-a',1+len(swaps))
+    return fd
+   with patch.object(d.os,'open',side_effect=replace):
+    self.assertEqual(h.require_fresh('route-a')['sequence'],1)
+   self.assertEqual(len(swaps),1)
+  with patch.object(h.time,'monotonic',return_value=12):
+   with self.assertRaises(ValueError):h.require_fresh('route-a')
+
  def test_expired_heartbeat_is_not_health(self):
   with patch.object(h.time,'monotonic',return_value=10):h.publish('route-a',1)
   with patch.object(h.time,'monotonic',return_value=13):

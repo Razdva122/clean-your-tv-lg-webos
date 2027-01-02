@@ -14,7 +14,15 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 PROBE = (HERE/'c3_boot_sample.py').read_bytes()
-COMMAND = '/var/lib/clean-your-tv-root/python-launcher -I -B - '
+# System Python installations have neither private binding file. Never
+# silently switch interpreters when either half of a binding is present.
+COMMAND = ('cd /var/lib/clean-your-tv-root || exit 1; '
+           'if test -e python-launcher || test -L python-launcher || '
+           'test -e python-runtime.json || test -L python-runtime.json; then '
+           'test -f python-launcher && test ! -L python-launcher && '
+           'test -f python-runtime.json && test ! -L python-runtime.json || exit 1; '
+           'set -- "$PWD/python-launcher"; else set -- /usr/bin/python3; fi; '
+           'exec "$1" -I -B - ')
 
 
 def check(ok):
