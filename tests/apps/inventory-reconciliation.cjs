@@ -494,3 +494,60 @@ test('No-root tries installed-app icons and retains tuner launch-point icons', a
   );
   assert(!calls.some((c) => c.path === '/unrelated'));
 });
+
+test('fresh Home replaces a completely stale packaged grid from a confirmed TV catalog once', () => {
+  const { storage } = model();
+  const packaged = [{ id: 'old', title: 'Old' }];
+  const config = { dockApps: ['old'], hiddenApps: ['hidden'] };
+  const items = ['video', 'music', 'hidden'].map((id) => ({ id, title: id }));
+  const ids = items.map((app) => app.id);
+  const library = create(storage, packaged, config);
+  library.refresh(items, null, true);
+  assert.deepEqual(
+    library.visible().map((app) => app.id),
+    ['old']
+  );
+  library.refresh([], [], true);
+  assert.equal(storage.getItem('tvhome.layout'), null);
+  library.refresh(items, ids, true);
+  assert.deepEqual(
+    library.visible().map((app) => app.id),
+    ['music', 'video']
+  );
+  assert.deepEqual(library.hidden(), ['hidden']);
+  assert.deepEqual(
+    create(storage, packaged, config).visible(),
+    library.visible()
+  );
+  library.refresh(
+    [...items, { id: 'new', title: 'New' }],
+    [...ids, 'new'],
+    true
+  );
+  assert.deepEqual(
+    library.visible().map((app) => app.id),
+    ['music', 'video']
+  );
+});
+
+test('a live catalog never fills an edited, saved or legacy grid or adds to surviving tiles', () => {
+  const items = [{ id: 'new', title: 'New' }];
+  for (const mode of ['edit', 'saved', 'legacy', 'survivor']) {
+    const { storage, library } = model();
+    const packaged = [{ id: 'old', title: 'Old' }];
+    if (mode === 'legacy')
+      storage.setItem(
+        'tvhome.order',
+        JSON.stringify({ dock: '', ids: ['old'] })
+      );
+    if (mode === 'saved') library.save([], []);
+    const fresh = create(storage, packaged, {});
+    if (mode === 'edit') fresh.save([], []);
+    fresh.refresh(items, mode === 'survivor' ? ['new', 'old'] : ['new'], true);
+    assert.deepEqual(
+      fresh.visible().map((a) => a.id),
+      mode === 'survivor' ? ['old'] : [],
+      mode
+    );
+  }
+});

@@ -206,7 +206,8 @@
           : (config.dockApps || []).slice(0, config.columns || 4);
       ids = initialPositions(first, catalog);
     }
-    var awaitingFirstCatalog = !saved && !legacy && !catalog.length;
+    var awaitingFirstCatalog = !saved && !legacy && !catalog.length,
+      packagedDefaults = !saved && !legacy && catalog.length > 0;
     if (packaged && packaged.fallbackIcon)
       replaceFallbackIcons(
         catalog,
@@ -337,6 +338,7 @@
       }
       // Commit memory only after the layout is confirmed in storage.
       awaitingFirstCatalog = false;
+      packagedDefaults = false;
       ids = state.ids;
       hidden = state.hidden;
       showAddApp = state.showAddApp;
@@ -433,7 +435,15 @@
           ids = initialPositions(ids, updates);
           awaitingFirstCatalog = false;
         }
-        var initialize = initializeFromTV && awaitingFirstCatalog;
+        function retained(id) {
+          return inputId(id) || authoritative[id];
+        }
+        // An untouched packaged grid may belong to a different inventory.
+        // Seed it once if the first complete TV reply removes every position.
+        var initialize =
+          initializeFromTV &&
+          (awaitingFirstCatalog ||
+            (packagedDefaults && authoritative && !ids.some(retained)));
         if (initialize) {
           // An empty observation must not become a saved, intentionally empty layout.
           if (
@@ -454,9 +464,6 @@
         if (!authoritative) {
           catalog = next;
           return;
-        }
-        function retained(id) {
-          return inputId(id) || authoritative[id];
         }
         commit(positions.filter(retained), hidden.filter(retained), {
           showAddApp: showAddApp,

@@ -40,6 +40,13 @@ The optional check uses locally installed Chrome and simulated platform
 replies. It also checks the compiled Helper stop and pairing modules. Keep
 the feed private because the packages contain the supplied app inventory.
 
+To exercise a stale initial inventory, use `preview/reference-apps/inventory.json`
+with the command above. The simulated TV reports 40 different installed apps.
+On first launch, when no packaged position survives that confirmed inventory,
+Home initializes the grid from the TV before sending the layout to Ribbon.
+Existing layouts, including empty ones, keep their saved choices. An incomplete
+reply cannot authorize removal of the packaged tiles.
+
 Use only a clean QA environment with no active CYTV edition or competing Home
 route. Install **1. CYTV Home**, **2. CYTV Overlay**, then **3. CYTV Helper**
 from the private catalog. Open Helper to pair. Each package uses ordinary
