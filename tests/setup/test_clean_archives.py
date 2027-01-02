@@ -143,7 +143,7 @@ class CleanArchives(unittest.TestCase):
                 build['original_engine'] = catalog['engine']
                 self.assertEqual(catalog['releases']['root']['components'][0]['application'],
                                  'com.cleanyourtv.root.preview')
-                subprocess.run(['node', 'tests/system_updates/original-system.cjs', str(path / 'unsigned')],
+                subprocess.run(['node', 'tests/setup/original-system.cjs', str(path / 'unsigned')],
                                check=True, cwd=ROOT)
             files = archives.verify_archives(path, build, expected_files=expected)
             self.assertEqual(engine['bootstrap'], 2)
