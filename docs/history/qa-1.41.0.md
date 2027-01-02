@@ -278,12 +278,12 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
       "RC6 preparation below. Restore, original file comparison, routing and verify_baseline."
     ],
     "A01": [
-      "untested",
-      "C3 inputs verified in RC6 selection and signing. Remaining non-C3 package archives still need full audit outside this focused TV session."
+      "passed",
+      "RC6 selection and remaining archive audit below. All nine installer applications, receipt, catalogs, signed inventory and recovery data verified offline."
     ],
     "A02": [
-      "blocked",
-      "RC5 emulator upgrade retained as history. Pending A01 Android package comparison to assess applicability."
+      "passed",
+      "RC6 API 35 clean CI and separate original-signer 70 to 71 upgrade with retained synthetic state and no replay below."
     ],
     "A03": [
       "reused",
@@ -298,8 +298,8 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
       "RC6 fixed the observed warning. Simulated Magic Home retained player. Network Home used CARD fallback. Physical path unavailable."
     ],
     "N03": [
-      "blocked",
-      "RC6 Active Standby produced a new boot. Cannot verify same-boot preservation."
+      "passed",
+      "Quick Start+ on. Same-boot observation below. One Overlay and owned input. Helper saw Home already in foreground and did not dispatch another wake launch. Underlying LG CARD changed before that observation."
     ],
     "N04": [
       "passed",
@@ -323,7 +323,7 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
     ],
     "R03": [
       "blocked",
-      "RC6 controller remained active after a new boot, including at the former failure time. Physical input and same-boot wake unavailable."
+      "Native Root stayed active after reboot. Physical input unavailable. No reliable unattended recovery after Quick Start+ disconnected both control channels during N03."
     ],
     "R05": [
       "blocked",
@@ -343,7 +343,7 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
     ],
     "@c3": [
       "available",
-      "Matched project C3 during focused RC6 QA below."
+      "Recovered connection after Wi-Fi reconnect. Stock LG restored and both profiles idle."
     ],
     "@build": [
       "available",
@@ -660,3 +660,38 @@ Handoff 07:51 UTC. Project OLED55C3RLA, 43.21.71, SDK 11.2.0. macOS ARM64 CLI 0.
 #### RC6 focused session reconciliation
 
 [Original 26 cases](#original-case-plan-and-current-status). 14 observed passes, 3 reused, 8 blocked, 0 current observed failures, 0 approved deferrals and 1 independent outstanding case outside this C3 session (A01 remaining archives). A02 awaits Android input comparison. N02 and R03 lack physical proof, N03 same-boot wake, N05 Developer Mode, R05 mains, R06 C1 and H01 private Root offer. The three RC5 symptoms did not recur in the tested paths. SSAP Home still uses the documented CARD fallback on No-root. No complete release acceptance. The dependency checker must remain open until the artifact audit and unresolved dependencies are reconciled. No public catalog delivery or human approval inferred.
+
+### RC6 remaining checks on 2027-01-02 UTC
+
+- 08:33 UTC handoff. #1419 merged 524ce724. Preserve signed RC6 and all completed checks. A01 needs eight remaining installer inventories. A02 requires the original-signer transition to the exact changed package, using the same-run instrumentation. Reuse the RC6 Android fresh smoke job. No new builds.
+- 08:35 UTC. Project C3, 43.21.71, SDK 11.2.0. Quick Start+ off on readback. Earlier N03 tests produced new boots and cannot establish same-boot Overlay preservation above LG. Select only that missing condition with temporary Quick Start+, using the matching pinned No-root files. Restore off after the observation. No new OTA or rollback.
+- 08:35–08:39 UTC N03. Verified saved identity, idle profiles and LG Home, enabled Quick Start+ with readback, installed the three matching pinned No-root packages via webOS with local Setup and confirmed pairing. Same FHD Home 1.31.0, Overlay 1.31.0 and Helper 0.12.0. Selected Ribbon and opened LG Home once. Confirmed one Overlay over LG Home. Active Standby and directed wake, then another directed wake while disconnected. Uptime advanced from 491.28 to 520.05 s. Quick Start+ still on. Before any key input, one Overlay was above CYTV CARD instead of LG. The screen does not establish whether LG preserved the initial Overlay throughout standby.
+- 08:34–08:45 UTC A02. [Fresh RC6 API 35 smoke](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53263802230/job/164950690667) already passed. The RC6 signed APK SHA-256 00e2c5ffcc40bef538bdd3e8bd79277e5eb9f227c261b2caa0d642320317c3e5 differs from RC5 in the payload and packaged Python archives. Verified com.cleanyourtv.android 0.32.0 code 71, pinned signer 5434c3eb169a59a1a5ae1f60c443b927601d0c508fd4f41919b0dd2947d14f94. Matching RC6 instrumentation APK SHA-256 aca3cecc707ee55218fd755061d68434bbf02a52a9fd618cc9304c0cdc205f0c. Reused the verified original v1.40.0 APK from the RC5 upgrade after matching its digest. Empty isolated Google APIs API 35 ARM64 userdebug emulator, Android 15 AE3A.240806.043/12960925. Installed code 70 and RC6 instrumentation, seeded synthetic profile, dummy key, preference and pending operation. Force-stopped before adb install -r. Read back 71. Upgrade verification and updated-app native suite passed including preserved state, no automatic replay and duplicate refusal, both editions, Python bridge and interrupted extraction recovery. Emulator stopped. No real device data.
+- N03 controller evidence. Suspend at 08:38:30.269, Active at 08:39:01.538. At 08:39:05.013 foreground already identified CYTV Home, followed by resume-already-foreground at 08:39:05.230. No resume-launch event. Same-boot observation confirms no additional Helper wake dispatch. One Overlay visible. The underlying card changed before the decision. Continuous preservation of the LG surface remains unverified. Owned input receipt 0600, one link. Network remote and SSH stopped responding after the initial readback. Following a Wi-Fi reconnect the same identity was reachable at 08:58 UTC, uptime 1680.21 s. No cause attributed. Restored original Quick Start+ off with readback, stopped Helper and verified input release before removal.
+- 09:00 UTC. Removed all four temporary packages through the package manager (31 each). No CYTV apps or startup hooks, both profiles idle. Quick Start+ off on final readback. From Media Player the paired network Home reached LG after 463 ms and remained there at 1516 ms. Because the Quick Start+ session lost both control channels until local Wi-Fi intervention, there is no reliable unattended recovery path for another such power transition. Do not extrapolate the Helper observation to native Root.
+- 09:03 UTC. All eight outstanding installer audits passed. No new builds or signature requests.
+
+#### Remaining RC6 artifact audit
+
+GitHub archive digests matched before extraction. Each installer inventory was verified against its payload manifest and all five FHD and HD No-root components against the ARM64 delivery receipt. Retain the RC6 selection evidence for the ARM64 CLI, independent reference and Homebrew. [Private signing 53266397894](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53266397894) finished 07:30:59 UTC with publication and maintenance skipped. Signed archive SHA-256 `214835c535c6df4af7cd9aed35e166f0d920f1a7ca34dba6f7c569995bb2c196`. Verified signature, build pin, provenance and all four variants. Nine package files matched the independent reference. The ARM64 CLI SHA-256 was `40ad8543b0eef4c3056277eec4f78d667c8f966567e403f0d0924eb5784a17c7`, with 678 files verified.
+
+| Actions artifact | Files | Installer SHA-256 |
+| --- | ---: | --- |
+| [cytv-android-arm64](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53263802230/artifacts/18450994547) | 678 | `00e2c5ffcc40bef538bdd3e8bd79277e5eb9f227c261b2caa0d642320317c3e5` |
+| [cytv-linux-x64](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53263802230/artifacts/18452891491) | 678 | `e200b92a8afa06234172af66d1d0b57c61408f31514233fe5ef329db84e8b745` |
+| [cytv-windows-x64](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53263802230/artifacts/18452726089) | 680 | `246715ace9848ebfc278bc649fac2810abb8385dc539a296887831d19e872326` |
+| [cytv-macos-x64](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53263802230/artifacts/18452213202) | 678 | `c154542987b275f6a20006f7b6d63efe8b1e2f9aaa9859baaeb2bfcfd8fcc356` |
+| [cytv-macos-arm64-desktop](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53263802230/artifacts/18452073409) | 678 | `13249500d15ff9eadc79a13a6a2cbd23523a1493e22e717a4946cbc8f1a8e846` |
+| [cytv-linux-x64-desktop](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53263802230/artifacts/18452008345) | 678 | `dbe0307d17adbda98da2de97a5ae2c584f07ac5ffc774d603c345dbe671c1569` |
+| [cytv-windows-x64-desktop](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53263802230/artifacts/18451369096) | 680 | `1e8e51b6b36444520da0bed56d6855607a8a7359b80f28103f41f7660a946896` |
+| [cytv-macos-x64-desktop](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/53263802230/artifacts/18452695940) | 678 | `6d223a3e366a5496702d77fb6e1e0430228d7dcda3db1310c3b67f1baca0de3d` |
+
+#### RC6 remaining checks reconciliation
+
+[Original 26 cases](#original-case-plan-and-current-status). 17 observed passes, 3 reused (P10, A03 and C3-ROOT-1189), 6 blocked, zero observed failures against the selected assertions, zero approved deferrals and zero independent untested cases. N03 covers the Helper decision and input ownership. It does not certify uninterrupted LG background preservation or reliable Wi-Fi after standby.
+
+- N02 and R03 need physical Home evidence. Synthetic and network input recorded separately. Native same-boot observation also lacks reliable unattended recovery.
+- N05 has no Developer Mode target. Do not enable it over the rooted C3. R05 lacks controlled mains and R06 lacks C1 hardware.
+- H01 lacks a private generation 2 Root offer. The QA bootstrap accepts only No-root staging. The graph reopens H01 because the available feed flag is shared. Keep this release gate open.
+
+The signed No-root transition record is bound to the exact build and both resolutions. The FHD installation retained Classic, the five-column grid, Russian UI and pairing. Hardware evidence for both Setup applications is separate from approval of the pinned catalog. No general acceptance or public delivery.
