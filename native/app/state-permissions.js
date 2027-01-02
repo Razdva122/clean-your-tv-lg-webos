@@ -1342,13 +1342,23 @@ function channelSession(directory, settings, create, action) {
       }
     }
     outer.check();
-    // Renewal creates the private child on its first write. Only a hint
-    // probe may treat its absence as an empty channel for this tick.
+    // Only Renewal can create or repair the private child on a write.
+    // Skip this poll for a missing child or the widened 0775/0775 pair.
+    // Never open the widened child or trust its old records here.
     if (settings.requestHints) {
+      var candidate;
       try {
-        fs.lstatSync(name);
+        candidate = fs.lstatSync(name);
       } catch (error) {
         if (error.code !== 'ENOENT') throw error;
+      }
+      if (
+        !candidate ||
+        ((outer.stat.mode & 4095) === 509 &&
+          candidate.isDirectory() &&
+          candidate.gid === outer.stat.gid &&
+          (candidate.mode & 4095) === 509)
+      ) {
         outer.check();
         return null;
       }

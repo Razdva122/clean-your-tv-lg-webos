@@ -59,3 +59,43 @@ The model does not establish the owner's cause of sustained 98–100% CPU.
 The remaining question is which controller work dominates during a live
 saturated interval. No real TV, physical input, Home routing, sound,
 standby, cold boot, update or rollback acceptance is claimed.
+
+## Follow-up with both directories at 0775
+
+The [later sample](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1273#issuecomment-8284157341)
+identifies Helper 0.11.32, Node 0.12.2 and modes 0775/0775. The controller
+used 21 user and one system tick in 3017 ms, about 7.3% of one core at
+100 Hz. The isolated timer and bus probes used two ticks and one tick
+respectively. This sample did not capture the original saturation.
+
+With this layout the private child exists, so the missing-child check in
+[#1404](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1404)
+still let the probe and all four fallback reads fail. On Linux x64 Node
+0.12.2, 38 polls of `/media/channel` with a same-group `.private` child
+went from 190 unsafe-storage exceptions and 3648 lstat calls at 0cc4a1bb
+to zero exceptions and 760 calls. The Linux multi-UID test also checks that
+the first request after owner repair is immediately visible.
+
+For a longer replay, use the SHA-256 verified v1.40.0 Helper 0.11.32 JS,
+a simulated service with unavailable catalog and no key, panel startup
+with Home off, an acknowledging relay fixture and the full developer
+Renewal channel path. Count hint calls, fallback reads and exceptions in
+the published controller on Linux x64 Node 0.12.2 under emulation.
+Repeat with only the storage module replaced by the updated source.
+The first 15 seconds include startup. Each subsequent row below covers
+five consecutive 15-second intervals, using process user plus system ticks.
+
+| Storage | Polls after startup | Fallback reads | Exceptions | Ticks per interval |
+| --- | ---: | ---: | ---: | --- |
+| Published | 175 | 700 | 875 | 56, 55, 59, 46, 49 |
+| Updated | 182 | 0 | 0 | 27, 27, 22, 17, 15 |
+
+A separate run of the published controller with a child process replying
+to heartbeats over real pipes confirmed `--home-off`. After startup the
+next two intervals cost 59 and 61 ticks, with voluntary context switches
+increasing by 62 and 68. The timer, missing catalog, widened child and
+pipe traffic together did not reproduce the original near-zero voluntary
+switch rate or saturated core. The simulated service cannot establish
+which events arrived on the original TV. A sample during recurrence is
+still needed to distinguish user time from kernel time and check whether
+the controller keeps sleeping between polls.
