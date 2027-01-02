@@ -99,3 +99,43 @@ switch rate or saturated core. The simulated service cannot establish
 which events arrived on the original TV. A sample during recurrence is
 still needed to distinguish user time from kernel time and check whether
 the controller keeps sleeping between polls.
+
+## Read-only recurrence probe (2027-01-02)
+
+For authorized QA during an existing recurrence, use the desktop installer's
+**Diagnostics → Run SSH command** with the affected TV's saved No-root
+Developer Mode connection (`prisoner`). Leave Helper and startup as found.
+Paste the following block, replacing the comment with the complete reviewed
+[probe](../../scripts/helper-cpu.js) from the checkout, then run once.
+
+```sh
+unset NODE_OPTIONS NODE_PATH
+exec /usr/bin/node <<'CYTV_CPU'
+/* paste scripts/helper-cpu.js here */
+CYTV_CPU
+```
+
+The standalone process reads the installed Helper PID marker and verifies
+the controller command and start time around both samples. It never starts
+Helper or contacts its service. One 15-second timer fits inside the desktop
+runner's 30-second timeout. Keep only the single JSON result.
+
+- `sampled` gives monotonic `elapsedMs`, process-wide `userTicks` and
+  `kernelTicks` from PID stat, and main-thread `voluntary` and `involuntary`
+  context switch deltas from PID status. Zero means an observed unchanged
+  counter. Tick frequency is not assumed. The earlier owner probe used
+  main-thread ticks, so worker CPU can affect this comparison.
+- `stopped` means no PID marker in the visible state directory at entry.
+  It says nothing about the startup preference.
+- `changed` discards a window when the marker changes or disappears, or
+  the PID's start time changes.
+- `unavailable` means identity or counters could not be verified, including
+  stale PID files, restricted proc access and decreasing counters. A timeout
+  or missing result is also inconclusive. Do not start Helper to get data.
+
+Run `node tests/helper-cpu.cjs` with `NODE012` pointing to Node 0.12.2.
+The synthetic proc replay passed on macOS with Node 0.12.2 and 23.11.0,
+including the later report's counter deltas with a simulated 15017 ms
+window, an unchanged sample, PID replacement, PID reuse and missing data.
+This reuses the W19P runtime identification above. It does not reproduce
+saturation or establish which work consumed CPU on the TV.

@@ -75,6 +75,7 @@ if on_shard 2; then
 node tests/helper-compat.cjs
 node tests/tv-service-compat.cjs
 node tests/passive-remote-diagnostic.cjs
+node tests/helper-cpu.cjs
 node tests/helper-panel-diagnostics.cjs
 for test in tests/apps/*.cjs; do
   if [[ "$test" != *"/ui.cjs" ]]; then node "$test"; fi
