@@ -6,6 +6,23 @@ The shared desktop, console and Android installer now exports diagnostic context
 without treating it as recovery authority. Use current released installers; older releases such as v1.5.4 lack this context. No TV compatibility or completed recovery follows
 from a diagnostic report.
 
+## No-root migration identity checks
+
+Developer Mode migration and its rollback can use a fresh
+`applicationManager/dev/listApps` result for each verification stage.
+A component needs a unique ID, its exact Developer Mode application directory
+and a valid version matching the on-disk manifest. A missing path or version
+still requires the existing `getAppInfo` check. A conflicting value stops
+migration. Never infer the path from an ID or use the catalog to establish a
+transaction outcome. Original archives, file trees, digests and terminal
+replies remain independently verified.
+
+The fixed `migration-<component>-<cause>` reasons cover Home, Helper and
+Overlay. Older `cleanup-check-failed` reports from the metadata check cannot
+identify a denied call or a specific component. The BX report in
+[#1384](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1384)
+does not establish which fields its firmware returns.
+
 ## Previous generation conflict
 
 After SSH succeeds, the desktop installer checks installed applications.
