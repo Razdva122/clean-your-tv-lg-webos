@@ -186,6 +186,21 @@ from a physical remote, cold boot or final acceptance. During unattended QA
 record unavailable physical-only observations as gaps and continue independent
 cases without involving the owner. Never apply this to another TV.
 
+### Resume a refused rollback on the project C3
+
+During authorized unattended release QA on the project OLED55C3RLA, the
+maintainer authorizes one retry through the normal recovery UI without asking
+again when a preflight refusal occurred before any component replacement.
+Verify the TV, edition and original transaction. Require known successful
+forward results, rollbackAttempted false, no rollback intents or terminals,
+and no conflicting operation. Resolve the cause through supported controls,
+verify the corrected state, refresh recovery status and check the focused
+confirmation before proceeding. Preserve Stop, profiles, journals and backups.
+Verify the terminal result, installed files and routing before switching editions.
+
+Never retry an ambiguous operation, bypass a refusal, edit a receipt or infer
+permission for other devices. Separate platform approvals still apply.
+
 ### Ask the owner only for required physical evidence
 
 Select TV cases from the changed code, package bytes and affected behavior. Reuse
