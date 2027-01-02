@@ -364,12 +364,20 @@
     if (!data && !previous) return;
     actions = actions || controls();
     if (data) {
+      var saving = false;
       var save = button(
         actions,
         'save-report',
         t('saveDiagnostic'),
         function () {
-          openReport(data, diagnostics.save(data), 'save-report');
+          if (saving) return;
+          saving = true;
+          diagnostics.channelVersion(function (version) {
+            saving = false;
+            if (doc.getElementById('save-report') !== save) return;
+            if (version) data.versions.homebrew = version;
+            openReport(data, diagnostics.save(data), 'save-report');
+          });
         }
       );
       var refreshButton = actions.querySelector('#refresh');

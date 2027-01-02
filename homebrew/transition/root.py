@@ -13,7 +13,7 @@ from cytv.package_identity import ROOT_INSTALLER as INSTALLER
 
 ROOT = Path(__file__).resolve().parents[2]
 ORIGINAL = 'io.github.razdva122.cytvinstaller'
-VERSION = '1.0.8'
+VERSION = '1.0.9'
 # Each variant has exactly one recovery caller. Never add an alternate caller
 # to the desktop supervisor or the already published offline package.
 BINDINGS = {

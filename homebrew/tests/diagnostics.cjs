@@ -268,3 +268,45 @@ assert.deepEqual(reportFormat.decode(new URL(scanned.data).hash), detailed);
 console.log(
   'PASS bounded Homebrew report, desktop-compatible export, QR transfer and legacy persistence'
 );
+
+for (const [id, version, expected] of [
+  ['org.webosbrew.hbchannel', '0.8.0', '0.8.0'],
+  ['org.webosbrew.hbchannel', '0.8.0 private', undefined],
+  ['unrelated', '0.7.3', undefined]
+]) {
+  const values = [];
+  require('../app/diagnostics.js')({
+    PalmServiceBridge: function () {
+      this.cancel = function () {};
+      this.call = function () {
+        this.onservicecallback(
+          JSON.stringify({ returnValue: true, appInfo: { id, version } })
+        );
+        this.onservicecallback('invalid');
+      };
+    }
+  }).channelVersion((v) => values.push(v));
+  assert.deepEqual(values, [expected]);
+}
+
+{
+  const values = [];
+  let late;
+  require('../app/diagnostics.js')({
+    PalmServiceBridge: function () {
+      this.cancel = function () {};
+      this.call = function () {
+        late = this.onservicecallback;
+      };
+    }
+  }).channelVersion((v) => values.push(v));
+  setTimeout(() => {
+    late(
+      JSON.stringify({
+        returnValue: true,
+        appInfo: { id: 'org.webosbrew.hbchannel', version: '0.8.0' }
+      })
+    );
+    assert.deepEqual(values, [undefined]);
+  }, 1600);
+}
