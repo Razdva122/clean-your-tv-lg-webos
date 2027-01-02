@@ -73,6 +73,44 @@
       }
     });
   }
+  // The elevated Homebrew service can be unavailable. Ask the application
+  // manager only for the public Channel identity, never for a TV inventory.
+  function channelVersion(done) {
+    var id = 'org.webosbrew.hbchannel',
+      bridge,
+      finished = false;
+    var timer = setTimeout(finish, 1500);
+    function finish(version) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      try {
+        if (bridge) bridge.cancel();
+      } catch (_) {}
+      done(version);
+    }
+    try {
+      bridge = new root.PalmServiceBridge();
+      bridge.onservicecallback = function (raw) {
+        var version;
+        try {
+          var reply = JSON.parse(raw);
+          var info = reply.appInfo;
+          if (reply.returnValue === true && info && info.id === id)
+            version = format.cleanObservation({
+              versions: { homebrew: info.version }
+            }).versions.homebrew;
+        } catch (_) {}
+        finish(version);
+      };
+      bridge.call(
+        'luna://com.webos.applicationManager/getAppInfo',
+        JSON.stringify({ id: id })
+      );
+    } catch (_) {
+      finish();
+    }
+  }
   function advice(value) {
     switch (value.code) {
       case 'homebrew_exec_denied':
@@ -250,6 +288,7 @@
   }
   return {
     record: record,
+    channelVersion: channelVersion,
     advice: advice,
     save: save,
     load: load,

@@ -174,7 +174,12 @@ option. Choose **Check status** and use **Continue original operation** only
 when offered. A missing reply does not establish that installation failed.
 If Setup cannot save the request before starting, it submits nothing.
 
-Choose **Save diagnostic report** and scan the QR with your phone. The
+When you choose **Save diagnostic report**, Root Setup asks webOS for the
+installed Homebrew Channel version. If confirmed, it appears in
+`homebrew.versions.homebrew`. If webOS hides the version or does not reply,
+the report still records the original error. Saving does not retry installation.
+
+Scan the QR with your phone. The
 project's support page offers a JSON file in the same diagnostic format as
 the computer installer. **Open draft on GitHub** includes that report in the
 issue text. Add a short description and optionally attach the saved JSON
