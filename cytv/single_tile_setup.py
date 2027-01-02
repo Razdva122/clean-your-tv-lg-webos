@@ -102,12 +102,23 @@ try {
             return result
 
 
-def app_metadata(installer, app):
-    from .no_root_cleanup import _exact_developer_app
-    if _exact_developer_app(installer, app):
+def app_metadata(installer, app, *, migration=False):
+    from .no_root_cleanup import _developer_app_status, _exact_developer_app
+    if migration:
+        status = _developer_app_status(installer, app)
+        verified = status == 'verified'
+    else:
+        verified = _exact_developer_app(installer, app)
+    if verified:
         info = json.loads(read_app_file(installer, app, 'appinfo.json'))
         if isinstance(info, dict) and info.get('id') == app:
             return info
+        status = 'manifest'
+    if migration:
+        from .package_identity import HOME
+        component = 'home' if app == HOME else 'helper'
+        raise UserError('Could not verify the installed Home and Helper pair. Keep both apps installed.',
+                        reason_code=f'migration-{component}-{status}')
     raise UserError('The TV package result could not be verified.', reason_code='cleanup-check-failed')
 
 
