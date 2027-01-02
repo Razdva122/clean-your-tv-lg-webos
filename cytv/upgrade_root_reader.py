@@ -1,5 +1,4 @@
 """Upgrade only the Homebrew Root OTA reader from the two pinned Setup IPKs."""
-import argparse
 import base64
 from contextlib import closing
 import io
@@ -9,7 +8,7 @@ import sys
 import tarfile
 import zlib
 
-from cytv import home_chooser, operations, package, state, transport
+from cytv import home_chooser, i18n, operations, package, state, transport
 from cytv.root_ota_reader import inventory, require, sha
 
 PINS = {
@@ -55,7 +54,9 @@ def refuse(*args):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(prog='cytv upgrade-root-reader', description=__doc__, allow_abbrev=False)
+    from cytv.cli import LanguageParser
+    i18n.configure()
+    parser = LanguageParser(prog='cytv upgrade-root-reader', description=__doc__, allow_abbrev=False)
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument('--host', help='TV with an existing trusted Root SSH profile')
     target.add_argument('--verify-packages', action='store_true', help='Verify both archives offline')
