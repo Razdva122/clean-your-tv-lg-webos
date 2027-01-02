@@ -945,6 +945,13 @@ on the prepared bundle. Resolve any missing file or digest mismatch before
 dispatch. Commit the reviewed pins with the candidate inputs and record the
 check in the release PR. The full job verifies the files again.
 
+The maintainer personally monitors and reviews Homebrew for every release
+and reports problems separately. Do not send a routine review request or
+ask the maintainer to reconfirm this arrangement for each candidate. Check
+for new reports before recording the review. Keep the standing instruction
+and the actual observations for each pinned inventory distinct. Never
+infer a specific test result or approval of a digest from silence.
+
 After signed update and rollback,
 test both Setup packages on a clean C3. Record explicit human review and
 hardware results in `release-plan.json` under `homebrew_acceptance`, with

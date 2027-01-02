@@ -207,6 +207,11 @@
       "pr": 1417,
       "issues": [],
       "summary": "Select verified v1.41.0 RC6 build 53263802230 attempt 1"
+    },
+    {
+      "pr": 1419,
+      "issues": [],
+      "summary": "Record focused C3 RC6 verification, rollback and remaining acceptance gaps"
     }
   ],
   "excluded": [],
@@ -215,5 +220,51 @@
     "run_id": 53263802230,
     "attempt": 1,
     "source": "c7167eab4eb97125790b8207b475614bb0e0eb1c"
+  },
+  "acceptance_build": "53263802230:1",
+  "clean_pair_acceptance": {
+    "build": "53263802230:1",
+    "home_sha256": "cb0f86f32039b6fad7bb0a649bdcad298be426b38f74a8f536ab255bf793a60c",
+    "helper_sha256": "eb7c2c55125f52e98b1f15f20cf3c1d3cb7039c7157c4093310e5500a956347e",
+    "home_720p_sha256": "d923886498d0bbf464dcd8b857e807c5f7cff5ae72781b6b72b525c458f166ac",
+    "overlay_sha256": "a4f950d385862c54d1dccd53aef5e71e79a8e14d3a8306b23d8a16643bb4d9fe",
+    "overlay_720p_sha256": "f21ecb079070aa6c4c00c54cbc5ddcfdd5dd75f5a8c3e6a260832b3c6d96e7ed",
+    "rollback_home_sha256": "d7e6ec9594e67803498a033bb08b48b4c4e8e6d04a8d7d4b6c95430fdc5db2bf",
+    "rollback_helper_sha256": "218724f571a9b8c312f07883ebe97e232286700b6d55953c31bdb7d1d08c7f56",
+    "signed_update": true,
+    "rollback": true,
+    "layout_preserved": true,
+    "preferences_preserved": true,
+    "pairing_preserved": true,
+    "home_after_update": true,
+    "home_after_rollback": true,
+    "evidence": "docs/history/qa-1.41.0.md, RC6 focused C3 QA N01 and N04. OLED55C3RLA, FHD payload. Classic, Russian UI, five-column grid and Home control retained. Restored published layout and running Helper. HD verified offline only."
+  },
+  "homebrew_acceptance": {
+    "build": "53263802230:1",
+    "sha256": {
+      "get/apps.json": "ab1a4eef93320b74e78e674cd31686d5ff6839564afed08a0e6a86fd515dc36e",
+      "get/no-root.json": "28f26fb3f6113a7b1ad2ffbdddb113e270b74f01f8aa65a01e96d1fc8e82f7ef",
+      "get/no-root.png": "3282142c65852aafedced190f4ff97e89e1f9b08bbffb3870972e0803eb81b3e",
+      "get/root.json": "f6df22b2c944c3b5a6c996f027222ecd20bc20b3f379856f069389e1b963a6bb",
+      "get/root.png": "57fe30cd439a2b905ae43a4241fe8859a2a64aebc399add53e8c38560507bcb4",
+      "ipk/apps.json": "8f4645ce0631f0733ef43a2ae9ab2a03aa3399ad4b9a5eeca95278bc2df6df5d",
+      "ipk/helper.json": "cce2b47a42b0ea9aac05d8981042f9c3b02bb13f0abf0a1aaf6b62a9d347723f",
+      "ipk/helper.png": "b72fdc63846a3579222a55c0dfbf1000620762c36d8e3ddf33eeb69692b47bdf",
+      "ipk/home.json": "af4478b3ad49f76df4dff3e31a6e6744a00f240bcc249462f2c27099b1f75bb4",
+      "ipk/home.png": "3a27a4e07cd7924612d8d95b6afd6e5d504215b2607094f96200571aea57e342",
+      "ipk/overlay.json": "f60fa061889070f5de82691ff53a6e71f88e08ddaffe4603d887e84da4c88e10",
+      "ipk/overlay.png": "779c93ba0a36c3b945db1466dfeade5dd19beaed63ffe61567d1d30818ff7e4b",
+      "packages/click.cytv.helper_0.12.0_arm.ipk": "eb7c2c55125f52e98b1f15f20cf3c1d3cb7039c7157c4093310e5500a956347e",
+      "packages/click.cytv.home_1.31.0_all.ipk": "cb0f86f32039b6fad7bb0a649bdcad298be426b38f74a8f536ab255bf793a60c",
+      "packages/click.cytv.installer_1.0.8_all.ipk": "cdaed3691ff28fbb9de55c9f2b7ef5e9788e4a3c7b32bd3eedd87a43bf081cc0",
+      "packages/click.cytv.overlay_1.31.0_all.ipk": "a4f950d385862c54d1dccd53aef5e71e79a8e14d3a8306b23d8a16643bb4d9fe",
+      "packages/click.cytv.setup_1.0.10_all.ipk": "7cd7f18ac98f268882798d0df082b7d885228a91f3e8f299fa7cb0c6acc98651"
+    },
+    "root_setup": true,
+    "no_root_setup": true,
+    "approved": false,
+    "human_review": "The maintainer monitors Homebrew on every release and reports issues separately. No separate review reminder requested.",
+    "hardware_acceptance": "docs/history/qa-1.41.0.md, RC6 focused C3 QA H01 and H02. Local pinned Setup checks and recovery on OLED55C3RLA. No signed Root update or public delivery inferred."
   }
 }
