@@ -25,8 +25,13 @@ Desktop native, C1, No-root and other snapshots are outside this procedure.
 2. On the computer, save [Setup 1.0.7](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/v1.40.0/click.cytv.installer_1.0.7_all.ipk)
    and [Setup 1.0.8](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/v1.41.0/click.cytv.installer_1.0.8_all.ipk)
    in one directory with their original filenames. Do not install either
-   package. From the repository with the installer environment active, run
-   `python scripts/upgrade-root-reader.py --host TV_IP --packages DIRECTORY`.
+   package. Use the console installer from this change or
+   substitute `python -m cytv` for `cytv` in the source environment.
+   Verify the files offline with
+   `cytv upgrade-root-reader --packages DIRECTORY --verify-packages`.
+   Then check the TV with
+   `cytv upgrade-root-reader --host TV_IP --packages DIRECTORY`.
+   Without `--apply`, this command does not replace the reader.
 3. Only for `eligible`, repeat with `--apply`. The tool checks both package
    hashes, identical System IPK bytes and the signed offer. It retains the
    original bundle and integrity records in `reader-204.origin` in the

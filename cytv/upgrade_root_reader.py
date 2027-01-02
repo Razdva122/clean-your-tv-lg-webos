@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Upgrade only the Homebrew Root OTA reader from the two pinned Setup IPKs."""
 import argparse
 import base64
@@ -10,9 +9,8 @@ import sys
 import tarfile
 import zlib
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cytv import home_chooser, operations, package, state, transport
-from root_ota_reader import inventory, require, sha
+from cytv.root_ota_reader import inventory, require, sha
 
 PINS = {
     '1.0.7': '96f6ee0f5ee4d905cff34838314a68fc342fb33193777b819e5529691574ad2b',
@@ -41,7 +39,7 @@ def program(folder, mode):
     payload = dict(source=source, target=target, size=len(old['system-updater.ipk']),
                    files=files, previous=previous)
     packed = base64.b64encode(zlib.compress(json.dumps(payload).encode()))
-    script = Path(__file__).with_name('root_ota_reader.py').read_text()
+    script = Path(__file__).with_name('root_ota_reader.py').read_text(encoding='utf-8')
     return (script + f"""
 import zlib
 try:
@@ -56,16 +54,24 @@ def refuse(*args):
     raise ValueError('a saved trusted Root connection is required')
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--host', required=True)
-    parser.add_argument('--packages', type=Path, required=True)
+def main(argv):
+    parser = argparse.ArgumentParser(prog='cytv upgrade-root-reader', description=__doc__, allow_abbrev=False)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument('--host', help='TV with an existing trusted Root SSH profile')
+    target.add_argument('--verify-packages', action='store_true', help='Verify both archives offline')
+    parser.add_argument('--packages', type=Path, required=True, help='Directory with Setup 1.0.7 and 1.0.8 IPKs')
     group = parser.add_mutually_exclusive_group()
-    group.add_argument('--apply', action='store_const', dest='mode', const='apply')
-    group.add_argument('--rehearse', action='store_const', dest='mode', const='rehearse')
-    args = parser.parse_args()
+    group.add_argument('--apply', action='store_const', dest='mode', const='apply', help='Replace the verified reader only')
+    group.add_argument('--rehearse', action='store_const', dest='mode', const='rehearse', help='Exercise signed downloads in temporary TV storage')
+    args = parser.parse_args(argv)
+    if args.verify_packages and args.mode:
+        parser.error('Offline verification cannot be combined with a TV operation')
     mode = args.mode or 'check'
     data = program(args.packages, mode)
+    if args.verify_packages:
+        compile(data, '<reader>', 'exec')
+        print('Setup packages and reader verified offline. No TV contacted.')
+        return
     store = state.Store()
     p = store.saved_profile(state.target(args.host, 'root'))
     require(p and p['edition'] == 'root', 'select an existing Root profile')
@@ -86,8 +92,8 @@ def main():
             print(reply['result'])
 
 
-if __name__ == '__main__':
+def entry(argv):
     try:
-        main()
+        main(argv)
     except Exception as exc:
         sys.exit(f'Reader update not confirmed. Preserve all recovery data. {exc}')

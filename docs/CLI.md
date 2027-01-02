@@ -473,6 +473,17 @@ Status, doctor, restore and uninstall never download a new interpreter.
 
 <a id="candidate-root-system-updater-replacement"></a>
 
+## Homebrew Root OTA reader
+
+The console command `cytv upgrade-root-reader` is for maintainer testing
+on original Homebrew Root installations with Home Chooser. See the
+[reader transition procedure](development/SYSTEM-SELF-UPDATE.md#homebrew-root-reader-transition)
+for the two required Setup archives, installation checks and recovery steps.
+Use `cytv upgrade-root-reader --packages DIRECTORY --verify-packages` to
+validate both files without contacting a TV. The command never installs
+Home or starts an OTA update. Live migration and rollback still need
+verification on an eligible TV.
+
 ## Root System Updater replacement
 
 The current installer can replace System Updater 1.2.12 with 1.2.13 on an

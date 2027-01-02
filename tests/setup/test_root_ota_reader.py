@@ -2,15 +2,11 @@
 import json
 import os
 from pathlib import Path
-import runpy
-import sys
 import tempfile
 import unittest
 from unittest import mock
 
-SCRIPTS = Path(__file__).resolve().parents[2] / 'scripts'
-with mock.patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
-    import root_ota_reader as reader
+from cytv import root_ota_reader as reader, upgrade_root_reader as host
 
 
 @unittest.skipUnless(hasattr(os, 'O_NOFOLLOW'), 'webOS filesystem primitives')
@@ -113,11 +109,9 @@ class ReaderTests(unittest.TestCase):
             self.convert()
 
     def test_wrong_setup_pin(self):
-        with mock.patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
-            api = runpy.run_path(str(SCRIPTS / 'upgrade-root-reader.py'))
         (self.root / 'click.cytv.installer_1.0.7_all.ipk').write_bytes(b'wrong')
         with self.assertRaisesRegex(ValueError, 'wrong published'):
-            api['release'](self.root, '1.0.7')
+            host.release(self.root, '1.0.7')
 
     def test_completed_transition_still_requires_ownership(self):
         self.convert()
@@ -188,3 +182,19 @@ class OfferTests(unittest.TestCase):
             item['release'] = 'v1.42.0'
         with self.assertRaisesRegex(ValueError, 'target release'):
             reader.check_catalog(self.catalog)
+
+
+class ConsoleTests(unittest.TestCase):
+    def test_verify_offline_never_opens_profile(self):
+        with mock.patch.object(host, 'program', return_value=b'pass') as program, \
+                mock.patch.object(host.state, 'Store') as store, mock.patch('builtins.print'):
+            host.main(['--packages', 'dir', '--verify-packages'])
+        program.assert_called_once_with(Path('dir'), 'check')
+        store.assert_not_called()
+
+    def test_no_implicit_apply(self):
+        for args in (['--host', 'tv', '--app'], ['--verify-packages', '--apply'],
+                     ['--host', 'tv', '--apply', '--rehearse']):
+            with self.subTest(args=args), mock.patch('sys.stderr'), self.assertRaises(SystemExit) as exc:
+                host.main(['--packages', 'dir', *args])
+            self.assertEqual(exc.exception.code, 2)
