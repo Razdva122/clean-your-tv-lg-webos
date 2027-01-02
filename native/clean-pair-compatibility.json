@@ -8,7 +8,7 @@
   "from_helper": "0.11.32",
   "prior_helper_sha256": "218724f571a9b8c312f07883ebe97e232286700b6d55953c31bdb7d1d08c7f56",
   "to_helper": "0.12.0",
-  "candidate_archive_sha256": "3b6261dbe76a7d870371d998af5c4e85a15ca5b6f1c501c74088664a47882cf3",
-  "acceptance": "2027-01-01 15:20–15:22 UTC on project OLED55C3RLA, 43.21.71, SDK 11.2.0, macOS arm64. Verified 191 Home, 96 original and 97 candidate Helper static files. Explicit Start without pairing. Media Player network Home reached published Home at 1295 ms, stable at 2533 ms. Three synthetic Magic Remote Home taps in 660 ms stopped Helper. Network Home reached LG at 296 ms, stable at 1527 ms. Restored original Helper, verified files and Start. See docs/history/qa-1.41.0.md. This probe does not establish physical input or final OTA acceptance.",
+  "candidate_archive_sha256": "8026f08cddb128a6ccec297587f4573c816e306bb6a25a3e12641bcbb9289cc5",
+  "acceptance": "2027-01-02 06:47–06:52 UTC on project OLED55C3RLA, 43.21.71, SDK 11.2.0, macOS arm64. Verified 191 Home, 96 original and 97 candidate Helper static files. Explicit Start without re-pairing. Media Player network Home reached published Home at 1330 ms, stable at 2539 ms. Three synthetic Magic Remote Home taps in 663 ms stopped Helper. Network Home reached LG at 270 ms, stable at 1520 ms. Restored original Helper, verified files, Start, Home and Stop. See docs/history/qa-1.41.0.md. No physical input or signed OTA acceptance inferred.",
   "overlay_id": "click.cytv.overlay"
 }
