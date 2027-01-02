@@ -168,6 +168,40 @@
       "pr": 1410,
       "issues": [],
       "summary": "Record RC5 offline audit and remaining device acceptance gaps"
+    },
+    {
+      "pr": 1411,
+      "issues": [],
+      "summary": "Record C3 RC5 rollback refusal and retire the superseded build pin"
+    },
+    {
+      "pr": 1412,
+      "issues": [
+        1384
+      ],
+      "summary": "Recover No-root app discovery when launch points are unavailable"
+    },
+    {
+      "pr": 1413,
+      "issues": [
+        1382
+      ],
+      "summary": "Handle missing Helper presence API and keep built-in wallpaper selection responsive"
+    },
+    {
+      "pr": 1414,
+      "issues": [],
+      "summary": "Initialize Ribbon when the first TV inventory replaces every packaged tile"
+    },
+    {
+      "pr": 1415,
+      "issues": [],
+      "summary": "Restore retained input receipts and stabilize Ribbon probes and Root heartbeat reads"
+    },
+    {
+      "pr": 1416,
+      "issues": [],
+      "summary": "Freeze reviewed RC6 catalog hashes, Helper compatibility and QA inventory"
     }
   ],
   "excluded": [],
