@@ -525,6 +525,49 @@ then to the first visible focus move after a directional key. Keep those
 observations separate from the SSAP timings and retain individual samples
 alongside any summary.
 
+### Correlate one network HOME from Live TV
+
+For an authorized No-root case, reuse the installer's **Home from Live TV**
+recording (`live-tv`). Its normal prompt assumes physical input. For this
+network case the QA command supplies the **only** press. Start with the
+tuner already tuned, wait for the recording to start and run the selected
+case once. Keep both JSON files private outside Git. This example expects
+full-screen Home. For Ribbon replace the target with
+`--expect-overlay click.cytv.overlay`.
+
+```sh
+.venv-cytv/bin/python scripts/tv-qa.py home --trace-live-tv --expect-card click.cytv.home > "$qa_dir/trace.json"
+```
+
+The trace requires the tuner CARD alone for 12 seconds without launching
+anything. It records the host epoch at send and samples for another 12 seconds
+at 250 ms intervals, even after a match. Home must be the sole foreground
+CARD or Ribbon must be the sole Overlay above the tuner, as selected.
+A match must persist for at least one second and through the last sample.
+A missing read, gap over 500 ms or insufficient time to confirm stability
+blocks the check. A complete window with only LG Home and tuner cards fails.
+
+Use the saved installer report from the same run and the independently
+measured TV minus host clock difference in milliseconds. Use zero only for
+verified synchronized clocks. Without a reliable offset keep the two records
+separate. The following command runs offline and never connects to a TV.
+
+```sh
+.venv-cytv/bin/python scripts/tv-qa.py --correlate "$qa_dir/trace.json" "$qa_dir/report.json" --tv-offset-ms "$offset_ms"
+```
+
+Read `layers_status` separately from Helper coverage. The timeline orders
+SSAP samples and Helper events relative to send, subject to clock uncertainty
+and polling latency. A recording must span the window without a restart or
+gaps over 2.5 seconds (Helper samples roughly once a second). Partial coverage
+or multiple relay Home events block attribution. `not-observed` means no
+`home` record in covered time. Helper groups HOME and IRHOME together.
+Compare cached blank, cpcover, LG and tuner events, `watchedExit` and
+`openingKept` against launch sequences, generation matches and renderer
+outcomes. Missing fields are unknown. Watched-list membership and raw
+activation generations are unavailable in this export. Card samples alone
+cannot establish input delivery, event order or rendered pixels.
+
 ### Time Root screensaver Preview on the project C3
 
 For [#1189](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1189),
