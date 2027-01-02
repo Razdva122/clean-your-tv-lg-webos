@@ -14,12 +14,16 @@ from cytv.package_identity import ROOT_HOME, SCREENSAVER
 
 POLL = 0.1
 GAPS = (250, 1000, 6000)
-BASE = {(qa.MEDIA_PLAYER, '_WEBOS_WINDOW_TYPE_CARD'),
-        (ROOT_HOME, '_WEBOS_WINDOW_TYPE_POPUP')}
-OPEN = BASE | {(SCREENSAVER, '_WEBOS_WINDOW_TYPE_POPUP')}
+CARD = '_WEBOS_WINDOW_TYPE_CARD'
+POPUP = '_WEBOS_WINDOW_TYPE_POPUP'
+BACKGROUNDS = {
+    frozenset({(ROOT_HOME, CARD)}): 'root-card',
+    frozenset({(qa.MEDIA_PLAYER, CARD), (ROOT_HOME, POPUP)}): 'media-player-root-popup',
+}
+SAVER = (SCREENSAVER, POPUP)
 
 
-async def popup(client):
+async def read_layers(client):
     reply = await client.request('com.webos.applicationManager/getForegroundAppInfo',
                                  {'extraInfo': True})
     layers = reply.get('foregroundAppInfo')
@@ -32,22 +36,33 @@ async def popup(client):
         if layer.get('hidden') or layer.get('visible') is False:
             continue
         pair = layer.get('appId'), layer.get('windowType')
+        if not all(isinstance(value, str) for value in pair):
+            raise qa.Blocked('layers-incomplete')
         if (pair in seen or layer.get('displayId', 0) != 0 or layer.get('pip')
                 or layer.get('multiview') or layer.get('viewType', 'normal') != 'normal'):
             raise qa.Blocked('unexpected-layers')
         seen.add(pair)
-    if seen not in (BASE, OPEN):
+    present = SAVER in seen
+    seen.discard(SAVER)
+    background = BACKGROUNDS.get(frozenset(seen))
+    if background is None:
         raise qa.Blocked('unexpected-layers')
-    return seen == OPEN
+    return background, present
 
 
 async def measure(client, result, gaps=GAPS, now=time.monotonic, sleep=asyncio.sleep):
     def elapsed(start):
         return round((now() - start) * 1000)
 
+    async def popup():
+        background, present = await read_layers(client)
+        if result.setdefault('background', background) != background:
+            raise qa.Blocked('background-changed')
+        return present
+
     async def require(expected):
         async with asyncio.timeout(qa.WINDOW):
-            if await popup(client) != expected:
+            if await popup() != expected:
                 raise qa.Blocked('unexpected-popup-state')
 
     async def transition(key, opening, row):
@@ -59,7 +74,7 @@ async def measure(client, result, gaps=GAPS, now=time.monotonic, sleep=asyncio.s
             row[field] = None
             while True:
                 requested = now()
-                if await popup(client) == opening:
+                if await popup() == opening:
                     row[field] = elapsed(started)
                     return now()
                 if opening:
