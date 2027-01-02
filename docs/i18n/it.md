@@ -20,6 +20,8 @@ Se dei tre componenti manca solo Overlay e Setup propone di installarlo, install
 
 Se Setup non riesce a verificare lo stato del precedente Helper, assicurati che sia fermo e scegli **Check again**.
 
+Se durante il controllo iniziale **CYTV Root Setup** mostra «**Accesso a Homebrew negato**», l’installazione dei pacchetti non è ancora iniziata. Su webOS 11 o versioni successive, se necessario aggiorna Homebrew Channel alla versione 0.8.0 o successiva. In Root Setup seleziona **Controlla stato**. Se l’accesso è ancora negato, usa il programma di installazione per computer o Android.
+
 Se l’installazione in **CYTV Root Setup** si interrompe, riapri l’app e seleziona **Controlla stato**. Se compare **Continua operazione originale**, seleziona questa opzione invece di ricominciare.
 
 <a id="scegliere-ledizione"></a>
@@ -349,5 +351,6 @@ Se è configurato System Updater con aggiornamento autonomo, usa **Aggiornamenti
 - Se il programma di installazione indicava **Root (sperimentale)**, salta gli aggiornamenti dal TV e la configurazione di System Updater. Per cambiare versione devi reinstallare Root dal computer. Conferma **Reinstallare Root?** solo se accetti di perdere le impostazioni di CYTV.
 - Per un’installazione standard di Root, scegli **Aggiorna tutto** solo se il pulsante è attivo e l’elenco include **Ambiente di controllo di Home**.
 - Il vecchio strumento autonomo **Aggiornamento Root** aggiorna solo Home. Per aggiornare l’intera installazione standard di Root, [configura prima System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer) e poi scegli **Aggiorna Root da questo computer**.
+- Usa la connessione Root salvata nel programma di installazione attuale. Per conservare le impostazioni, scegli di aggiornare anziché reinstallare. Annulla la richiesta di rimozione in sospeso solo se vuoi mantenere Home.
 
 Se non sai quale installazione hai, l’aggiornamento non è disponibile o c’è un ripristino in sospeso, fermati. Sul computer scegli **Manutenzione → Controlla lo stato della TV** e usa la connessione salvata.

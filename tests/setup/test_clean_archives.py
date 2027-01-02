@@ -37,6 +37,18 @@ class CleanArchives(unittest.TestCase):
             self.assertEqual(directories['pair-catalog/root' + suffix], 'pair-catalog/root' + suffix)
         self.assertNotIn('pair-system-updater', directories)
 
+    def test_original_supervisor_bound_to_installer(self):
+        from homebrew.transition import original
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp).resolve()
+            (directory / 'entry').write_bytes(b'trusted')
+            (directory / 'bundle.json').write_text(json.dumps({'files': {'entry': archives.digest(b'trusted')}}))
+            files = {'original-updater/' + p.name: archives.digest(p.read_bytes()) for p in directory.iterdir()}
+            original.verify_supervisor(directory, files)
+            files['original-updater/entry'] = archives.digest(b'other')
+            with self.assertRaisesRegex(ValueError, 'differs from the desktop'):
+                original.verify_supervisor(directory, files)
+
     def test_reject_unsafe_zip_and_tar_members(self):
         for names, mode, limit in [
                 (['../outside'], stat.S_IFREG, 10),
@@ -110,6 +122,13 @@ class CleanArchives(unittest.TestCase):
             with tarfile.open(fileobj=io.BytesIO(source)) as archive:
                 archive.extractall(staging, filter='data')
             (staging / 'build').mkdir()
+            if os.environ.get('CYTV_ORIGINAL_PAYLOAD'):
+                from homebrew.transition import original
+                both = path.resolve() / 'combined'
+                import shutil
+                shutil.copytree(payload, both)
+                original.stage(Path(os.environ['CYTV_ORIGINAL_PAYLOAD']).resolve(), both / 'original-system')
+                payload = both
             archives.stage_root(payload, staging / 'build')
             release['write_outer_archives'](payload, staging, path, VERSIONS, commit)
             archives.prepare_catalog(payload, path / 'unsigned', VERSIONS)
@@ -118,6 +137,14 @@ class CleanArchives(unittest.TestCase):
             build = {'tag': 'v' + VERSIONS['release'], 'versions': VERSIONS, 'source_commit': commit,
                      'archive_sha256': archives.archive_hashes(path, VERSIONS),
                      'system_engine': engine, 'product_schema': 2}
+            if os.environ.get('CYTV_ORIGINAL_PAYLOAD'):
+                catalog = json.loads(expected[original.CATALOG])
+                self.assertEqual(catalog['schema'], 1)
+                build['original_engine'] = catalog['engine']
+                self.assertEqual(catalog['releases']['root']['components'][0]['application'],
+                                 'com.cleanyourtv.root.preview')
+                subprocess.run(['node', 'tests/setup/original-system.cjs', str(path / 'unsigned')],
+                               check=True, cwd=ROOT)
             files = archives.verify_archives(path, build, expected_files=expected)
             self.assertEqual(engine['bootstrap'], 2)
             self.assertEqual(files, expected)

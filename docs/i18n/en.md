@@ -20,6 +20,8 @@ If only Overlay is missing from a three-component installation, install it from 
 
 If Setup cannot check the previous Helper, make sure it is stopped and select **Check again**.
 
+If **CYTV Root Setup** shows **Homebrew access denied** on the initial check, package installation hasn’t started. On webOS 11 or later, update Homebrew Channel to 0.8.0 or later if needed. Select **Check status** in Root Setup. If access is still denied, use the computer or Android installer.
+
 If installation stops in **CYTV Root Setup**, reopen it and select **Check status**. If **Continue original operation** appears, select it instead of starting over.
 
 <a id="choose-an-edition"></a>
@@ -351,5 +353,6 @@ If a self-updating System Updater has been set up, use **Software updates → Op
 - If the installer showed **Root (experimental)**, skip TV updates and System Updater setup. Changing versions requires a fresh installation. On your computer, confirm **Reinstall Root?** only if you accept losing your CYTV settings.
 - For standard Root, use **Update all** only when the button is enabled and the update includes **Home control runtime**.
 - The older standalone **Root Updater** updates only Home. For a full update of standard Root, [prepare System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer) before choosing **Update Root from this computer**.
+- Use your saved Root connection in the current installer. To keep your settings, choose the update instead of reinstalling. If you requested removal but it has not started, confirm cancellation only if you want to keep Home.
 
 Stop if you’re unsure which installation you have, the update is unavailable or recovery is pending. On your computer, choose **Maintenance → Check TV status** with the saved connection.

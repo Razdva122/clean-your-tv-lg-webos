@@ -20,6 +20,8 @@ Se só faltar o Overlay entre os três componentes e o Setup oferecer a instala�
 
 Se o Setup não conseguir verificar o estado do Helper anterior, confirme que ele está parado e selecione **Check again**.
 
+Se o **CYTV Root Setup** mostrar “**Acesso ao Homebrew negado**” na verificação inicial, a instalação dos pacotes ainda não começou. No webOS 11 ou posterior, se necessário, atualize o Homebrew Channel para a versão 0.8.0 ou posterior. No Root Setup, selecione **Consultar estado**. Se o acesso continuar negado, use o instalador para computador ou Android.
+
 Se a instalação no **CYTV Root Setup** for interrompida, abra o aplicativo novamente e selecione **Consultar estado**. Se aparecer **Continuar operação original**, selecione essa opção em vez de recomeçar.
 
 <a id="escolher-a-edição"></a>
@@ -348,5 +350,6 @@ Se o System Updater com atualização própria estiver configurado, use **Atuali
 - Se o instalador mostrou **Root (experimental)**, pule as atualizações pela TV e a configuração do System Updater. Para mudar de versão, é preciso reinstalar pelo computador. Só confirme **Reinstalar Root?** se aceitar perder as configurações do CYTV.
 - Na instalação padrão do Root, só use **Atualizar tudo** se o botão estiver ativo e a lista incluir **Ambiente de controle do Home**.
 - O antigo **Atualizador Root** independente atualiza apenas o Home. Para atualizar toda a instalação padrão do Root, [configure o System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer) e depois selecione **Atualizar o Root neste computador**.
+- Use a conexão Root salva no instalador atual. Para manter as configurações, escolha atualizar em vez de reinstalar. Cancele a solicitação de remoção pendente somente se quiser manter o Home.
 
 Se não souber qual instalação você tem, se a atualização não estiver disponível ou se houver uma recuperação pendente, pare. No computador, escolha **Manutenção → Verificar status da TV** e use a conexão salva.

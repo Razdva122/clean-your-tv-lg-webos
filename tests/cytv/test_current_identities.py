@@ -189,7 +189,7 @@ class CurrentIdentities(unittest.TestCase):
                          list(unified_no_root.CONFLICTS))
 
     def test_only_matching_build_can_mutate_historical_apps(self):
-        installer = Mock()
+        installer = Mock(tv_info={})
         for app in unified_no_root.HISTORICAL:
             installer.installed_apps.return_value = [{'id':app}]
             for command in ('uninstall', 'install', 'enable-system-updates', 'restore'):

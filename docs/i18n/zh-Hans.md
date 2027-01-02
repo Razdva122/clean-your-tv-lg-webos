@@ -20,6 +20,8 @@ CYTV No-root Setup 需要 webOS 4.0 或更高版本。若系统版本较低，�
 
 如果 Setup 无法检查旧版 Helper 的状态，请确认它已停止运行，然后选择 **Check again**。
 
+如果 **CYTV Root Setup** 在初次检查时显示“**Homebrew 拒绝访问**”，说明软件包尚未开始安装。在 webOS 11 或更高版本上，如有需要，请将 Homebrew Channel 更新至 0.8.0 或更高版本。在 Root Setup 中选择**检查状态**。如果仍无法访问，请使用电脑或 Android 版安装程序。
+
 如果 **CYTV Root Setup** 中的安装中断，请重新打开该应用并选择 **检查状态**。如果出现 **继续原操作**，请选择该选项，不要重新安装。
 
 <a id="选择版本"></a>
@@ -347,5 +349,6 @@ Developer Mode 的 No-root 提供自动续期；请继续检查官方计时器�
 - 如果安装时显示 **Root（实验性）**，请跳过电视端更新，也不要设置 System Updater。要更换版本，需从电脑重新安装 Root。只有在接受清除 CYTV 设置的情况下，才确认 **重新安装 Root？**
 - 标准版 Root 用户请先查看更新列表。只有列表中包含 **Home 控制运行时** 且 **全部更新** 按钮可用时，才点击该按钮。
 - 旧版独立的 **Root Updater** 只能更新 Home。要完整更新标准版 Root，请[先设置 System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer)，再选择 **从这台电脑更新 Root**。
+- 在当前安装程序中选择已保存的 Root 连接。要保留设置，请选择更新，不要重新安装。仅当卸载尚未开始且您希望保留 Home 时，才确认取消卸载请求。
 
 如果不确定安装类型、更新不可用或恢复尚未完成，请先停止操作。在电脑上选择 **维护 → 检查电视状态**，使用已保存的连接。

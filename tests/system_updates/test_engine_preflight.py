@@ -58,6 +58,8 @@ class EnginePreflightTests(unittest.TestCase):
         two = {'name': 'system-bootstrap-v2.json'}
         self.assertEqual(check.published_generation({'assets': [one]}), 1)
         self.assertEqual(check.published_generation({'assets': [two]}), 2)
+        marker = {'name': 'original-bootstrap-manifest.json'}
+        self.assertEqual(check.published_generation({'assets': [two, marker, one]}), 2)
         for assets in ([], [one, two], [two, two], [{'name': 'system-bootstrap-v3.json'}]):
             with self.assertRaises(ValueError):
                 check.published_generation({'assets': assets})

@@ -244,13 +244,74 @@ class MigrationSafety(unittest.TestCase):
             self.assertIn('migration-tree', invalid.stderr)
 
 
+class MigrationMetadata(unittest.TestCase):
+    def test_cleanup_still_requires_exact_location(self):
+        from cytv.no_root_cleanup import _exact_developer_app
+
+        installer = Mock()
+        info = {'id': ids.HOME}
+        installer.remote.luna.return_value = {'returnValue': True, 'appInfo': info}
+        self.assertFalse(_exact_developer_app(installer, ids.HOME))
+        info['folderPath'] = '/media/developer/apps/usr/palm/applications/' + ids.HOME
+        self.assertTrue(_exact_developer_app(installer, ids.HOME))
+        info['folderPath'] += '.other'
+        with self.assertRaises(UserError) as failure:
+            _exact_developer_app(installer, ids.HOME)
+        self.assertEqual(failure.exception.reason_code, 'cleanup-check-failed')
+
+    def test_refusal_identifies_component_and_check_without_starting_migration(self):
+        from cytv import diagnostics
+        from cytv.errors import TVRejected
+
+        store = Mock(diagnostic_pending=None, root=Path(self.enterContext(tempfile.TemporaryDirectory())))
+        self.enterContext(patch.multiple('cytv.operations', HOME=ids.HOME, HELPER=ids.HELPER))
+        for app, component in zip(migration.PAIR, ('home', 'helper')):
+            for cause, reply in (
+                ('rejected', TVRejected('PRIVATE')),
+                ('invalid', ValueError('PRIVATE')),
+                ('timeout', UserError('PRIVATE', reason_code='operation-timeout')),
+                ('unconfirmed', UserError('TV command ended without a confirmed result. Run cytv status.')),
+                ('incomplete', {'returnValue': True, 'appInfo': {'id': app}}),
+                ('location', {'returnValue': True, 'appInfo': {'id': app, 'folderPath': 'PRIVATE'}}),
+                ('manifest', None),
+            ):
+                with self.subTest(component=component, cause=cause), patch.object(migration, 'start') as start:
+                    installer = Mock(profile={'edition': 'no-root'})
+                    installer.installed_apps.return_value = [{'id': a} for a in migration.PAIR]
+
+                    def lookup(uri, params, timeout):
+                        current = params['id']
+                        if current == app and reply is not None:
+                            if isinstance(reply, Exception):
+                                raise reply
+                            return reply
+                        return {'returnValue': True, 'appInfo': {
+                            'id': current, 'folderPath': '/media/developer/apps/usr/palm/applications/' + current}}
+
+                    installer.remote.luna.side_effect = lookup
+                    installer.remote.run.side_effect = [
+                        json.dumps({'id': 'PRIVATE' if a == app else a}) for a in migration.PAIR]
+                    ask = Mock()
+                    with self.assertRaises(UserError) as failure:
+                        migration.assisted(installer, 'pin', ask, Mock())
+                    path = diagnostics.create_report(store, 'install', installer.profile,
+                                                     'install-packages', failure.exception)
+                    report = json.loads(path.read_bytes())
+                    self.assertEqual(report['reason_code'], f'migration-{component}-{cause}')
+                    self.assertNotIn('PRIVATE', json.dumps(report))
+                    self.assertEqual(installer.remote.run.call_count,
+                                     migration.PAIR.index(app) + int(cause == 'manifest'))
+                    ask.assert_not_called()
+                    start.assert_not_called()
+
+
 class GuidedMigration(unittest.TestCase):
     def setUp(self):
         self.i = Mock(profile={'edition':'no-root'})
         self.i.installed_apps.return_value = [dict(id=a) for a in migration.PAIR]
         self.infos = {a:dict(id=a,cytvPairOTA=1,cytvTwoPackage=True,resolution='1920x1080',version=v)
                       for a,v in zip(migration.PAIR,migration.HBC_VERSIONS)}
-        self.enterContext(patch('cytv.single_tile_setup.app_metadata',side_effect=lambda _,a:self.infos[a]))
+        self.enterContext(patch('cytv.single_tile_setup.app_metadata',side_effect=lambda _,a,*,migration:self.infos[a]))
         self.pin = self.enterContext(patch.object(migration,'saved_connection',return_value=(self.i.profile,'pin')))
         self.start = self.enterContext(patch.object(migration,'start',return_value=True))
 

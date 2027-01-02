@@ -12,6 +12,38 @@ four Root packages and separate System Updater generations. The private
 catalog reference provides the independent Homebrew comparison. A verified
 local build does not establish a signed update or rollback path.
 
+## Original desktop System updates
+
+The compatibility path keeps the original package IDs, controller and browser
+origin. It does not import pairing keys or install a second Home. For standard
+Root, the desktop verifies the exclusive original package set, original SSH
+profile, idle installer and supervisor baseline. The existing supervisor
+owns profile capture handoff, signed update, rollback and Home resumption.
+A separate bundled original-ID supervisor supports one-time preparation.
+
+Only an explicit interactive confirmation may retire a pristine local removal
+request. The installer records it separately from completed removal evidence.
+Inherited operations, uploaded cleanup support, changed receipts, mixed
+identities, native Home and Beta remain blocked. Never use a diagnostic
+summary as authority to change the device.
+
+A full candidate builds the original desktop packages separately. Assembly
+stores their verified subset under `build/original-system/` in the Root
+archive. Trusted release tools regenerate both catalogs independently.
+The original catalog uses separate infrastructure filenames and its own
+engine, bootstrap signature and four signed product feeds. New desktop
+IDs must never consume the old baseline. Existing same-ID managed No-root
+installations need a compatible provisioned System Updater. One-time setup
+requires the original Home, Helper and Updater, an exact Root SSH transport
+marker and the saved pinned connection. Developer Mode
+alone and old standalone Homebrew packages do not gain that authority.
+
+Before shipping, verify the pinned upgrade on the correct original installation,
+profile and layout readback, rollback and forward update, lost connection,
+Home, Back, emergency release and restart. Keep the original-ID results
+separate from clean product acceptance. The archive test accepts
+`CYTV_CLEAN_PAYLOAD` and `CYTV_ORIGINAL_PAYLOAD` for offline reconstruction.
+
 ## Private clean builds
 
 Use a separate empty output directory per build. Follow the [build prerequisites](../BUILD.md).

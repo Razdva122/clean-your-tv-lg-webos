@@ -20,6 +20,8 @@ Fehlt von den drei Komponenten nur Overlay und bietet Setup die Installation an,
 
 Falls Setup den Status des bisherigen Helpers nicht prüfen kann, vergewissern Sie sich, dass er gestoppt ist, und wählen Sie **Check again**.
 
+Zeigt **CYTV Root Setup** bei der ersten Prüfung „**Homebrew-Zugriff verweigert**“ an, hat die Paketinstallation noch nicht begonnen. Aktualisieren Sie unter webOS 11 oder neuer bei Bedarf Homebrew Channel auf Version 0.8.0 oder neuer. Wählen Sie in Root Setup die Option **Status überprüfen**. Wird der Zugriff weiterhin verweigert, verwenden Sie das Installationsprogramm für Computer oder Android.
+
 Wenn die Installation in **CYTV Root Setup** abbricht, öffnen Sie die App erneut und wählen Sie **Status überprüfen**. Wählen Sie **Ursprünglichen Vorgang fortsetzen**, falls diese Option erscheint, statt die Installation neu zu starten.
 
 <a id="edition-wählen"></a>
@@ -347,5 +349,6 @@ Wenn ein selbstaktualisierender System Updater eingerichtet ist, nutzen Sie **So
 - Wenn der Installer **Root (experimentell)** angezeigt hat, überspringen Sie TV-Updates und die Einrichtung des System Updaters. Eine neue Version lässt sich nur über eine Neuinstallation vom Computer aus einspielen. Bestätigen Sie **Root neu installieren?** nur, wenn Sie Ihre CYTV-Einstellungen löschen möchten.
 - Bei der Standardinstallation von Root wählen Sie **Alles aktualisieren** nur, wenn die Schaltfläche aktiv ist und die Liste den Eintrag **Home-Steuerungsumgebung** enthält.
 - Der ältere eigenständige **Root-Updater** aktualisiert nur Home. Für ein vollständiges Update der Standardinstallation [richten Sie zuerst den System Updater ein](../UPDATES.md#update-an-older-root-installation-from-a-computer) und wählen dann **Root von diesem Computer aktualisieren**.
+- Verwende im aktuellen Installationsprogramm die gespeicherte Root-Verbindung. Wähle das Update statt einer Neuinstallation, um deine Einstellungen zu behalten. Brich eine noch nicht begonnene Deinstallation nur ab, wenn du Home behalten möchtest.
 
 Bei unklarer Installationsart, fehlendem Update oder ausstehender Wiederherstellung halten Sie an. Wählen Sie am Computer mit der gespeicherten Verbindung **Wartung → TV-Status prüfen**.

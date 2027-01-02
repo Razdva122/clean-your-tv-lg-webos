@@ -5,6 +5,54 @@ rooted TVs. It does not repair older retained supervisors, switch edition on roo
 detection, or implement on-TV Developer Mode installation. Product release
 numbering remains the release coordinator's choice.
 
+## Homebrew Root reader transition
+
+This is a maintainer test procedure pending an end-to-end upgrade and
+rollback on a TV with the original installation. The permanent 2.0.4 reader
+validates all release manifests before downloading an engine. It rejects
+protocol 4, including the signed offer that would supply 2.0.5. Retrying
+**Update all** alone cannot update this reader.
+
+The one-time tool targets generation 2 Root from Homebrew Setup 1.0.7
+(v1.40.0, Root 0.34.3) with its original local snapshot, no prior engine
+activation or update transaction, Home Chooser and an existing trusted
+Root SSH profile in the desktop installer. The local snapshot uses the
+sentinel `v0.0.0`. Both installed components must match the captured cache.
+Desktop native, C1, No-root and other snapshots are outside this procedure.
+
+1. Select **LG Home** in Home Chooser. Leave it selected until the update
+   and health checks finish. Close Setup and any update or recovery session.
+2. On the computer, save [Setup 1.0.7](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/v1.40.0/click.cytv.installer_1.0.7_all.ipk)
+   and [Setup 1.0.8](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/v1.41.0/click.cytv.installer_1.0.8_all.ipk)
+   in one directory with their original filenames. Do not install either
+   package. Use the console installer from this change or
+   substitute `python -m cytv` for `cytv` in the source environment.
+   Verify the files offline with
+   `cytv upgrade-root-reader --packages DIRECTORY --verify-packages`.
+   Then check the TV with
+   `cytv upgrade-root-reader --host TV_IP --packages DIRECTORY`.
+   Without `--apply`, this command does not replace the reader.
+3. Only for `eligible`, repeat with `--apply`. The tool checks both package
+   hashes, identical System IPK bytes and the signed offer. It retains the
+   original bundle and integrity records in `reader-204.origin` in the
+   private System Updater state. It replaces six reader files and commits
+   the new bundle and integrity records last. Home, credentials, profiles,
+   signing keys and rollback caches are left in place.
+4. After interruption, repeat the check. For `resume`, repeat with
+   `--apply` to finish the verified sequence. For `current` the reader
+   already matches. Repeating `--apply` before starting OTA also rechecks
+   the signed offer. On refusal retain every record and investigate.
+5. After the reader and offer are confirmed, open Clean Your TV and use
+   **System Update** for the verified offer. The tool accepts v1.41.0
+   or a v1.41.1 host patch only with the same signed engine, HD and FHD
+   Home packages and Root infrastructure. Verify Home, Overlay, profile retention
+   and recovery separately. The tool never starts the product update.
+
+The optional `--rehearse` mode uses a temporary TV directory. It checks
+reader replacement, signed engine staging and component downloads for
+the TV resolution. It does not test the installed state, activation or
+rollback.
+
 ## Root Home during initial registration
 
 The first supervisor setup holds the product mutex while registering services.

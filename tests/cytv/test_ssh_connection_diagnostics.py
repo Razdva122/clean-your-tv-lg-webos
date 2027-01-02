@@ -26,6 +26,37 @@ class SSHConnectionDiagnosticsTests(unittest.TestCase):
         self.assertNotIn('192.0.2.55', text)
         return json.loads(text)
 
+    def test_root_recovery_detects_previous_generation_after_ssh(self):
+        from cytv import package_identity as ids
+        self.store.save(self.profile)
+        pending = self.store.request_clean_removal(self.profile)
+        remote = Mock()
+        remote.luna.return_value = {'apps': [
+            {'id': 'com.cleanyourtv.root.preview', 'version': '1.2.3'},
+            {'id': 'com.cleanyourtv.root.updater', 'version': 'PRIVATE'},
+            {'id': 'PRIVATE', 'version': '8.8.8'}]}
+        lines = []
+        with (patch('cytv.cli.package.ROOT_APP', ids.ROOT_HOME),
+              patch('cytv.cli.package.verify_payload', return_value={'canonical_root': True, 'files': {}})):
+            code = cli.main(['recover', '--host', self.profile['host'], '--edition', 'root',
+                             '--data-dir', self.tmp.name, '--language', 'en'],
+                            connect=Mock(return_value=remote), write=lines.append, ask=lambda _: 'n')
+        self.assertEqual(code, 2, lines)
+        report = json.loads(next(Path(self.tmp.name).glob('reports/*.json')).read_text())
+        self.assertEqual(report['last_passed_check'], 'ssh', lines)
+        self.assertEqual(report['phase'], 'inspect-tv', lines)
+        self.assertEqual(report['reason_code'], 'previous-generation-conflict')
+        self.assertNotIn('connection', report)
+        title = diagnostics.issue_draft(report)['title']
+        self.assertIn('previous generation conflict', title)
+        self.assertIn('earlier generation', ' '.join(lines))
+        self.assertNotIn('ssh', title.lower())
+        self.assertIn('Save the diagnostic report', ' '.join(' '.join(lines).split()))
+        self.assertEqual(report['tv']['previous_components'], {'root': '1.2.3', 'root_updater': 'unknown'})
+        self.assertNotIn('PRIVATE', json.dumps(report))
+        self.assertNotIn('com.cleanyourtv.root.preview', json.dumps(report))
+        self.assertEqual(self.store.pending(self.profile), dict(pending, connection_pending=False))
+
     def test_bad_saved_developer_key_stops_cleanup_without_network_retry(self):
         import paramiko
         profile = state.target('192.0.2.55', 'no-root')

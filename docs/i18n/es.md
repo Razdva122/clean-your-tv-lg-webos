@@ -20,6 +20,8 @@ Si de los tres componentes solo falta Overlay y Setup ofrece instalarlo, instál
 
 Si Setup no puede comprobar el estado del Helper anterior, asegúrate de que esté detenido y selecciona **Check again**.
 
+Si **CYTV Root Setup** muestra «**Acceso a Homebrew denegado**» en la comprobación inicial, la instalación de los paquetes aún no ha comenzado. En webOS 11 o posterior, actualiza Homebrew Channel a la versión 0.8.0 o posterior si es necesario. En Root Setup, selecciona **Consultar estado**. Si se sigue denegando el acceso, usa el instalador para ordenador o Android.
+
 Si se interrumpe la instalación en **CYTV Root Setup**, vuelve a abrir la aplicación y selecciona **Consultar estado**. Si aparece **Continuar operación original**, selecciona esa opción en lugar de empezar de nuevo.
 
 <a id="elegir-edición"></a>
@@ -347,5 +349,6 @@ Si está configurado System Updater con actualización propia, usa **Actualizaci
 - Si el instalador mostraba **Root (experimental)**, omite las actualizaciones desde el televisor y la configuración de System Updater. Para cambiar de versión hay que reinstalar desde el ordenador. Confirma **¿Reinstalar Root?** solo si aceptas perder los ajustes de CYTV.
 - En una instalación estándar de Root, usa **Actualizar todo** solo si el botón está activo y la lista incluye **Entorno de control de Home**.
 - El antiguo **Actualizador Root** independiente solo actualiza Home. Para actualizar toda la instalación estándar de Root, [configura primero System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer) y después elige **Actualizar Root desde este equipo**.
+- Usa la conexión Root guardada en el instalador actual. Para conservar los ajustes, elige actualizar en vez de reinstalar. Cancela la solicitud de desinstalación pendiente solo si quieres conservar Home.
 
 Si no sabes qué instalación tienes, no hay una actualización disponible o hay una recuperación pendiente, detente. En el ordenador, elige **Mantenimiento → Ver estado del televisor** y usa la conexión guardada.

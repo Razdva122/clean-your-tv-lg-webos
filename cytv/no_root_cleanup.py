@@ -1000,25 +1000,36 @@ def _check_access(value, defer_packages=False, *, action='inventory', guard=Fals
         raise error
 
 
-def _exact_developer_app(installer, app):
+def _developer_app_status(installer, app):
     uri = 'com.webos.applicationManager/getAppInfo'
     try:
         result = installer.remote.luna(uri, {'id': app}, timeout=5)
-    except (TVRejected, ValueError):
-        return False
+    except TVRejected:
+        return 'rejected'
+    except ValueError:
+        return 'invalid'
     except UserError as error:
-        if error.reason_code == 'operation-timeout' or str(error) == 'TV command ended without a confirmed result. Run cytv status.':
-            return False
+        if error.reason_code == 'operation-timeout':
+            return 'timeout'
+        if str(error) == 'TV command ended without a confirmed result. Run cytv status.':
+            return 'unconfirmed'
         raise
     info = result.get('appInfo') if isinstance(result, dict) and result.get('returnValue') is True else None
     if not isinstance(info, dict) or not isinstance(info.get('id'), str) or not isinstance(info.get('folderPath'), str):
-        return False
+        return 'incomplete'
     if (result.get('appId', app) != app or info.get('id') != app or
             info.get('folderPath') not in (f'/media/developer/apps/usr/palm/applications/{app}',
                                            f'/media/developer/apps/usr/palm/applications/{app}/')):
+        return 'location'
+    return 'verified'
+
+
+def _exact_developer_app(installer, app):
+    status = _developer_app_status(installer, app)
+    if status == 'location':
         raise UserError('The TV returned a different application location. Recovery data was kept.',
                         reason_code='cleanup-check-failed')
-    return True
+    return status == 'verified'
 
 
 def verify_retained_pair(installer, pair, removals, result, *, pending=None, removal=None):

@@ -603,6 +603,7 @@ def _prepare_payload(payload, work, versions, *, single_tile=False, fresh_pair=N
             raise ValueError('Fresh pair requires the isolated Desktop build')
         shutil.copytree(fresh_pair, payload / 'unified-no-root')
         shutil.copytree(fresh_pair.parent / 'beta-removal', payload / 'beta-removal')
+        shutil.copytree(fresh_pair.parent / 'original-updater', payload / 'original-updater')
         launcher = no_root_home_sources()[0]
         (payload / 'fallback.png').write_bytes(launcher['brand-v2-icon.png'])
     from scripts.chinese_fonts import with_fonts
@@ -796,12 +797,14 @@ def build_host(payload, desktop):
                     '--name', 'cytv', *(['--icon', str(ROOT / 'assets/icons/installer.ico')] if os.name == 'nt' else []),
                     '--paths', str(ROOT), '--add-data', str(payload) + os.pathsep + 'payload',
                     '--add-data', str(trusted) + os.pathsep + 'cytv/tv',
+                    '--add-data', str(ROOT / 'cytv/root_ota_reader.py') + os.pathsep + 'cytv',
                     '--workpath', str(ROOT / 'build/cytv/freeze'), '--specpath', str(ROOT / 'build/cytv'),
                     '--distpath', str(ROOT / 'dist'), str(ROOT / 'cytv/__main__.py')], cwd=ROOT, env=environment, check=True)
     executable = ROOT / 'dist' / ('cytv.exe' if os.name == 'nt' else 'cytv')
     subprocess.run([str(executable), '--version'], check=True)
     subprocess.run([str(executable), '--check-payload'], check=True)
     subprocess.run([str(executable), '--check-runtime'], check=True)
+    subprocess.run([str(executable), 'upgrade-root-reader', '--help'], check=True)
     print('Built:', executable)
     if desktop:
         from desktop_packaging import build_desktop

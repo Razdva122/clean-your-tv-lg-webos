@@ -669,6 +669,15 @@ function verifyCleanRelease(build, assets, read, key, bootstrapKey) {
     !equal(JSON.parse(load('system-manifests.json')), releases)
   )
     throw Error('clean-system-catalog-mismatch');
+  if (build.original_engine)
+    require('./original-system.cjs').verify(
+      build,
+      load,
+      key,
+      bootstrapKey,
+      require('../system-updater/original-policy'),
+      notes
+    );
   if (!equal([...names.keys()].sort(), [...expected].sort()))
     throw Error('clean-release-inventory-mismatch');
 }

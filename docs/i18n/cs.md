@@ -20,6 +20,8 @@ Pokud ze tří součástí chybí pouze Overlay a Setup nabízí jeho instalaci,
 
 Pokud Setup nemůže ověřit stav předchozího Helperu, ujistěte se, že je zastavený, a vyberte **Check again**.
 
+Pokud se při úvodní kontrole v **CYTV Root Setup** zobrazí zpráva „**Přístup k Homebrew byl odepřen**“, instalace balíčků ještě nezačala. Ve webOS 11 nebo novějším podle potřeby aktualizujte Homebrew Channel na verzi 0.8.0 nebo novější. V Root Setup vyberte **Zkontrolovat stav**. Pokud je přístup stále odepřen, použijte instalátor pro počítač nebo Android.
+
 Pokud se instalace v **CYTV Root Setup** přeruší, otevřete znovu instalační aplikaci a vyberte **Zkontrolovat stav**. Pokud se zobrazí možnost **Pokračovat v původní operaci**, vyberte ji místo nové instalace.
 
 ## 2. Připravte televizor
@@ -323,5 +325,6 @@ Pokud je nastaven System Updater s vlastní aktualizací, použijte **Aktualizac
 - Pokud instalátor zobrazil **Root (experimentální)**, přeskočte aktualizace z televizoru i nastavení nástroje System Updater. Pro přechod na novou verzi je třeba Root přeinstalovat z počítače. Volbu **Přeinstalovat Root?** potvrďte pouze v případě, že souhlasíte se smazáním nastavení CYTV.
 - U standardní instalace Root zvolte **Aktualizovat vše** pouze tehdy, když je tlačítko aktivní a v seznamu je položka **Běhové prostředí ovládání Home**.
 - Starší samostatný **Root Updater** aktualizuje pouze Home. Pro úplnou aktualizaci standardní instalace Root [nejprve nastavte System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer) a poté zvolte **Aktualizovat Root z tohoto počítače**.
+- V aktuálním instalačním programu použijte uložené připojení Root. Chcete-li zachovat nastavení, zvolte aktualizaci místo přeinstalace. Čekající žádost o odebrání zrušte pouze tehdy, chcete-li zachovat Home.
 
 Pokud si nejste jisti typem instalace, aktualizace není dostupná nebo čekáte na dokončení obnovy, nepokračujte. Na počítači zvolte **Údržba → Zkontrolovat stav televizoru** a použijte uložené připojení.

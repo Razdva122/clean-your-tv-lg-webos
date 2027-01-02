@@ -354,19 +354,48 @@ class ContextTests(unittest.TestCase):
     def test_no_root_install_conflict_survives_report_and_issue_draft(self):
         from cytv import unified_no_root
 
-        installer = MagicMock(profile=self.profile, store=self.store)
+        ids = unified_no_root.ids
+        installer = MagicMock(profile=self.profile, store=self.store, tv_info={})
         installer.installed_apps.return_value = [
-            {'id': 'private.unrelated.app'}, {'id': unified_no_root.ids.HOME}]
+            {'id': 'private.unrelated.app', 'version': '8.8.8'},
+            {'id': ids.HOME, 'version': '1.31.0', 'title': 'PRIVATE'},
+            {'id': ids.HELPER, 'version': '0.12.0-PRIVATE'},
+            {'id': ids.HOME_OVERLAY}]
         with self.assertRaises(UserError) as caught:
             unified_no_root.install(installer, None, None, True)
         self.assertIn('Check TV status', str(caught.exception))
-        report = self.report('install', 'install-packages', caught.exception)
+        report = self.report('install', 'install-packages', caught.exception, tv_info=installer.tv_info)
         self.assertEqual(report['reason_code'], 'existing-installation')
+        self.assertEqual(report['tv']['conflicting_components'],
+                         {'home': '1.31.0', 'helper': 'unknown', 'overlay': 'unknown'})
         draft = diagnostics.issue_draft(report)
         self.assertIn('existing-installation', draft['body'])
-        self.assertNotIn('private.unrelated.app', json.dumps([report, draft]))
+        for private in ('private.unrelated.app', '8.8.8', 'PRIVATE', *unified_no_root.TRIPLE):
+            self.assertNotIn(private, json.dumps([installer.tv_info, report, draft]))
+        installer.installed_apps.assert_called_once_with()
         installer.verify_absent.assert_not_called()
         installer.preflight.assert_not_called()
+
+    def test_duplicate_home_is_not_a_repair_or_a_verified_version(self):
+        from cytv import unified_no_root
+
+        installer = MagicMock(profile=self.profile, store=self.store, tv_info={})
+        installer.installed_apps.return_value = [
+            {'id': unified_no_root.ids.HOME, 'version': '1.30.0'},
+            {'id': unified_no_root.ids.HOME, 'version': '1.31.0'},
+            {'id': unified_no_root.ids.HELPER, 'version': '0.12.0'}]
+        with self.assertRaises(UserError):
+            unified_no_root.require_clean(installer)
+        self.assertEqual(installer.tv_info['conflicting_components'],
+                         {'home': 'unknown', 'helper': '0.12.0'})
+        installer.installed_apps.assert_called_once_with()
+
+    def test_conflict_export_revalidates_roles_and_versions(self):
+        for invalid in ('192.0.2.55', '1.2.3\n', '１.２.３', '123456.2.3', '1.2', ['PRIVATE'], None):
+            with self.subTest(invalid=invalid):
+                info = {'conflicting_components': {'root': invalid, 'PRIVATE': '9.9.9'}}
+                self.assertEqual(diagnostics.context.tv_summary(info),
+                                 {'conflicting_components': {'root': 'unknown'}})
 
     def test_removal_report_retains_unverified_controls_reason(self):
         self.store.request_clean_removal(self.profile)

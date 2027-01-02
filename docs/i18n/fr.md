@@ -20,6 +20,8 @@ Si seul Overlay manque parmi les trois composants et que Setup propose de l’in
 
 Si Setup ne peut pas vérifier l’état de l’ancien Helper, assurez-vous qu’il est arrêté et sélectionnez **Check again**.
 
+Si **CYTV Root Setup** affiche « **Accès Homebrew refusé** » lors de la vérification initiale, l’installation des paquets n’a pas encore commencé. Sous webOS 11 ou version ultérieure, mettez si nécessaire Homebrew Channel à jour vers la version 0.8.0 ou ultérieure. Dans Root Setup, sélectionnez **Vérifier l’état**. Si l’accès reste refusé, utilisez l’installateur pour ordinateur ou Android.
+
 Si l’installation dans **CYTV Root Setup** est interrompue, rouvrez l’application et sélectionnez **Vérifier l’état**. Si l’option **Continuer l’opération initiale** apparaît, sélectionnez-la au lieu de recommencer.
 
 <a id="choisir-une-édition"></a>
@@ -347,5 +349,6 @@ Si un System Updater capable de se mettre à jour est configuré, utilisez **Mis
 - Si le programme d’installation affichait **Root (expérimental)**, ignorez les mises à jour sur le téléviseur et la configuration de System Updater. Pour changer de version, il faut réinstaller Root depuis l’ordinateur. Ne confirmez **Réinstaller Root ?** que si vous acceptez de perdre vos réglages CYTV.
 - Pour une installation standard de Root, choisissez **Tout mettre à jour** uniquement si le bouton est actif et si la liste comprend **Environnement de contrôle de Home**.
 - L’ancien outil autonome **Mise à jour Root** met à jour uniquement Home. Pour mettre à jour toute l’installation standard de Root, [configurez d’abord System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer) puis choisissez **Mettre à jour Root depuis cet ordinateur**.
+- Utilisez la connexion Root enregistrée dans le programme d’installation actuel. Choisissez la mise à jour plutôt que la réinstallation pour conserver vos réglages. Annulez la demande de suppression en attente uniquement si vous souhaitez garder Home.
 
 En cas de doute sur le type d’installation, de mise à jour indisponible ou de récupération en attente, arrêtez-vous. Sur l’ordinateur, choisissez **Maintenance → Vérifier l’état du téléviseur** et utilisez la connexion enregistrée.

@@ -220,6 +220,17 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
               );
               return;
             }
+            if (uri === 'luna://com.webos.applicationManager/getAppInfo') {
+              window.versionQueries = (window.versionQueries || []).concat([
+                JSON.parse(raw)
+              ]);
+              this.onservicecallback(
+                JSON.stringify(
+                  window.model.channelReply || { returnValue: false }
+                )
+              );
+              return;
+            }
             const command = JSON.parse(raw).command;
             window.calls.push(command);
             if (command.includes(' inspect-progress ')) {
@@ -1745,7 +1756,20 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     assert.equal(runtimeReport.reason_code, 'runtime_unconfirmed');
     await f.context.close();
     for (const savedOperation of [false, true]) {
-      f = await fixture({ execDenied: true, savedOperation });
+      f = await fixture({
+        execDenied: true,
+        savedOperation,
+        channelReply: savedOperation
+          ? { returnValue: false }
+          : {
+              returnValue: true,
+              appInfo: {
+                id: 'org.webosbrew.hbchannel',
+                version: '0.7.3',
+                title: 'private-title'
+              }
+            }
+      });
       p = f.page;
       await p.waitForSelector('[data-screen="homebrew-access"]');
       assert((await p.locator('#content').textContent()).includes('0.8.0'));
@@ -1775,6 +1799,20 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
         'save-report',
         'the first recovery action after retry is reachable with the remote'
       );
+      assert.equal(await p.evaluate(() => window.versionQueries), undefined);
+      await p.locator('#save-report').click();
+      const saved = await p.locator('#diagnostic-json').textContent();
+      const report = JSON.parse(saved);
+      assert.equal(report.reason_code, 'homebrew_exec_denied');
+      assert.equal(
+        report.homebrew.versions.homebrew,
+        savedOperation ? undefined : '0.7.3'
+      );
+      assert(!saved.includes('private-title'));
+      assert.deepEqual(await p.evaluate(() => window.versionQueries), [
+        { id: 'org.webosbrew.hbchannel' }
+      ]);
+      await p.locator('#back').click();
       await p.locator('#refresh').click();
       assert(
         (await p.evaluate(() => calls)).every((c) =>

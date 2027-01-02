@@ -5,12 +5,12 @@
 <!-- release:components -->
 | Component | Stable version |
 | --- | --- |
-| cytv installer | 0.35.0 |
+| cytv installer | 0.35.1 |
 | Home | 1.31.0 |
 | Home Helper | 0.12.0 |
 | Root edition | 0.35.0 |
 | Both edition Updaters | 0.6.23 |
-| Android installer / versionCode | 0.32.0 / 71 |
+| Android installer / versionCode | 0.32.1 / 72 |
 <!-- /release:components -->
 
 ## Historical System Updater versions

@@ -44,6 +44,15 @@ on your computer with the saved connection. Keep your recovery data and follow
 any [recovery instructions](RECOVERY.md). Do not reinstall or install an
 individual IPK just because an update is missing.
 
+### Homebrew Root with Home Chooser
+
+If you installed Root 0.34.3 with Homebrew Setup 1.0.7 and have never
+updated it, the original reader cannot process the new signed offer.
+Updating Setup in Homebrew Channel leaves that reader unchanged. Keep your
+installed packages and recovery data. The [one-time reader upgrade](development/SYSTEM-SELF-UPDATE.md#homebrew-root-reader-transition)
+is for maintainer testing until upgrade and rollback are verified. It does
+not apply to Desktop Root, C1 or No-root.
+
 ### Experimental Root
 
 The installer sets up Home and its recovery tools without either updater.
@@ -58,9 +67,31 @@ restores LG Home and removes Clean Your TV. The installer must verify removal
 before installing the bundled Root version. If it cannot, follow the recovery
 prompt and keep the saved connection.
 
+## Keep an older managed No-root installation
+
+If Home, Helper and the original updater were installed together with Root SSH,
+select the saved **No-root** connection with **Root SSH**. When System Updater
+is missing, choose **Maintenance → Advanced → Enable updates for all TV
+components (root required)**. After preparation, open **Software updates →
+Open update center → Update all** on the TV. Keep the existing apps installed.
+This route requires a compatible signed offer. It is unavailable with Developer
+Mode alone, an incomplete set or an earlier standalone Homebrew pair.
+
 ## Update an older Root installation from a computer
 
 This procedure requires System Profile and Node.js 8+ on the TV.
+
+For older desktop Root packages, the current installer can use the original
+signed System channel once a matching release is available. The TV keeps its
+Home identity and local storage. The updater captures the launcher profile,
+including language, layout and tile order, before it applies the release.
+No older computer installer or manual IPK installation is required.
+
+If you requested removal but it never started, the installer may offer to
+cancel that request. Confirm only to keep the installation. A started removal
+or another unfinished operation needs recovery first. Do not delete the
+saved operation or choose reinstallation to get an update.
+
 In cytv, open **Maintenance → Advanced → Update Root from this computer** and
 select your saved Root connection **only after System Updater is ready**.
 The computer asks that updater on the TV to install a signed release.

@@ -375,8 +375,8 @@ volume/pointer, standby/wake and cold boot. Both editions use three short Home p
 ## Shared Root operations
 
 Root installation and complete removal in the published installer use the shared
-on-TV coordinator. The separate CYTV Installer client for Homebrew remains
-[unreleased](../homebrew/README.md); its source uses the same coordinator. The normal cytv platform/edition choices,
+on-TV coordinator. [CYTV Root Setup for Homebrew](../homebrew/README.md)
+uses the same coordinator. The normal cytv platform/edition choices,
 SSH trust and No-root flow remain. A current verified product can be inspected,
 restored and removed across either client without reinstalling or resetting its
 profile. Older or uncertain infrastructure is not silently migrated.
@@ -472,6 +472,17 @@ Node.js, root services or input compatibility. [Runtime details](OPTIONAL-PYTHON
 Status, doctor, restore and uninstall never download a new interpreter.
 
 <a id="candidate-root-system-updater-replacement"></a>
+
+## Homebrew Root OTA reader
+
+The console command `cytv upgrade-root-reader` is for maintainer testing
+on original Homebrew Root installations with Home Chooser. See the
+[reader transition procedure](development/SYSTEM-SELF-UPDATE.md#homebrew-root-reader-transition)
+for the two required Setup archives, installation checks and recovery steps.
+Use `cytv upgrade-root-reader --packages DIRECTORY --verify-packages` to
+validate both files without contacting a TV. The command never installs
+Home or starts an OTA update. Live migration and rollback still need
+verification on an eligible TV.
 
 ## Root System Updater replacement
 

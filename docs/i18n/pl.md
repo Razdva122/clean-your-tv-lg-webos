@@ -20,6 +20,8 @@ Jeśli z trzech składników brakuje tylko Overlay i Setup proponuje jego instal
 
 Jeśli Setup nie może sprawdzić stanu poprzedniego Helpera, upewnij się, że jest zatrzymany, i wybierz **Check again**.
 
+Jeśli podczas wstępnej kontroli w **CYTV Root Setup** pojawi się komunikat „**Odmowa dostępu do Homebrew**”, instalacja pakietów jeszcze się nie rozpoczęła. W systemie webOS 11 lub nowszym w razie potrzeby zaktualizuj Homebrew Channel do wersji 0.8.0 lub nowszej. W Root Setup wybierz **Sprawdź stan**. Jeśli nadal nie masz dostępu, użyj instalatora na komputer lub Androida.
+
 Jeśli instalacja w **CYTV Root Setup** zostanie przerwana, ponownie otwórz aplikację i wybierz **Sprawdź stan**. Jeśli pojawi się opcja **Kontynuuj pierwotną operację**, wybierz ją zamiast zaczynać od nowa.
 
 <a id="wybierz-edycję"></a>
@@ -348,5 +350,6 @@ Jeśli skonfigurowano System Updater z funkcją samodzielnej aktualizacji, użyj
 - Jeśli instalator wyświetlił **Root (eksperymentalny)**, pomiń aktualizacje z telewizora i konfigurację narzędzia System Updater. Aby zmienić wersję, zainstaluj Root ponownie z komputera. Potwierdź **Zainstalować Root ponownie?** tylko wtedy, gdy zgadzasz się na usunięcie ustawień CYTV.
 - W standardowej instalacji Root wybierz **Aktualizuj wszystko** tylko wtedy, gdy przycisk jest aktywny, a na liście widnieje **Środowisko sterowania Home**.
 - Starszy samodzielny **Aktualizator Root** aktualizuje tylko Home. Aby zaktualizować całą standardową instalację Root, [najpierw skonfiguruj System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer), a następnie wybierz **Zaktualizuj Root z tego komputera**.
+- W bieżącym instalatorze użyj zapisanego połączenia Root. Aby zachować ustawienia, wybierz aktualizację zamiast ponownej instalacji. Anuluj oczekujące usuwanie tylko wtedy, gdy chcesz zachować Home.
 
 Jeśli nie wiesz, jaki masz typ instalacji, aktualizacja jest niedostępna lub trwa odzyskiwanie, zatrzymaj się. Na komputerze wybierz **Konserwacja → Sprawdź stan telewizora** i użyj zapisanego połączenia.
