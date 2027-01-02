@@ -83,7 +83,7 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
 
 ```cytv-qa
 {
-  "source": "ec4db9872596ed63b0cd0a90497b606376a8c433",
+  "source": "302694cbdaa7128f77656a651a1c7cbaa5b4af51",
   "plan": {
     "P01": [
       "Check published package identities and authenticated Engine transition",
@@ -243,115 +243,115 @@ Removed the superseded pin. The guarded inputs changed in `scripts/sign-system-c
   "results": {
     "P01": [
       "passed",
-      "RC5 preflight below. Stable 1.40.0 ZIP and signed Engine verified against both candidate archives."
+      "RC6 preparation below. Authenticated stable Engine and both archives, baseline ZIP and IPKs."
     ],
     "P02": [
       "passed",
-      "RC5 preflight below. 17 reviewed catalog files and five packages. Independent reference matched Desktop and Setup."
+      "RC6 preparation below. Desktop, five IPKs, catalogs and independent reference."
     ],
     "P03": [
       "passed",
-      "RC5 preflight below. clean-root.py verified Root Setup, Overlay and recovery inventory."
+      "RC6 preparation below. Root Setup companion and recovery cache."
     ],
     "P04": [
       "passed",
-      "RC5 preflight below. Signed fixture, installation handoff, interruption, rollback and reinstall passed."
+      "RC6 preparation below. Signed workspace, reservation, rollback and reinstall at 75e180dd."
     ],
     "P05": [
       "passed",
-      "RC5 preflight below. Both resolutions passed triple OTA and pair migration with state restoration."
+      "RC6 preparation below. Pair migration and triple update, both resolutions."
     ],
     "P06": [
       "passed",
-      "RC5 preflight below. Protected README and four setup tests passed. Guarded changes require a rebuild. Unchanged Guardian coverage retained."
+      "RC6 preparation below. Protected README, inventory review and unchanged Guardian shutdown tests."
     ],
     "P07": [
-      "reused",
-      "Published baseline installed after verified removal, both profiles idle and LG routing confirmed"
+      "passed",
+      "RC6 preparation below. C3 readiness and original installation."
     ],
     "P08": [
-      "reused",
-      "RC4 preflight below. Verified mixed-pair files, explicit Start without a pairing prompt, stable network Home and Stop to LG"
+      "passed",
+      "RC6 preparation below. Changed Helper, Start, routing, synthetic Stop and stock Home."
     ],
     "P09": [
-      "reused",
-      "RC4 preflight below. Verified restored files, Start, network Home and clean compatibility record"
+      "passed",
+      "RC6 preparation below. Restore, original file comparison, routing and verify_baseline."
     ],
     "A01": [
-      "passed",
-      "RC5 offline audit below. All nine packages, receipt, reference, catalogs, provenance and four signed variants checked."
+      "blocked",
+      "RC6 final build unavailable. No final archive to authenticate."
     ],
     "A02": [
-      "passed",
-      "2027-01-02 RC5 Android upgrade below. Published code 70 to signed code 71, synthetic profile, preference, key and pending receipt retained. No replay."
+      "blocked",
+      "RC6 final build unavailable. Compare Android inputs with verified RC5 upgrade before scheduling."
     ],
     "A03": [
-      "passed",
-      "RC5 Windows and Linux installer host checks passed. Verified frozen payloads below."
+      "blocked",
+      "RC6 final build unavailable. Await final host results."
     ],
     "N01": [
-      "passed",
-      "RC5 C3 below. Verified signed upgrade from v1.40.0, complete files, retained pairing and Classic."
+      "blocked",
+      "RC6 final build unavailable. No signed No-root offer."
     ],
     "N02": [
-      "failed",
-      "Network Home replaced player. Synthetic Home preserved it. Settings and synthetic Stop and Start worked. False missing Overlay warning after boot. Physical input unavailable."
+      "blocked",
+      "RC6 final build unavailable. Needs signed N01 to verify restored Ribbon, no physical remote evidence."
     ],
     "N03": [
       "blocked",
-      "Two Active Standby attempts produced new boots. Same-boot LG preservation unverified. See uptime and layer evidence below."
+      "RC6 final build unavailable. Needs upgraded pair, previous wake produced a new boot."
     ],
     "N04": [
-      "failed",
-      "Original post-boot rollback refused on widened startup receipt. Supported Stop and one confirmed retry restored both original packages and routing. See RC5 recovery below."
+      "blocked",
+      "RC6 final build unavailable. Requires signed update and post-boot receipt before rollback."
     ],
     "N05": [
       "blocked",
-      "No verified Developer Mode target for this transition."
+      "RC6 final build unavailable. No Developer Mode test target."
     ],
     "N06": [
-      "passed",
-      "Signed macOS arm64 Restore and removal confirmed. Also verified #1408 automatic Overlay removal after a clean Root handoff, restart and idle profiles."
+      "blocked",
+      "RC6 final build unavailable. Needs final installer and changed Overlay."
     ],
     "R02": [
-      "passed",
-      "RC5 native install, network Home, Ribbon, Back, recovery-only settings, synthetic emergency, return to LG and verified removal. Separate R03 failed."
+      "blocked",
+      "RC6 final build unavailable. Requires native Root with new Guardian."
     ],
     "C3-ROOT-1189": [
-      "passed",
-      "Seven Clock only registrations and dismissals on C3 via SSAP, timing table below. Original mode restored."
+      "blocked",
+      "RC6 final build unavailable. Check Preview dependencies against RC5 before repeating."
     ],
     "R03": [
-      "failed",
-      "New boot after Active Standby. Emergency supervisor_error disabled interception. Stock LG confirmed, re-enabled in Settings. Physical Home and same-boot wake unverified."
+      "blocked",
+      "RC6 final build unavailable. New Guardian needed to assess unreadable lease after boot, no physical input."
     ],
     "R05": [
       "blocked",
-      "Initial cursor failed with TVCommandError before arming. No remote mains cycle."
+      "RC6 final build unavailable. No AC control, preliminary cursor now works."
     ],
     "R06": [
       "blocked",
-      "No C1 test device available."
+      "RC6 final build unavailable. No C1 device."
     ],
     "H01": [
       "blocked",
-      "RC5 admission, Chooser CARD and Ribbon, update center, recovery and interlock observed. No supported private generation 2 Root offer for signed update and rollback."
+      "RC6 final build unavailable. No signed generation 2 private Root offer."
     ],
     "H02": [
-      "passed",
-      "Changed Home and matching catalog packages verified on C3 including missing Overlay recognition, repair and removal. Local IPKs only."
+      "blocked",
+      "RC6 final build unavailable. Requires signed-off package inventory for changed components."
     ],
     "@c3": [
       "available",
-      "Project C3 matched on saved connection. RC5 observations below."
+      "Matched project C3 during RC6 preliminary compatibility checks."
     ],
     "@build": [
-      "available",
-      "RC5 53183480919:2 at 9ba3a12b, pin ecbe05f6. Private signing 53213040070 verified offline."
+      "unavailable",
+      "RC5 pin retired. Replacement full build and signatures needed for changed packages."
     ],
     "@feed": [
-      "available",
-      "Signed RC5 No-root staged and applied. No supported private generation 2 Root staging."
+      "unavailable",
+      "No signed RC6 offer before build selection. Root generation 2 also lacks private staging."
     ],
     "@physical": [
       "unavailable",
@@ -623,3 +623,15 @@ The graph reopens A02 and H01 because the original dependencies do not separatel
 [Original 26 cases](#original-case-plan-and-current-status). 14 observed passes, 4 reused, 3 failed (N02, N04 and R03), 5 blocked (N03 same-boot wake, N05 Developer Mode, R05 mains and cursor, R06 C1, H01 private Root offer). Zero approved deferrals or independent untested cases. N04 recovery did not erase the first refusal. No physical input evidence. These results belong to RC5. The graph reopens N03 and H01 because it cannot distinguish same-boot wake from device access or a No-root offer from a Root offer. The current Helper differs, so the release input check must stay closed.
 
 For the next pass compare affected package hashes and device preconditions before installation. Revisit the false Overlay warning, startup receipt refusal, native supervisor exit and still missing evidence. For #1407 review Helper compatibility and its affected state channels. Reuse matching evidence without scheduling unrelated Preview, emulator, catalog or full edition runs merely for a new RC number. Changed packages require an explicit dependency decision. No final acceptance or publication.
+
+### RC6 preparation on 2027-01-02 UTC
+
+- Handoff 06:30:53. Retain the RC5 failure inventory. R03 at 53.1 s showed a supervisor error after disablement with no underlying reason in the status export. Need one focused reproduction on the same native package, with startup, Guardian and emergency evidence before removal. No Preview, catalog installation or broad acceptance rerun.
+- 06:31–06:35 UTC. Integrated #1412, #1411 and #1413. #1414 conflicted with #1412 and moved the retention hook used by pilot.patch. Kept both sets of regressions and restored the hook location. 21 local checks passed.
+- 06:34–06:43 UTC. Project OLED55C3RLA, 43.21.71, SDK 11.2.0. Same signed RC5 macOS arm64 CLI. Before sleep, fresh native installation disabled itself. Last input and Guardian observations at uptime 614.62 and 614.63 s. Guardian logged unreadable-lease, then input reported phase-inactive at 614.72 and supervisor_error at 614.79. No evidence that this requires standby. Read-only samples succeeded 426 times while disabled and 421 after Settings reactivation. Valid baseline cursor with system Python, no AC cycle. Synthetic emergency restored LG in 2.78 s. This narrows the failure, without proving which read raced.
+- Offline regressions. Replacing the input pulse after every open caused StateFileReplaced. Read the already-open bounded pulse like the independent heartbeat and retain identity, mode and expiry checks. Saved Ribbon used to start overlapping probes, and a dropped reply had no retry. Coalesce only background checks and issue one fresh challenge after a lost reply. Explicit absence or mismatch stays terminal. Retained owned startup input used to skip the write needed after mode widening. Republish through the normal Helper writer only on confirmed matching live input. Keep updater validation unchanged.
+- 06:43–06:46 UTC. RC5 uninstall and restart (988.55 → 33.74 s). Both profiles idle. No apps or hooks. LG Home at 282 ms and stable at 1523 ms. #1414 merged after green CI. Prepared bfe5aed4 and verified identical source tree at d753c2e2. Reviewed eight changed catalog entries. P08/P09 mixed pair must be rechecked because Helper changed in #1407, #1412, #1413 and #1415. Original v1.40.0 archive and both members remain pinned. Use original approved pair as starting state, not as evidence for the new Helper. Compare candidate archive 8026f08cddb128a6ccec297587f4573c816e306bb6a25a3e12641bcbb9289cc5 before recording acceptance.
+- 06:47–06:52 UTC. P07–P09 macOS arm64, matched C3 and idle profiles, verified published v1.40.0 ZIP and both IPKs. Network remote paired via Helper and the LG prompt. Home 1.30.0 remained installed. Stopped Helper 0.11.32 → 0.12.0, status 30 in 882 ms. 191 Home, 96 original and 97 candidate static files matched. Explicit Start without re-pairing, two running samples. Network Home from player to published surface at 1330 ms and stable at 2539 ms with the original 0563dcc8 observer. Synthetic triple Magic Home in 663 ms stopped Helper. LG from player at 270 ms, stable at 1520 ms. Restored Helper 0.11.32, status 30 in 1002 ms. Verified original files, Start, published Home at 1310 ms and stable at 2568 ms. Stopped through installer. Retain the published pair for signed upgrade. No signed rollback or physical input inferred.
+- 06:51–06:54 UTC. P01 authenticated stable Engine 2.0.4, both new archive hashes identical to initial preflight. P02–P03 reviewed 17 files, both Setup validators and 678 Desktop entries against the independent reference. P04 and verify_baseline passed at 75e180dd. P05 initially pointed to the embedded Root cache, which has no OTA manifests. The independent catalog passed both resolutions for migration and triple update with state restoration. P06 README policy 76f1fc28 and four tests passed. Reuse unchanged keyfilter shutdown and P10 staging tests.
+- 06:55 UTC. Regenerated the independent catalog at 302694cb because its manifests embed updated notes. Reference parity and all four offline state checks passed. No device reinstallation for notes or CI. The matching published baseline is stopped on the project C3.
+- [Exit reconciliation](#original-case-plan-and-current-status) before batch integration. All 26 preserved. Nine preliminary passes, P10 reused, 16 blocked by unavailable final RC6 build, signatures or downstream dependencies. Zero current preliminary failures, deferrals or independent untested cases. Keep RC5 N02, N04 and R03 failures open for verification, including the network versus simulated Home distinction. This preflight does not close them. Recheck the post-boot warning and receipt on the signed upgrade before rollback, and observe native lease and recovery on the changed Root package. Compare unaffected inputs before repeating other cases. No final acceptance.
