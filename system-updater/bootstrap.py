@@ -59,6 +59,30 @@ def pinned_integrity(state=STATE, *, allow_removal=False):
 QA_PARENTS = ('/tmp', '/var/lib/clean-your-tv-root-staging')
 
 
+def qa_schema():
+    from .core import IDENTITIES
+    return {'com.gathin.tvhome': 1, 'click.cytv.home': 2}[IDENTITIES['home']]
+
+
+def qa_product(store, edition):
+    if qa_schema() == 2:
+        if edition != 'no-root':
+            raise ValueError('Expected the clean No-root channel')
+        return tile_product(store, edition)
+    from .core import release_set
+    bootstrap = store.read('bootstrap') or {}
+    bundle = (store.read('bootstrap-bundle') or {}).get('bundle') or {}
+    schema = bundle.get('product_schema', 1)
+    if (bootstrap.get('phase') != 'complete' or bootstrap.get('edition') != edition
+            or not bundle or type(schema) is not int or schema != 1
+            or release_set(store.read('baseline'), edition)['schema'] != 1):
+        raise ValueError('Expected an original managed installation')
+    tx = store.read('transaction')
+    if tx is not None and (tx.get('edition') != edition or any(
+            release_set(tx.get(key), edition)['schema'] != 1 for key in ('prior', 'candidate'))):
+        raise ValueError('Recovery belongs to another installation')
+
+
 class LocalQA:
     """One private transfer directory. No URLs, filenames or policy from the caller."""
 
@@ -108,20 +132,23 @@ class LocalQA:
             raise ValueError('QA catalog selection changed')
         proof = json.loads(raw)
         catalog = policy('verify', {'proof': proof}, code)
-        if catalog['schema'] != 2:
-            raise ValueError('QA requires a signed generation 2 catalog')
+        if catalog['schema'] != qa_schema():
+            raise ValueError('QA catalog generation mismatch')
         return {'proof': proof, 'catalog': catalog}
 
     def check(self, engine, candidate):
         items = [engine, *candidate['components']]
-        expected = {'home': 'click.cytv.home', 'helper': 'click.cytv.helper'}
-        if candidate.get('supervisor') == 4:
-            expected['overlay'] = 'click.cytv.overlay'
-        if (candidate['edition'] != 'no-root' or candidate['schema'] != 2
-                or {c['name']: c['application'] for c in candidate['components']} !=
-                expected
-                or not re.fullmatch(r'Unpublished System QA only; source [a-f0-9]{40}; build [1-9][0-9]*:[1-9][0-9]*; artifact [a-f0-9]{64}\.', candidate['notes'])):
-            raise ValueError('Expected an unpublished signed pair candidate')
+        from .core import SETS, release_set
+        edition = candidate['edition']
+        generation = qa_schema()
+        release_set(candidate, edition)
+        names = SETS[edition] if generation == 1 else (
+            ('overlay', 'home', 'helper') if candidate.get('supervisor') == 4 else ('home', 'helper'))
+        suffix = r'; original [a-f0-9]{64}' if generation == 1 else ''
+        if (candidate['schema'] != generation or generation == 2 and edition != 'no-root'
+                or tuple(c['name'] for c in candidate['components']) != names
+                or not re.fullmatch(r'Unpublished System QA only; source [a-f0-9]{40}; build [1-9][0-9]*:[1-9][0-9]*; artifact [a-f0-9]{64}' + suffix + r'\.', candidate['notes'])):
+            raise ValueError('Expected an unpublished signed candidate for this generation')
         directory = self.directory()
         try:
             if set(os.listdir(directory)) != {'catalog.json', *(item['sha256'] for item in items)}:
@@ -133,7 +160,8 @@ class LocalQA:
 
     @classmethod
     def bound(cls, tx, uid):
-        if tx['edition'] != 'no-root' or tx['qaStage']['operation'] != tx['id']:
+        if (tx['edition'] not in ('no-root', 'root') or qa_schema() == 2 and tx['edition'] != 'no-root'
+                or tx['qaStage']['operation'] != tx['id']):
             raise ValueError('Local QA operation changed')
         return cls(tx['qaStage']['stage'], uid)
 
@@ -217,20 +245,19 @@ class Bootstrap:
 
     def qa_command(self, method, payload):
         # Direct root CLI only. No profile, installation or new service method.
-        from .core import IDENTITIES
         from installation import Ownership, pending_journals
         cancel = method == 'qa-cancel'
         fields = {'stage'} if cancel else {'edition', 'release', 'stage', 'catalogSha256'}
-        if (LEGACY_NODE_BETA or IDENTITIES['home'] != 'click.cytv.home'
+        if (LEGACY_NODE_BETA
                 or method not in ('qa-stage', 'qa-cancel') or not isinstance(payload, dict)
-                or set(payload) != fields or not cancel and payload['edition'] != 'no-root'):
+                or set(payload) != fields or not cancel and payload['edition'] not in ('no-root', 'root')):
             raise ValueError('Invalid local QA request')
         LocalQA(payload['stage'], self.store.uid)
         if not cancel:
-            tile_product(self.product, 'no-root')
+            qa_product(self.product, payload['edition'])
             if self.active_transition():
                 raise ValueError('Unfinished engine update requires recovery')
-            self.offer('no-root', qa=payload)
+            self.offer(payload['edition'], qa=payload)
         owner = Ownership()
         with owner._lock(create=False):
             current = owner.status()
@@ -250,16 +277,15 @@ class Bootstrap:
             if active and active['boot'] == boot and now < active['expires']:
                 raise ValueError('QA window already open')
             self.store.write('qa-window', dict(payload, boot=boot, expires=now + 300, checked=False))
-        return dict(state='ready', edition='no-root', release=payload['release'], expiresIn=300)
+        return dict(state='ready', edition=payload['edition'], release=payload['release'], expiresIn=300)
 
     def qa_window(self, edition, *, checking=False):
-        if edition != 'no-root':
+        if qa_schema() == 2 and edition != 'no-root':
             return None
         window = self.store.read('qa-window')
         if window is None:
             return None
-        from .core import IDENTITIES
-        if (LEGACY_NODE_BETA or IDENTITIES['home'] != 'click.cytv.home'
+        if (LEGACY_NODE_BETA
                 or not isinstance(window, dict) or set(window) !=
                 {'edition', 'release', 'stage', 'catalogSha256', 'boot', 'expires', 'checked'}
                 or window['edition'] != edition or type(window['checked']) is not bool):
@@ -274,7 +300,7 @@ class Bootstrap:
                     self.close_window()
                 return None
             raise ValueError('QA window expired. Check for updates again.')
-        tile_product(self.product, edition)
+        qa_product(self.product, edition)
         return window
 
     def offer(self, edition, *, qa=None):
@@ -312,8 +338,11 @@ class Bootstrap:
             if component['installed'] and version(component['version'])<version(component['installed']):raise ValueError('Component downgrade refused')
         product = version(candidate['release'][1:]) > version(baseline['release'][1:]) and any(c['installed']!=c['version'] for c in components)
         if qa:
-            if not product or seen not in ({'home', 'helper'}, {'home','helper','overlay'}) or qa['release'] != candidate['release']:
-                raise ValueError('QA requires a newer pair release')
+            from .core import SETS
+            allowed = (set(SETS[edition]),) if qa_schema() == 1 else ({'home', 'helper'}, {'home','helper','overlay'})
+            if (not product or seen not in allowed or candidate['edition'] != edition
+                    or qa['edition'] != edition or qa['release'] != candidate['release']):
+                raise ValueError('QA requires a newer compatible release')
             source.check(engine, candidate)
         engine_update = offered_engine > installed_engine
         available = product or engine_update
@@ -344,8 +373,8 @@ class Bootstrap:
         if not repair and (not offer['canInstall'] or offer['release'] != payload['release']): raise ValueError('Signed update offer changed')
         profile = self.call(self.slots.active(),'engine-profile',{'edition':payload['edition'],'profile':payload['profile']})
         if not isinstance(profile,dict) or len(encode(profile))>10*1024*1024:raise ValueError('Invalid captured profile')
-        if qa and 'browserState' not in profile:
-            raise ValueError('Complete browser profile required for QA')
+        if qa and ('browserState' in profile) != (qa_schema() == 2):
+            raise ValueError('Wrong profile format for QA generation')
         previous = self.transaction()
         def unchanged():
             if self.qa_window(payload['edition']) != qa:

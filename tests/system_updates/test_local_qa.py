@@ -1,4 +1,4 @@
-"""Private No-root transfer through the existing UI and the real reservation journals."""
+"""Private system transfer through the existing UI and the real reservation journals."""
 import hashlib
 import json
 import os
@@ -221,3 +221,106 @@ class LocalQATests(BootstrapFixture):
         device.prepare(candidate, self.prior)
         self.assertEqual([c.args[1] for c in device.atomic.call_args_list], [b'home', b'helper'])
         device.fetch.assert_not_called()
+
+    def original(self, edition):
+        from test_core import profile
+        identities = patch.dict(core.IDENTITIES, home='com.gathin.tvhome', helper='com.local.nativehome')
+        identities.start()
+        self.addCleanup(identities.stop)
+        for c in self.components:
+            (self.stage/c['sha256']).unlink()
+        self.components.clear()
+        for name in core.SETS[edition]:
+            data = name.encode()
+            self.write(sha(data), data)
+            self.components.append(dict(name=name, application=core.IDENTITIES[name], version='2.0.0',
+                                        size=len(data), sha256=sha(data),
+                                        kind='infrastructure' if name == 'root-infrastructure' else 'ipk'))
+        self.request.update(edition=edition)
+        self.candidate.update(edition=edition, schema=1,
+                              notes=self.candidate['notes'][:-1] + '; original ' + 'c'*64 + '.')
+        self.catalog.update(schema=1, releases={edition:self.candidate})
+        self.prior = dict(self.candidate, release='v1.0.0',
+                          components=[dict(c, version='1.0.0', local=True) for c in self.components])
+        self.summary.update(edition=edition, components=[dict(name=c['name'], version='1.0.0')
+                                                         for c in self.components])
+        self.runtime.product.write('bootstrap', {'edition':edition, 'phase':'complete'})
+        self.runtime.product.write('bootstrap-bundle', {'bundle':{'engine_version':'1.2.11'}})
+        self.runtime.product.write('baseline', self.prior)
+        snapshot = profile()
+        snapshot['settings']['tvhome.language'] = 'ru'
+        snapshot['settings']['tvhome.layout'] = json.dumps(dict(version=1, ids=['demo'], hidden=[], catalog=[]))
+        self.install.update(edition=edition, profile=snapshot)
+
+    def exercise_original(self, edition):
+        from system_updater import cli
+        from system_updater.support.package import NO_ROOT_RIBBON
+        self.original(edition)
+        self.assertEqual(self.select()['edition'], edition)
+        with self.assertRaises(ValueError):
+            self.runtime.handle('check', {'edition':'no-root' if edition == 'root' else 'root'})
+        self.assertTrue(self.runtime.handle('check', {'edition':edition})['canInstall'])
+        with self.assertRaises(ValueError):
+            self.runtime.handle('install', dict(self.install, profile=single_tile_profile()))
+        self.runtime.handle('install', self.install)
+        engine = self.runtime.save(self.runtime.transaction(), 'handoff')
+        self.assertIsNone(self.runtime.store.read('qa-window'))
+        store = self.runtime.product
+        device = Device(store, uid=os.getuid())
+        for method in ('observe_root_home', 'require_normal_root', 'require_graphics', 'require_components',
+                       'integrity', 'check_legacy', 'verify_installed', 'inspect', 'cache_bytes', 'atomic'):
+            setattr(device, method, Mock())
+        device.graphics_resolution = Mock(return_value='1920x1080')
+        device.installed = Mock(return_value='1.0.0')
+        device.companion_targets = Mock(return_value=({NO_ROOT_RIBBON:None}, {NO_ROOT_RIBBON:None}))
+        proof = dict(bootstrap=engine['proof'], variant=engine['variant'])
+        candidate = dict(self.candidate, proof=proof)
+
+        def fetch(method, payload, **kwargs):
+            if method == 'offer':
+                return {'candidate': candidate}
+            self.assertEqual(method, 'verify', 'Unexpected package network fallback')
+            self.assertEqual(payload, {'proof':proof})
+            return self.candidate
+
+        device.fetch = fetch
+        if edition == 'root':
+            item = self.components[-1]
+            with self.assertRaises(ValueError):
+                device.infrastructure_offer(dict(candidate, proof={}), item)
+            self.assertEqual(device.infrastructure_offer(candidate, item), b'root-infrastructure')
+            self.write(item['sha256'], b'corrupt')
+            self.assertFalse(device.offer(edition)['canInstall'])
+            self.write(item['sha256'], b'root-infrastructure')
+        request = dict(operation=engine['id'], qaStage=engine['qaStage'])
+        with patch.object(bootstrap, 'Bootstrap', return_value=self.runtime):
+            self.assertTrue(cli.engine_request('engine-health', request, store, device)['ready'])
+            tx = cli.engine_request('engine-reserve', request, store, device)
+        self.assertIs(tx['localQA'], True)
+        self.assertEqual(store.read(tx['profile']), self.install['profile'])
+        self.runtime.save(engine, 'complete')
+        store.write('transaction', dict(tx, phase='downloading'))
+        device.prepare(tx['candidate'], tx['prior'])
+        self.assertEqual([c.args[1] for c in device.atomic.call_args_list],
+                         [name.encode() for name in core.SETS[edition]])
+
+    def test_original_root_stages_infrastructure_and_preserves_profile(self):
+        self.exercise_original('root')
+
+    def test_original_no_root_stages_updater_and_preserves_profile(self):
+        self.exercise_original('no-root')
+
+    def test_original_rejects_mixed_channels_and_incomplete_provenance(self):
+        self.original('root')
+        for target, change in ((self.catalog, dict(schema=2)),
+                               (self.candidate, dict(notes=self.candidate['notes'].split('; original')[0]+'.')),
+                               (self.components[0], dict(application='click.cytv.root.home')),
+                               (self.components[1], dict(version='0.9.9')),
+                               (self.summary, dict(components=self.summary['components'][:-1]))):
+            with self.subTest(change=change), patch.dict(target, change), self.assertRaises(ValueError):
+                self.select()
+        for schema in (2, True, 1.0):
+            self.runtime.product.write('bootstrap-bundle', {'bundle':{'product_schema':schema, 'engine_version':'1.2.11'}})
+            with self.subTest(schema=schema), self.assertRaises(ValueError):
+                self.select()
+        self.assertIsNone(self.runtime.store.read('qa-window'))

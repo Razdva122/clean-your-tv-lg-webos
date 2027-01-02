@@ -26,6 +26,10 @@ on:
         description: 'Sign a private System bootstrap catalog for the pinned full candidate; requires publish=false'
         type: boolean
         default: false
+      original_system_qa:
+        description: 'Sign the original managed generation 1 catalog from both pinned artifacts. Requires system_candidate_qa and publish=false'
+        type: boolean
+        default: false
       clean_pair_qa:
         description: 'Use clean generation 2 packages from the pinned CLI. Requires system_candidate_qa and publish=false'
         type: boolean
@@ -53,7 +57,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main' && !inputs.candidate_build_run && !inputs.preliminary_root_qa && !inputs.candidate_source_sha && !inputs.candidate_branch && !inputs.direct_tv_qa && !inputs.system_candidate_qa && !inputs.clean_pair_qa
+    if: github.ref == 'refs/heads/main' && !inputs.candidate_build_run && !inputs.preliminary_root_qa && !inputs.candidate_source_sha && !inputs.candidate_branch && !inputs.direct_tv_qa && !inputs.system_candidate_qa && !inputs.clean_pair_qa && !inputs.original_system_qa
     environment: release-signing
     outputs:
       verified: ${{ steps.publication.outputs.verified }}
@@ -203,6 +207,10 @@ jobs:
             [ "$PRELIMINARY" = false ] && [ "$DIRECT_TV" = false ] || exit 1
             args+=(--system-qa)
           fi
+          if [ "${{ inputs.original_system_qa }}" = true ]; then
+            [ "$SYSTEM_QA" = true ] && [ "${{ inputs.clean_pair_qa }}" = false ] || exit 1
+            args+=(--original)
+          fi
           if [ "$DIRECT_TV" = true ]; then
             [ "$PRELIMINARY" = true ] || { echo "Direct TV builds are preliminary QA only"; exit 1; }
             args+=(--direct-tv)
@@ -226,6 +234,7 @@ jobs:
         run: |
           args=()
           if [ "$SYSTEM_QA" = true ]; then args+=(--system-qa); fi
+          if [ "${{ inputs.original_system_qa }}" = true ]; then args+=(--original); fi
           if [ "${{ inputs.clean_pair_qa }}" = true ]; then
             cd ../pair-tools
             args+=(--single-tile)
@@ -258,10 +267,11 @@ jobs:
         run: |
           args=()
           if [ "$SYSTEM_QA" = true ]; then args+=(--system-qa); fi
+          if [ "${{ inputs.original_system_qa }}" = true ]; then args+=(--original); fi
           python scripts/root-candidate-feeds.py recheck --metadata "$RUNNER_TEMP/root-candidate.json" "${args[@]}"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.system_candidate_qa && 'signed-system-candidate' || 'signed-root-candidate' }}-${{ inputs.candidate_build_run }}-${{ steps.candidate.outputs.attempt }}
+          name: ${{ inputs.original_system_qa && 'signed-original-candidate' || inputs.system_candidate_qa && 'signed-system-candidate' || 'signed-root-candidate' }}-${{ inputs.candidate_build_run }}-${{ steps.candidate.outputs.attempt }}
           retention-days: 90
           path: ${{ runner.temp }}/signed-root-candidate/
           if-no-files-found: error
