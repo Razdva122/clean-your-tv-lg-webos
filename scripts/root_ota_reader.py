@@ -131,14 +131,33 @@ def offer(code):
                             input=b'{}', capture_output=True, timeout=85)
     require(result.returncode == 0, 'signed catalog unavailable')
     response = json.loads(result.stdout)
-    catalog = response['catalog']
-    require(catalog['schema'] == 2 and catalog['engine']['version'] == '2.0.5',
-            'changed engine offer')
-    for key in ('root', 'root-720p'):
-        item = catalog['releases'][key]
-        require(item['release'] == 'v1.41.0' and item['supervisor'] == 4 and
-                item['edition'] == 'root', 'changed Root offer')
+    check_catalog(response['catalog'])
     return response
+
+
+# Allow a host-only patch tag only when its signed TV payloads are identical.
+ENGINE = 'da80ef4c477b0922215f900a8161006e7463a887d1ec2ab03e1ee692aeb16b9a'
+INFRA = '2dae4a364d023a39ae0eeef16072016a97744bd327c0de841336ee2a65b41180'
+HOME = {
+    'root': '26b3cadb3cdadbafd51ccc30e78eac1da70c4a54db421a5df4d21d5d2ece11a2',
+    'root-720p': '7334a502da4f467819b33e9ad657b1c0895691c48815f535c08ffcd1d64ed43f',
+}
+
+
+def check_catalog(catalog):
+    engine = catalog['engine']
+    require(catalog['schema'] == 2 and engine['version'] == '2.0.5' and engine['sha256'] == ENGINE,
+            'changed engine offer')
+    release = catalog['releases']['root']['release']
+    require(release in ('v1.41.0', 'v1.41.1'), 'unexpected target release')
+    for key, digest in HOME.items():
+        item = catalog['releases'][key]
+        require(item['release'] == release and item['supervisor'] == 4 and
+                item['edition'] == 'root', 'changed Root offer')
+        parts = item['components']
+        require(len(parts) == 2 and all(c['version'] == '0.35.0' for c in parts)
+                and {c['name']: c['sha256'] for c in parts} == {'root': digest, 'root-infrastructure': INFRA},
+                'changed Root payload')
 
 
 def populate(state, bundle, files, size):
@@ -207,7 +226,7 @@ def run(payload, mode):
             return 'rehearsed ' + variant + ' ' + release['release']
         require(mode in ('check', 'apply') and os.geteuid() == 0, 'Root required')
         require((SYSTEM / 'code').is_dir(), 'no installed System Updater')
-        offer(stage / 'code')
+        expected = offer(stage / 'code')['catalog']['releases']['root']['release']
         # Import only the authenticated release code in our private directory.
         sys.path.insert(0, str(stage / 'code'))
         from installation import Ownership, pending_journals, STATE
@@ -239,6 +258,6 @@ def run(payload, mode):
             from system_updater.bootstrap import Bootstrap, pinned_integrity
             pinned_integrity(SYSTEM)
             reply = Bootstrap(SYSTEM).offer('root')
-            require(reply['canInstall'] and not reply['engineOnly'] and reply['release'] == 'v1.41.0',
+            require(reply['canInstall'] and not reply['engineOnly'] and reply['release'] == expected,
                     'reader current but signed Root offer not confirmed')
         return result

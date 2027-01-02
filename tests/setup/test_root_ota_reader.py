@@ -160,3 +160,31 @@ class SnapshotTests(unittest.TestCase):
         self.device.verify_baseline.return_value = False
         with self.assertRaisesRegex(ValueError, 'cache'):
             reader.original_root(self.store, self.device)
+
+
+class OfferTests(unittest.TestCase):
+    def setUp(self):
+        self.catalog = dict(schema=2, engine=dict(version='2.0.5', sha256=reader.ENGINE), releases={
+            key: dict(release='v1.41.1', supervisor=4, edition='root', components=[
+                dict(name='root', version='0.35.0', sha256=digest),
+                dict(name='root-infrastructure', version='0.35.0', sha256=reader.INFRA)])
+            for key, digest in reader.HOME.items()})
+
+    def test_patch_preserving_both_variants(self):
+        reader.check_catalog(self.catalog)
+
+    def test_mixed_target(self):
+        self.catalog['releases']['root-720p']['release'] = 'v1.41.0'
+        with self.assertRaisesRegex(ValueError, 'changed Root offer'):
+            reader.check_catalog(self.catalog)
+
+    def test_rebuilt_payload(self):
+        self.catalog['releases']['root']['components'][0]['sha256'] = '0' * 64
+        with self.assertRaisesRegex(ValueError, 'payload'):
+            reader.check_catalog(self.catalog)
+
+    def test_unknown_release(self):
+        for item in self.catalog['releases'].values():
+            item['release'] = 'v1.42.0'
+        with self.assertRaisesRegex(ValueError, 'target release'):
+            reader.check_catalog(self.catalog)

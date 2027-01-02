@@ -38,7 +38,9 @@ Desktop native, C1, No-root and other snapshots are outside this procedure.
    already matches. Repeating `--apply` before starting OTA also rechecks
    the signed offer. On refusal retain every record and investigate.
 5. After the reader and offer are confirmed, open Clean Your TV and use
-   **System Update** for v1.41.0. Verify Home, Overlay, profile retention
+   **System Update** for the verified offer. The tool accepts v1.41.0
+   or a v1.41.1 host patch only with the same signed engine, HD and FHD
+   Home packages and Root infrastructure. Verify Home, Overlay, profile retention
    and recovery separately. The tool never starts the product update.
 
 The optional `--rehearse` mode uses a temporary TV directory. It checks
