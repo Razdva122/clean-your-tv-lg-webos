@@ -20,6 +20,8 @@ Pokud ze tří součástí chybí pouze Overlay a Setup nabízí jeho instalaci,
 
 Pokud Setup nemůže ověřit stav předchozího Helperu, ujistěte se, že je zastavený, a vyberte **Check again**.
 
+Pokud se při úvodní kontrole v **CYTV Root Setup** zobrazí zpráva „**Přístup k Homebrew byl odepřen**“, instalace balíčků ještě nezačala. Ve webOS 11 nebo novějším podle potřeby aktualizujte Homebrew Channel na verzi 0.8.0 nebo novější. V Root Setup vyberte **Zkontrolovat stav**. Pokud je přístup stále odepřen, použijte instalátor pro počítač nebo Android.
+
 Pokud se instalace v **CYTV Root Setup** přeruší, otevřete znovu instalační aplikaci a vyberte **Zkontrolovat stav**. Pokud se zobrazí možnost **Pokračovat v původní operaci**, vyberte ji místo nové instalace.
 
 ## 2. Připravte televizor
