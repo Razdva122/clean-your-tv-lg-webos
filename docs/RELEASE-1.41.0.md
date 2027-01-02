@@ -9,7 +9,7 @@
 - No-root Helper avoids repeated file checks on older webOS versions before the first Home request. High CPU usage reported in [#1403](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1403) remains under investigation.
 - Ribbon stays closed while you use the update dialog. After Back, a late catalog refresh no longer reopens the panel over Home.
 - No-root can load installed apps when webOS withholds launch points. Ribbon can start even when the TV replaces every default tile.
-- Selecting a built-in wallpaper no longer waits for the personal wallpaper service. Home retries a lost reply from Overlay once before reporting a compatibility problem.
+- Selecting a built-in wallpaper defers reading the video file. Home retries a lost reply from Overlay once before reporting a compatibility problem.
 - Native Root can read the latest valid activity signal while the controller refreshes it.
 
 ## Installation and recovery
