@@ -197,14 +197,15 @@ def verify_state(installer, value, failed, reverse):
     old_home = failed < 2 or reverse[0]['terminal']=='success'
     overlay = failed > 0 and reverse[1]['terminal']!='success'
     expected = migration.TRIPLE if overlay else migration.PAIR
-    require(sorted(a['id'] for a in installer.installed_apps() if a['id'] in migration.CONFLICTS)
+    catalog = installer.installed_apps()
+    require(sorted(a['id'] for a in catalog if a['id'] in migration.CONFLICTS)
             == sorted(expected))
-    migration.verify_original(installer, saved['prior'], migration.PAIR if old_home else (ids.HELPER,))
+    migration.verify_original(installer, saved['prior'], migration.PAIR if old_home else (ids.HELPER,), catalog=catalog)
     if not overlay:
         installer.verify_absent(ids.HOME_OVERLAY)
     for index, app in enumerate((ids.HOME_OVERLAY, ids.HOME)):
         if (index == 0 and overlay) or (index == 1 and not old_home):
-            require(app_metadata(installer, app)['version'] == plan['slots'][index]['version'])
+            require(app_metadata(installer, app, migration_catalog=catalog)['version'] == plan['slots'][index]['version'])
             observer.readback(installer,value,index)
             paths = [p for p in value['expected'] if '/'+app+'/' in p or '/'+app+'.renewal/' in p]
             migration.verify_tree(installer, app, paths)

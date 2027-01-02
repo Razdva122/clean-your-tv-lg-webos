@@ -233,7 +233,7 @@ class DataRecovery(unittest.TestCase):
                 patch.object(migration,'verify_tree') as tree, \
                 patch('cytv.single_tile_setup.app_metadata',return_value={'version':'2.0.0'}) as metadata:
             rollback.verify_state(i,value,2,reverse)
-            prior.assert_called_once_with(i,{},migration.PAIR)
+            prior.assert_called_once_with(i,{},migration.PAIR,catalog=i.installed_apps.return_value)
             read.assert_called_once_with(i,value,0)
             tree.assert_called_once_with(i,ids.HOME_OVERLAY,list(value['expected']))
             metadata.return_value={'version':'2.0.1'}

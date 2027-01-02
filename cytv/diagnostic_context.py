@@ -54,7 +54,7 @@ REASONS = ('unknown', 'user-error', 'wam-codecache-unsupported', 'ssh-command-fa
            'cleanup-check-failed', 'cleanup-scratch-unverified', 'controls-unverified', 'ownership-conflict', 'connection-interrupted',
            'operation-timeout', 'tv-storage-full', 'tv-storage-ramfs', 'tv-storage-unavailable', 'storage-preflight-failed',
            'computer-storage-full', 'computer-storage-unavailable')
-REASONS += tuple(f'migration-{component}-{cause}' for component in ('home', 'helper')
+REASONS += tuple(f'migration-{component}-{cause}' for component in ('home', 'helper', 'overlay')
                  for cause in ('rejected', 'invalid', 'timeout', 'unconfirmed', 'incomplete', 'location', 'manifest'))
 REASONS += ACTIVATION_CODES + ROOT_UPDATE_RECOVERY_REASONS
 REASONS += ('stale-home-source', 'restart-unverified', 'installer-runtime-mismatch', 'clean-handoff-refused', 'foreign-home-restore-failed',

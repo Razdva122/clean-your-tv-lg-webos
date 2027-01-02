@@ -94,10 +94,11 @@ def download(name):
 def assisted(installer, pin, ask, write):
     """None delegates fresh installs and repairs. False cancels without fallback."""
     from .single_tile_setup import app_metadata
-    apps = sorted(r['id'] for r in installer.installed_apps() if r['id'] in CONFLICTS)
+    catalog = installer.installed_apps()
+    apps = sorted(r['id'] for r in catalog if r['id'] in CONFLICTS)
     if apps != sorted(PAIR):
         return None
-    pair = [app_metadata(installer, app, migration=True) for app in PAIR]
+    pair = [app_metadata(installer, app, migration_catalog=catalog) for app in PAIR]
     if any('cytvSplitOverlay' in info for info in pair):
         return None
     check(all(info.get('id') == app and info.get('cytvTwoPackage') is True
@@ -331,12 +332,19 @@ def verify_tree(installer, app, files):
     check(installer.remote.run('/usr/bin/node', data=script.encode(), timeout=20).strip() == 'CYTV_EXACT_TREE', BASELINE)
 
 
-def verify_original(installer, prior, apps):
+def verify_original(installer, prior, apps, *, catalog=None):
     from .single_tile_setup import app_metadata
     for app in apps:
-        check(app_metadata(installer, app)['version'] == prior[app]['version'], BASELINE)
+        info = app_metadata(installer, app, migration_catalog=catalog)
+        check(info['version'] == prior[app]['version'], BASELINE)
         verify_tree(installer, app, prior[app]['files'])
         observer.files_match(installer, prior[app]['files'])
+
+
+def _verify_pair(installer, source):
+    catalog = installer.installed_apps()
+    check(sorted(r['id'] for r in catalog if r['id'] in CONFLICTS) == sorted(PAIR), BASELINE)
+    verify_original(installer, source, PAIR, catalog=catalog)
 
 
 def start(installer, directory, ask, write):
@@ -349,7 +357,7 @@ def start(installer, directory, ask, write):
     source = baseline(directory, installer.tv_info['graphics_resolution'], versions)
     from . import no_root_rollback as rollback
     prior_home = rollback.archive({'prior':source})
-    verify_original(installer, source, PAIR)
+    _verify_pair(installer, source)
     token = mutable(installer, 'inspect')
     ramfs = storage.install(installer.remote, {**bundles, 'prior-home.ipk':prior_home}, installer.progress)
     write('Home settings and personal media will be backed up privately on this computer. '
@@ -361,7 +369,7 @@ def start(installer, directory, ask, write):
     snapshot = capture(installer, source[ids.HOME]['version'])
     check(require_clean(installer) == (True, None))
     stopped(installer)
-    verify_original(installer, source, PAIR)
+    _verify_pair(installer, source)
     check(mutable(installer, 'inspect') == token)
     migration = dict(prior=source, snapshot=snapshot, mutable=token)
     estimated = len(observer.canonical(migration).encode()) + len(observer.canonical(expected).encode())
@@ -380,11 +388,11 @@ def start(installer, directory, ask, write):
 def before_slot(installer, value, index):
     m, plan = value['migration'], value['plan']
     stopped(installer)
-    catalog = [r['id'] for r in installer.installed_apps() if r['id'] in CONFLICTS]
-    check(sorted(catalog) == sorted(TRIPLE if index else PAIR))
+    catalog = installer.installed_apps()
+    check(sorted(r['id'] for r in catalog if r['id'] in CONFLICTS) == sorted(TRIPLE if index else PAIR))
     if not index:
         installer.verify_absent(ids.HOME_OVERLAY)
-    verify_original(installer, m['prior'], PAIR if index < 2 else (ids.HELPER,))
+    verify_original(installer, m['prior'], PAIR if index < 2 else (ids.HELPER,), catalog=catalog)
     if index == 1:
         check(capture(installer, m['prior'][ids.HOME]['version']) == m['snapshot'])
     mutable(installer, 'save' if not index else 'ensure', plan['operation'], m['mutable'], observer.private_root(plan))

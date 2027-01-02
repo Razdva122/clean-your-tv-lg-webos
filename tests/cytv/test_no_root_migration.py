@@ -69,7 +69,7 @@ class OldPair(unittest.TestCase):
         i.continue_no_root.return_value = {'maintained':'no-root'}
         bundles = {name:name.encode() for name in migration.ORDER}
         versions = {ids.HOME:'1.29.0', ids.HELPER:'0.11.31'}
-        self.enterContext(patch('cytv.single_tile_setup.app_metadata', side_effect=lambda i,a:dict(version=versions[a])))
+        self.enterContext(patch('cytv.single_tile_setup.app_metadata', side_effect=lambda i,a,*,migration_catalog:dict(version=versions[a])))
         self.enterContext(patch.object(migration, 'selected_packages', return_value=(bundles,self.versions,{})))
         budget = self.enterContext(patch.object(migration.storage, 'install', return_value=False))
         self.enterContext(patch.object(migration, 'mutable', return_value='b'*64))
@@ -245,6 +245,125 @@ class MigrationSafety(unittest.TestCase):
 
 
 class MigrationMetadata(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.multiple('cytv.operations', HOME=ids.HOME, HELPER=ids.HELPER))
+        self.i = Mock(profile={'edition': 'no-root'})
+        self.rows = [dict(id=app, version=v, folderPath='/media/developer/apps/usr/palm/applications/' + app)
+                     for app, v in zip(migration.PAIR, ('1.30.0', '0.11.32'))]
+        self.i.installed_apps.return_value = self.rows
+        self.i.remote.luna.side_effect = AssertionError('unexpected getAppInfo')
+
+        def manifest(command):
+            row = next(r for r in self.rows if r['id'] + '/appinfo.json' in command)
+            return json.dumps(dict(id=row['id'], version=row['version'], cytvTwoPackage=True, cytvPairOTA=1))
+        self.i.remote.run.side_effect = manifest
+
+    def test_exact_developer_catalog_still_reads_both_manifests(self):
+        from cytv.operations import Installer
+        self.rows[1]['folderPath'] += '/'
+        self.i.installed_apps.side_effect = lambda: Installer.installed_apps(self.i)
+        self.i.remote.luna.side_effect = None
+        self.i.remote.luna.return_value = dict(returnValue=True, apps=self.rows)
+        with patch.object(migration, 'saved_connection', return_value=(self.i.profile, 'pin')):
+            ask = Mock(return_value='3')
+            self.assertFalse(migration.assisted(self.i, 'pin', ask, Mock()))
+            ask.assert_called_once()
+        self.assertEqual(self.i.remote.run.call_count, 2)
+        self.i.remote.luna.assert_called_once_with('com.webos.applicationManager/dev/listApps', {}, timeout=30)
+
+    def test_malformed_catalog_cannot_prompt_or_read_files(self):
+        from cytv.operations import Installer
+        self.i.installed_apps.side_effect = lambda: Installer.installed_apps(self.i)
+        self.i.remote.luna.side_effect = None
+        self.i.remote.luna.return_value = dict(returnValue=True, apps=self.rows + [{}])
+        ask = Mock()
+        with self.assertRaises(UserError) as err:
+            migration.assisted(self.i, 'pin', ask, Mock())
+        self.assertEqual(err.exception.reason_code, 'inventory-unavailable')
+        self.i.remote.run.assert_not_called()
+        ask.assert_not_called()
+
+    def test_catalog_conflicts_cannot_fall_back_to_get_app_info(self):
+        from cytv.single_tile_setup import app_metadata
+        home = self.rows[0]
+        for changes in (dict(appId=ids.HELPER), dict(folderPath=home['folderPath'] + '/..'),
+                        dict(folderPath=None), dict(version=''), dict(version='1.29.0')):
+            with self.subTest(changes=changes), self.assertRaises(UserError):
+                app_metadata(self.i, ids.HOME, migration_catalog=[{**home, **changes}])
+        for rows in ([], self.rows * 2, self.rows[1:]):
+            with self.subTest(rows=rows), self.assertRaises(UserError):
+                app_metadata(self.i, ids.HOME, migration_catalog=rows)
+        self.i.remote.luna.assert_not_called()
+
+    def test_partial_catalog_requires_an_independent_verified_path(self):
+        from cytv.single_tile_setup import app_metadata
+        home = self.rows[0]
+        self.i.remote.luna.side_effect = None
+        self.i.remote.luna.return_value = dict(returnValue=True, appInfo=home)
+        for omitted in ('folderPath', 'version'):
+            row = {k: v for k, v in home.items() if k != omitted}
+            self.assertEqual(app_metadata(self.i, ids.HOME, migration_catalog=[row])['version'], home['version'])
+        self.assertEqual(self.i.remote.luna.call_count, 2)
+        self.i.remote.luna.return_value = dict(returnValue=True, appInfo=dict(id=ids.HOME))
+        with self.assertRaises(UserError):
+            app_metadata(self.i, ids.HOME, migration_catalog=[dict(id=ids.HOME, version=home['version'])])
+        self.assertEqual(self.i.remote.run.call_count, 2)
+
+    def test_catalog_does_not_authorize_root_ssh_or_other_workflows(self):
+        from cytv.single_tile_setup import app_metadata
+        self.i.profile['connection'] = 'root-ssh'
+        with self.assertRaises(UserError):
+            app_metadata(self.i, ids.HOME, migration_catalog=self.rows)
+        self.i.remote.luna.side_effect = None
+        self.i.remote.luna.return_value = {}
+        with self.assertRaises(UserError):
+            app_metadata(self.i, ids.HOME)
+        self.i.remote.luna.assert_called_once_with('com.webos.applicationManager/getAppInfo',
+                                                   {'id': ids.HOME}, timeout=5)
+        self.i.remote.run.assert_not_called()
+
+    def test_slot_rechecks_catalog_before_mutable_state(self):
+        prior = {r['id']: dict(version=r['version'], files={}) for r in self.rows}
+        self.i.helper_state.return_value = 'stopped'
+        self.i.read_eim.return_value = False
+        state = dict(migration=dict(prior=prior, mutable='token'), plan={'operation': 'op'})
+        self.rows[1]['folderPath'] += '.other'
+        with patch.object(migration, 'verify_tree'), patch.object(observer, 'files_match'), \
+                patch.object(migration, 'mutable') as mutable, self.assertRaises(UserError) as err:
+            migration.before_slot(self.i, state, 0)
+        self.assertEqual(err.exception.reason_code, 'migration-helper-location')
+        mutable.assert_not_called()
+
+    def test_rollback_rechecks_overlay_and_both_original_packages(self):
+        from cytv import no_root_rollback as rollback
+        prior = {r['id']: dict(version=r['version'], files={}) for r in self.rows}
+        self.rows.append(dict(id=ids.HOME_OVERLAY, version='1.31.0',
+                              folderPath='/media/developer/apps/usr/palm/applications/' + ids.HOME_OVERLAY))
+        self.i.helper_state.return_value = 'stopped'
+        self.i.read_eim.return_value = False
+        value = dict(migration=dict(prior=prior), plan=dict(slots=[dict(version='1.31.0')]), expected={})
+        reverse = [dict(terminal='success'), dict(terminal='none')]
+        with patch.object(migration, 'verify_tree') as tree, patch.object(observer, 'files_match') as hashes, \
+                patch.object(observer, 'readback') as read:
+            rollback.verify_state(self.i, value, 2, reverse)
+            self.assertEqual((tree.call_count, hashes.call_count), (3, 2))
+            self.rows[-1]['folderPath'] += '.other'
+            with self.assertRaises(UserError) as err:
+                rollback.verify_state(self.i, value, 2, reverse)
+            self.assertEqual(err.exception.reason_code, 'migration-overlay-location')
+            read.assert_called_once_with(self.i, value, 0)
+
+    def test_verified_catalog_cannot_replace_the_manifest_or_file_checks(self):
+        prior = {r['id']: dict(version=r['version'], files={}) for r in self.rows}
+        with patch.object(migration, 'verify_tree') as tree, patch.object(observer, 'files_match') as hashes:
+            migration.verify_original(self.i, prior, migration.PAIR, catalog=self.rows)
+            self.assertEqual((tree.call_count, hashes.call_count), (2, 2))
+            self.i.remote.run.side_effect = None
+            self.i.remote.run.return_value = json.dumps(dict(id=ids.HELPER, version='1.30.0'))
+            with self.assertRaises(UserError):
+                migration.verify_original(self.i, prior, migration.PAIR, catalog=self.rows)
+            self.assertEqual(tree.call_count, 2)
+
     def test_cleanup_still_requires_exact_location(self):
         from cytv.no_root_cleanup import _exact_developer_app
 
@@ -264,7 +383,6 @@ class MigrationMetadata(unittest.TestCase):
         from cytv.errors import TVRejected
 
         store = Mock(diagnostic_pending=None, root=Path(self.enterContext(tempfile.TemporaryDirectory())))
-        self.enterContext(patch.multiple('cytv.operations', HOME=ids.HOME, HELPER=ids.HELPER))
         for app, component in zip(migration.PAIR, ('home', 'helper')):
             for cause, reply in (
                 ('rejected', TVRejected('PRIVATE')),
@@ -311,7 +429,7 @@ class GuidedMigration(unittest.TestCase):
         self.i.installed_apps.return_value = [dict(id=a) for a in migration.PAIR]
         self.infos = {a:dict(id=a,cytvPairOTA=1,cytvTwoPackage=True,resolution='1920x1080',version=v)
                       for a,v in zip(migration.PAIR,migration.HBC_VERSIONS)}
-        self.enterContext(patch('cytv.single_tile_setup.app_metadata',side_effect=lambda _,a,*,migration:self.infos[a]))
+        self.enterContext(patch('cytv.single_tile_setup.app_metadata',side_effect=lambda _,a,*,migration_catalog:self.infos[a]))
         self.pin = self.enterContext(patch.object(migration,'saved_connection',return_value=(self.i.profile,'pin')))
         self.start = self.enterContext(patch.object(migration,'start',return_value=True))
 

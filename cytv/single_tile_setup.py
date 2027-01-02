@@ -104,20 +104,54 @@ try {
             return result
 
 
-def app_metadata(installer, app, *, migration=False):
-    from .no_root_cleanup import _developer_app_status, _exact_developer_app
-    if migration:
-        status = _developer_app_status(installer, app)
+def _migration_identity(installer, app, catalog):
+    """Only a unique, complete Developer Mode record can replace getAppInfo."""
+    from .no_root_cleanup import _developer_app_status
+    from .operations import BASE
+    from .package_identity import HOME, HELPER, HOME_OVERLAY
+    from .single_tile_maintenance import version
+
+    if (installer.profile['edition'] != 'no-root'
+            or installer.profile.get('connection', 'developer-mode') != 'developer-mode'
+            or app not in (HOME, HELPER, HOME_OVERLAY)):
+        return 'invalid', None
+    rows = [row for row in catalog if row['id'] == app]
+    if len(rows) != 1:
+        return 'incomplete', None
+    row = rows[0]
+    folder = BASE + '/applications/' + app
+    if (row.get('appId', app) != app or
+            ('folderPath' in row and row['folderPath'] not in (folder, folder + '/'))):
+        return 'location', None
+    if 'version' in row:
+        try:
+            version(row['version'])
+        except UserError:
+            return 'invalid', None
+    if 'folderPath' not in row or 'version' not in row:
+        # Some SDKs only return a summary. Never infer the path from the ID.
+        return _developer_app_status(installer, app), row.get('version')
+    return 'verified', row['version']
+
+
+def app_metadata(installer, app, *, migration_catalog=None):
+    from .no_root_cleanup import _exact_developer_app
+    expected_version = None
+    if migration_catalog is not None:
+        status, expected_version = _migration_identity(installer, app, migration_catalog)
         verified = status == 'verified'
     else:
         verified = _exact_developer_app(installer, app)
     if verified:
         info = json.loads(read_app_file(installer, app, 'appinfo.json'))
-        if isinstance(info, dict) and info.get('id') == app:
+        if (isinstance(info, dict) and info.get('id') == app
+                and (expected_version is None or info.get('version') == expected_version)):
             return info
         status = 'manifest'
-    if migration:
-        from .package_identity import HOME
+    if migration_catalog is not None:
+        from .package_identity import HOME, HOME_OVERLAY
+        if app == HOME_OVERLAY:
+            raise UserError('The TV package result could not be verified.', reason_code=f'migration-overlay-{status}')
         component = 'home' if app == HOME else 'helper'
         raise UserError('Could not verify the installed Home and Helper pair. Keep both apps installed.',
                         reason_code=f'migration-{component}-{status}')
