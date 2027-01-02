@@ -1,5 +1,6 @@
 """Desktop bound IDs, original signed System updates, no destructive fallback."""
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -119,3 +120,64 @@ class PreviousRoot(unittest.TestCase):
         for command in ('uninstall','install','restore','recover','enable-system-updates'):
             with self.assertRaises(UserError):
                 unified_no_root.require_current_owner(installer,command)
+
+    def test_refuse_downgrade_and_keep_removal(self):
+        self.offer['components'][0]['version'] = '0.9.9'
+        self.assertEqual(self.execute(), 2)
+        self.assertEqual((self.folder / 'operation.json').read_bytes(), self.old)
+
+    def test_invalid_or_oversized_snapshot_preserves_pending_request(self):
+        for changed in (dict(schema=True), dict(settings=None), dict(settings={'tvhome.layout':'x'*(4*1024*1024)})):
+            with self.subTest(field=next(iter(changed))), patch.dict(self.snapshot, changed):
+                self.assertEqual(self.execute(['y', 'y']), 2)
+                self.assertEqual((self.folder / 'operation.json').read_bytes(), self.old)
+                self.assertNotIn('install', [x.args[1] for x in self.status.call_args_list])
+
+    def test_pending_removal_cannot_wake_live_transaction(self):
+        self.status.side_effect = [dict(self.tx, phase='installing')]
+        self.assertEqual(self.execute(), 2)
+        self.assertEqual([x.args[1] for x in self.status.call_args_list], ['status'])
+        self.assertEqual((self.folder / 'operation.json').read_bytes(), self.old)
+
+    def test_refuse_different_or_ambiguous_inspector_origin(self):
+        url = 'file:///media/developer/apps/usr/palm/applications/' + old.HOME + '/index.html'
+        row = dict(type='page', url=url, webSocketDebuggerUrl='ws://localhost:9998/devtools/page/01')
+        with patch.object(package, 'ROOT_APP', ids.ROOT_HOME):
+            self.assertEqual(root_profile_inspector._page([row], old.HOME, previous=True)[0], url)
+            with self.assertRaises(ValueError):
+                root_profile_inspector._page([row], old.HOME)
+            with self.assertRaises(ValueError):
+                root_profile_inspector._page([row, row], old.HOME, previous=True)
+            with self.assertRaises(ValueError):
+                root_profile_inspector._page([row], ids.ROOT_HOME, previous=True)
+
+    def test_earlier_setup_refuses_native_before_cancelling_request(self):
+        self.apps = [a for a in self.apps if a['id'] != old.OLD[ids.SYSTEM_UPDATER]]
+        installer = cli.Installer(self.remote, self.store, self.profile, Path(self.directory), {})
+        with patch.object(installer, 'native_root_present', return_value=True), self.assertRaises(UserError):
+            old.setup(installer, self.fail)
+        self.assertEqual((self.folder / 'operation.json').read_bytes(), self.old)
+
+    @unittest.skipUnless(os.environ.get('CYTV_CLEAN_PAYLOAD'), 'requires the canonical desktop payload')
+    def test_real_embedded_original_supervisor_setup(self):
+        payload = Path(os.environ['CYTV_CLEAN_PAYLOAD']).resolve()
+        manifest = json.loads((payload/'payload.json').read_bytes())
+        self.apps = [a for a in self.apps if a['id'] != old.OLD[ids.SYSTEM_UPDATER]]
+        installer = cli.Installer(self.remote, self.store, self.profile, payload, manifest, self.lines.append)
+        stage = '/tmp/cytv-system-updater-' + 'a'*32
+        self.remote.run.side_effect = ['CYTV_SYSTEM_ROOT_READY', 'CYTV_PYTHON_READY', '{"installed":true}']
+        with (patch.object(package, 'ROOT_APP', ids.ROOT_HOME),
+              patch.object(pc, '_supervisor_present', return_value=False),
+              patch.object(installer, 'native_root_present', return_value=False),
+              patch.object(installer, '_python', return_value='/usr/bin/python3'),
+              patch('cytv.storage.install'), patch('cytv.root_staging.create', return_value=stage),
+              patch('cytv.root_staging.create_parents'), patch('cytv.root_staging.retire')):
+            self.assertTrue(unified_no_root.require_current_owner(installer, 'enable-system-updates'))
+            self.assertTrue(old.setup(installer, lambda:True)['installed'])
+        self.assertFalse(hasattr(installer, '_system_bundle'))
+        sent = {c.args[0]:c.args[1] for c in self.remote.upload.call_args_list}
+        self.assertEqual(sent[stage + '/system-updater.ipk'],
+                         (payload / 'original-updater/system-updater.ipk').read_bytes())
+        self.assertNotEqual(sent[stage + '/system-updater.ipk'],
+                            (payload / 'system-updater/system-updater.ipk').read_bytes())
+        self.assertIsNone(self.store.pending(self.profile))

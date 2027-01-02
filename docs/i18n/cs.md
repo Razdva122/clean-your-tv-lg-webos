@@ -323,5 +323,6 @@ Pokud je nastaven System Updater s vlastní aktualizací, použijte **Aktualizac
 - Pokud instalátor zobrazil **Root (experimentální)**, přeskočte aktualizace z televizoru i nastavení nástroje System Updater. Pro přechod na novou verzi je třeba Root přeinstalovat z počítače. Volbu **Přeinstalovat Root?** potvrďte pouze v případě, že souhlasíte se smazáním nastavení CYTV.
 - U standardní instalace Root zvolte **Aktualizovat vše** pouze tehdy, když je tlačítko aktivní a v seznamu je položka **Běhové prostředí ovládání Home**.
 - Starší samostatný **Root Updater** aktualizuje pouze Home. Pro úplnou aktualizaci standardní instalace Root [nejprve nastavte System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer) a poté zvolte **Aktualizovat Root z tohoto počítače**.
+- V aktuálním instalačním programu použijte uložené připojení Root. Chcete-li zachovat nastavení, zvolte aktualizaci místo přeinstalace. Čekající žádost o odebrání zrušte pouze tehdy, chcete-li zachovat Home.
 
 Pokud si nejste jisti typem instalace, aktualizace není dostupná nebo čekáte na dokončení obnovy, nepokračujte. Na počítači zvolte **Údržba → Zkontrolovat stav televizoru** a použijte uložené připojení.

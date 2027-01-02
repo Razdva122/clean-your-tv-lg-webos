@@ -37,6 +37,18 @@ class CleanArchives(unittest.TestCase):
             self.assertEqual(directories['pair-catalog/root' + suffix], 'pair-catalog/root' + suffix)
         self.assertNotIn('pair-system-updater', directories)
 
+    def test_original_supervisor_bound_to_installer(self):
+        from homebrew.transition import original
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp).resolve()
+            (directory / 'entry').write_bytes(b'trusted')
+            (directory / 'bundle.json').write_text(json.dumps({'files': {'entry': archives.digest(b'trusted')}}))
+            files = {'original-updater/' + p.name: archives.digest(p.read_bytes()) for p in directory.iterdir()}
+            original.verify_supervisor(directory, files)
+            files['original-updater/entry'] = archives.digest(b'other')
+            with self.assertRaisesRegex(ValueError, 'differs from the desktop'):
+                original.verify_supervisor(directory, files)
+
     def test_reject_unsafe_zip_and_tar_members(self):
         for names, mode, limit in [
                 (['../outside'], stat.S_IFREG, 10),
@@ -112,7 +124,7 @@ class CleanArchives(unittest.TestCase):
             (staging / 'build').mkdir()
             if os.environ.get('CYTV_ORIGINAL_PAYLOAD'):
                 from homebrew.transition import original
-                both = path / 'combined'
+                both = path.resolve() / 'combined'
                 import shutil
                 shutil.copytree(payload, both)
                 original.stage(Path(os.environ['CYTV_ORIGINAL_PAYLOAD']).resolve(), both / 'original-system')

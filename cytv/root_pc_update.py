@@ -7,7 +7,7 @@ import time
 
 from . import package, previous_root, root_profile_inspector, system_updater_remove
 from .errors import UserError
-from .operations import BASE, SYSTEM_UPDATER_STATE
+from .operations import BASE, SYSTEM_UPDATER_STATE, UPDATER_APP
 
 _VERSION = r'(?:0|[1-9][0-9]{0,3})(?:\.(?:0|[1-9][0-9]{0,3})){2}'
 _TERMINAL = {'complete', 'rolled-back', 'aborted'}
@@ -25,7 +25,9 @@ proof = bootstrap(STATE)
 if proof['edition'] != 'root' or proof.get('product_schema', 1) != 1:
     raise ValueError('Incompatible supervisor')
 baseline = json.loads(read(STATE / 'baseline.json'))
-if [c.get('application') for c in baseline['components'] if c['name'] == 'root'] != [expected_app]:
+expected_updater = sys.argv[3]
+if {c['name']: c.get('application') for c in baseline['components'] if c['name'] != 'root-infrastructure'} != {
+        'root': expected_app, 'root-updater': expected_updater}:
     raise ValueError('Different Root update channel')
 code = STATE / 'code'
 receipt = json.loads(read(STATE / 'infrastructure.json'))
@@ -116,12 +118,22 @@ def _supervisor_present(installer):
     return answer == 'present'
 
 
-def _status_call(installer, method, data=None):
-    python = installer._python(SYSTEM_UPDATER_STATE)
-    command = installer._python_command([python, '-I', '-B', '-c', _RECEIVER, method, _app(installer)])
-    request = json.dumps(data or {}, ensure_ascii=False, allow_nan=False).encode()
+def _request_bytes(data):
+    try:
+        request = json.dumps(data or {}, ensure_ascii=False, allow_nan=False).encode()
+    except (ValueError, TypeError, RecursionError):
+        raise UserError('The installer could not verify the current Root Home profile.') from None
     if len(request) > 4 * 1024 * 1024:
         raise UserError('The Root profile is too large to update safely.')
+    return request
+
+
+def _status_call(installer, method, data=None):
+    request = _request_bytes(data)
+    python = installer._python(SYSTEM_UPDATER_STATE)
+    app = _app(installer)
+    updater = previous_root.UPDATER if app == previous_root.HOME else UPDATER_APP
+    command = installer._python_command([python, '-I', '-B', '-c', _RECEIVER, method, app, updater])
     try:
         reply = json.loads(installer.remote.run(command, data=_CONTROL + request, timeout=115))
         if reply.get('returnValue') is True and (reply['result'] is None or isinstance(reply['result'], dict)):
@@ -142,8 +154,12 @@ def _capture(installer, expected):
         while time.monotonic() < deadline:
             try:
                 profile = root_profile_inspector._call_home_function(installer, app, _ROOT_PROFILE, [{'version': expected}])
-                if isinstance(profile, dict) and set(profile) == {'schema', 'inventory', 'config', 'settings'}:
-                    return profile
+                if profile is not None:
+                    if (isinstance(profile, dict) and set(profile) == {'schema', 'inventory', 'config', 'settings'}
+                            and type(profile['schema']) is int and profile['schema'] == 1
+                            and all(isinstance(profile[key], dict) for key in ('inventory', 'config', 'settings'))):
+                        return profile
+                    break
             except (root_profile_inspector._PageChanging, root_profile_inspector._PageMissing, OSError, SSHException):
                 pass
             except (RuntimeError, EOFError, ValueError, KeyError, TypeError):
@@ -243,18 +259,20 @@ def _update(installer, approve, pending=None, cancel_request=None):
     if (not isinstance(release, str) or not re.fullmatch('v' + _VERSION, release)
             or len(root) != 1 or root[0].get('installed') != source
             or not isinstance(root[0].get('version'), str) or not re.fullmatch(_VERSION, root[0]['version'])
-            or root[0]['version'] == source):
+            or tuple(map(int, root[0]['version'].split('.'))) <= tuple(map(int, source.split('.')))):
         raise UserError('No verified Root update is available.')
     if pending is not None and (cancel_request is None or not cancel_request()):
         return {'phase': 'cancelled'}
     if not approve(release):
         return {'phase': 'cancelled'}
     saved = _capture(installer, source)
+    data = {'edition': 'root', 'release': release, 'profile': saved}
     if pending is not None:
+        # Never cancel a request if the snapshot cannot cross the transport.
+        _request_bytes(data)
         previous_root.retire_request(installer, pending)
     elif getattr(installer, '_previous_root_update', False) is True:
         previous_root.verify(installer, None)
-    data = {'edition': 'root', 'release': release, 'profile': saved}
     # The supervisor owns the only install receipt. Its lease and signed offer
     # recheck refuse a duplicate reservation across computers or reconnects.
     try:

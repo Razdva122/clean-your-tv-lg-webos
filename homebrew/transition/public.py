@@ -57,12 +57,16 @@ def check_transition(build, prior, system, version):
     if (set(prior['system_ota']) != VARIANTS or prior['system_engine']['bootstrap'] != 2
             or prior['graphics'] != GRAPHICS):
         raise ValueError('Incomplete prior generation 2 inventory')
+    check_components(prior['system_ota'], prior['tag'], system, version, allow_overlay=True)
+
+
+def check_components(previous_ota, tag, system, version, *, allow_overlay=False):
     for key, entry in system.items():
-        previous = prior['system_ota'][key]
+        previous = previous_ota[key]
         # A pair may acquire one service-free Overlay. Every pre-existing
         # component must still advance under the original identity.
         components = entry['components']
-        if (entry.get('supervisor') == 4 and key.startswith('no-root')
+        if (allow_overlay and entry.get('supervisor') == 4 and key.startswith('no-root')
                 and [c['name'] for c in previous['components']] == ['home', 'helper']):
             if ([c['name'] for c in components] != ['overlay', 'home', 'helper']
                     or components[0].get('application') != 'click.cytv.overlay'
@@ -71,7 +75,7 @@ def check_transition(build, prior, system, version):
                            for old, new in zip(previous['components'], components[1:]))):
                 raise ValueError('Incompatible first Overlay release')
             components = components[1:]
-        if (previous['release'] != prior['tag'] or not re.fullmatch('[a-f0-9]{64}', previous['feed_sha256'])
+        if (previous['release'] != tag or not re.fullmatch('[a-f0-9]{64}', previous['feed_sha256'])
                 or [c['name'] for c in previous['components']] != [c['name'] for c in components]):
             raise ValueError('Prior OTA identity mismatch')
         for old, new in zip(previous['components'], components):
@@ -111,6 +115,10 @@ def prepare(meta, build, prior, folder, download, *, version, verify_engine_tran
         first = original['engine']
         if first['bootstrap'] != 1 or first != build['original_engine'] or original['schema'] != 1:
             raise ValueError('Incorrect original engine identity')
+        if 'original_engine' in prior:
+            if set(prior.get('original_ota', {})) != VARIANTS:
+                raise ValueError('Incomplete prior original System channel')
+            check_components(prior['original_ota'], prior['tag'], original['releases'], version)
         raw = files['system-engine_' + first['version'] + '.tar.gz']
         verify_engine_transition(first, raw, raw, prior.get('original_engine'))
     name = 'system-engine_' + engine['version'] + '.tar.gz'

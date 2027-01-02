@@ -348,5 +348,6 @@ Se o System Updater com atualização própria estiver configurado, use **Atuali
 - Se o instalador mostrou **Root (experimental)**, pule as atualizações pela TV e a configuração do System Updater. Para mudar de versão, é preciso reinstalar pelo computador. Só confirme **Reinstalar Root?** se aceitar perder as configurações do CYTV.
 - Na instalação padrão do Root, só use **Atualizar tudo** se o botão estiver ativo e a lista incluir **Ambiente de controle do Home**.
 - O antigo **Atualizador Root** independente atualiza apenas o Home. Para atualizar toda a instalação padrão do Root, [configure o System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer) e depois selecione **Atualizar o Root neste computador**.
+- Use a conexão Root salva no instalador atual. Para manter as configurações, escolha atualizar em vez de reinstalar. Cancele a solicitação de remoção pendente somente se quiser manter o Home.
 
 Se não souber qual instalação você tem, se a atualização não estiver disponível ou se houver uma recuperação pendente, pare. No computador, escolha **Manutenção → Verificar status da TV** e use a conexão salva.

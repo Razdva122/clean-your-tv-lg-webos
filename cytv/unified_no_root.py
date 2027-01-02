@@ -150,16 +150,21 @@ def require_current_owner(installer, command):
                 for app in apps if app['id'] in HISTORICAL_NAMES}
     if previous:
         installer.tv_info['previous_components'] = previous
+        if command == 'enable-system-updates' and installer.profile.get('edition') == 'no-root':
+            from .previous_no_root import admit
+            if admit(installer, apps):
+                return True
         if installer.profile.get('edition') == 'root' and not installer.profile.get('root_variant'):
             from .previous_root import own_set
-            if own_set(apps) or own_set(apps, setup=True):
-                ready = own_set(apps)
+            ready = own_set(apps)
+            if ready or own_set(apps, setup=True):
                 if command == ('update-root' if ready else 'enable-system-updates'):
                     return True
                 from .i18n import translate as tr
                 action = 'Update Root from this computer' if ready else 'Enable updates for all TV components (root required)'
                 if command in ('install', 'recover', 'update-root', 'enable-system-updates'):
-                    raise UserError(' → '.join(map(tr, ('Maintenance', 'Advanced', action))),
+                    hint = tr('To update this earlier Root installation without reinstalling, use the saved Root connection.')
+                    raise UserError(hint + '\n' + ' → '.join(map(tr, ('Maintenance', 'Advanced', action))),
                                     reason_code='previous-generation-conflict')
         raise UserError('The TV has components from an earlier generation of Clean Your TV. This installer cannot safely change them yet. Save the diagnostic report before retrying.',
                         reason_code='previous-generation-conflict')

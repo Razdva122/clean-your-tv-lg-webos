@@ -1043,11 +1043,11 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 # A switch must still pass fresh package, routing and handoff checks.
             installer = Installer(remote, store, profile, payload, manifest, write, tv_info=tv_info, checks=checks)
             from . import package_identity as ids
-            previous_root_update = False
+            previous_channel = False
             if package.ROOT_APP == ids.ROOT_HOME:
                 from .unified_no_root import require_current_owner
                 phase = 'inspect-tv'
-                previous_root_update = require_current_owner(installer, args.command)
+                previous_channel = require_current_owner(installer, args.command)
             def keep_installation():
                 from .previous_root import CANCEL
                 return not args.non_interactive and prompts.confirm(CANCEL, ask, write, default=False)
@@ -1593,7 +1593,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     question = i18n.translate('Install signed Root update {version}?').format(version=release)
                     return prompts.confirm(question, ask, write, default=False)
 
-                if previous_root_update:
+                if previous_channel:
                     result = update(installer, approve_root, previous=True, cancel_request=keep_installation)
                 else:
                     result = update(installer, approve_root)
@@ -1608,7 +1608,9 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     raise UserError('Root update recovery could not continue. Keep recovery data and save a diagnostic report.')
             elif args.command == 'enable-system-updates':
                 phase = 'enable-system-updates'
-                if previous_root_update:
+                if previous_channel and profile['edition'] == 'no-root':
+                    installer.enable_system_updates(previous_no_root=True)
+                elif previous_channel:
                     from .previous_root import setup as prepare_previous_root
                     if prepare_previous_root(installer, keep_installation) is None:
                         return 130

@@ -55,14 +55,20 @@ function verify(build, load, key, bootstrapKey, policy, notes) {
     )
       throw Error('original-component-mismatch');
   }
+  if (
+    !equal(Object.keys(build.original_ota || {}).sort(), [...variants].sort())
+  )
+    throw Error('missing-original-version-record');
   check(catalog.engine);
   for (const variant of variants) {
-    const m = policy.verify(
-      JSON.parse(load('system-update-' + variant + '.json')),
-      key,
-      1
-    );
+    const raw = load('system-update-' + variant + '.json');
+    const m = policy.verify(JSON.parse(raw), key, 1);
     if (
+      !equal(build.original_ota[variant], {
+        release: build.tag,
+        components: m.components,
+        feed_sha256: crypto.createHash('sha256').update(raw).digest('hex')
+      }) ||
       !equal(m, catalog.releases[variant]) ||
       m.release !== build.tag ||
       m.notes !== notes ||

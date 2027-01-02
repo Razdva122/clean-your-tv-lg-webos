@@ -25,6 +25,17 @@ const feeds = sign(
   bootstrap.publicKey,
   []
 );
+build.original_ota = {};
+for (const [variant, manifest] of Object.entries(catalog.releases)) {
+  build.original_ota[variant] = {
+    release: build.tag,
+    components: manifest.components,
+    feed_sha256: require('node:crypto')
+      .createHash('sha256')
+      .update(JSON.stringify(feeds['system-update-' + variant + '.json']))
+      .digest('hex')
+  };
+}
 const check = (override) =>
   verify(
     build,
@@ -53,3 +64,6 @@ assert.throws(() =>
 assert.throws(() =>
   check({ 'system-bootstrap-v1.json': read('system-bootstrap-manifest.json') })
 );
+
+build.original_ota.root.feed_sha256 = 'f'.repeat(64);
+assert.throws(() => check({}), /original-feed-mismatch/);

@@ -405,11 +405,14 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         except Exception:
             raise UserError('Homebrew API access repair was not confirmed. Keep recovery state and retry the same command.') from None
 
-    def enable_system_updates(self):
+    def enable_system_updates(self, *, previous_no_root=False):
         """Provision the independent supervisor without replacing the active edition."""
         if self.profile.get('root_variant') == LEGACY_VARIANT:
             raise UserError('Signed Root updates are unavailable on this TV. Keep the saved connection for recovery.')
-        pair_ota = (self.profile['edition'] == 'no-root' and self.manifest.get('canonical_root') is True
+        if previous_no_root:
+            from .previous_no_root import verify
+            original_bundle = verify(self)
+        pair_ota = (not previous_no_root and self.profile['edition'] == 'no-root' and self.manifest.get('canonical_root') is True
                     and self.manifest.get('unified_no_root') is True)
         rooted_tile = (self.profile['edition']=='no-root' and self.profile.get('connection')=='root-ssh'
                        and bool(pair_ota or self.manifest.get('single_tile') or getattr(self, 'homebrew_entry', False)))
@@ -421,7 +424,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                             and pending.get('bootstrap_digest'))
         if pending and not (resume or resume_upload):
             raise UserError('Previous operation is unresolved. Run cytv status; retain recovery state before retrying.')
-        if (not pending and self.profile['edition'] == 'no-root'
+        if (not pending and not previous_no_root and self.profile['edition'] == 'no-root'
                 and self.manifest.get('unified_no_root') is True):
             from .unified_no_root import require_managed_updates, require_pair_updates
             if pair_ota:
@@ -431,7 +434,8 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         # Canonicalize the packaged root (macOS /var and PyInstaller app aliases),
         # while keeping links inside the bundle subject to the integrity check.
         folder = 'pair-system-updater' if pair_ota else 'system-updater'
-        bundle = getattr(self, '_system_bundle', self.payload / folder).resolve()
+        bundle = (original_bundle if previous_no_root else
+                  getattr(self, '_system_bundle', self.payload / folder)).resolve()
         try:
             metadata = json.loads((bundle / 'bundle.json').read_text())
             files = metadata['files']
@@ -454,6 +458,8 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         prepare_updater = (self.profile['edition'] == 'no-root' and self.profile.get('connection') == 'root-ssh'
                            and metadata.get('product_schema', 1) == 1
                            and not any(app['id'] == 'com.cleanyourtv.updater' for app in self.installed_apps()))
+        if prepare_updater and previous_no_root:
+            raise UserError('Check the existing Clean Your TV installation before continuing.', reason_code='pending-operation')
         if prepare_updater and 'updater.ipk' not in self.manifest.get('files', {}):
             raise UserError('No-root Updater is missing. Use the computer installer for updates.')
         if self.profile['edition'] == 'root' and self.native_root_present():

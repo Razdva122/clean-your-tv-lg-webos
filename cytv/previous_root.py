@@ -8,7 +8,8 @@ from .errors import UserError
 
 OLD = {current: old for old, current in ids.CURRENT_COMPONENTS.items()}
 HOME = OLD[ids.ROOT_HOME]
-REQUIRED = {HOME, OLD[ids.ROOT_UPDATER], OLD[ids.SYSTEM_UPDATER]}
+UPDATER = OLD[ids.ROOT_UPDATER]
+REQUIRED = {HOME, UPDATER, OLD[ids.SYSTEM_UPDATER]}
 OPTIONAL = {OLD[ids.ROOT_RIBBON], OLD[ids.SCREENSAVER]}
 CANCEL = 'Cancel the unstarted removal request and keep your settings for this update?'
 BLOCKED = 'Previous operation is unresolved. Run cytv status; retain recovery state before retrying.'
@@ -18,6 +19,10 @@ def own_set(apps, *, setup=False):
     from .unified_no_root import CONFLICTS
     selected = [row['id'] for row in apps if row['id'] in CONFLICTS or
                 row['id'].startswith(('com.cleanyourtv.', 'click.cytv.', 'io.github.razdva122.cytv'))]
+    if any('version' in row and (not isinstance(row['version'], str)
+            or not re.fullmatch(r'[0-9]{1,5}(?:\.[0-9]{1,5}){1,2}', row['version']))
+            for row in apps if row['id'] in REQUIRED):
+        return False
     required = REQUIRED - {OLD[ids.SYSTEM_UPDATER]} if setup else REQUIRED
     return len(set(selected)) == len(selected) and required <= set(selected) <= required | OPTIONAL
 
@@ -66,14 +71,10 @@ def retire_request(installer, pending, *, setup=False):
     state.sync_directory(directory)
 
 
-def setup(installer, cancel_request):
-    from .root_pc_update import _supervisor_present
+def original_bundle(installer):
     from . import package
-    pending = installer.store.pending(installer.profile)
-    verify(installer, pending, setup=True)
-    if _supervisor_present(installer):
-        raise UserError(BLOCKED, reason_code='pending-operation')
     folder = 'original-updater/'
+
     def read(name):
         key = folder + package.safe_name(name)
         raw = package._payload_file(installer.payload, key).read_bytes()
@@ -82,6 +83,14 @@ def setup(installer, cancel_request):
         return raw
     try:
         bundle = json.loads(read('bundle.json'))
+        if (type(bundle) is not dict or bundle.get('schema') != 1 or bundle.get('supervisor') != 1
+                or not isinstance(bundle.get('files'), dict)
+                or not {'setup-system-updater.py', 'system-updater.ipk', 'system_updater/bootstrap.py'}
+                <= bundle['files'].keys() or (installer.payload / 'original-updater').is_symlink()):
+            raise ValueError('Missing supervisor bundle')
+        for name, digest in bundle['files'].items():
+            if hashlib.sha256(read(name)).hexdigest() != digest:
+                raise ValueError('Supervisor bundle differs from the installer')
         raw = read('system-updater.ipk')
         app = OLD[ids.SYSTEM_UPDATER]
         info = json.loads(package.data_files(raw)['usr/palm/applications/' + app + '/appinfo.json'])
@@ -90,11 +99,23 @@ def setup(installer, cancel_request):
             raise ValueError('Wrong supervisor generation')
     except (OSError, KeyError, TypeError, ValueError):
         raise UserError('System updater bundle integrity could not be verified. Use a complete installer build.') from None
+    return installer.payload / 'original-updater'
+
+
+def setup(installer, cancel_request):
+    from .root_pc_update import _supervisor_present
+    pending = installer.store.pending(installer.profile)
+    verify(installer, pending, setup=True)
+    if installer.native_root_present():
+        raise UserError('Signed Root updates are unavailable on this TV. Keep the saved connection for recovery.')
+    if _supervisor_present(installer):
+        raise UserError(BLOCKED, reason_code='pending-operation')
+    bundle = original_bundle(installer)
     if pending is not None:
         if not cancel_request():
             return None
         retire_request(installer, pending, setup=True)
-    installer._system_bundle = installer.payload / 'original-updater'
+    installer._system_bundle = bundle
     try:
         return installer.enable_system_updates()
     finally:
