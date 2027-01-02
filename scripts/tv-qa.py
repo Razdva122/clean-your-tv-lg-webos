@@ -16,10 +16,12 @@ import shlex
 import stat
 import subprocess
 import sys
+import time
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cytv.discovery import find_tvs, local_address
+from scripts import live_tv_trace as live
 
 PROFILE = Path('~/.config/clean-your-tv/webos-qa')
 AIOWEBOSTV = '2.0.1'
@@ -60,7 +62,23 @@ def parse_args(argv):
     parser.add_argument('--output', type=Path, help='capture only: new PNG in a private directory outside Git')
     parser.add_argument('--display', action='store_true',
                         help='capture only: request DISPLAY, which may include video (default GRAPHIC)')
+    parser.add_argument('--trace-live-tv', action='store_true',
+                        help='Home only: sample an already tuned No-root Live TV case for 12 seconds')
+    parser.add_argument('--correlate', nargs=2, type=Path, metavar=('TRACE', 'REPORT'),
+                        help='offline only: align a saved trace with a Live TV Helper recording')
+    parser.add_argument('--tv-offset-ms', type=int, help='measured TV clock minus host clock')
     args = parser.parse_args(argv)
+    if args.correlate or args.tv_offset_ms is not None:
+        if (not args.correlate or args.tv_offset_ms is None or args.mode != 'readiness' or
+                args.trace_live_tv or args.start_app is not None or args.stock or args.expect_app or
+                args.expect_card or args.expect_overlay or args.hdmi or args.display or args.output):
+            parser.error('Offline correlation requires only two files and a measured clock offset')
+        return args
+    if args.trace_live_tv:
+        if (args.mode != 'home' or args.start_app is not None or
+                (args.expect_card or args.expect_overlay) not in ('click.cytv.home', 'click.cytv.overlay')):
+            parser.error('Live TV trace requires a No-root CARD or Overlay target')
+        args.start_app = live.TUNER
     args.surface = 'card' if args.expect_card else 'overlay' if args.expect_overlay else None
     if args.surface:
         args.expect_app = args.expect_card or args.expect_overlay
@@ -246,6 +264,16 @@ async def check(client, args):
                        and not x.get('obscured') and x.get('displayId', 0) == 0]
             if not visible or any(not x.get('appId') or not x.get('windowType') for x in visible):
                 raise Blocked('layers-incomplete')
+            if args.trace_live_tv:
+                if (reply.get('returnValue') is False or not isinstance(current, str) or
+                        any(not isinstance(x['appId'], str) or not isinstance(x['windowType'], str)
+                            for x in visible)):
+                    raise Blocked('layers-incomplete')
+                row = live.sample(current, visible)
+                result['actual'] = row['foreground']
+                if result['transitions'][-1:] != [row['foreground']]:
+                    result['transitions'].append(row['foreground'])
+                return row
             if phase == 'start':
                 if len(visible) != 1 or visible[0]['appId'] != current or not visible[0]['windowType'].endswith('_CARD'):
                     current = None
@@ -317,6 +345,34 @@ async def check(client, args):
             return result
 
         phase = 'start'
+        if args.trace_live_tv:
+            loop = asyncio.get_running_loop()
+            async with asyncio.timeout(WINDOW + 2):
+                first = previous = None
+                async for row in foreground_samples():
+                    now = loop.time()
+                    if (row['foreground'] != 'tuner' or row['layers'] != ['tuner/card'] or
+                            previous is not None and now - previous > 2 * POLL_INTERVAL):
+                        return stop('blocked', 'live-tv-not-stable')
+                    previous = now
+                    if first is None:
+                        first = now
+                    if now - first >= WINDOW:
+                        break
+            result.update(start_confirmed=True, home_attempted=True, samples=[],
+                          start='tuner', expected='home' if args.expect_card else 'ribbon')
+            phase = 'home-send'
+            result['home_epoch_ms'] = time.time_ns() // 1_000_000
+            started = loop.time()
+            await asyncio.wait_for(client.button('HOME'), WINDOW)
+            result['home_sent'] = True
+            phase = 'destination'
+            while (tick := loop.time()) - started < WINDOW:
+                row = await asyncio.wait_for(observe(), WINDOW - (tick - started))
+                row['ms'] = round((loop.time() - started) * 1000)
+                result['samples'].append(row)
+                await asyncio.sleep(max(0, min(started + WINDOW, tick + POLL_INTERVAL) - loop.time()))
+            return stop(*live.verdict(result['samples'], args.surface))
         async with asyncio.timeout(WINDOW):
             await client.launch_app(args.start_app)
             async for current in foreground_samples():
@@ -348,7 +404,7 @@ async def check(client, args):
     except Blocked as error:
         return stop('fail' if str(error) == 'duplicate-surface' else 'blocked', str(error))
     except TimeoutError:
-        return stop('fail' if result.get('home_sent') else 'blocked', f'{phase}-timeout')
+        return stop('fail' if result.get('home_sent') and not args.trace_live_tv else 'blocked', f'{phase}-timeout')
     except Exception as error:
         # Keep upstream exceptions, including SSAP payloads, outside the record.
         if phase == 'connect':
@@ -532,6 +588,10 @@ async def run(args):
 
 def main(argv=None):
     args = parse_args(argv)
+    if args.correlate:
+        result = live.read_correlation(args.correlate, args.tv_offset_ms)
+        print(json.dumps(result, indent=2))
+        return 0 if result['status'] == 'pass' else 1
     # Dependency debug logs can contain credentials and arbitrary TV fields.
     previous = logging.root.manager.disable
     logging.disable(logging.CRITICAL)

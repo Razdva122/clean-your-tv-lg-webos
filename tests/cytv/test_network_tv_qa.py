@@ -526,5 +526,141 @@ class OverlayTests(unittest.TestCase):
                 self.assertEqual(status, self.invoke([self.start], layers)['status'])
 
 
+
+class LiveTvTraceTests(unittest.TestCase):
+    def setUp(self):
+        self.qa = importlib.util.module_from_spec(SPEC)
+        SPEC.loader.exec_module(self.qa)
+        self.live = self.qa.live
+        self.tuner = {'appId': self.live.TUNER, 'windowType': '_WEBOS_WINDOW_TYPE_CARD'}
+        self.lg = dict(self.tuner, appId=self.qa.STOCK_HOME)
+        self.card = dict(self.tuner, appId='click.cytv.home')
+        self.ribbon = {'appId': 'click.cytv.overlay', 'windowType': '_WEBOS_WINDOW_TYPE_OVERLAY'}
+
+    def trace(self, after, *, overlay=False, dirty=False):
+        client = FakeClient(initial=self.live.TUNER)
+        target = ['--expect-overlay', 'click.cytv.overlay'] if overlay else ['--expect-card', 'click.cytv.home']
+        args = self.qa.parse_args(['home', '--trace-live-tv', *target])
+
+        async def run():
+            loop = asyncio.get_running_loop()
+            clock = 0
+
+            async def sleep(seconds):
+                nonlocal clock
+                clock += seconds
+
+            async def layers(uri, payload):
+                if not client.home:
+                    rows = [self.tuner, self.lg] if dirty and clock >= 11 else [self.tuner]
+                else:
+                    rows = after(clock - 12)
+                return {'foregroundAppInfo': rows}
+
+            async def current():
+                return after(clock - 12)[0]['appId'] if client.home else self.live.TUNER
+
+            client.get_current_app = current
+            client.request = layers
+            with patch.object(loop, 'time', lambda: clock), patch.object(asyncio, 'sleep', sleep):
+                return await self.qa.check(client, args)
+
+        result = asyncio.run(run())
+        self.assertEqual(['connect', 'disconnect'] if dirty else
+                         ['connect', ('button', 'HOME'), 'disconnect'], client.calls)
+        return result
+
+    def test_full_window_and_stable_start(self):
+        self.assertEqual('blocked', self.trace(lambda t: [self.card], dirty=True)['status'])
+        for overlay in (False, True):
+            rows = [self.tuner, self.ribbon] if overlay else [self.card]
+            result = self.trace(lambda t: [self.lg] if t < 1 else rows, overlay=overlay)
+            self.assertEqual('pass', result['status'])
+            self.assertEqual(list(range(0, 12000, 250)), [r['ms'] for r in result['samples']])
+        late = self.trace(lambda t: [self.card] if t < 11 else [self.lg])
+        self.assertEqual('destination-unstable', late['reason'])
+        wrong = self.trace(lambda t: [self.lg, self.ribbon], overlay=True)
+        self.assertEqual('fail', wrong['status'])
+        self.assertEqual('blocked', self.trace(lambda t: [self.lg] if t < 3 else [])['status'])
+
+    def test_miss_and_helper_coverage_are_independent(self):
+        trace = self.trace(lambda t: [self.lg] if t < 1 else [self.lg, self.tuner])
+        self.assertEqual('fail', trace['status'])
+        start = trace['home_epoch_ms'] + 750
+        records = [dict(time=start + ms, trigger='sample') for ms in range(-1000, 13000, 1000)]
+        capture = {'scenario': 'live-tv', 'records': records}
+        report = {'helper_diagnostics': capture}
+
+        def join():
+            return self.live.correlate(trace, report, 750)
+
+        self.assertEqual('not-observed', join()['relay_home'])
+        self.assertEqual('fail', join()['status'])
+        records[1]['trigger'] = records[2]['trigger'] = 'home'
+        self.assertEqual('multiple', join()['relay_home'])
+        self.assertEqual('blocked', join()['status'])
+        records[1]['trigger'] = records[2]['trigger'] = 'sample'
+        records[5:10] = []
+        self.assertEqual('unknown', join()['relay_home'])
+        self.assertEqual('blocked', join()['status'])
+        self.assertEqual('fail', join()['layers_status'])
+        self.assertEqual('unavailable', self.live.correlate(trace, {}, 750)['helper'])
+
+    def test_missing_coverage_and_conflicting_modes(self):
+        trace = self.trace(lambda t: [self.lg] if t < 11.5 else [self.card])
+        self.assertEqual('stability-unconfirmed', trace['reason'])
+        trace = self.trace(lambda t: [self.card])
+        trace['status'] = 'blocked'
+        self.assertEqual('blocked', self.live.correlate(trace, {}, 0)['layers_status'])
+        trace['status'] = 'pass'
+        del trace['samples'][5:8]
+        self.assertEqual('blocked', self.live.correlate(trace, {}, 0)['layers_status'])
+        for args in (['home', '--stock', '--trace-live-tv'],
+                     ['home', '--expect-card', 'click.cytv.root.home', '--trace-live-tv'],
+                     ['--correlate', 'a', 'b'],
+                     ['home', '--stock', '--correlate', 'a', 'b', '--tv-offset-ms', '0']):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                self.qa.parse_args(args)
+
+    def test_offline_alignment_and_redaction(self):
+        trace = self.trace(lambda t: [dict(self.lg, appId='private.app')] if t < 1 else [self.card])
+        start = trace['home_epoch_ms'] - 250
+        records = [dict(time=start + ms, trigger='sample') for ms in range(0, 13000, 1000)]
+        records.extend([
+            dict(time=start - 1, trigger='home'),
+            dict(time=start + 10, trigger='home', homeSequence=1),
+            dict(time=start + 20, trigger='foreground', foreground='', openingKept=True),
+            dict(time=start + 30, trigger='foreground', foreground='com.webos.app.cpcover'),
+            dict(time=start + 40, trigger='foreground', foreground=self.qa.STOCK_HOME,
+                 watchedExit=False, launchSequence=2),
+            dict(time=start + 50, trigger='launch-request', launchSequence=3),
+            dict(time=start + 60, trigger='presentation-context', generationMatched=False,
+                 contextState='superseded', generation='private.key'),
+            dict(time=start + 70, trigger='presentation-outcome', outcome='frame',
+                 foreground='private.app', visible=True, launchSequence='private.sequence'),
+            dict(time=start + 12001, trigger='home'),
+        ])
+        records.sort(key=lambda r: r['time'])
+        report = {'helper_diagnostics': {'scenario': 'live-tv', 'records': records}}
+        with tempfile.TemporaryDirectory() as folder, patch.object(self.qa, 'run', side_effect=AssertionError):
+            paths = [Path(folder) / name for name in ('trace', 'report')]
+            for path, data in zip(paths, [trace, report]):
+                path.write_text(json.dumps(data))
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(0, self.qa.main(['--correlate', *map(str, paths), '--tv-offset-ms', '-250']))
+            self.assertNotIn('private', out.getvalue())
+            result = json.loads(out.getvalue())
+        self.assertEqual('observed', result['relay_home'])
+        events = [row for row in result['timeline'] if 'trigger' in row]
+        self.assertEqual(list(range(10, 71, 10)), [row['ms'] for row in events])
+        self.assertEqual(['blank', 'cpcover', 'lg'], [row['foreground'] for row in events[1:4]])
+        self.assertIs(events[1]['openingKept'], True)
+        self.assertIs(events[3]['watchedExit'], False)
+        self.assertEqual(3, events[4]['launchSequence'])
+        self.assertIs(events[5]['generationMatched'], False)
+        self.assertEqual('frame', events[6]['outcome'])
+
+
 if __name__ == '__main__':
     unittest.main()
