@@ -10,6 +10,10 @@ updater, personalized lab builds and generation 1 Desktop have no split OTA.
 
 ## Updating an existing installation
 
+For Homebrew Setup 1.0.7, see the
+[reader transition and its limits](../../docs/development/SYSTEM-SELF-UPDATE.md#homebrew-root-reader-transition)
+before checking for a split offer. The original reader rejects protocol 4.
+
 1. Keep the compatible installer and rollback cache. Select LG Home in
    Home Chooser before checking for updates. Check again if the initial
    offer was blocked by the previous Home selection. Launching the LG Home
