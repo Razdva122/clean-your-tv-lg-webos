@@ -12,9 +12,21 @@ PAIR = (ids.HOME, ids.HELPER)
 TRIPLE = (ids.HOME, ids.HOME_OVERLAY, ids.HELPER)
 TRIPLE_FILES = ['launcher.ipk', 'overlay.ipk', 'helper.ipk']
 SPLIT_NAMES = (*ids.GRAPHICS.values(), *ids.OVERLAY_GRAPHICS.values(), 'helper.ipk')
-HISTORICAL = (*ids.CURRENT_COMPONENTS, 'com.cleanyourtv.updater',
-              'io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper',
-              'io.github.razdva122.cytvdesktopsetup', 'io.github.razdva122.cytvinstaller')
+# Keep prior IDs outside the desktop build's current-ID substitutions.
+_PREVIOUS_NAMES = {
+    ids.ROOT_HOME: 'root', ids.ROOT_UPDATER: 'root_updater', ids.SYSTEM_UPDATER: 'system_updater',
+    ids.ROOT_RIBBON: 'root_ribbon', ids.SCREENSAVER: 'screensaver', ids.HOME_RIBBON: 'ribbon',
+    ids.HOME: 'home', ids.HELPER: 'helper',
+}
+HISTORICAL_NAMES = {
+    **{old: _PREVIOUS_NAMES[current] for old, current in ids.CURRENT_COMPONENTS.items()},
+    'com.cleanyourtv.updater': 'home_updater',
+    'io.github.razdva122.cytvhome': 'legacy_home',
+    'io.github.razdva122.cytvhelper': 'legacy_helper',
+    'io.github.razdva122.cytvdesktopsetup': 'legacy_setup',
+    'io.github.razdva122.cytvinstaller': 'legacy_installer',
+}
+HISTORICAL = tuple(HISTORICAL_NAMES)
 CONFLICTS = (*PAIR, *ids.ROOT_CONFLICTS, *HISTORICAL, ids.NO_ROOT_SETUP)
 CONFLICT = 'Check the existing Clean Your TV installation before continuing.'
 
@@ -130,9 +142,32 @@ def require_current_owner(installer, command):
     # This applies only to the separate, freshly bound Desktop executable.
     if command in ('doctor', 'status', 'home-diagnostics'):
         return
-    if (command in ('migrate-root-startup', 'replace-system-updater')
-            or any(app['id'] in HISTORICAL for app in installer.installed_apps())):
+    if command in ('migrate-root-startup', 'replace-system-updater'):
         raise UserError('Use the installer for the installed Clean Your TV version.')
+    from .diagnostic_context import version
+    apps = installer.installed_apps()
+    previous = {HISTORICAL_NAMES[app['id']]: version(app.get('version')) or 'unknown'
+                for app in apps if app['id'] in HISTORICAL_NAMES}
+    if previous:
+        installer.tv_info['previous_components'] = previous
+        if command == 'enable-system-updates' and installer.profile.get('edition') == 'no-root':
+            from .previous_no_root import admit
+            if admit(installer, apps):
+                return True
+        if installer.profile.get('edition') == 'root' and not installer.profile.get('root_variant'):
+            from .previous_root import own_set
+            ready = own_set(apps)
+            if ready or own_set(apps, setup=True):
+                if command == ('update-root' if ready else 'enable-system-updates'):
+                    return True
+                from .i18n import translate as tr
+                action = 'Update Root from this computer' if ready else 'Enable updates for all TV components (root required)'
+                if command in ('install', 'recover', 'update-root', 'enable-system-updates'):
+                    hint = tr('To update this earlier Root installation without reinstalling, use the saved Root connection.')
+                    raise UserError(hint + '\n' + ' → '.join(map(tr, ('Maintenance', 'Advanced', action))),
+                                    reason_code='previous-generation-conflict')
+        raise UserError('The TV has components from an earlier generation of Clean Your TV. This installer cannot safely change them yet. Save the diagnostic report before retrying.',
+                        reason_code='previous-generation-conflict')
 
 
 def check_desktop_root_slots(installer):

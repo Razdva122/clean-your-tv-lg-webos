@@ -24,9 +24,12 @@ class _PageChanging(ValueError):
     pass
 
 
-def _page(entries, app, *, no_root=False):
+def _page(entries, app, *, no_root=False, previous=False):
     from .package_identity import HOME
-    _require(app == (HOME if no_root else package.ROOT_APP) and isinstance(entries, list))
+    from .previous_root import HOME as previous_home
+    _require(not (no_root and previous))
+    expected = HOME if no_root else previous_home if previous else package.ROOT_APP
+    _require(app == expected and isinstance(entries, list))
     path = '/media/developer/apps/usr/palm/applications/' + app + '/index.html'
     origins = {'file://' + path, 'file://' + app + '-webos' + path, 'file://' + app + '-webos/index.html'}
     pages = [e for e in entries if isinstance(e, dict) and e.get('type') == 'page' and e.get('url') in origins]
@@ -57,7 +60,8 @@ def _target(installer, app, *, no_root=False):
             _require(reply.status == 200)
             raw = reply.read(_MIB + 1)
         _require(len(raw) <= _MIB)
-        return _page(json.loads(raw), app, no_root=no_root)
+        return _page(json.loads(raw), app, no_root=no_root,
+                     previous=getattr(installer, '_previous_root_update', False) is True)
 
 
 def _call_home_function(installer, app, function, arguments, *, no_root=False):

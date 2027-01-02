@@ -350,5 +350,6 @@ Jeśli skonfigurowano System Updater z funkcją samodzielnej aktualizacji, użyj
 - Jeśli instalator wyświetlił **Root (eksperymentalny)**, pomiń aktualizacje z telewizora i konfigurację narzędzia System Updater. Aby zmienić wersję, zainstaluj Root ponownie z komputera. Potwierdź **Zainstalować Root ponownie?** tylko wtedy, gdy zgadzasz się na usunięcie ustawień CYTV.
 - W standardowej instalacji Root wybierz **Aktualizuj wszystko** tylko wtedy, gdy przycisk jest aktywny, a na liście widnieje **Środowisko sterowania Home**.
 - Starszy samodzielny **Aktualizator Root** aktualizuje tylko Home. Aby zaktualizować całą standardową instalację Root, [najpierw skonfiguruj System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer), a następnie wybierz **Zaktualizuj Root z tego komputera**.
+- W bieżącym instalatorze użyj zapisanego połączenia Root. Aby zachować ustawienia, wybierz aktualizację zamiast ponownej instalacji. Anuluj oczekujące usuwanie tylko wtedy, gdy chcesz zachować Home.
 
 Jeśli nie wiesz, jaki masz typ instalacji, aktualizacja jest niedostępna lub trwa odzyskiwanie, zatrzymaj się. Na komputerze wybierz **Konserwacja → Sprawdź stan telewizora** i użyj zapisanego połączenia.

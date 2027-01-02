@@ -349,5 +349,6 @@ Si un System Updater capable de se mettre à jour est configuré, utilisez **Mis
 - Si le programme d’installation affichait **Root (expérimental)**, ignorez les mises à jour sur le téléviseur et la configuration de System Updater. Pour changer de version, il faut réinstaller Root depuis l’ordinateur. Ne confirmez **Réinstaller Root ?** que si vous acceptez de perdre vos réglages CYTV.
 - Pour une installation standard de Root, choisissez **Tout mettre à jour** uniquement si le bouton est actif et si la liste comprend **Environnement de contrôle de Home**.
 - L’ancien outil autonome **Mise à jour Root** met à jour uniquement Home. Pour mettre à jour toute l’installation standard de Root, [configurez d’abord System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer) puis choisissez **Mettre à jour Root depuis cet ordinateur**.
+- Utilisez la connexion Root enregistrée dans le programme d’installation actuel. Choisissez la mise à jour plutôt que la réinstallation pour conserver vos réglages. Annulez la demande de suppression en attente uniquement si vous souhaitez garder Home.
 
 En cas de doute sur le type d’installation, de mise à jour indisponible ou de récupération en attente, arrêtez-vous. Sur l’ordinateur, choisissez **Maintenance → Vérifier l’état du téléviseur** et utilisez la connexion enregistrée.

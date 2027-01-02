@@ -374,6 +374,19 @@ jobs:
             dist/cytv-linux-x64.deb
             dist/cytv-windows-x64-desktop.zip
           if-no-files-found: error
+      # Linux is in both the direct and queued ARM64 candidate matrices.
+      - name: Build original-ID packages for the existing System channel
+        if: matrix.asset == 'cytv-linux-x64' && needs.scope.outputs.full == 'true'
+        run: python scripts/build-cytv.py --payload-only
+      - uses: actions/upload-artifact@v4
+        if: matrix.asset == 'cytv-linux-x64' && needs.scope.outputs.full == 'true'
+        with:
+          name: cytv-original-system
+          path: build/cytv/payload/
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 90
+          if-no-files-found: error
       # Keep the shipping multi-tile desktop intact. Build the matching
       # desktop reference independently of the Linux Homebrew job.
       - name: Verify the single-tile desktop payload for Homebrew

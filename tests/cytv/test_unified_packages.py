@@ -108,6 +108,8 @@ class UnifiedPackages(unittest.TestCase):
         from unittest.mock import Mock
         pair = self.root / 'pair'
         pair.mkdir()
+        (self.root / 'original-updater').mkdir()
+        (self.root / 'original-updater/fixture').write_bytes(b'original')
         (self.root / 'beta-removal').mkdir()
         (self.root / 'beta-removal/fixture').write_bytes(b'recovery')
         payload = self.root / 'payload'
@@ -144,6 +146,8 @@ class UnifiedPackages(unittest.TestCase):
         self.assertIs(manifest['pair_catalog'], True)
         self.assertEqual(manifest['beta_removal'], 1)
         self.assertIn('beta-removal/fixture', manifest['files'])
+        self.assertEqual(manifest['files']['original-updater/fixture'],
+                         hashlib.sha256(b'original').hexdigest())
         self.assertNotIn('legacy_root_beta', manifest)
         self.assertNotIn('single_tile', manifest)
         self.assertIs(manifest['root_chooser'], True)

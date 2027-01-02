@@ -16,6 +16,9 @@ def published_generation(meta):
     names = [a['name'] for a in meta['assets'] if a['name'].startswith('system-bootstrap-v')]
     if names == ['system-bootstrap-v1.json']:
         return 1
+    if (sorted(names) == ['system-bootstrap-v1.json', 'system-bootstrap-v2.json']
+            and any(a['name'] == 'original-bootstrap-manifest.json' for a in meta['assets'])):
+        return 2
     if names == ['system-bootstrap-v2.json']:
         return 2
     raise ValueError('Expected exactly one published bootstrap generation')
@@ -65,6 +68,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix='cytv-engine-preflight-') as tmp:
         folder = Path(tmp).resolve()
         generation = published_generation(meta)
+        if generation == 2 and any(a['name'] == 'system-bootstrap-v1.json' for a in meta['assets']):
+            prior = published_engine(meta, folder, generation=1)
+            original = folder / 'original'
+            builder['build'](original)
+            check_candidate(original, prior)
         from homebrew.transition.desktop import isolated, prepare, run_tree
         with isolated() as tree:
             prepare(tree)

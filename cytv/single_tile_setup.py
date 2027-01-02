@@ -44,7 +44,9 @@ def read_app_file(installer, app, name, *, inventory=False):
     """Read fixed SDK metadata, the transport marker or the installed Home catalog."""
     from .operations import BASE
     from .operations import HOME, HELPER
-    marker = (app, name) == (HOME, 'apps.js')
+    from . import previous_no_root
+    marker = ((app, name) == (HOME, 'apps.js')
+              or (not inventory and (app, name) == (previous_no_root.HOME, 'apps.js')))
     if inventory and not marker:
         raise ValueError('Inventory must come from the installed Home')
     from .package_identity import HOME_OVERLAY

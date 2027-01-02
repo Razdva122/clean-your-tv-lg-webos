@@ -49,7 +49,7 @@ REASONS = ('unknown', 'user-error', 'wam-codecache-unsupported', 'ssh-command-fa
            'ssh-authentication', 'ssh-identity-changed', 'ssh-trust-record', 'ssh-identity-unverified', 'ssh-key-file', 'host-runtime',
            'helper-running', 'helper-state-unverified', 'root-requirements', 'no-root-ribbon-reinstall',
            'pending-operation', 'root-operation-unconfirmed', 'project-apps-remain', 'version-mismatch',
-           'existing-installation', 'inventory-unavailable', 'graphics-unverified', 'root-home-interfaces', 'native-home-script', 'foreign-home-handoff-required',
+           'existing-installation', 'previous-generation-conflict', 'inventory-unavailable', 'graphics-unverified', 'root-home-interfaces', 'native-home-script', 'foreign-home-handoff-required',
            'root-worker-busy', 'root-access-required', 'removal-failed',
            'cleanup-check-failed', 'cleanup-scratch-unverified', 'controls-unverified', 'ownership-conflict', 'connection-interrupted',
            'operation-timeout', 'tv-storage-full', 'tv-storage-ramfs', 'tv-storage-unavailable', 'storage-preflight-failed',
@@ -299,6 +299,11 @@ def keyfilter_details(entries):
 def tv_summary(value):
     value = mapping(value)
     result = metadata(value)
+    if 'previous_components' in value:
+        from .unified_no_root import HISTORICAL_NAMES
+        result['previous_components'] = {
+            key: version(item) or 'unknown' for key, item in mapping(value['previous_components']).items()
+            if key in HISTORICAL_NAMES.values()}
     if 'graphics_probe' in value:
         from .graphics import PROBE_OUTCOMES
         result['graphics_probe'] = choice(value['graphics_probe'], PROBE_OUTCOMES)

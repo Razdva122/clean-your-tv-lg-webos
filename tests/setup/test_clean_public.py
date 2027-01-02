@@ -86,6 +86,19 @@ class PublicPair(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'version bump'):
             self.prepare()
 
+    def test_original_channel_checks_its_own_previous_bytes_and_ids(self):
+        component = dict(application='com.cleanyourtv.root.preview', version='0.32.0',
+                         name='root', kind='ipk', sha256='d' * 64)
+        prior = dict(root=dict(release='v1.38.0', components=[component], feed_sha256='e' * 64))
+        def check(**updates):
+            public.check_components(prior, 'v1.38.0', dict(root=dict(components=[dict(component, **updates)])),
+                                    release['version'])
+        check()
+        check(version='0.35.0', sha256='f' * 64)
+        for changes in (dict(version='0.31.0'), dict(sha256='f' * 64), dict(application='click.cytv.root.home')):
+            with self.assertRaises(ValueError):
+                check(**changes)
+
     def test_pair_can_add_only_the_matching_overlay_with_both_versions_advanced(self):
         def app(name, version):
             return dict(name=name, application='click.cytv.' + name, version=version, kind='ipk')

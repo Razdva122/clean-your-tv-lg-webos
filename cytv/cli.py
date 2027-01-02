@@ -1043,9 +1043,15 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 # A switch must still pass fresh package, routing and handoff checks.
             installer = Installer(remote, store, profile, payload, manifest, write, tv_info=tv_info, checks=checks)
             from . import package_identity as ids
+            previous_channel = False
             if package.ROOT_APP == ids.ROOT_HOME:
                 from .unified_no_root import require_current_owner
-                require_current_owner(installer, args.command)
+                phase = 'inspect-tv'
+                previous_channel = require_current_owner(installer, args.command)
+            def keep_installation():
+                from .previous_root import CANCEL
+                return not args.non_interactive and prompts.confirm(CANCEL, ask, write, default=False)
+
             from .no_root_observer import MIGRATION_FILES
             if (write.frontend == 'console' and not args.non_interactive
                     and (args.command == 'install' or saved_review)
@@ -1587,7 +1593,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     question = i18n.translate('Install signed Root update {version}?').format(version=release)
                     return prompts.confirm(question, ask, write, default=False)
 
-                result = update(installer, approve_root)
+                if previous_channel:
+                    result = update(installer, approve_root, previous=True, cancel_request=keep_installation)
+                else:
+                    result = update(installer, approve_root)
                 write.status_result({k: result[k] for k in ('phase', 'release') if k in result})
                 if result['phase'] == 'cancelled':
                     return 130
@@ -1599,7 +1608,14 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     raise UserError('Root update recovery could not continue. Keep recovery data and save a diagnostic report.')
             elif args.command == 'enable-system-updates':
                 phase = 'enable-system-updates'
-                result = installer.enable_system_updates()
+                if previous_channel and profile['edition'] == 'no-root':
+                    installer.enable_system_updates(previous_no_root=True)
+                elif previous_channel:
+                    from .previous_root import setup as prepare_previous_root
+                    if prepare_previous_root(installer, keep_installation) is None:
+                        return 130
+                else:
+                    result = installer.enable_system_updates()
                 write('System updates are ready. Open Home Settings → Software updates on the TV.')
             elif args.command in ('enable-firmware-access','disable-firmware-access'):
                 phase=args.command

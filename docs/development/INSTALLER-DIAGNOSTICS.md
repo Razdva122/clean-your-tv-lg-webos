@@ -6,6 +6,17 @@ The shared desktop, console and Android installer now exports diagnostic context
 without treating it as recovery authority. Use current released installers; older releases such as v1.5.4 lack this context. No TV compatibility or completed recovery follows
 from a diagnostic report.
 
+## Previous generation conflict
+
+After SSH succeeds, the desktop installer checks installed applications.
+An `inspect-tv` failure with `previous-generation-conflict` means it recognized
+at least one earlier CYTV component. The same inventory read supplies
+`tv.previous_components` with fixed CYTV roles and validated versions or
+`unknown`. Save the report and keep pending recovery data. These observations
+do not establish the original installer version or authorize cleanup.
+An older report with `ssh-connect` and a passed SSH check alone cannot establish
+this conflict.
+
 ## No-root startup after Developer Mode logout
 
 For LG Apps error A2.46.SA, use **Check TV status** and **Save diagnostic
