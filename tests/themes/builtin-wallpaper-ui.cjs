@@ -161,6 +161,35 @@ async function checkDownloadedTheme(page) {
         1,
         'Black Hole must be available independently of themes'
       );
+      // A stalled video request must not hold up the poster or the next choice.
+      const videos = /\/themes\/ribbon\/videos\/.*\.mp4$/;
+      let release;
+      const gate = new Promise((resolve) => {
+        release = resolve;
+      });
+      await page.route(videos, async (route) => {
+        await gate;
+        await route.continue();
+      });
+      try {
+        await page.locator('#wallpaperBuiltin-black-hole').click();
+        await page.waitForFunction(
+          () =>
+            HomeWallpaper.state().source === 'builtin' &&
+            HomeWallpaper.state().posterURL,
+          null,
+          { timeout: 5000 }
+        );
+        await page.locator('#wallpaperSourceTheme').click();
+        await page.waitForFunction(
+          () => HomeWallpaper.state().source === 'theme',
+          null,
+          { timeout: 5000 }
+        );
+      } finally {
+        release();
+        await page.unroute(videos);
+      }
       await page.locator('#wallpaperBuiltin-black-hole').click();
       await page.waitForFunction(
         () => HomeWallpaper.state().source === 'builtin'

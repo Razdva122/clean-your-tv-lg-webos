@@ -49,6 +49,12 @@ wire formats. Normal same-origin updates retain preferences; legacy Root and
 No-root profile restores that reset theme selection also clear wallpaper
 preferences. System profile restore does not erase the existing same-origin theme state.
 
+Selecting a built-in wallpaper saves the selection once the poster and
+appearance files pass validation. Playback separately verifies video before
+use. A pending MP4 read must leave the user free to select another wallpaper.
+The delayed video case in `tests/themes/builtin-wallpaper-ui.cjs` checks this
+in both editions. It simulates slow media and does not establish C7 timing.
+
 ## Native cache and ownership
 
 Native browser preparation uses `WallpaperMediaCache` so that playback does not

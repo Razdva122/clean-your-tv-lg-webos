@@ -45,6 +45,17 @@ minimum. This is an eligibility threshold. The oldest offline pairing test
 ran the packaged JS on webOS 4.4.3 ARM Node under QEMU with simulated LG
 and DB8 responses. End-to-end operation on older TVs remains unverified.
 
+For [#1382](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1382),
+the unified Helper checks both previous Helper IDs before pairing or starting.
+An explicit unknown-method reply for `getAppLoadStatus` allows one public
+`listApps` query. The reply must include stock Home and the current pair.
+An installed desktop Helper still needs a stopped and disabled service.
+The previous standalone Helper blocks startup. A denied or inconclusive check
+stops startup and requests a notification during manual pairing only.
+The OLED55C7P report contains no pairing trace. Public inventory access and
+completeness on that firmware still need device confirmation. Run
+`node homebrew/tests/legacy-guard.cjs` and the compiled catalog check above.
+
 ## Private Root Setup
 
 Build the complete offline installer from the repository root with the
