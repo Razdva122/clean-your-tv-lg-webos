@@ -130,9 +130,11 @@ def require_current_owner(installer, command):
     # This applies only to the separate, freshly bound Desktop executable.
     if command in ('doctor', 'status', 'home-diagnostics'):
         return
-    if (command in ('migrate-root-startup', 'replace-system-updater')
-            or any(app['id'] in HISTORICAL for app in installer.installed_apps())):
+    if command in ('migrate-root-startup', 'replace-system-updater'):
         raise UserError('Use the installer for the installed Clean Your TV version.')
+    if any(app['id'] in HISTORICAL for app in installer.installed_apps()):
+        raise UserError('The TV has components from an earlier generation of Clean Your TV. Run Check TV status and use the installer that originally installed them.',
+                        reason_code='previous-generation-conflict')
 
 
 def check_desktop_root_slots(installer):

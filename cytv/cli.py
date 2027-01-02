@@ -1045,6 +1045,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             from . import package_identity as ids
             if package.ROOT_APP == ids.ROOT_HOME:
                 from .unified_no_root import require_current_owner
+                phase = 'inspect-tv'
                 require_current_owner(installer, args.command)
             from .no_root_observer import MIGRATION_FILES
             if (write.frontend == 'console' and not args.non_interactive
