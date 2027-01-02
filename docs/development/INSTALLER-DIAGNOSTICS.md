@@ -10,9 +10,10 @@ from a diagnostic report.
 
 After SSH succeeds, the desktop installer checks installed applications.
 An `inspect-tv` failure with `previous-generation-conflict` means it recognized
-at least one earlier CYTV component. The report does not identify a specific
-installer version or prove that removal started. Keep pending recovery data,
-check TV status and identify the original installer before retrying.
+at least one earlier CYTV component. The same inventory read supplies
+`tv.previous_components` with fixed CYTV roles and validated versions or
+`unknown`. Save the report and keep pending recovery data. These observations
+do not establish the original installer version or authorize cleanup.
 An older report with `ssh-connect` and a passed SSH check alone cannot establish
 this conflict.
 

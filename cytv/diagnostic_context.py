@@ -274,6 +274,11 @@ def keyfilter_details(entries):
 def tv_summary(value):
     value = mapping(value)
     result = metadata(value)
+    if 'previous_components' in value:
+        from .unified_no_root import HISTORICAL_NAMES
+        result['previous_components'] = {
+            key: version(item) or 'unknown' for key, item in mapping(value['previous_components']).items()
+            if key in HISTORICAL_NAMES.values()}
     if 'graphics_probe' in value:
         from .graphics import PROBE_OUTCOMES
         result['graphics_probe'] = choice(value['graphics_probe'], PROBE_OUTCOMES)

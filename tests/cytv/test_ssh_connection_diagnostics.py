@@ -31,7 +31,10 @@ class SSHConnectionDiagnosticsTests(unittest.TestCase):
         self.store.save(self.profile)
         pending = self.store.request_clean_removal(self.profile)
         remote = Mock()
-        remote.luna.return_value = {'apps': [{'id': 'com.cleanyourtv.root.preview'}]}
+        remote.luna.return_value = {'apps': [
+            {'id': 'com.cleanyourtv.root.preview', 'version': '1.2.3'},
+            {'id': 'com.cleanyourtv.root.updater', 'version': 'PRIVATE'},
+            {'id': 'PRIVATE', 'version': '8.8.8'}]}
         lines = []
         with (patch('cytv.cli.package.ROOT_APP', ids.ROOT_HOME),
               patch('cytv.cli.package.verify_payload', return_value={'canonical_root': True, 'files': {}})):
@@ -48,7 +51,9 @@ class SSHConnectionDiagnosticsTests(unittest.TestCase):
         self.assertIn('previous generation conflict', title)
         self.assertIn('earlier generation', ' '.join(lines))
         self.assertNotIn('ssh', title.lower())
-        self.assertIn('Check TV status', ' '.join(lines))
+        self.assertIn('Save the diagnostic report', ' '.join(' '.join(lines).split()))
+        self.assertEqual(report['tv']['previous_components'], {'root': '1.2.3', 'root_updater': 'unknown'})
+        self.assertNotIn('PRIVATE', json.dumps(report))
         self.assertNotIn('com.cleanyourtv.root.preview', json.dumps(report))
         self.assertEqual(self.store.pending(self.profile), dict(pending, connection_pending=False))
 

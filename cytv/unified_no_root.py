@@ -12,9 +12,21 @@ PAIR = (ids.HOME, ids.HELPER)
 TRIPLE = (ids.HOME, ids.HOME_OVERLAY, ids.HELPER)
 TRIPLE_FILES = ['launcher.ipk', 'overlay.ipk', 'helper.ipk']
 SPLIT_NAMES = (*ids.GRAPHICS.values(), *ids.OVERLAY_GRAPHICS.values(), 'helper.ipk')
-HISTORICAL = (*ids.CURRENT_COMPONENTS, 'com.cleanyourtv.updater',
-              'io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper',
-              'io.github.razdva122.cytvdesktopsetup', 'io.github.razdva122.cytvinstaller')
+# Keep prior IDs outside the desktop build's current-ID substitutions.
+_PREVIOUS_NAMES = {
+    ids.ROOT_HOME: 'root', ids.ROOT_UPDATER: 'root_updater', ids.SYSTEM_UPDATER: 'system_updater',
+    ids.ROOT_RIBBON: 'root_ribbon', ids.SCREENSAVER: 'screensaver', ids.HOME_RIBBON: 'ribbon',
+    ids.HOME: 'home', ids.HELPER: 'helper',
+}
+HISTORICAL_NAMES = {
+    **{old: _PREVIOUS_NAMES[current] for old, current in ids.CURRENT_COMPONENTS.items()},
+    'com.cleanyourtv.updater': 'home_updater',
+    'io.github.razdva122.cytvhome': 'legacy_home',
+    'io.github.razdva122.cytvhelper': 'legacy_helper',
+    'io.github.razdva122.cytvdesktopsetup': 'legacy_setup',
+    'io.github.razdva122.cytvinstaller': 'legacy_installer',
+}
+HISTORICAL = tuple(HISTORICAL_NAMES)
 CONFLICTS = (*PAIR, *ids.ROOT_CONFLICTS, *HISTORICAL, ids.NO_ROOT_SETUP)
 CONFLICT = 'Check the existing Clean Your TV installation before continuing.'
 
@@ -132,8 +144,12 @@ def require_current_owner(installer, command):
         return
     if command in ('migrate-root-startup', 'replace-system-updater'):
         raise UserError('Use the installer for the installed Clean Your TV version.')
-    if any(app['id'] in HISTORICAL for app in installer.installed_apps()):
-        raise UserError('The TV has components from an earlier generation of Clean Your TV. Run Check TV status and use the installer that originally installed them.',
+    from .diagnostic_context import version
+    previous = {HISTORICAL_NAMES[app['id']]: version(app.get('version')) or 'unknown'
+                for app in installer.installed_apps() if app['id'] in HISTORICAL_NAMES}
+    if previous:
+        installer.tv_info['previous_components'] = previous
+        raise UserError('The TV has components from an earlier generation of Clean Your TV. This installer cannot safely change them yet. Save the diagnostic report before retrying.',
                         reason_code='previous-generation-conflict')
 
 
