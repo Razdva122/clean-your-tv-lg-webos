@@ -1600,8 +1600,26 @@ function readCatalog() {
         catalogPending = null;
         return apps;
       },
-      function () {
+      function (error) {
         catalogPending = null;
+        var reason = error && error.message;
+        log({
+          event: 'app-catalog-unavailable',
+          reason:
+            [
+              'inventory-denied',
+              'invalid-response',
+              'invalid-inventory',
+              'inventory-timeout',
+              'network-unavailable',
+              'state-permissions',
+              'pairing-required',
+              'missing-pairing',
+              'inventory-unavailable'
+            ].indexOf(reason) >= 0
+              ? reason
+              : 'unknown'
+        });
         throw Error('App inventory unavailable');
       }
     );

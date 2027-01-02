@@ -1893,7 +1893,9 @@ test('catalog broker denial stays generic, releases its slot and never starts He
   const c = controller({
     inputQuery: () => {
       reads++;
-      return Promise.reject(Error('PRIVATE key path'));
+      return Promise.reject(
+        Error(reads === 1 ? 'inventory-denied' : 'PRIVATE key path')
+      );
     }
   });
   const own =
@@ -1909,6 +1911,12 @@ test('catalog broker denial stays generic, releases its slot and never starts He
     assert.equal(r.returnValue, false);
     assert(!JSON.stringify(r).includes('PRIVATE'));
   }
+  assert.deepEqual(
+    c.logs
+      .filter((x) => x.event === 'app-catalog-unavailable')
+      .map((x) => x.reason),
+    ['inventory-denied', 'unknown']
+  );
   assert.equal(reads, 2);
   assert.equal(c.workers.length, 1);
   assert(!blocked(c));

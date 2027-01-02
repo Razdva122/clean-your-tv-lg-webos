@@ -31,6 +31,7 @@ module.exports = function (options) {
       timer,
       attemptTimer,
       confirmationTimer,
+      fallbackTimer,
       launchPoints = null,
       installedIds,
       installedApps,
@@ -43,6 +44,7 @@ module.exports = function (options) {
       }
       done = true;
       clearTimeout(timer);
+      clearTimeout(fallbackTimer);
       clearTimeout(attemptTimer);
       clearTimeout(confirmationTimer);
       if (socket)
@@ -52,7 +54,7 @@ module.exports = function (options) {
       if (error) reject(Error(error));
       else if (options.details && !inputs) {
         icons(apps, hosts[index - 1], options, deadline, [
-          launchPoints,
+          launchPoints || [],
           installedApps || []
         ]).then(function (catalog) {
           var result = { apps: catalog };
@@ -137,12 +139,34 @@ module.exports = function (options) {
           return;
         }
         socket = current;
+        var requested = false,
+          fallbackReason = null,
+          fallbackFailed = false;
+        function requestInstalled() {
+          send({
+            type: 'request',
+            id: 'tuner',
+            uri: 'ssap://com.webos.applicationManager/listApps',
+            payload: {}
+          });
+        }
+        // Only a registered, detailed catalog read can use the installed list.
+        // Leave the original request live if the TV is merely slow.
+        function recover(reason) {
+          if (!requested || inputs || !options.details) return finish(reason);
+          if (fallbackFailed) return finish(reason);
+          if (!fallbackReason) {
+            fallbackReason = reason;
+            requestInstalled();
+          } else fallbackReason = reason;
+        }
         function retry() {
           if (done || socket !== current) return;
           if (launchPoints) {
             finish(null, launchPoints);
             return;
           }
+          clearTimeout(fallbackTimer);
           clearTimeout(attemptTimer);
           socket = null;
           try {
@@ -199,7 +223,22 @@ module.exports = function (options) {
             finish('invalid-response');
             return;
           }
-          if (message.type === 'registered')
+          if (message.type === 'registered') {
+            if (requested) return;
+            requested = true;
+            if (options.details && !inputs)
+              fallbackTimer = setTimeout(
+                function () {
+                  if (
+                    !done &&
+                    socket === current &&
+                    !launchPoints &&
+                    !fallbackReason
+                  )
+                    recover('inventory-timeout');
+                },
+                Math.max(1, ((deadline - Date.now()) * 2) / 3)
+              );
             send({
               type: 'request',
               id: inputs ? 'inputs' : 'apps',
@@ -208,9 +247,47 @@ module.exports = function (options) {
                 : 'ssap://com.webos.applicationManager/listLaunchPoints',
               payload: {}
             });
-          else if (message.payload && message.payload.pairingType)
+          } else if (message.payload && message.payload.pairingType)
             finish('pairing-required');
-          else if (message.type === 'error') finish('inventory-denied');
+          else if (
+            message.id === 'apps' &&
+            message.type === 'error' &&
+            !launchPoints
+          )
+            recover('inventory-denied');
+          else if (message.id === 'tuner' && fallbackReason && !launchPoints) {
+            var reply = message.payload;
+            // A partial list can supply picker entries, never removal evidence.
+            var seen = Object.create(null);
+            var usable =
+              message.type !== 'error' &&
+              reply &&
+              reply.returnValue === true &&
+              Array.isArray(reply.apps) &&
+              reply.apps.length <= 300 &&
+              reply.apps.filter(function (a) {
+                if (
+                  !a ||
+                  typeof a.id !== 'string' ||
+                  !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,255}$/.test(a.id) ||
+                  seen[a.id] ||
+                  typeof a.title !== 'string' ||
+                  !a.title.trim() ||
+                  a.title.length > 256 ||
+                  (a.id !== 'com.webos.app.livetv' &&
+                    (a.visible !== true || a.hidden))
+                )
+                  return false;
+                seen[a.id] = true;
+                return true;
+              });
+            if (usable && usable.length) finish(null, usable);
+            else {
+              fallbackFailed = true;
+              if (fallbackReason !== 'inventory-timeout')
+                finish(fallbackReason);
+            }
+          } else if (message.type === 'error') finish('inventory-denied');
           else if (message.id === 'tuner' && launchPoints) {
             var installed = message.payload;
             if (
@@ -282,7 +359,11 @@ module.exports = function (options) {
                 : result.returnValue === false) ||
               !Array.isArray(result[inputs ? 'devices' : 'launchPoints'])
             )
-              finish('invalid-inventory');
+              recover(
+                result && result.returnValue === false && !inputs
+                  ? 'inventory-denied'
+                  : 'invalid-inventory'
+              );
             else if (inputs) {
               try {
                 finish(null, inputDevices(result.devices));
@@ -290,7 +371,9 @@ module.exports = function (options) {
                 finish('invalid-inventory');
               }
             } else {
+              clearTimeout(fallbackTimer);
               launchPoints = result.launchPoints.slice(0, 200);
+              if (fallbackFailed) return finish(null, launchPoints);
               if (
                 !options.details &&
                 launchPoints.some(function (a) {
@@ -308,12 +391,7 @@ module.exports = function (options) {
                     },
                     Math.min(1000, Math.max(1, (deadline - Date.now()) / 2))
                   );
-                send({
-                  type: 'request',
-                  id: 'tuner',
-                  uri: 'ssap://com.webos.applicationManager/listApps',
-                  payload: {}
-                });
+                if (!fallbackReason) requestInstalled();
               }
             }
           }
