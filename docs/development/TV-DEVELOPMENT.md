@@ -540,10 +540,15 @@ and enables network input. SSAP cannot identify the focused DOM element.
 
 The first OK establishes a baseline. Each of 250, 1000 and 6000 ms is then
 tested after Back and after OK. The final Back closes the seventh popup.
-Before each launch the only visible layers must be the Media Player card
-and Root Home popup. Before dismissal the script checks that the saver
-popup is still present one second after detection. Unexpected layers or a
-12-second transition timeout stop the run without speculative input.
+The first layer check pins one of two visible backgrounds for the entire
+series. JSON records `background` as `root-card` for Root Home CARD alone
+or `media-player-root-popup` for Media Player CARD with Root Home POPUP
+([earlier and native Root observations](../history/qa-1.41.0.md)).
+Before each launch only that background may be visible. During Preview
+the sole addition must be the Screensaver POPUP. The script checks it
+again one second after detection before dismissal. A background change
+(even to the other supported layout), unexpected layers or a 12-second
+transition timeout stop the run without speculative input.
 Inspect the screen before resuming any interrupted case.
 
 Keep the JSON rows with the artifact, firmware, SDK and installer details
