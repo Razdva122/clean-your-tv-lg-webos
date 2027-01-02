@@ -132,6 +132,42 @@ still requests the published channel, so signing the artifact establishes
 signature and package evidence. Live delivery also needs a supported way to
 present the unpublished assets and a compatible starting engine.
 
+### Private QA for original managed installations
+
+Use this route only for an existing generation 1 desktop Root installation
+or the original managed No-root trio with Root SSH. Both need the matching
+System Updater with generation 1 local QA support. A different product
+generation, a partial removal or an unverified profile stops admission.
+
+After pinning the full candidate, request the protected original catalog.
+
+```sh
+gh workflow run publish-release.yml --ref release/next \
+  -f publish=false -f system_candidate_qa=true -f original_system_qa=true \
+  -f tag=vX.Y.Z -f candidate_build_run=RUN_ID
+```
+
+Leave clean pair and preliminary modes off. The signer checks the original
+Linux package artifact and the ARM64 CLI from the same run, uses the exact
+original supervisor from Desktop and binds both digests in the signed notes.
+Download `signed-original-candidate-RUN_ID-ATTEMPT` and verify the Actions
+digest before extraction. On the clean pinned checkout, select the edition
+explicitly. Substitute `no-root` for `root` for the managed trio.
+
+```sh
+python scripts/pair-candidate-qa.py FOLDER --original root --dry-run
+python scripts/pair-candidate-qa.py FOLDER --original root --host TV --stage
+```
+
+Within five minutes use the installed Home to check for updates, capture
+the current settings and request the offered version. Keep the staging path
+private. Only after completion or before starting the transaction, close
+the matching window with `--cancel STAGE` instead of `--stage`. Check
+layout, order, language, startup and Home before and after the update,
+after the ordinary Recovery rollback and after a forward update. Leave
+unresolved transactions to the supported recovery flow. Never remove a
+completion record to make an older installer accept a TV.
+
 ### Private QA for a clean No-root pair
 
 Use the full CLI artifact pinned in the plan. For an installer with

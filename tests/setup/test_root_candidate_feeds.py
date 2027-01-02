@@ -218,6 +218,58 @@ class AdmissionTests(unittest.TestCase):
    inspect.assert_called_once_with(12,'v1.5.0',preliminary=True,source_sha='a'*40,branch='codex/device-qa')
   for key,value in (('attempt',2),('source','c'*40),('artifact',{'id':35,'sha256':'c'*64,'size':50})):
    with self.subTest(key=key),patch.object(m,'inspect_build',return_value=dict(metadata,**{key:value})),self.assertRaises(ValueError):m.recheck(metadata)
+ def test_original_channel_binds_both_artifacts_to_the_pinned_run(self):
+  from unittest.mock import patch
+  cli=dict(id=34,name='cytv-macos-arm64',expired=False,size_in_bytes=50,digest='sha256:'+'b'*64,
+           workflow_run={'id':12,'head_sha':self.run['head_sha']})
+  original=dict(cli,id=35,name='cytv-original-system',digest='sha256:'+'c'*64)
+  artifacts=[cli,original]
+  def api(path,*args):
+   return {'actions/runs/12':self.run,'actions/runs/12/attempts/1/jobs?per_page=10':[{'jobs':self.jobs}],
+           'releases?per_page=100':[[]],'actions/runs/12/artifacts?per_page=100':[{'artifacts':artifacts}]}[path]
+  def contents(name,source):
+   if name=='release-plan.json':return {'version':'1.5.0'}
+   return dict(self.versions,release='1.4.1') if source=='main' else self.versions
+  with patch.object(m,'api',side_effect=api),patch.object(m,'contents',side_effect=contents):
+   metadata=m.inspect_build(12,'v1.5.0',original=True)
+   self.assertEqual(metadata['original_artifact'],dict(id=35,sha256='c'*64,size=50))
+   self.assertNotIn('original_artifact',m.inspect_build(12,'v1.5.0'))
+   self.assertEqual(m.system_notes(metadata),'Unpublished System QA only; source '+'a'*40+
+                    '; build 12:1; artifact '+'b'*64+'; original '+'c'*64+'.')
+   m.recheck(metadata)
+   for invalid in ([],[original,original],[dict(original,id=34)],[dict(original,expired=True)],
+                   [dict(original,workflow_run=dict(id=13,head_sha='a'*40))],
+                   [dict(original,workflow_run=dict(id=12,head_sha='d'*40))],
+                   [dict(original,digest='sha256:'+'e'*64)]):
+    artifacts[:]=[cli,*invalid]
+    with self.subTest(invalid=invalid),self.assertRaises(ValueError):m.recheck(metadata)
+   for args in ({'preliminary':True},{'direct_tv':True}):
+    with self.assertRaises(ValueError):m.inspect_build(12,'v1.5.0',original=True,**args)
+
+ def test_original_zip_confined_to_regular_payload_members(self):
+  import stat
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp)
+   archive=root/'original.zip'
+   for i,name in enumerate(('root/bundle.json','../outside','/absolute','link')):
+    entry=zipfile.ZipInfo(name)
+    if name=='link':entry.external_attr=(stat.S_IFLNK|0o777)<<16
+    with zipfile.ZipFile(archive,'w') as z:z.writestr(entry,b'fixture')
+    target=root/str(i)
+    if i==0:
+     m.extract_original(archive,target)
+     self.assertEqual((target/name).read_bytes(),b'fixture')
+    else:
+     with self.subTest(name=name),self.assertRaises(ValueError):m.extract_original(archive,target)
+   self.assertFalse((root/'outside').exists())
+
+ def test_original_mode_must_survive_all_three_signing_steps(self):
+  workflow=(ROOT/'.github/workflows/publish-release.yml').read_text()
+  self.assertEqual(workflow.count('args+=(--original)'),3)
+  self.assertIn("inputs.original_system_qa && 'signed-original-candidate'",workflow)
+  self.assertIn('!inputs.clean_pair_qa && !inputs.original_system_qa',workflow)
+  self.assertIn('[ "$SYSTEM_QA" = true ] && [ "${{ inputs.clean_pair_qa }}" = false ] || exit 1',workflow)
+
  def test_clean_catalog_projection_excludes_visible_root_and_historical_updater(self):
   with tempfile.TemporaryDirectory() as tmp:
    payload = Path(tmp) / 'payload'

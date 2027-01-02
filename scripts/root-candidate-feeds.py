@@ -3,7 +3,7 @@
 
 No signing key is read here. This cannot publish a release or authorize No-root.
 """
-import argparse,base64,gzip,hashlib,importlib.util,io,json,os,re,runpy,stat,subprocess,sys,tempfile,zipfile
+import argparse,base64,gzip,hashlib,importlib.util,io,json,os,re,runpy,shutil,stat,subprocess,sys,tempfile,zipfile
 from pathlib import Path
 from urllib.parse import quote
 
@@ -63,8 +63,8 @@ def validate_run(run,jobs,tag,versions,published,*,preliminary=False,source_sha=
     if direct_tv:metadata.update(direct_tv=True,workflow=DIRECT_WORKFLOW,public_key_sha256=digest((ROOT/'updater-service/release-public.pem').read_bytes()))
     return metadata
 
-def artifact_info(artifacts,run,*,direct_tv=False):
-    matches=[a for a in artifacts if a.get('name')==('root-tv-candidate' if direct_tv else 'cytv-macos-arm64')]
+def artifact_info(artifacts,run,*,direct_tv=False,original=False):
+    matches=[a for a in artifacts if a.get('name')==('root-tv-candidate' if direct_tv else 'cytv-original-system' if original else 'cytv-macos-arm64')]
     if len(matches)!=1:raise ValueError('Exactly one selected candidate artifact is required')
     a=matches[0]
     if (a.get('expired') is not False or type(a.get('id')) is not int or a['id']<=0
@@ -204,7 +204,8 @@ def contents(name,source):return json.loads(content_bytes(name,source))
 def verify_direct_workflow(source):
     if content_bytes(DIRECT_WORKFLOW,source)!=(ROOT/DIRECT_WORKFLOW).read_bytes():raise ValueError('Candidate workflow differs from trusted signing tools')
 
-def inspect_build(run_id,tag,*,preliminary=False,source_sha=None,branch=None,direct_tv=False):
+def inspect_build(run_id,tag,*,original=False,preliminary=False,source_sha=None,branch=None,direct_tv=False):
+    if original and (preliminary or direct_tv):raise ValueError('Original channel requires a full candidate')
     run=api('actions/runs/'+str(run_id))
     attempt=run.get('run_attempt')
     if type(attempt) is not int or attempt<=0:raise ValueError('Exact positive build attempt required')
@@ -230,11 +231,16 @@ def inspect_build(run_id,tag,*,preliminary=False,source_sha=None,branch=None,dir
     artifacts=[a for page in api('actions/runs/'+str(run_id)+'/artifacts?per_page=100',True) for a in page['artifacts']]
     if direct_tv:verify_direct_workflow(source)
     metadata['artifact']=artifact_info(artifacts,run,direct_tv=direct_tv)
+    if original:
+        metadata['original_artifact']=artifact_info(artifacts,run,original=True)
+        if metadata['original_artifact']['id']==metadata['artifact']['id']:
+            raise ValueError('Original packages require a distinct artifact')
     return metadata
 
 def recheck(metadata):
     options=dict(preliminary=True,source_sha=metadata['source'],branch=metadata['branch']) if metadata.get('preliminary') is True else {}
     if metadata.get('direct_tv') is True:options['direct_tv']=True
+    if 'original_artifact' in metadata:options['original']=True
     if inspect_build(metadata['run_id'],metadata['release'],**options)!=metadata:raise ValueError('Candidate run, attempt or artifact changed')
 
 def verify_system_pin(metadata):
@@ -252,10 +258,49 @@ def verify_system_pin(metadata):
     VERIFY_BUILD_INPUTS(metadata['source'],head,ROOT)
 
 
+def prepare_original(metadata, desktop, output):
+    from cytv import package
+    from homebrew.transition import original
+    selected = metadata['original_artifact']
+    manifest = package.verify_payload(desktop)
+    if manifest.get('canonical_root') is not True or manifest.get('pair_catalog') is not True:
+        raise ValueError('Expected the canonical desktop inventory')
+    with tempfile.TemporaryDirectory(dir=desktop.parent) as tmp:
+        tmp = Path(tmp)
+        archive = tmp / 'original.zip'
+        with archive.open('xb') as stream:
+            subprocess.run(['gh','api','repos/'+REPO+'/actions/artifacts/'+str(selected['id'])+'/zip'],
+                           stdout=stream,check=True)
+        if archive.stat().st_size != selected['size'] or digest(archive.read_bytes()) != selected['sha256']:
+            raise ValueError('Original artifact changed')
+        payload = tmp / 'original'
+        extract_original(archive, payload)
+        original.stage(payload, desktop / 'original-system')
+        prepare_catalog(metadata, desktop / 'original-system', output, single_tile=False)
+
+
+def extract_original(archive, payload):
+    from cytv.package import safe_name
+    with zipfile.ZipFile(archive) as z:
+        if len(z.infolist()) > 8192 or sum(x.file_size for x in z.infolist()) > 768*1024*1024:
+            raise ValueError('Oversized original payload')
+        payload.mkdir()
+        for item in z.infolist():
+            if item.is_dir():
+                continue
+            if stat.S_ISLNK(item.external_attr >> 16) or item.file_size > MAX_TAR:
+                raise ValueError('Invalid original member')
+            dest = payload / safe_name(item.filename)
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            with z.open(item) as source, dest.open('xb') as target:
+                shutil.copyfileobj(source, target)
+
+
 def system_notes(metadata):
     return ('Unpublished System QA only; source '+metadata['source']+
             '; build '+str(metadata['run_id'])+':'+str(metadata['attempt'])+
-            '; artifact '+metadata['artifact']['sha256']+'.')
+            '; artifact '+metadata['artifact']['sha256']+
+            ('; original '+metadata['original_artifact']['sha256'] if 'original_artifact' in metadata else '')+'.')
 
 
 def check_desktop_root_route(manifest, metadata):
@@ -292,7 +337,10 @@ def prepare(metadata,source,output,*,system_qa=False,single_tile=False):
         for name,_ in entries:
             relative=safe_name(name.replace('\\','/')[len('payload/'):]);target=payload/relative
             target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(packaged.extract(name))
-        if system_qa:
+        if 'original_artifact' in metadata:
+            if not system_qa or single_tile:raise ValueError('Invalid original channel selection')
+            prepare_original(metadata,payload,output)
+        elif system_qa:
             prepare_system_inputs(metadata,payload,output,single_tile=single_tile)
         else:
             prepare_inputs(metadata,source,payload,output,notes_for(metadata))
@@ -390,17 +438,20 @@ def notes_for(metadata):
 
 def main():
     os.umask(0o077)
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=('inspect','prepare','recheck'));p.add_argument('--run-id',type=int);p.add_argument('--tag');p.add_argument('--metadata',type=Path,required=True);p.add_argument('--source',type=Path);p.add_argument('--output',type=Path);p.add_argument('--preliminary',action='store_true');p.add_argument('--direct-tv',action='store_true');p.add_argument('--system-qa',action='store_true');p.add_argument('--single-tile',action='store_true');p.add_argument('--source-sha');p.add_argument('--branch');args=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=('inspect','prepare','recheck'));p.add_argument('--run-id',type=int);p.add_argument('--tag');p.add_argument('--metadata',type=Path,required=True);p.add_argument('--source',type=Path);p.add_argument('--output',type=Path);p.add_argument('--preliminary',action='store_true');p.add_argument('--direct-tv',action='store_true');p.add_argument('--system-qa',action='store_true');p.add_argument('--original',action='store_true');p.add_argument('--single-tile',action='store_true');p.add_argument('--source-sha');p.add_argument('--branch');args=p.parse_args()
+    if args.original and (not args.system_qa or args.single_tile):p.error('Expected original System QA only')
     if args.single_tile and not args.system_qa:p.error('--single-tile requires --system-qa')
     if args.action=='inspect':
         if not args.run_id or not args.tag:p.error('inspect needs --run-id and --tag')
-        value=inspect_build(args.run_id,args.tag,preliminary=args.preliminary,source_sha=args.source_sha,branch=args.branch,direct_tv=args.direct_tv)
+        value=inspect_build(args.run_id,args.tag,original=args.original,preliminary=args.preliminary,source_sha=args.source_sha,branch=args.branch,direct_tv=args.direct_tv)
         if args.system_qa:verify_system_pin(value)
         args.metadata.parent.mkdir(parents=True,exist_ok=True);args.metadata.write_text(json.dumps(value,indent=2)+'\n')
         if os.environ.get('GITHUB_OUTPUT'):
             with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('source='+value['source']+'\nattempt='+str(value['attempt'])+'\n')
     else:
         value=json.loads(args.metadata.read_text())
+        if args.original != ('original_artifact' in value):
+            raise ValueError('Selected original channel and provenance disagree')
         if args.action=='recheck':
             recheck(value)
             if args.system_qa:verify_system_pin(value)

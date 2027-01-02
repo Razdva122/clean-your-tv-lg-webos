@@ -184,3 +184,63 @@ class PairCandidateQA(unittest.TestCase):
         retire.assert_not_called()
         self.assertTrue(self.remote.run.call_args.args[0].endswith(' qa-cancel'))
         self.assertEqual(json.loads(self.remote.run.call_args.kwargs['data']), {'stage': STAGE})
+
+
+class OriginalCandidateQA(unittest.TestCase):
+    def fixture(self, edition):
+        ids = QA['ORIGINAL'][edition]
+        installer = Mock()
+        installer.installed_apps.return_value = [{'id': app} for app in ids.values() if app]
+        installer.installed_apps.return_value.append({'id': QA['ORIGINAL_SYSTEM']})
+        catalog = dict(schema=1, releases={}, engine=dict(sha256='a'*64, size=1, url='https://invalid/engine'))
+        for suffix in ('', '-720p'):
+            catalog['releases'][edition+suffix] = dict(
+                edition=edition, release='v2.0.0', components=[
+                    dict(name=name, application=app, version='2.0.0', sha256=str(i)*64,
+                         url='https://invalid/'+name+suffix, size=1)
+                    for i,(name,app) in enumerate(ids.items())])
+        return installer, catalog
+
+    @staticmethod
+    def info(_, app):
+        return dict(id=app, resolution='1280x720', version='1.0.0')
+
+    @patch('cytv.root_staging.create', return_value=STAGE)
+    @patch('cytv.single_tile_setup.app_metadata')
+    def test_selects_only_the_requested_original_edition(self, metadata, create):
+        metadata.side_effect = self.info
+        for edition, ids in QA['ORIGINAL'].items():
+            with self.subTest(edition=edition):
+                installer, catalog = self.fixture(edition)
+                installer.remote.run.return_value = json.dumps(dict(returnValue=True, result=dict(
+                    state='ready', edition=edition, release='v2.0.0', expiresIn=300)))
+                with redirect_stdout(io.StringIO()):
+                    QA['transfer'](installer, ROOT, b'{}', catalog, None, edition)
+                remote = installer.remote
+                self.assertEqual([x.args[1].name for x in remote.upload_file.call_args_list],
+                                 ['engine']+[name+'-720p' for name in ids])
+                remote.run.assert_called_once()
+                self.assertTrue(remote.run.call_args.args[0].endswith(' qa-stage'))
+                self.assertEqual(json.loads(remote.run.call_args.kwargs['data'])['edition'],edition)
+
+    @patch('cytv.single_tile_setup.app_metadata')
+    def test_rejects_mixed_incomplete_and_non_advancing(self, metadata):
+        metadata.side_effect = self.info
+        for edition in QA['ORIGINAL']:
+            for change in ('mixed','missing','equal','downgrade','wrong-channel'):
+                installer, catalog = self.fixture(edition)
+                items = catalog['releases'][edition+'-720p']['components']
+                if change == 'mixed':
+                    installer.installed_apps.return_value.append({'id':'click.cytv.overlay'})
+                elif change == 'missing':
+                    installer.installed_apps.return_value.pop()
+                elif change == 'equal':
+                    for c in items:
+                        c['version']='1.0.0'
+                elif change == 'downgrade':
+                    items[0]['version']='0.9.9'
+                else:
+                    catalog['schema']=2
+                with self.subTest(edition=edition,change=change), self.assertRaises(ValueError):
+                    QA['transfer'](installer, ROOT, b'{}', catalog, None, edition)
+                installer.remote.upload_file.assert_not_called()

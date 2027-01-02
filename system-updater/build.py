@@ -15,8 +15,8 @@ from cytv import package
 SERVICE='com.cleanyourtv.system.updater.service'
 APP='com.cleanyourtv.system.updater'
 VERSION='1.2.13'
-ENGINE_VERSION='1.2.33'
-SINGLE_TILE_ENGINE_VERSION='2.0.5'
+ENGINE_VERSION='1.2.34'
+SINGLE_TILE_ENGINE_VERSION='2.0.6'
 APPS={'home':'com.gathin.tvhome','helper':'com.local.nativehome','updater':'com.cleanyourtv.updater','root':'com.cleanyourtv.root.preview','root-updater':'com.cleanyourtv.root.updater'}
 
 if APPS['home'] == 'click.cytv.home':

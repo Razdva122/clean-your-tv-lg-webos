@@ -37,6 +37,19 @@ function signSystemCandidate(folder, key, publicKey, chain = [], schema = 1) {
   )
     throw Error('Invalid system candidate provenance');
 
+  if (Object.hasOwn(meta, 'original_artifact')) {
+    const original = meta.original_artifact;
+    if (
+      schema !== 1 ||
+      !Number.isSafeInteger(original?.id) ||
+      original.id <= 0 ||
+      original.id === meta.artifact.id ||
+      !Number.isSafeInteger(original.size) ||
+      original.size <= 0 ||
+      !/^[a-f0-9]{64}$/.test(original.sha256)
+    )
+      throw Error('Invalid original artifact provenance');
+  }
   const used = new Set(['PROVENANCE.json']);
   function verified(name, expected, size, limit) {
     const contents = read(name, limit);
@@ -70,9 +83,16 @@ function signSystemCandidate(folder, key, publicKey, chain = [], schema = 1) {
     meta.attempt +
     '; artifact ' +
     meta.artifact.sha256 +
+    (meta.original_artifact
+      ? '; original ' + meta.original_artifact.sha256
+      : '') +
     '.';
-  for (const manifest of Object.values(catalog.releases)) {
+  for (const [variant, manifest] of Object.entries(catalog.releases)) {
     systemPolicy.validate(manifest, schema);
+    systemPolicy.graphics(
+      manifest,
+      variant.endsWith('-720p') ? '1280x720' : '1920x1080'
+    );
     if (manifest.release !== meta.release || manifest.notes !== notes)
       throw Error('Candidate provenance differs from manifest');
     for (const item of manifest.components) {

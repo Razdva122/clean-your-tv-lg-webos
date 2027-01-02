@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Verify a pinned, signed No-root QA artifact. Only --stage or --cancel contacts the TV.
+"""Verify a pinned, signed System QA artifact. Only --stage or --cancel contacts the TV.
 
 Run on the current clean release/next checkout. The TV's normal Home UI owns
 profile capture, installation, health checks and rollback. This tool neither
 reads a browser profile nor accepts one from a file.
 """
 import argparse
-from contextlib import contextmanager, closing
+from contextlib import contextmanager, closing, nullcontext
 import hashlib
 import json
 import os
@@ -23,6 +23,12 @@ ROOT = Path(__file__).resolve().parents[1]
 FEEDS = runpy.run_path(str(ROOT / 'scripts/root-candidate-feeds.py'))
 ENVELOPE = 'system-bootstrap-v2.json'
 STAGE = r'/(?:tmp|var/lib/clean-your-tv-root-staging)/cytv-system-updater-[0-9a-f]{32}'
+ORIGINAL = {
+    'no-root': {'home': 'com.gathin.tvhome', 'helper': 'com.local.nativehome', 'updater': 'com.cleanyourtv.updater'},
+    'root': {'root': 'com.cleanyourtv.root.preview', 'root-updater': 'com.cleanyourtv.root.updater',
+             'root-infrastructure': None},
+}
+ORIGINAL_SYSTEM = 'com.cleanyourtv.system.updater'
 PAIR = {'home': 'click.cytv.home', 'helper': 'click.cytv.helper'}
 TRIPLE = {**PAIR, 'overlay': 'click.cytv.overlay'}
 VARIANTS = {'1920x1080': 'no-root', '1280x720': 'no-root-720p'}
@@ -46,24 +52,26 @@ def read(folder, name, limit):
         return raw
 
 
-def verify_catalog(tree, proof):
+def verify_catalog(tree, proof, generation=2):
     # Execute only the policy in the trusted checkout. The archive is data.
     script = """const fs = require('fs');
 const policy = require('./engine-policy.js');
 const key = fs.readFileSync('bootstrap-public.pem');
-const catalog = policy.verify(JSON.parse(fs.readFileSync(0, 'utf8')), key, 2);
+const catalog = policy.verify(JSON.parse(fs.readFileSync(0, 'utf8')), key, Number(process.argv[1]));
 process.stdout.write(JSON.stringify(catalog));"""
     folder = tree / 'system-updater'
     if (folder / 'bootstrap-public.pem').read_bytes() != (ROOT / 'system-updater/bootstrap-public.pem').read_bytes():
         raise ValueError('Unexpected bootstrap trust root')
-    result = subprocess.run(['node', '-e', script], input=proof, cwd=folder, capture_output=True,
+    result = subprocess.run(['node', '-e', script, str(generation)], input=proof, cwd=folder, capture_output=True,
                             env={'PATH': os.environ['PATH']}, check=True, timeout=30)
     return json.loads(result.stdout)
 
 
-def verify_files(folder, metadata, catalog):
+def verify_files(folder, metadata, catalog, generation=2):
     """Match all four signed variants and the engine to the exact pinned build."""
-    if set(catalog['releases']) != {'root', 'root-720p', *VARIANTS.values()} or catalog['schema'] != 2:
+    if generation not in (1, 2) or (generation == 1) != ('original_artifact' in metadata):
+        raise ValueError('Wrong signing channel')
+    if set(catalog['releases']) != {'root', 'root-720p', *VARIANTS.values()} or catalog['schema'] != generation:
         raise ValueError('Expected four generation 2 variants')
     split = [catalog['releases'][key].get('supervisor') == 4 for key in VARIANTS.values()]
     if any(split) and not all(split):
@@ -86,35 +94,42 @@ def verify_files(folder, metadata, catalog):
         if manifest['release'] != metadata['release'] or manifest['notes'] != FEEDS['system_notes'](metadata):
             raise ValueError('Signed catalog does not identify this build')
         expected = TRIPLE if manifest.get('supervisor') == 4 else PAIR
-        if variant in VARIANTS.values() and (len(manifest['components']) != len(expected)
+        if generation == 1:
+            edition = variant.removesuffix('-720p')
+            items = manifest['components']
+            if (manifest.get('schema') != 1 or manifest['edition'] != edition
+                    or [c['name'] for c in items] != list(ORIGINAL[edition])
+                    or {c['name']: c.get('application') for c in items} != ORIGINAL[edition]):
+                raise ValueError('Original package inventory mismatch')
+        elif variant in VARIANTS.values() and (len(manifest['components']) != len(expected)
                 or {c['name']: c['application'] for c in manifest['components']} != expected):
             raise ValueError('Unsupported No-root pair')
-        if (variant in VARIANTS.values() and expected is TRIPLE
+        if (generation == 2 and variant in VARIANTS.values() and expected is TRIPLE
                 and [item['name'] for item in manifest['components']] != ['overlay', 'home', 'helper']):
             raise ValueError('No-root packages out of migration order')
         for component in manifest['components']:
-            key = {'root-infrastructure': 'root', 'overlay': 'home'}.get(component['name'], component['name'])
+            key = {'root-infrastructure': 'root', 'root-updater': 'updater', 'overlay': 'home'}.get(component['name'], component['name'])
             if component['version'] != metadata['versions'][key]:
                 raise ValueError('Unexpected component version')
             asset(component['url'].rsplit('/', 1)[1], component)
     engine = catalog['engine']
     asset(engine['url'].rsplit('/', 1)[1], engine)
-    if set(inventory) != used or {item.name for item in folder.iterdir()} != used | {ENVELOPE, 'PROVENANCE.json'}:
+    if set(inventory) != used or {item.name for item in folder.iterdir()} != used | {f'system-bootstrap-v{generation}.json', 'PROVENANCE.json'}:
         raise ValueError('Unexpected artifact inventory')
 
 
-def verify_artifact(folder, tree):
+def verify_artifact(folder, tree, generation=2):
     if folder.is_symlink() or not folder.is_dir():
         raise ValueError('Expected a local candidate directory')
-    proof = read(folder, ENVELOPE, 524288)
-    catalog = verify_catalog(tree, proof)
+    proof = read(folder, f'system-bootstrap-v{generation}.json', 524288)
+    catalog = verify_catalog(tree, proof, generation)
     metadata = json.loads(read(folder, 'PROVENANCE.json', 65536))
     plan = json.loads((ROOT / 'release-plan.json').read_bytes())
-    pinned = FEEDS['inspect_build'](plan['build']['run_id'], 'v' + plan['version'])
+    pinned = FEEDS['inspect_build'](plan['build']['run_id'], 'v' + plan['version'], original=generation == 1)
     FEEDS['verify_system_pin'](pinned)
     if {k: v for k, v in metadata.items() if k != 'files'} != pinned:
         raise ValueError('Provenance differs from selected release candidate')
-    verify_files(folder, metadata, catalog)
+    verify_files(folder, metadata, catalog, generation)
     return proof, catalog, pinned
 
 
@@ -182,6 +197,38 @@ def check_device(installer, catalog, *, cancelling):
     return release
 
 
+def original_device(installer, catalog, edition, cancelling):
+    from cytv.single_tile_setup import app_metadata
+    from cytv.single_tile_maintenance import version
+    ids = ORIGINAL[edition]
+    required = {app for app in ids.values() if app} | {ORIGINAL_SYSTEM}
+    optional = {'com.cleanyourtv.screensaver',
+                'com.gathin.tvhome.ribbon' if edition == 'no-root' else 'com.cleanyourtv.root.ribbon.popup'}
+    apps = [row['id'] for row in installer.installed_apps()
+            if row['id'].startswith(('click.cytv.', 'io.github.razdva122.cytv', 'com.cleanyourtv.',
+                                     'com.gathin.tvhome', 'com.local.nativehome'))]
+    if len(set(apps)) != len(apps) or not required <= set(apps) <= required | optional:
+        raise ValueError('Expected an isolated original managed installation')
+    current = {}
+    for key, app in ids.items():
+        if not app:
+            continue
+        info = app_metadata(installer, app)
+        if (info['id'] != app or info.get('cytvProductGeneration', 1) != 1
+                or info.get('cytvTwoPackage') or info.get('cytvSplitOverlay')):
+            raise ValueError('Wrong package generation')
+        current[key] = version(info['version'])
+        if key in ('root', 'home'):
+            resolution = info.get('resolution', '1920x1080')
+    if resolution not in VARIANTS:
+        raise ValueError('Unknown graphics variant')
+    release = catalog['releases'][edition + ('-720p' if resolution == '1280x720' else '')]
+    target = {c['name']: version(c['version']) for c in release['components'] if c.get('application')}
+    if not cancelling and (target == current or any(target[k] < current[k] for k in current)):
+        raise ValueError('A newer original offer without component downgrades is required')
+    return release
+
+
 def command(remote, method, request):
     if method not in ('qa-stage', 'qa-cancel') or not re.fullmatch(STAGE, request['stage']):
         raise ValueError('Invalid QA stage')
@@ -191,19 +238,22 @@ def command(remote, method, request):
             '/usr/bin/node', code + 'python_boot.js', state, code + 'run-system-updater.py', method]
     reply = json.loads(remote.run(shlex.join(argv), data=json.dumps(request).encode(), timeout=120))
     expected = ({'state': 'closed'} if method == 'qa-cancel' else
-                {'state': 'ready', 'edition': 'no-root', 'release': request['release'], 'expiresIn': 300})
+                {'state': 'ready', 'edition': request['edition'], 'release': request['release'], 'expiresIn': 300})
     if reply.get('returnValue') is not True or reply.get('result') != expected:
         raise ValueError('TV did not confirm the requested QA state')
 
 
-def transfer(installer, folder, proof, catalog, cancel):
+def transfer(installer, folder, proof, catalog, cancel, original=None):
     from cytv import root_staging
     remote = installer.remote
-    release = check_device(installer, catalog, cancelling=bool(cancel))
+    if catalog['schema'] != (1 if original else 2):
+        raise ValueError('Wrong QA channel')
+    release = (original_device(installer, catalog, original, bool(cancel)) if original else
+               check_device(installer, catalog, cancelling=bool(cancel)))
     items = [catalog['engine'], *release['components']]
     hashes = {item['sha256']: item['sha256'] for item in items}
     hashes['catalog.json'] = digest(proof)
-    expected_assets = 4 if release.get('supervisor') == 4 else 3
+    expected_assets = 4 if original or release.get('supervisor') == 4 else 3
     if len(items) != expected_assets or len(hashes) != expected_assets + 1:
         raise ValueError('Expected distinct signed assets for the selected topology')
     if cancel:
@@ -220,7 +270,7 @@ def transfer(installer, folder, proof, catalog, cancel):
         remote.upload_file(stage + '/' + item['sha256'], folder / item['url'].rsplit('/', 1)[1],
                            expected_digest=item['sha256'])
     remote.upload(stage + '/catalog.json', proof)
-    command(remote, 'qa-stage', dict(stage=stage, edition='no-root', release=release['release'],
+    command(remote, 'qa-stage', dict(stage=stage, edition=original or 'no-root', release=release['release'],
                                     catalogSha256=digest(proof)))
     print('Within 300 seconds, open Home → System Updates, check for updates, and select',
           release['release'] + '. The TV will capture the current profile.')
@@ -228,32 +278,36 @@ def transfer(installer, folder, proof, catalog, cancel):
 
 def operate(args, proof, catalog, tree):
     from cytv import state, transport, operations
+    edition = args.original or 'no-root'
+    connection = 'root-ssh' if edition == 'no-root' else None
+    expected = tuple(ORIGINAL['no-root'].values())[:2] if args.original else tuple(PAIR.values())
     if (sys.platform != 'darwin' or Path(operations.__file__).resolve().parent != tree / 'cytv'
-            or (operations.HOME, operations.HELPER) != tuple(PAIR.values())):
+            or (operations.HOME, operations.HELPER) != expected):
         raise ValueError('Use the trusted clean macOS QA checkout')
     store = state.Store(args.data_dir)
-    target = state.target(args.host, 'no-root', args.port, connection='root-ssh')
+    target = state.target(args.host, edition, args.port, connection=connection)
 
     def refuse(*_):
         raise ValueError('Only a previously saved and trusted SSH profile may be used')
 
     with store.lock(target):
         profile = store.saved_profile(target)
-        if not profile or profile.get('connection') != 'root-ssh' or profile['edition'] != 'no-root':
-            raise ValueError('Expected saved No-root via Root SSH')
+        if not profile or profile.get('connection') != connection or profile['edition'] != edition or profile.get('root_variant'):
+            raise ValueError('Expected matching saved Root SSH profile')
         if any(store.pending(p) for p in store.profiles(require_operation_profiles=True)
                if p['host'] == target['host']):
-            raise ValueError('Need an idle saved No-root profile with Root SSH')
+            raise ValueError('Need idle profiles')
         directory = store.device_path(profile)
         saved, _ = store.connection_profile(profile, create=False)
         with closing(transport.SSH.connect(saved, directory, refuse, refuse, persist=False, require_pin=True)) as remote:
             installer = operations.Installer(remote, store, saved, tree, {})
-            transfer(installer, args.artifact, proof, catalog, args.cancel)
+            transfer(installer, args.artifact, proof, catalog, args.cancel, args.original)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('artifact', type=Path, help='Extracted signed System candidate directory')
+    parser.add_argument('--original', choices=('root','no-root'), help='Original managed generation 1 channel')
     parser.add_argument('--host', help='Exact TV hostname in a saved No-root Root SSH profile')
     parser.add_argument('--port', type=int, default=22)
     parser.add_argument('--data-dir', type=Path)
@@ -268,11 +322,13 @@ def main(argv=None):
         parser.error('Invalid stage path')
     phase = 'trusted QA checkout'
     try:
-        with trusted_tools() as tree:
+        if args.original and subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT):
+            raise ValueError('Clean release checkout required')
+        with (nullcontext(ROOT) if args.original else trusted_tools()) as tree:
             phase = 'signature, current GitHub build pin and candidate inventory'
-            proof, catalog, pinned = verify_artifact(args.artifact, tree)
+            proof, catalog, pinned = verify_artifact(args.artifact, tree, 1 if args.original else 2)
             print('Verified', pinned['release'], 'run', pinned['run_id'], 'attempt', pinned['attempt'],
-                  'and all four generation 2 variants.')
+                  'and all four variants for generation', catalog['schema'])
             if args.stage or args.cancel:
                 phase = 'saved connection, installed pair and TV QA window'
                 operate(args, proof, catalog, tree)

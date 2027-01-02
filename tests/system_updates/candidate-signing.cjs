@@ -157,6 +157,52 @@ try {
     provenance.versions.home = '1.20.1';
   }
   saveProvenance();
+  const original = { id: 4321, size: 15, sha256: 'c'.repeat(64) };
+  provenance.original_artifact = original;
+  saveProvenance();
+  // Generation 2 must reject another artifact. Generation 1 must bind it in every variant.
+  assert.throws(
+    sign,
+    split ? /original artifact provenance/ : /provenance differs/
+  );
+  if (!split) {
+    for (const bad of [
+      { id: provenance.artifact.id },
+      { size: 0 },
+      { sha256: 'invalid' }
+    ]) {
+      provenance.original_artifact = { ...original, ...bad };
+      saveProvenance();
+      assert.throws(sign, /original artifact provenance/);
+    }
+    provenance.original_artifact = original;
+    const tagged = notes.slice(0, -1) + '; original ' + original.sha256 + '.';
+    for (const m of Object.values(releases)) m.notes = tagged;
+    const save = () => {
+      write('system-manifests.json', releases);
+      write('system-bootstrap-manifest.json', catalog);
+      saveProvenance();
+    };
+    const fhd = releases.root;
+    releases.root = releases['root-720p'];
+    save();
+    assert.throws(sign, /graphics-mismatch/);
+    releases.root = fhd;
+    releases['no-root-720p'].notes = notes;
+    save();
+    assert.throws(sign, /provenance differs/);
+    releases['no-root-720p'].notes = tagged;
+    save();
+    const signed = sign();
+    assert.deepEqual(verify(signed, publicKey, 1), catalog);
+    assert.throws(() => verify(signed, publicKey, 2));
+    fs.unlinkSync(path.join(area, 'system-bootstrap-v1.json'));
+    for (const m of Object.values(releases)) m.notes = notes;
+    write('system-manifests.json', releases);
+    write('system-bootstrap-manifest.json', catalog);
+  }
+  delete provenance.original_artifact;
+  saveProvenance();
   const envelope = sign();
   assert.deepEqual(verify(envelope, publicKey, schema), catalog);
   assert.throws(sign);

@@ -193,6 +193,17 @@ class Device:
             if value is False or type(value) is str and value=='false':return '1280x720'
         raise ValueError('TV graphics capability could not be verified')
 
+    def infrastructure_offer(self, candidate, component):
+        if (self.state/'engine-state').is_dir():
+            from .bootstrap import Bootstrap, LocalQA
+            tx = Bootstrap(self.state, uid=self.uid).active_transition()
+            if tx and 'qaStage' in tx:
+                if (tx['edition'] != 'root' or candidate['edition'] != 'root' or candidate['schema'] != 1
+                        or candidate.get('proof') != {'bootstrap': tx['proof'], 'variant': tx['variant']}):
+                    raise ValueError('Wrong local infrastructure proof')
+                return LocalQA.bound(tx, self.uid).asset(component)
+        return self.fetch('package', {'proof':candidate['proof'], 'name':component['name']}, binary=True)
+
     def offer(self,edition):
         resolution=self.graphics_resolution()
         self.require_components()
@@ -221,8 +232,10 @@ class Device:
                 for c in prior['components']:self.inspect(self.cache_bytes(c),c)
                 for c in candidate['components']:
                     if c['kind']=='infrastructure':
-                        raw=(self.cache_bytes(c) if os.path.lexists(self.cached(c)) else
-                             self.fetch('package',{'proof':candidate['proof'],'name':c['name']},binary=True))
+                        if os.path.lexists(self.cached(c)):
+                            raw = self.cache_bytes(c)
+                        else:
+                            raw = self.infrastructure_offer(candidate, c)
                         self.inspect(raw,c)
             except Exception as error:reason=str(error)
         components=[]
@@ -451,7 +464,7 @@ class Device:
         local = None
         transaction = self.store.read('transaction')
         engine = None
-        if transaction and candidate.get('schema') == 2 and (self.state/'engine-state').is_dir():
+        if transaction and (self.state/'engine-state').is_dir():
             from .bootstrap import Bootstrap, LocalQA
             engine = Bootstrap(self.state, uid=self.uid).transaction()
         if transaction and ('localQA' in transaction or
@@ -459,7 +472,8 @@ class Device:
             if (not engine or 'qaStage' not in engine or engine['id'] != transaction['id']
                     or transaction.get('localQA') is not True
                     or engine['phase'] != 'complete' or transaction['phase'] != 'downloading'
-                    or candidate['schema'] != 2 or candidate != transaction['candidate']
+                    or candidate['schema'] != self.product_schema() or candidate != transaction['candidate']
+                    or engine['edition'] != candidate['edition']
                     or candidate.get('proof') != {'bootstrap': engine['proof'], 'variant': engine['variant']}):
                 raise ValueError('Local QA handoff mismatch')
             local = LocalQA.bound(engine, self.uid)
