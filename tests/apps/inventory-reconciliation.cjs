@@ -208,6 +208,15 @@ function read(installed, extra = {}) {
     terminate() {}
     send(raw) {
       const m = JSON.parse(raw);
+      if (extra.requests) extra.requests.push(m.uri);
+      if (extra.capture) extra.capture(this);
+      if (m.id === 'apps' && extra.primary) {
+        if (extra.primary !== 'silent')
+          queueMicrotask(() =>
+            this.emit('message', JSON.stringify({ id: m.id, ...extra.primary }))
+          );
+        return;
+      }
       if (m.id === 'tuner' && installed === 'silent') return;
       queueMicrotask(() =>
         this.emit(
@@ -550,4 +559,99 @@ test('a live catalog never fills an edited, saved or legacy grid or adds to surv
       mode
     );
   }
+});
+
+test('No-root recovers visible apps without pruning when launch points fail', async () => {
+  for (const primary of [
+    { type: 'error' },
+    { payload: { returnValue: false } },
+    { payload: { launchPoints: {} } },
+    'silent'
+  ]) {
+    const requests = [];
+    const result = await read(
+      {
+        returnValue: true,
+        apps: [
+          { id: 'video', title: 'Video', visible: true },
+          { id: 'video', title: 'Duplicate', visible: true },
+          { id: 'internal', title: 'Internal', visible: false },
+          { id: 'unknown', title: 'Unknown' },
+          { id: 'hidden', title: 'Hidden', visible: true, hidden: true },
+          { id: 'bad id', title: 'Invalid', visible: true },
+          { id: 'com.webos.app.livetv', title: 'Live TV', visible: false }
+        ]
+      },
+      { primary, requests }
+    );
+    assert.deepEqual(requests, [
+      undefined,
+      'ssap://com.webos.applicationManager/listLaunchPoints',
+      'ssap://com.webos.applicationManager/listApps'
+    ]);
+    assert.deepEqual(
+      result.apps.map((a) => a.id),
+      ['video', 'com.webos.app.livetv']
+    );
+    assert.equal(result.installedIds, undefined);
+    const { library } = model();
+    library.refresh(result.apps, result.installedIds);
+    assert(library.visible().some((a) => a.id === 'gone'));
+  }
+});
+test('failed launch points and unusable installed list keep the saved-list warning', async () => {
+  for (const apps of [
+    [],
+    [null],
+    [{ id: 'sys', title: 'System', visible: false }],
+    Array(301).fill({ id: 'a', title: 'A', visible: true })
+  ]) {
+    await assert.rejects(
+      read({ returnValue: true, apps }, { primary: { type: 'error' } }),
+      /inventory-denied/
+    );
+  }
+  const requests = [];
+  await assert.rejects(
+    read(
+      { returnValue: true, apps: [] },
+      { requests, primary: { payload: { pairingType: 'PROMPT' } } }
+    ),
+    /pairing-required/
+  );
+  assert.equal(requests.length, 2);
+});
+
+test('slow launch points can still win after an unusable fallback within the original deadline', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  let socket;
+  const requests = [];
+  const pending = read(
+    { returnValue: false },
+    {
+      primary: 'silent',
+      requests,
+      capture: (s) => {
+        socket = s;
+      }
+    }
+  );
+  await new Promise(setImmediate);
+  t.mock.timers.tick(75);
+  await new Promise(setImmediate);
+  assert.equal(requests.length, 3);
+  socket.emit(
+    'message',
+    JSON.stringify({
+      id: 'apps',
+      payload: { launchPoints: [{ id: 'late', title: 'Late' }] }
+    })
+  );
+  assert.equal((await pending).apps[0].id, 'late');
+  assert.equal(requests.length, 3);
+
+  const silent = read('silent', { primary: 'silent' });
+  await new Promise(setImmediate);
+  t.mock.timers.tick(100);
+  await assert.rejects(silent, /inventory-timeout/);
 });
