@@ -342,6 +342,33 @@ function checkService(port, done) {
     }
   });
 }
+function checkCatalogRecovery(port, done) {
+  require(path.join(root, 'app-inventory'))({
+    details: true,
+    timeout: 3000,
+    readKey: function () {
+      return { key: 'fallback-test' };
+    },
+    interfaces: function () {
+      return {
+        lan: [{ internal: false, family: 'IPv4', address: '127.0.0.1' }]
+      };
+    },
+    WebSocket: function (url, options) {
+      return new WebSocket('wss://127.0.0.1:' + port, options);
+    }
+  }).then(
+    function (result) {
+      assert.equal(result.apps.length, 1);
+      assert.equal(result.apps[0].id, 'com.example.video');
+      assert.equal(result.installedIds, undefined);
+      done();
+    },
+    function (error) {
+      throw error;
+    }
+  );
+}
 function checkInputs(port, done) {
   require(path.join(root, 'app-inventory'))({
     inputs: true,
@@ -414,20 +441,22 @@ server.on('listening', function () {
   });
   client.on('close', function () {
     checkService(httpsServer.address().port, function () {
-      checkInputs(httpsServer.address().port, function () {
-        server.close(function () {
-          httpsServer.close(function () {
-            assert.equal(
-              rejected,
-              2,
-              'invalid UTF-8 and oversized frames must be rejected'
-            );
-            clearTimeout(deadline);
-            console.log(
-              'PASS Helper runtime ' +
-                process.version +
-                ': controller startup/error handling, service status/listApps, polyfills, WSS register/subscribe, fragmented UTF-8, ping/pong, close, invalid frame limits, paired sanitized input status'
-            );
+      checkCatalogRecovery(httpsServer.address().port, function () {
+        checkInputs(httpsServer.address().port, function () {
+          server.close(function () {
+            httpsServer.close(function () {
+              assert.equal(
+                rejected,
+                2,
+                'invalid UTF-8 and oversized frames must be rejected'
+              );
+              clearTimeout(deadline);
+              console.log(
+                'PASS Helper runtime ' +
+                  process.version +
+                  ': controller startup/error handling, service status/listApps, catalog recovery, polyfills, WSS register/subscribe, fragmented UTF-8, ping/pong, close, invalid frame limits, paired sanitized input status'
+              );
+            });
           });
         });
       });
@@ -436,16 +465,21 @@ server.on('listening', function () {
 });
 httpsServer.listen(0, '127.0.0.1');
 server.on('connection', function (socket) {
+  var rejectPoints = false;
   socket.on('message', function (raw) {
     var message = JSON.parse(String(raw));
-    if (message.type === 'register') socket.send('{"type":"registered"}');
+    if (message.type === 'register') {
+      rejectPoints = message.payload['client-key'] === 'fallback-test';
+      socket.send('{"type":"registered"}');
+    } else if (rejectPoints && message.id === 'apps')
+      socket.send('{"id":"apps","type":"error"}');
     else if (message.id === 'inputs')
       socket.send(
         '{"id":"inputs","payload":{"returnValue":true,"devices":[{"appId":"com.webos.app.hdmi3","connected":true,"serial":"PRIVATE"},{"appId":"com.webos.app.hdmi1","connected":false}]}}'
       );
     else if (message.id === 'tuner')
       socket.send(
-        '{"id":"tuner","payload":{"returnValue":true,"apps":[{"id":"com.example.video","title":"Video"}]}}'
+        '{"id":"tuner","payload":{"returnValue":true,"apps":[{"id":"com.example.video","title":"Video","visible":true}]}}'
       );
     else if (message.id === 'apps')
       socket.send(
