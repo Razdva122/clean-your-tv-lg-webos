@@ -6,38 +6,160 @@
 
 ```cytv-qa
 {
-  "source": "b512a0d395a21aeb10350b9115574dce2ae42663",
+  "source": "7ad3788744b0b42ffb5677d765b91a9d166caf1f",
   "plan": {
-    "D01": ["Exercise desktop migration, package roles, refusal reasons and localization", []],
-    "D02": ["Check Root Setup report and Homebrew version fallback in the packaged UI", []],
-    "P01": ["Check original-ID admission, signed archive separation and failure paths with fixtures", []],
-    "P02": ["Check both Homebrew catalogs and compare installer package bytes", []],
-    "Q01": ["Replay C3 preview, network TV QA and idle CPU tooling offline", []],
-    "A01": ["Audit final installers, dual archives, signatures, manifests and package hashes", ["@artifacts"]],
-    "A02": ["Upgrade the signed Android installer on an emulator with synthetic saved profiles and check retention", ["@apk"]],
-    "R01": ["Verify signed original desktop Root update, cancellation before removal, profile, startup, Home, rollback and forward update", ["@signed", "@original-root"]],
-    "N01": ["Verify original managed No-root update from Root SSH, settings, startup, Home, rollback and forward update", ["@signed", "@original-pair"]],
-    "H01": ["Verify final Root Setup on clean C3, access check, saved diagnostic, chooser routing and cleanup", ["@final-setup"]],
-    "H02": ["Verify final No-root Setup on clean C3, component readback, Home and cleanup", ["@final-setup"]]
+    "D01": [
+      "Exercise desktop migration, package roles, refusal reasons and localization",
+      []
+    ],
+    "D02": [
+      "Check Root Setup report and Homebrew version fallback in the packaged UI",
+      []
+    ],
+    "P01": [
+      "Check original-ID admission, signed archive separation and failure paths with fixtures",
+      []
+    ],
+    "P02": [
+      "Check both Homebrew catalogs and compare installer package bytes",
+      []
+    ],
+    "Q01": [
+      "Replay C3 preview, network TV QA and idle CPU tooling offline",
+      []
+    ],
+    "A01": [
+      "Audit final installers, dual archives, signatures, manifests and package hashes",
+      [
+        "@artifacts"
+      ]
+    ],
+    "A02": [
+      "Upgrade the signed Android installer on an emulator with synthetic saved profiles and check retention",
+      [
+        "@apk"
+      ]
+    ],
+    "R01": [
+      "Verify signed original desktop Root update, cancellation before removal, profile, startup, Home, rollback and forward update",
+      [
+        "@signed",
+        "@original-root"
+      ]
+    ],
+    "N01": [
+      "Verify original managed No-root update from Root SSH, settings, startup, Home, rollback and forward update",
+      [
+        "@signed",
+        "@original-pair"
+      ]
+    ],
+    "H01": [
+      "Verify final Root Setup on clean C3, access check, saved diagnostic, chooser routing and cleanup",
+      [
+        "@final-setup"
+      ]
+    ],
+    "H02": [
+      "Verify final No-root Setup on clean C3, component readback, Home and cleanup",
+      [
+        "@final-setup"
+      ]
+    ],
+    "B01": [
+      "Check the packaged Root reader command and signed Root variants",
+      [
+        "@artifacts"
+      ]
+    ],
+    "B02": [
+      "Verify the live Homebrew Root 0.34.3 reader conversion and settings through OTA and rollback",
+      [
+        "@homebrew-root"
+      ]
+    ]
   },
   "results": {
-    "D01": ["passed", "Combined focused Python run below. Failure reporting does not establish a fix for the original TV reports."],
-    "D02": ["passed", "Five channel replies and three packaged chooser cases below."],
-    "P01": ["reused", "PR #1426 dual archives, disposable signing keys and simulated SSH. Fixture moved to the dual-input runner after the bare Node invocation failed."],
-    "P02": ["passed", "17 reviewed entries. Root Setup is the only changed IPK."],
-    "Q01": ["passed", "Focused Python run and Node CPU replay below."],
-    "@artifacts": ["available", "53301989075:1, all 14 selected artifact archives downloaded and verified."],
-    "@apk": ["available", "Final APK 0.32.1 code 72 and same-run instrumentation."],
-    "@signed": ["unavailable", "The private signer admits only the clean generation 2 payload from this CLI. No protected generation 1 offer for the original installations."],
-    "@original-root": ["unavailable", "No verified active original managed Root installation available for this transition."],
-    "@original-pair": ["unavailable", "No verified original managed Home, Helper and updater set available for this transition."],
-    "@final-setup": ["unavailable", "Final catalogs verified. Exact-run signed update and rollback prerequisite for full Setup acceptance remains unconfirmed. RC6 evidence covers unchanged package behavior only."],
-    "A01": ["passed", "Both archive inputs, nine installer inventories, catalog and protected generation 2 signature verified. Original channel round trip used ephemeral keys only."],
-    "A02": ["passed", "Signed 71 to 72 upgrade on an isolated Android 15 emulator, retained state and no replay."],
-    "R01": ["blocked", "Needs the original Root installation and signed offer."],
-    "N01": ["blocked", "Needs the original managed No-root installation and signed offer."],
-    "H01": ["blocked", "Access and cleanup passed. Healthy Homebrew did not expose Save diagnostic. No complete exact-run transition evidence. See limited C3 observations below."],
-    "H02": ["blocked", "All four IPKs match RC6. Reuse its observed Setup behavior. The final acceptance prerequisite remains open."]
+    "D01": [
+      "passed",
+      "Combined focused Python run below. Failure reporting does not establish a fix for the original TV reports."
+    ],
+    "D02": [
+      "passed",
+      "Five channel replies and three packaged chooser cases below."
+    ],
+    "P01": [
+      "reused",
+      "PR #1426 dual archives, disposable signing keys and simulated SSH. Fixture moved to the dual-input runner after the bare Node invocation failed."
+    ],
+    "P02": [
+      "passed",
+      "17 reviewed entries. Root Setup is the only changed IPK."
+    ],
+    "Q01": [
+      "passed",
+      "Focused Python run and Node CPU replay below."
+    ],
+    "@artifacts": [
+      "unavailable",
+      "The RC1 CLI lacks #1422. RC2 required for the packaged command and final inventory."
+    ],
+    "@apk": [
+      "unavailable",
+      "The Android payload includes the host source. RC2 package comparison required."
+    ],
+    "@signed": [
+      "unavailable",
+      "The private signer admits only the clean generation 2 payload from this CLI. No protected generation 1 offer for the original installations."
+    ],
+    "@original-root": [
+      "unavailable",
+      "No verified active original managed Root installation available for this transition."
+    ],
+    "@original-pair": [
+      "unavailable",
+      "No verified original managed Home, Helper and updater set available for this transition."
+    ],
+    "@final-setup": [
+      "unavailable",
+      "Final catalogs verified. Exact-run signed update and rollback prerequisite for full Setup acceptance remains unconfirmed. RC6 evidence covers unchanged package behavior only."
+    ],
+    "A01": [
+      "blocked",
+      "Requires the replacement artifacts. Keep RC1 results below for comparison."
+    ],
+    "A02": [
+      "blocked",
+      "Requires the replacement artifacts. Keep RC1 results below for comparison."
+    ],
+    "R01": [
+      "blocked",
+      "Needs the original Root installation and signed offer."
+    ],
+    "N01": [
+      "blocked",
+      "Needs the original managed No-root installation and signed offer."
+    ],
+    "H01": [
+      "blocked",
+      "Access and cleanup passed. Healthy Homebrew did not expose Save diagnostic. No complete exact-run transition evidence. See limited C3 observations below."
+    ],
+    "H02": [
+      "blocked",
+      "All four IPKs match RC6. Reuse its observed Setup behavior. The final acceptance prerequisite remains open."
+    ],
+    "@homebrew-root": [
+      "unavailable",
+      "Setup 1.0.7 cannot admit the ten verified absence receipts on C3. No eligible installed baseline."
+    ],
+    "B01": [
+      "blocked",
+      "Requires the replacement artifacts. Keep RC1 results below for comparison."
+    ],
+    "B02": [
+      "blocked",
+      "No eligible Homebrew Root 0.34.3 installation. See admission evidence below."
+    ]
   }
 }
 ```
@@ -86,3 +208,7 @@ Selected [53301989075 attempt 1](https://github.com/Razdva122/clean-your-tv-lg-w
 - 16:17 UTC handoff. R01/N01 could not start on the project OLED55C3RLA, 43.21.71, SDK 11.2.0, macOS ARM64, pinned Root SSH. No remote input. Readback confirmed no CYTV apps or startup hooks and idle profiles. The matching verified-clean completion records ten package absences and successful private cleanup. Both stock v1.38.3 validators refused those receipt keys offline. No records changed, applications installed or settings migrated. The private generation 1 proposal [#1435](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1435) is separate from Homebrew Root OTA.
 - 16:24–16:26 UTC. The clean Helper preflight rejected the stale release field. All five No-root IPKs matched the published v1.41.0 inventory by SHA-256. With the proposed updated compatibility record both rollback IPKs and the candidate Helper archive passed verify_baseline. This only reuses compatibility. H01/H02 still lack exact-build transaction acceptance. The RC1 tally above is unchanged.
 - 16:27 UTC. [#1422](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1422) is missing from RC1. Local integration passed 22 reader tests and CLI help. Its catalog validator accepted both actual RC1 Root variants, infrastructure and Engine 2.0.5. Engine 2.0.6 from #1435 falls outside this binding. Setup 1.0.7 previously refused the expanded removal record. Live conversion of an original Homebrew Root 0.34.3 installation, activation, settings and rollback remain unverified. No conversion was attempted on an empty TV.
+
+### RC2 selection · 2027-01-02
+
+16:27 UTC. Added #1422. Keep Engine 2.0.5 and exclude the incompatible experimental #1435. Retire RC1 because the packaged CLI changed. Reuse D01, D02, P01, P02 and Q01 for unchanged behavior. Recheck A01, compare A02 inputs, verify B01 and retain all five device dependencies. Before dispatch 13 selected, four passed, one reused, eight blocked, zero failed, deferred or independently untested. The earlier totals describe RC1 only.
