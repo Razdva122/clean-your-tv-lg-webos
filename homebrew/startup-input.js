@@ -71,7 +71,12 @@ module.exports = function create(call, read, save, report, stillEnabled) {
       }
       if (before === 'present' && state !== 'owned')
         return finish('pre-existing');
-      if (enable && before === 'present') return finish('retained');
+      if (enable && before === 'present') {
+        // webOS may widen the receipt on reboot. Re-publish through the
+        // Helper's checked 0600 writer only after matching owned + live input.
+        if (store('owned')) finish('retained');
+        return;
+      }
       if (!enable && before === 'absent') {
         if (store('none')) finish('absent');
         return;

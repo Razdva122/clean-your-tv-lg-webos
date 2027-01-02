@@ -3,6 +3,8 @@ import io
 import json
 from pathlib import Path
 import sys
+import subprocess
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -27,6 +29,26 @@ def observation():
 
 
 class BootQA(unittest.TestCase):
+    @unittest.skipIf(sys.platform == "win32", "TV shell command requires POSIX sh")
+    def test_system_interpreter_only_without_binding_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            command = qa.COMMAND.replace('/var/lib/clean-your-tv-root', directory)
+            command = command.replace('exec "$1" -I -B - ', 'echo "$1"')
+            def probe():
+                return subprocess.run(['sh', '-c', command], text=True, capture_output=True)
+            self.assertEqual(probe().stdout.strip(), '/usr/bin/python3')
+            receipt = Path(directory)/'python-runtime.json'
+            receipt.touch()
+            self.assertNotEqual(probe().returncode, 0)
+            launcher = Path(directory)/'python-launcher'
+            launcher.touch()
+            self.assertEqual(Path(probe().stdout.strip()).name, 'python-launcher')
+            receipt.unlink()
+            self.assertNotEqual(probe().returncode, 0)
+            launcher.unlink()
+            launcher.symlink_to('missing')
+            self.assertNotEqual(probe().returncode, 0)
+
     def test_only_new_records_for_this_transaction_and_reader(self):
         def line(pid, reason, tx='current', **fields):
             event = 'input-observer-wait' if reason == 'keys_held' else 'input-observer-progress'
