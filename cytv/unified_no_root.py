@@ -238,9 +238,14 @@ def require_clean(installer):
     """Allow only an empty installation or an exact missing-panel repair."""
     if installer.profile['edition'] != 'no-root' or installer.store.pending(installer.profile):
         raise UserError(CONFLICT, reason_code='existing-installation')
-    present = [a['id'] for a in installer.installed_apps() if a['id'] in CONFLICTS]
+    apps = installer.installed_apps()
+    present = [a['id'] for a in apps if a['id'] in CONFLICTS]
     repair = sorted(present) == sorted(PAIR)
     if present and not repair:
+        from .diagnostic_context import install_conflicts
+        conflicts = install_conflicts(apps)
+        if conflicts:
+            installer.tv_info['conflicting_components'] = conflicts
         raise UserError('The TV already has Clean Your TV components. Run Check TV status with the saved connection before installing again.',
                         reason_code='existing-installation')
     for app in CONFLICTS:

@@ -5,6 +5,7 @@ import os
 import re
 import stat
 
+from . import package_identity as ids
 from .state import private_write, sync_directory
 from .errors import LUNA_STATES, PACKAGE_FAILURE_REASONS, ROOT_UPDATE_RECOVERY_REASONS
 from .root_action_failure import ACTIVATION_CODES
@@ -82,6 +83,14 @@ COMPONENTS = {'com.gathin.tvhome': 'home', 'com.local.nativehome': 'helper',
               'com.gathin.tvhome.ribbon': 'ribbon', 'click.cytv.overlay': 'overlay',
               'com.cleanyourtv.root.preview': 'root', 'com.cleanyourtv.root.updater': 'root_updater',
               'com.cleanyourtv.system.updater': 'system_updater'}
+# Current package IDs only. Desktop checks previous generations before install.
+INSTALL_ROLES = {
+    ids.HOME: 'home', ids.HELPER: 'helper', ids.HOME_OVERLAY: 'overlay',
+    ids.HOME_RIBBON: 'ribbon', ids.NO_ROOT_SETUP: 'setup', ids.SCREENSAVER: 'screensaver',
+    ids.ROOT_HOME: 'root', ids.ROOT_OVERLAY: 'root_overlay', ids.ROOT_RIBBON: 'root_ribbon',
+    ids.ROOT_UPDATER: 'root_updater', ids.SYSTEM_UPDATER: 'system_updater',
+    ids.ROOT_INSTALLER: 'root_installer',
+}
 HELPER_STATES = ('running', 'stopped', 'stale', 'uncertain', 'unknown')
 RECOVERY_REASONS = ('original_final_readback_verified','recovery_evidence_required',
                     'original-request-unverified','original-snapshot-unverified','worker-not-quiescent',
@@ -119,6 +128,20 @@ def mapping(value):
 
 def version(value):
     return value if type(value) is str and re.fullmatch(r'\d{1,5}(?:\.\d{1,5}){1,2}(?:-\d{1,6})?', value) else None
+
+
+def install_version(value):
+    part = r'(?:0|[1-9][0-9]{0,4})'
+    return value if type(value) is str and re.fullmatch(rf'{part}\.{part}\.{part}', value) else 'unknown'
+
+
+def install_conflicts(apps):
+    result = {}
+    for app in apps:
+        role = INSTALL_ROLES.get(app['id'])
+        if role:
+            result[role] = 'unknown' if role in result else install_version(app.get('version'))
+    return result
 
 
 def metadata(value):
@@ -438,6 +461,10 @@ def tv_summary(value):
         codes = mapping(value['root_capability_codes'])
         result['root_capability_codes'] = {key: codes[key] for key in CALLS
             if type(codes.get(key)) is int and -(2**31)<=codes[key]<2**31}
+    if 'conflicting_components' in value:
+        result['conflicting_components'] = {
+            key: install_version(item) for key, item in mapping(value['conflicting_components']).items()
+            if key in INSTALL_ROLES.values()}
     if 'components' in value:
         result['components'] = {key: item for key, item in mapping(value['components']).items()
                                  if key in COMPONENTS.values() and version(item)}
